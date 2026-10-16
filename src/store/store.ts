@@ -148,6 +148,17 @@ export interface LeaseDraft {
 type Data = ReturnType<typeof fresh>
 
 export type Feature = 'tva' | 'immeuble'
+/** Incident ou document des parties communes : rattaché à l'immeuble, jamais à un logement. */
+export interface CommonItem {
+  id: string
+  buildingId: string
+  kind: 'incident' | 'document'
+  area: 'Hall et circulations' | 'Ascenseur' | 'Toiture et façade' | 'Sous-sol et parkings' | 'Syndic et assemblées'
+  title: string
+  date: string
+  status?: 'ouvert' | 'en_cours' | 'termine'
+  note?: string
+}
 export interface VatLogEntry {
   id: string
   date: string
@@ -163,6 +174,8 @@ interface State extends Data {
   setFeature: (f: Feature, on: boolean) => void
   vatLog: VatLogEntry[]
   setVat: (lotId: string, cfg: VatConfig, reason: string, label: string) => void
+  commonItems: CommonItem[]
+  addCommonItem: (c: Omit<CommonItem, 'id'>) => void
   loggedIn: boolean
   login: () => void
   logout: () => void
@@ -241,6 +254,14 @@ export const useStore = create<State>((set, get) => ({
   vatLog: [
     { id: 'vl1', date: '2024-01-03', actor: 'Camille Rinaldi', lotId: 'port-RDC', label: 'Option pour la TVA enregistrée (20 %)', reason: 'Lettre d’option du bailleur du 12 décembre 2023' },
   ],
+  commonItems: [
+    { id: 'ci1', buildingId: 'b-helios', kind: 'incident', area: 'Ascenseur', title: 'Ascenseur à l’arrêt par intermittence', date: '2026-10-11', status: 'en_cours', note: 'Signalé au syndic · technicien prévu le 17 octobre' },
+    { id: 'ci2', buildingId: 'b-helios', kind: 'document', area: 'Syndic et assemblées', title: 'Procès-verbal d’assemblée générale 2026', date: '2026-06-18' },
+    { id: 'ci3', buildingId: 'b-port', kind: 'incident', area: 'Sous-sol et parkings', title: 'Éclairage du parking défaillant', date: '2026-10-13', status: 'ouvert' },
+    { id: 'ci4', buildingId: 'b-port', kind: 'document', area: 'Toiture et façade', title: 'Devis ravalement de façade (syndic)', date: '2026-09-29' },
+    { id: 'ci5', buildingId: 'b-port', kind: 'document', area: 'Syndic et assemblées', title: 'Règlement de copropriété', date: '2019-03-04' },
+  ] as CommonItem[],
+  addCommonItem: (c) => set((s) => ({ commonItems: [{ ...c, id: `ci${++uid}` }, ...s.commonItems] })),
   setVat: (lotId, cfg, reason, label) => {
     const me = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
     // Le régime s'applique aux échéances futures : la TVA des échéances existantes reste figée

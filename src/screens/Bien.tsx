@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, ChevronDown, ChevronRight, FileSignature, FileText } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileSignature, FileText, Plus, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { PERIOD, TODAY, daysBetween } from '../data/seed'
@@ -8,11 +8,12 @@ import { eur, fmtDate, monthLabel, pct, relDays } from '../lib/format'
 import { useStatementInput } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
 import { useStore } from '../store/store'
-import { Avatar, Bar, Button, Status, cn } from '../ui/kit'
+import { Avatar, Bar, Button, Pills, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
 import { LeaseReviewSheet } from './sheets'
 import { ComplianceList, RegimeCard, ToValidate, useChecklist } from '../ui/Legal'
 import { VatPanel } from '../ui/Vat'
+import { AddDocumentDialog, DocumentsTab, ExchangesTab, HistoryTab, IncidentsTab, NewIncidentDialog, PaymentsTab } from '../ui/LotTabs'
 
 export default function Bien() {
   const { id } = useParams()
@@ -30,6 +31,13 @@ export default function Bien() {
   const input = useStatementInput()
   const [why, setWhy] = useState(false)
   const [doc, setDoc] = useState(false)
+  const [tab, setTab] = useState<'apercu' | 'documents' | 'incidents' | 'paiements' | 'echanges' | 'historique'>('apercu')
+  const [addDoc, setAddDoc] = useState(false)
+  const [newIncident, setNewIncident] = useState(false)
+  const buildingView = useStore((s) => s.features.immeuble)
+  const docCount = useStore((s) => s.documents.filter((d) => d.lotId === id).length)
+  const ticketCount = useStore((s) => s.tickets.filter((t) => t.lotId === id && t.stage !== 'termine').length)
+  const counts = { docs: docCount, tickets: ticketCount }
   const compliance = useChecklist(lot, lease)
 
   if (!lot || !b || !owner) return <Page>Bien introuvable.</Page>
@@ -41,9 +49,15 @@ export default function Bien() {
 
   return (
     <Page>
-      <button onClick={() => nav('/biens')} className="mb-6 flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
-        <ArrowLeft size={16} /> Biens
-      </button>
+      <div className="mb-6 flex flex-wrap items-center gap-1.5 text-[13.5px] font-medium text-muted">
+        <button onClick={() => nav('/')} className="hover:text-ink">Carte</button>
+        <ChevronRight size={14} className="text-faint" />
+        <button onClick={() => nav(buildingView ? `/immeubles/${b.id}` : '/biens')} className="hover:text-ink">{b.name}</button>
+        <ChevronRight size={14} className="text-faint" />
+        <span>{lot.floor > 0 ? `${lot.floor === 1 ? '1er' : `${lot.floor}e`} étage` : lot.floor === 0 ? 'Rez-de-chaussée' : 'Sous-sol'}</span>
+        <ChevronRight size={14} className="text-faint" />
+        <span className="text-ink">Lot {lot.number}</span>
+      </div>
 
       <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
         <div>
@@ -52,7 +66,7 @@ export default function Bien() {
             {b.name} · {lot.number}
           </h1>
           <p className="mt-3 text-[16px] text-muted">
-            {b.address}, {b.quartier} · {lot.type} · {lot.surface} m² · {lot.floor}e étage
+            {b.address}, {b.quartier} · {lot.type} · {lot.surface} m² · {lot.floor > 0 ? `${lot.floor === 1 ? '1er' : `${lot.floor}e`} étage` : lot.floor === 0 ? 'rez-de-chaussée' : 'sous-sol'}
           </p>
         </div>
         {free ? (
@@ -66,6 +80,36 @@ export default function Bien() {
         ) : null}
       </div>
 
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <Pills
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: 'apercu', label: 'Vue d’ensemble' },
+            { value: 'documents', label: 'Documents', count: counts.docs },
+            { value: 'incidents', label: 'Incidents', count: counts.tickets },
+            { value: 'paiements', label: 'Paiements' },
+            { value: 'echanges', label: 'Échanges' },
+            { value: 'historique', label: 'Historique' },
+          ]}
+        />
+        <div className="flex gap-2">
+          <Button size="sm" icon={<Plus size={14} />} onClick={() => setAddDoc(true)}>
+            Document
+          </Button>
+          <Button size="sm" icon={<Wrench size={14} />} onClick={() => setNewIncident(true)}>
+            Incident
+          </Button>
+        </div>
+      </div>
+      {tab === 'documents' && <DocumentsTab lot={lot} onAdd={() => setAddDoc(true)} />}
+      {tab === 'incidents' && <IncidentsTab lot={lot} onNew={() => setNewIncident(true)} />}
+      {tab === 'paiements' && <PaymentsTab lot={lot} />}
+      {tab === 'echanges' && <ExchangesTab lot={lot} />}
+      {tab === 'historique' && <HistoryTab lot={lot} />}
+      <AddDocumentDialog lot={lot} open={addDoc} onClose={() => setAddDoc(false)} />
+      <NewIncidentDialog lot={lot} open={newIncident} onClose={() => setNewIncident(false)} />
+      {tab === 'apercu' && (
       <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
         <div className="space-y-5">
           {/* Ce mois-ci */}
@@ -192,6 +236,7 @@ export default function Bien() {
           )}
         </div>
       </div>
+      )}
       <LeaseReviewSheetReadonly open={doc} leaseId={lease?.id ?? null} onClose={() => setDoc(false)} />
     </Page>
   )

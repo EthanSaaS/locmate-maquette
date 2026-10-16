@@ -80,7 +80,7 @@ function Notifications() {
 }
 
 const MODES = [
-  { to: '/', label: 'Carte', match: (p: string) => p === '/' || ['/biens', '/interventions', '/relocation', '/conformite'].some((x) => p.startsWith(x)) },
+  { to: '/', label: 'Carte', match: (p: string) => p === '/' || ['/biens', '/immeubles', '/interventions', '/relocation', '/conformite'].some((x) => p.startsWith(x)) },
   { to: '/argent', label: 'Argent', match: (p: string) => p.startsWith('/argent') || p.startsWith('/proprietaires') },
   { to: '/messages', label: 'Messages', match: (p: string) => p.startsWith('/messages') },
 ]

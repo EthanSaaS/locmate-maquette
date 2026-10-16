@@ -34,7 +34,7 @@ export function VatPanel({ lot }: { lot: Lot }) {
   const on = useVatOn()
   const lots = useStore((s) => s.lots)
   const echeances = useStore((s) => s.echeances)
-  const log = useStore((s) => s.vatLog.filter((v) => v.lotId === lot.id))
+  const log = useStore((s) => s.vatLog).filter((v) => v.lotId === lot.id)
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState(false)
   if (!on) return null
@@ -292,7 +292,7 @@ export function VatOverview() {
           <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
             <Kpi k="TVA facturée" v={eur(sum.invoiced)} />
             <Kpi k="TVA exigible estimée" v={eur(sum.due)} strong />
-            <Kpi k="Loyers taxables HT" v={eur(sum.taxableHT)} />
+            <Kpi k="Loyers et charges taxables HT" v={eur(sum.taxableHT)} />
             <Kpi k="Loyers exonérés" v={eur(sum.exemptRent)} />
           </div>
         </div>
@@ -390,7 +390,7 @@ export function OwnerVatSummary({ ownerId, compact }: { ownerId: string; compact
         </Button>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3">
-        <Kpi k="Loyers HT taxables" v={eur(sum.taxableHT)} />
+        <Kpi k="Loyers et charges taxables HT" v={eur(sum.taxableHT)} />
         <Kpi k="Loyers exonérés" v={eur(sum.exemptRent)} />
         <Kpi k="TVA facturée" v={eur(sum.invoiced)} />
         <Kpi k="TVA exigible estimée" v={eur(sum.due)} strong />

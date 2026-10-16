@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
+import { Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY, daysBetween } from '../data/seed'
@@ -313,6 +313,8 @@ export default function MapHome() {
 }
 
 function BuildingPanel({ b, lots, tone, layer, onLot, onClose }: { b: Building; lots: Lot[]; tone: (l: Lot) => { tone: Tone | 'faint'; hint: string }; layer: string; onLot: (id: string) => void; onClose: () => void }) {
+  const nav = useNavigate()
+  const buildingView = useStore((s) => s.features.immeuble)
   const echeances = useStore((s) => s.echeances)
   const occ = lots.filter((l) => l.status === 'loue' || l.status === 'preavis').length
   const rent = lots.filter((l) => l.tenantId).reduce((a, l) => a + l.rent, 0)
@@ -345,6 +347,18 @@ function BuildingPanel({ b, lots, tone, layer, onLot, onClose }: { b: Building; 
           </div>
         ))}
       </div>
+      {buildingView && (
+        <div className="mt-4 px-6">
+          <button onClick={() => nav(`/immeubles/${b.id}`)} className="flex w-full items-center gap-3 rounded-2xl bg-navy px-4 py-3 text-left text-white">
+            <Building2 size={17} className="text-[#9fd0ff]" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold">Ouvrir l’immeuble</span>
+              <span className="block text-[12px] text-white/60">Étages, logements, parties communes</span>
+            </span>
+            <ArrowRight size={16} className="text-white/60" />
+          </button>
+        </div>
+      )}
       <div className="mt-6 flex items-center justify-between px-6">
         <span className="text-[13.5px] font-bold">{lots.length} lot{lots.length > 1 ? 's' : ''} géré{lots.length > 1 ? 's' : ''} · {layer}</span>
         <span className="text-[12px] text-muted">Cliquez un appartement</span>
@@ -662,6 +676,11 @@ function groupFloors(b: Building, lots: Lot[]) {
     out.push({ key: `f${f}`, label: String(f), empty: false, slots: Array.from({ length: b.perFloor }, (_, k) => `${f}${'ABC'[k]}`) })
   }
   flush()
+  // Rez-de-chaussée et sous-sol : locaux, bureaux, parkings
+  for (const f of [0, -1]) {
+    const fl = lots.filter((l) => l.floor === f)
+    if (fl.length) out.push({ key: `f${f}`, label: f === 0 ? 'RDC' : '−1', empty: false, slots: fl.map((l) => l.number) })
+  }
   return out
 }
 

@@ -278,6 +278,7 @@ function MapTab({ open }: { open: (o: Overlay) => void }) {
   const [layer, setLayer] = useState<Layer>('occupation')
   const [quartier, setQuartier] = useState<Quartier | null>(null)
   const [bId, setBId] = useState<string | null>(null)
+  const commonCount = useStore((s) => s.commonItems.filter((c) => c.buildingId === bId).length)
   const cur = (id: string) => echeances.find((e) => e.lotId === id && e.period === PERIOD)
   const ticketOf = (id: string) => tickets.find((t) => t.lotId === id && t.stage !== 'termine')
 
@@ -358,16 +359,29 @@ function MapTab({ open }: { open: (o: Overlay) => void }) {
                   <X size={15} />
                 </button>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-1.5">
-                {lots
-                  .filter((l) => l.buildingId === building.id)
-                  .sort((a, b) => b.floor - a.floor || a.number.localeCompare(b.number))
-                  .map((l) => (
-                    <button key={l.id} onClick={() => open({ kind: 'lot', id: l.id })} className={cn('flex h-12 flex-col items-start justify-center rounded-xl px-2.5 text-left', cellColor[lotTone(l)])}>
-                      <span className="text-[13px] font-bold">{l.number}</span>
-                      <span className="text-[10.5px] opacity-75">{l.surface} m²</span>
-                    </button>
+              <div className="mt-3 space-y-1.5">
+                {[...new Set(lots.filter((l) => l.buildingId === building.id).map((l) => l.floor))]
+                  .sort((a, b) => b - a)
+                  .map((f) => (
+                    <div key={f} className="flex items-center gap-1.5">
+                      <span className="num w-8 shrink-0 text-right text-[10.5px] font-semibold text-faint">{f > 0 ? `${f}e` : f === 0 ? 'RDC' : '−1'}</span>
+                      <div className="grid flex-1 grid-cols-3 gap-1.5">
+                        {lots
+                          .filter((l) => l.buildingId === building.id && l.floor === f)
+                          .map((l) => (
+                            <button key={l.id} onClick={() => open({ kind: 'lot', id: l.id })} className={cn('flex h-11 flex-col items-start justify-center rounded-xl px-2.5 text-left', cellColor[lotTone(l)])}>
+                              <span className="text-[12.5px] font-bold">{l.number}</span>
+                              <span className="text-[10px] opacity-75">{l.type === 'Parking' || l.type === 'Bureau' ? l.type : `${l.surface} m²`}</span>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
                   ))}
+                {commonCount > 0 && (
+                  <div className="ml-9 flex items-center gap-2 rounded-xl bg-mist px-3 py-2 text-[12px] text-body">
+                    <Building2 size={13} className="text-brand" /> Parties communes · {commonCount} élément{commonCount > 1 ? 's' : ''}
+                  </div>
+                )}
               </div>
             </>
           ) : quartier ? (
