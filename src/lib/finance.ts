@@ -9,7 +9,8 @@ import type { Correction, Echeance, EcheanceStatus, Expense, Lease, Lot, Mandate
 export const r2 = (n: number) => Math.round(n * 100) / 100
 
 export const paidOf = (e: Echeance) => e.payments.reduce((s, p) => s + p.amount, 0)
-export const totalOf = (e: Echeance) => e.rent + e.charges
+/** Total appelé TTC : loyer HT + charges + TVA éventuelle (figée sur l'échéance). */
+export const totalOf = (e: Echeance) => r2(e.rent + e.charges + (e.vat ?? 0))
 export const dueOf = (e: Echeance) => r2(totalOf(e) - paidOf(e))
 
 export function statusOf(e: Echeance): EcheanceStatus {
@@ -40,6 +41,8 @@ export interface LotStatement {
   collected: number
   rentPart: number
   chargesPart: number
+  /** TVA comprise dans les sommes encaissées : due par le propriétaire, reversée avec le loyer. */
+  vatPart: number
   base: number
   baseLabel: string
   rate: number
@@ -67,11 +70,12 @@ export function lotStatement(s: StatementInput, lot: Lot, period: string): LotSt
   const e = s.echeances.find((x) => x.lotId === lot.id && x.period === period)
   const called = e ? totalOf(e) : 0
   const collected = e ? paidOf(e) : 0
-  // Imputation au prorata loyer / charges (règle paramétrable)
-  const ratio = e && called ? e.rent / called : 1
-  const rentPart = r2(collected * ratio)
-  const chargesPart = r2(collected - rentPart)
-  const base = mandate.base === 'hc_encaisse' ? rentPart : mandate.base === 'cc_encaisse' ? collected : e ? e.rent : 0
+  // Imputation au prorata loyer / charges / TVA (règle paramétrable)
+  const rentPart = e && called ? r2((collected * e.rent) / called) : 0
+  const chargesPart = e && called ? r2((collected * e.charges) / called) : 0
+  const vatPart = r2(collected - rentPart - chargesPart)
+  // Honoraires toujours calculés sur des montants hors TVA du loyer
+  const base = mandate.base === 'hc_encaisse' ? rentPart : mandate.base === 'cc_encaisse' ? r2(rentPart + chargesPart) : e ? e.rent : 0
   let commission = r2((base * mandate.rate) / 100)
   let capped = false
   if (mandate.cap && commission > mandate.cap) {
@@ -86,7 +90,7 @@ export function lotStatement(s: StatementInput, lot: Lot, period: string): LotSt
     if (f.unit === 'pct') fees.push({ label: f.label, amount: r2((collected * f.amount) / 100), detail: `${f.amount} % des sommes encaissées` })
   }
   const exp = s.expenses.filter((x) => x.lotId === lot.id && x.date.startsWith(period) && x.nature === 'proprietaire')
-  const net = r2(rentPart - commission - fees.reduce((a, b) => a + b.amount, 0) - exp.reduce((a, b) => a + b.amount, 0))
+  const net = r2(rentPart + vatPart - commission - fees.reduce((a, b) => a + b.amount, 0) - exp.reduce((a, b) => a + b.amount, 0))
   return {
     lot,
     echeance: e,
@@ -94,6 +98,7 @@ export function lotStatement(s: StatementInput, lot: Lot, period: string): LotSt
     collected,
     rentPart,
     chargesPart,
+    vatPart,
     base,
     baseLabel: baseLabels[mandate.base],
     rate: mandate.rate,
@@ -113,6 +118,7 @@ export interface OwnerStatement {
   collected: number
   rentCollected: number
   chargesKept: number
+  vatCollected: number
   commission: number
   commissionHT: number
   fees: number
@@ -143,6 +149,7 @@ export function ownerStatement(s: StatementInput, ownerId: string, period: strin
     collected: sum((l) => l.collected),
     rentCollected: sum((l) => l.rentPart),
     chargesKept: sum((l) => l.chargesPart),
+    vatCollected: sum((l) => l.vatPart),
     commission: sum((l) => l.commission),
     commissionHT: sum((l) => l.commissionHT),
     fees: sum((l) => l.fees.reduce((a, b) => a + b.amount, 0)),

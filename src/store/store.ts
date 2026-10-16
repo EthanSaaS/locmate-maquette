@@ -25,6 +25,7 @@ import type {
   Correction,
   OpeningBalance,
   Regime,
+  VatConfig,
 } from '../data/types'
 
 export interface Toast {
@@ -146,7 +147,22 @@ export interface LeaseDraft {
 
 type Data = ReturnType<typeof fresh>
 
+export type Feature = 'tva' | 'immeuble'
+export interface VatLogEntry {
+  id: string
+  date: string
+  actor: string
+  lotId: string
+  label: string
+  reason: string
+}
+
 interface State extends Data {
+  /** Fonctions en essai, désactivables dans Paramètres sans toucher au code. */
+  features: Record<Feature, boolean>
+  setFeature: (f: Feature, on: boolean) => void
+  vatLog: VatLogEntry[]
+  setVat: (lotId: string, cfg: VatConfig, reason: string, label: string) => void
   loggedIn: boolean
   login: () => void
   logout: () => void
@@ -220,6 +236,19 @@ let uid = 1000
 
 export const useStore = create<State>((set, get) => ({
   ...fresh(),
+  features: { tva: true, immeuble: true },
+  setFeature: (f, on) => set((s) => ({ features: { ...s.features, [f]: on } })),
+  vatLog: [
+    { id: 'vl1', date: '2024-01-03', actor: 'Camille Rinaldi', lotId: 'port-RDC', label: 'Option pour la TVA enregistrée (20 %)', reason: 'Lettre d’option du bailleur du 12 décembre 2023' },
+  ],
+  setVat: (lotId, cfg, reason, label) => {
+    const me = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    // Le régime s'applique aux échéances futures : la TVA des échéances existantes reste figée
+    set((s) => ({
+      lots: s.lots.map((l) => (l.id === lotId ? { ...l, vat: { ...cfg, by: me, at: seed.TODAY } } : l)),
+      vatLog: [{ id: `vl${++uid}`, date: seed.TODAY, actor: me, lotId, label, reason }, ...s.vatLog],
+    }))
+  },
   loggedIn: false,
   login: () => set({ loggedIn: true }),
   logout: () => set({ loggedIn: false, authView: 'login' }),

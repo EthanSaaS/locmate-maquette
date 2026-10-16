@@ -8,6 +8,7 @@ import { paidOf, totalOf } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { Avatar, Spinner, Symbol, Wordmark, cn } from '../ui/kit'
+import { isTaxable, vatInvoiced, vatOf } from '../lib/vat'
 
 type Tab = 'accueil' | 'messages' | 'demandes' | 'documents'
 
@@ -249,6 +250,10 @@ function Docs({ tenantId }: { tenantId: string }) {
   const toast = useStore((s) => s.toast)
   const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
   const lease = useStore((s) => s.leases.find((l) => l.tenantId === tenantId && l.status !== 'termine'))
+  const leaseLot = useStore((s) => s.lots.find((l) => l.id === lease?.lotId))
+  const allLots = useStore((s) => s.lots)
+  const lotVat = leaseLot ? vatOf(leaseLot) : null
+  const taxRate = lotVat && isTaxable(lotVat, allLots) ? lotVat.rate : 0
   const all = useStore((s) => s.echeances)
   const rows = all.filter((e) => e.tenantId === tenantId).sort((a, b) => b.period.localeCompare(a.period))
   const balance = rows.filter((e) => e.due <= TODAY).reduce((a, e) => a + totalOf(e) - paidOf(e), 0)
@@ -270,9 +275,9 @@ function Docs({ tenantId }: { tenantId: string }) {
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             {[
-              ['Loyer', eur(lease.rent)],
+              [taxRate ? 'Loyer HT' : 'Loyer', eur(lease.rent)],
               ['Charges', eur(lease.charges)],
-              ['Dépôt', eur(lease.deposit)],
+              taxRate ? [`TVA ${taxRate} %`, eur(vatInvoiced(lease.rent, lease.charges, lotVat!))] : ['Dépôt', eur(lease.deposit)],
             ].map(([k, v]) => (
               <div key={k} className="rounded-xl bg-mist py-2">
                 <div className="text-[11px] text-faint">{k}</div>

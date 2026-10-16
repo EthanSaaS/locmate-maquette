@@ -8,6 +8,7 @@ import { capitalize, eur, fmtDate, monthLabel } from '../lib/format'
 import { useStatementInput } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Avatar, Symbol, Wordmark, cn } from '../ui/kit'
+import { OwnerVatSummary } from '../ui/Vat'
 
 type Tab = 'accueil' | 'finances' | 'documents'
 
@@ -218,6 +219,9 @@ function FinTab({ ownerId }: { ownerId: string }) {
     <div className="pt-4">
       <div className="text-[24px] font-bold tracking-[-0.025em]">Vos finances</div>
       <div className="mt-1 mb-6 text-[14px] text-muted">Chaque montant, expliqué sans jargon.</div>
+      <div className="mb-4 rounded-[20px] bg-white p-5 shadow-[var(--shadow-card)]">
+        <OwnerVatSummary ownerId={ownerId} compact />
+      </div>
       <div className="space-y-2.5">
         {[...history].reverse().map((h) => {
           const on = open === h.p
@@ -234,7 +238,8 @@ function FinTab({ ownerId }: { ownerId: string }) {
                 {on && (
                   <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} className="overflow-hidden">
                     <div className="space-y-2.5 border-t border-line px-5 py-4 text-[14px]">
-                      <Ln k="Loyers payés par vos locataires" v={eur(h.s.rentCollected, true)} />
+                      <Ln k={h.s.vatCollected > 0 ? 'Loyers payés par vos locataires (HT)' : 'Loyers payés par vos locataires'} v={eur(h.s.rentCollected, true)} />
+                      {h.s.vatCollected > 0 && <Ln k="TVA encaissée pour votre compte (à déclarer)" v={eur(h.s.vatCollected, true)} />}
                       <Ln k="Honoraires de votre agence" v={`− ${eur(h.s.commission, true)}`} />
                       {h.s.fees + h.s.expenses > 0 && <Ln k="Factures réglées pour vous" v={`− ${eur(h.s.fees + h.s.expenses, true)}`} />}
                       {h.s.previousBalance !== 0 && <Ln k="Report du relevé précédent" v={eur(h.s.previousBalance, true)} />}

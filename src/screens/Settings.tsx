@@ -6,6 +6,7 @@ import { PERM_LABELS, PLANS, ROLES, type Perm, type Role } from '../data/team'
 import { useMe, usePerm, useStore } from '../store/store'
 import { Avatar, Button, Dialog, Field, Input, Select, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
+import { REGIME_LABEL, USAGE_LABEL, VAT_RULES, VAT_SOURCE } from '../lib/vat'
 
 export default function Settings() {
   const nav = useNavigate()
@@ -19,6 +20,7 @@ export default function Settings() {
 
       <AgencyCard />
       <Team />
+      <Trials />
 
       <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-[22px] border border-line p-7 text-left">
         <span>
@@ -212,5 +214,47 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
         Envoyer l’invitation
       </Button>
     </Dialog>
+  )
+}
+
+function Trials() {
+  const features = useStore((s) => s.features)
+  const setFeature = useStore((s) => s.setFeature)
+  const toast = useStore((s) => s.toast)
+  const items: { k: 'tva' | 'immeuble'; t: string; d: string }[] = [
+    { k: 'tva', t: 'TVA des locations', d: 'Régime proposé par bien, calcul sur les échéances, aperçu dans la fiche, vue globale et récapitulatif par propriétaire.' },
+    { k: 'immeuble', t: 'Vue interactive de l’immeuble', d: 'Chaque immeuble en façade, étage par étage, avec ses logements et ses parties communes.' },
+  ]
+  return (
+    <div className="mb-12">
+      <h2 className="text-[17px] font-bold">Fonctions en essai</h2>
+      <p className="mt-0.5 mb-4 text-[13.5px] text-muted">Activez ou masquez ces nouveautés pour toute l’agence. Aucune donnée n’est supprimée.</p>
+      <div className="card divide-y divide-line">
+        {items.map((i) => (
+          <div key={i.k} className="flex items-center gap-5 px-6 py-5">
+            <div className="min-w-0 flex-1">
+              <div className="text-[15px] font-semibold">{i.t}</div>
+              <div className="mt-0.5 text-[13.5px] text-muted">{i.d}</div>
+            </div>
+            <button onClick={() => (setFeature(i.k, !features[i.k]), toast({ title: `${i.t} ${features[i.k] ? 'masquée' : 'activée'}` }))} role="switch" aria-checked={features[i.k]} className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', features[i.k] ? 'bg-brand' : 'bg-line-strong')}>
+              <motion.span className="absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow" animate={{ x: features[i.k] ? 20 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
+            </button>
+          </div>
+        ))}
+      </div>
+      {features.tva && (
+        <div className="card mt-4 overflow-hidden">
+          <div className="border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted">Règles TVA par défaut · proposées à la création d’un bien</div>
+          {(Object.keys(VAT_RULES) as (keyof typeof VAT_RULES)[]).map((u) => (
+            <div key={u} className="grid grid-cols-[180px_160px_1fr] items-center gap-3 border-b border-line px-5 py-3 text-[13.5px] last:border-0">
+              <span className="font-semibold">{USAGE_LABEL[u]}</span>
+              <span>{REGIME_LABEL[VAT_RULES[u].regime]}</span>
+              <span className="text-[12.5px] text-muted">{VAT_RULES[u].note}</span>
+            </div>
+          ))}
+          <div className="px-5 py-3 text-[12px] text-faint">{VAT_SOURCE}. Taux normal : 20 %.</div>
+        </div>
+      )}
+    </div>
   )
 }

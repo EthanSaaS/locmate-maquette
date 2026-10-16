@@ -12,6 +12,7 @@ import { Avatar, Bar, Button, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
 import { LeaseReviewSheet } from './sheets'
 import { ComplianceList, RegimeCard, ToValidate, useChecklist } from '../ui/Legal'
+import { VatPanel } from '../ui/Vat'
 
 export default function Bien() {
   const { id } = useParams()
@@ -73,7 +74,8 @@ export default function Bien() {
               <div className="text-[14px] font-medium text-muted">Pour le propriétaire en {month}</div>
               <div className="num mt-2 text-[40px] font-bold tracking-[-0.035em] text-ink">{eur(st.net, true)}</div>
               <div className="mt-6 space-y-3 text-[15px]">
-                <Row k="Loyer encaissé" v={eur(st.rentPart, true)} />
+                <Row k={st.vatPart > 0 ? 'Loyer encaissé HT' : 'Loyer encaissé'} v={eur(st.rentPart, true)} />
+                {st.vatPart > 0 && <Row k="TVA encaissée pour le propriétaire" v={eur(st.vatPart, true)} />}
                 <Row k={`Honoraires de gestion · ${pct(st.rate, st.rate % 1 ? 1 : 0)}`} v={`− ${eur(st.commission, true)}`} />
                 {st.fees.map((f) => (
                   <Row key={f.label} k={f.label} v={`− ${eur(f.amount, true)}`} />
@@ -159,6 +161,7 @@ export default function Bien() {
           </section>
 
           <RegimeCard lot={lot} />
+          <VatPanel lot={lot} />
           {(compliance.length > 0 || (lot.regime ?? b.regime) !== 'libre') && (
             <section className="card p-7">
               <div className="mb-4 flex items-center justify-between">

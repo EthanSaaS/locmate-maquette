@@ -7,6 +7,7 @@ import { RULES, TEXTS, type TextId } from '../data/legal'
 import { regimeMeta } from '../lib/status'
 import { eur, fmtDate } from '../lib/format'
 import { euroWords } from '../lib/words'
+import { isTaxable, vatInvoiced, vatOf } from '../lib/vat'
 import { useStore } from '../store/store'
 import { Button } from './kit'
 import type { LeaseDocData } from './LeaseDoc'
@@ -78,7 +79,10 @@ export function leaseHtml(d: LeaseDocData, opts: { basis?: string } = {}) {
   const o = d.owner
   const t = d.tenant
   const tenantName = t.lastName ? `${t.civility ?? ''} ${t.firstName ?? ''} ${t.lastName.toUpperCase()}`.trim() : undefined
-  const total = (d.rent ?? 0) + (d.charges ?? 0)
+  const vatCfg = d.lot ? vatOf(d.lot) : null
+  const taxable = !!vatCfg && isTaxable(vatCfg)
+  const vat = taxable && vatCfg ? vatInvoiced(d.rent ?? 0, d.charges ?? 0, vatCfg) : 0
+  const total = (d.rent ?? 0) + (d.charges ?? 0) + vat
   const day = d.paymentDay ? (d.paymentDay === 1 ? '1er' : String(d.paymentDay)) : undefined
   const texts: TextId[] = r === 'protege' ? ['l1235', 'am609'] : r === 'loi887' ? ['l887'] : []
   let n = 0
@@ -129,7 +133,7 @@ ${art(
 
 ${art(
   'Loyer et charges',
-  `<table class="money"><tr><td>Loyer mensuel principal</td><td>${d.rent ? esc(eur(d.rent)) : '—'}</td></tr><tr><td>Provision mensuelle sur charges</td><td>${d.charges ? esc(eur(d.charges)) : '—'}</td></tr><tr class="t"><td>Total mensuel</td><td>${total ? esc(eur(total)) : '—'}</td></tr></table>
+  `<table class="money"><tr><td>Loyer mensuel principal${taxable ? ' hors taxes' : ''}</td><td>${d.rent ? esc(eur(d.rent)) : '—'}</td></tr><tr><td>Provision mensuelle sur charges${taxable ? ' hors taxes' : ''}</td><td>${d.charges ? esc(eur(d.charges)) : '—'}</td></tr>${taxable && vatCfg ? `<tr><td>TVA ${vatCfg.rate} %${vatCfg.charges === 'hors_tva' ? ' (sur le loyer)' : ''}</td><td>${esc(eur(vat))}</td></tr>` : ''}<tr class="t"><td>Total mensuel${taxable ? ' TTC' : ''}</td><td>${total ? esc(eur(total)) : '—'}</td></tr></table>${taxable && vatCfg?.optionSince ? `<p>Le bailleur a opté pour l’assujettissement du loyer à la TVA à compter du ${v(long(vatCfg.optionSince))}.</p>` : ''}
   <p>Soit un loyer principal de ${v(d.rent ? euroWords(d.rent) : '')}, payable d’avance le ${v(day)} de chaque mois par virement sur le compte du mandataire. Les provisions sur charges font l’objet d’une régularisation annuelle sur justificatifs.</p>${
     r === 'protege' ? rule('r-hausse') : r === 'loi887' ? rule('r887-indexation') : '<p>Révision du loyer : selon la clause d’indexation convenue entre les parties <span class="blank">&nbsp;</span>.</p>'
   }`,

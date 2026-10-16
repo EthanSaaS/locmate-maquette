@@ -18,7 +18,26 @@ export interface RegimeCheck {
   at?: string
 }
 export type LotStatus = 'loue' | 'vacant' | 'preavis' | 'travaux' | 'signature'
-export type LotType = 'Studio' | '2 pièces' | '3 pièces' | '4 pièces' | '5 pièces' | 'Penthouse'
+export type LotType = 'Studio' | '2 pièces' | '3 pièces' | '4 pièces' | '5 pièces' | 'Penthouse' | 'Bureau' | 'Parking'
+
+// ── Fiscalité (TVA monégasque) ─────────────────────────────────────
+export type LotUsage = 'habitation' | 'meuble' | 'professionnel' | 'parking' | 'parahotelier' | 'autre'
+/** « Exonéré » n'est pas un taux de 0 % : l'opération est hors du champ taxable. */
+export type VatRegime = 'exonere' | 'taxable' | 'option' | 'accessoire' | 'parahotelier' | 'a_verifier'
+export interface VatConfig {
+  regime: VatRegime
+  rate: number
+  /** Option du bailleur pour la TVA (local professionnel) et sa date d'effet. */
+  optionSince?: string
+  charges: 'suit_loyer' | 'hors_tva'
+  exigibilite: 'encaissement' | 'debits'
+  status: 'suggere' | 'confirme' | 'a_verifier'
+  basis?: string
+  by?: string
+  at?: string
+  /** Parking accessoire : lot principal dont il suit le régime. */
+  mainLotId?: string
+}
 
 export interface Building {
   id: string
@@ -53,6 +72,8 @@ export interface Lot {
   regime?: Regime
   regimeCheck?: RegimeCheck
   vacantSince?: string
+  usage?: LotUsage
+  vat?: VatConfig
 }
 
 export interface Owner {
@@ -69,6 +90,8 @@ export interface Owner {
   address: string
   nationality: string
   iban: string
+  /** Bailleur assujetti à la TVA (n° de TVA intracommunautaire, préfixe FR à Monaco). */
+  vatNumber?: string
   mandateId: string
   since: string
   hue: number
@@ -152,6 +175,9 @@ export interface Echeance {
   charges: number
   payments: Payment[]
   relanceLevel: number
+  /** TVA facturée, figée à la création de l'échéance (jamais recalculée rétroactivement). */
+  vat?: number
+  vatRate?: number
 }
 
 export interface Expense {

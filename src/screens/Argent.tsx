@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
 import { capitalize, eur, fmtDate, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { BankImportDialog } from '../ui/BankImport'
+import { VatOverview } from '../ui/Vat'
 import { useMetrics } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Area } from '../ui/charts'
@@ -16,7 +17,7 @@ import { Moteur } from './Moteur'
 import { AgencyRevenue, useAgencyRevenue } from './Agence'
 import { Cloture, Comptes, Factures, Rapprochement, Regularisation, Revisions } from './ComptaPlus'
 
-type Vue = 'flux' | 'impayes' | 'echeances' | 'reversements' | 'calculs' | 'honoraires' | 'agence' | 'compta'
+type Vue = 'flux' | 'impayes' | 'echeances' | 'reversements' | 'calculs' | 'tva' | 'honoraires' | 'agence' | 'compta'
 
 export default function Argent() {
   const [params, setParams] = useSearchParams()
@@ -26,6 +27,7 @@ export default function Argent() {
   const bal = useBalances()
   const feed = useStore((s) => s.bankFeed)
   const lastStatement = useStore((s) => s.lastStatement)
+  const vatOn = useStore((s) => s.features.tva)
   const [importing, setImporting] = useState(false)
   const today = feed.reduce((a, t) => a + t.amount, 0) + 9120
   const agency = useAgencyRevenue()
@@ -89,6 +91,7 @@ export default function Argent() {
             { value: 'echeances', label: 'Échéances' },
             { value: 'reversements', label: 'Reversements', count: m.readyVirements },
             { value: 'calculs', label: 'Relevés & calculs' },
+            ...(vatOn ? [{ value: 'tva' as Vue, label: 'TVA' }] : []),
             { value: 'honoraires', label: 'Honoraires' },
             { value: 'agence', label: 'Revenus agence' },
             { value: 'compta', label: 'Comptabilité' },
@@ -103,6 +106,7 @@ export default function Argent() {
         {vue === 'echeances' && <Echeances />}
         {vue === 'reversements' && <Reversements />}
         {vue === 'calculs' && <Moteur />}
+        {vue === 'tva' && vatOn && <VatOverview />}
         {vue === 'honoraires' && <Honoraires />}
         {vue === 'agence' && <AgencyRevenue />}
         {vue === 'compta' && <Compta />}

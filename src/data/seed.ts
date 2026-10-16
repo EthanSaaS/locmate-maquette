@@ -3,6 +3,7 @@
  * Générées de façon déterministe (graine fixe) pour que chaque écran
  * affiche exactement les mêmes chiffres à chaque chargement.
  */
+import { vatInvoiced } from '../lib/vat'
 import type { Correction, OpeningBalance,
   Building,
   Quartier,
@@ -19,6 +20,7 @@ import type { Correction, OpeningBalance,
   Relance,
   Reversement,
   Tenant,
+  VatConfig,
 } from './types'
 
 export const TODAY = '2026-10-15'
@@ -547,6 +549,58 @@ export const recentProtected = (() => {
   for (let i = echeances.length - 1; i >= 0; i--) if (echeances[i].leaseId === l.id && echeances[i].period < '2026-10') echeances.splice(i, 1)
   return l.lotId
 })()
+
+// ── Locaux non résidentiels : démonstration du moteur TVA ─────────
+{
+  const davin = lotById('port-4B').ownerId
+  owners.find((o) => o.id === davin)!.vatNumber = 'FR 00 000000000 (démo)'
+  const sciOwner = lotById('charles-1B').ownerId
+  const pro: { lot: Partial<Lot> & { id: string; buildingId: string }; vat: VatConfig; tenant: Partial<Tenant>; start: string; months: number; pay: 'full' | 'partial' | 'none' }[] = [
+    {
+      lot: { id: 'port-RDC', buildingId: 'b-port', number: 'RDC', floor: 0, type: 'Bureau', usage: 'professionnel', rooms: 3, surface: 120, ownerId: davin, rent: 9500, charges: 600, view: 'Port', annexes: [] },
+      vat: { regime: 'option', rate: 20, optionSince: '2024-01-01', charges: 'suit_loyer', exigibilite: 'encaissement', status: 'confirme', basis: 'Option du bailleur pour la TVA, lettre du 12 décembre 2023', by: 'Camille Rinaldi', at: '2024-01-03' },
+      tenant: { civility: 'M.', firstName: 'Julien', lastName: 'Ricci', profession: 'Gérant', employer: 'Azur Conseil SAM (fictive)', email: 'julien.ricci@exemple.com' },
+      start: '2024-01-01',
+      months: 108,
+      pay: 'partial',
+    },
+    {
+      lot: { id: 'port-P12', buildingId: 'b-port', number: 'P12', floor: -1, type: 'Parking', usage: 'parking', rooms: 0, surface: 13, ownerId: davin, rent: 350, charges: 0, view: 'Ville', annexes: [] },
+      vat: { regime: 'taxable', rate: 20, charges: 'suit_loyer', exigibilite: 'encaissement', status: 'confirme', basis: 'Parking loué seul, sans logement associé', by: 'Camille Rinaldi', at: '2025-03-02' },
+      tenant: { civility: 'Mme', firstName: 'Laura', lastName: 'Monti', profession: 'Architecte', employer: 'Atelier (fictif)', email: 'laura.monti@exemple.com' },
+      start: '2025-03-01',
+      months: 12,
+      pay: 'none',
+    },
+    {
+      lot: { id: 'charles-RDC', buildingId: 'b-charles', number: 'RDC', floor: 0, type: 'Bureau', usage: 'professionnel', rooms: 2, surface: 64, ownerId: sciOwner, rent: 4200, charges: 260, view: 'Ville', annexes: [] },
+      vat: { regime: 'exonere', rate: 20, charges: 'suit_loyer', exigibilite: 'encaissement', status: 'confirme', basis: 'Local professionnel, pas d’option du bailleur', by: 'Camille Rinaldi', at: '2025-06-10' },
+      tenant: { civility: 'Mme', firstName: 'Ingrid', lastName: 'Weber', profession: 'Avocate', employer: 'Cabinet (fictif)', email: 'ingrid.weber@exemple.com' },
+      start: '2025-07-01',
+      months: 72,
+      pay: 'full',
+    },
+  ]
+  for (const p of pro) {
+    const lot: Lot = { number: '', floor: 0, type: 'Bureau', rooms: 0, surface: 0, ownerId: '', tenantId: null, leaseId: null, rent: 0, charges: 0, status: 'loue', annexes: [], view: 'Ville', seed: 1, regime: 'libre', regimeCheck: { status: 'confirme', basis: 'Local non affecté à l’habitation : hors lois n° 1.235 et n° 887', by: 'Camille Rinaldi', at: '2026-05-04' }, ...p.lot, vat: p.vat }
+    lots.push(lot)
+    const t = makeTenant(lot.id, { insuranceExpiry: '2027-04-30', ...p.tenant })
+    const lease: Lease = { id: `l${++leaseCounter}`, ref: `BC-${p.start.slice(0, 4)}-${String(200 + leaseCounter).padStart(4, '0')}`, lotId: lot.id, tenantId: t.id, ownerId: lot.ownerId, regime: 'libre', start: p.start, end: addMonths(p.start, p.months), months: p.months, rent: lot.rent, charges: lot.charges, deposit: lot.rent * 3, paymentDay: 1, indexation: 'annuelle', status: 'actif' }
+    while (lease.end <= TODAY) lease.end = addMonths(lease.end, p.months)
+    leases.push(lease)
+    lot.tenantId = t.id
+    lot.leaseId = lease.id
+    for (const per of periods) {
+      if (per < lease.start.slice(0, 7)) continue
+      const vat = vatInvoiced(lease.rent, lease.charges, p.vat)
+      const e: Echeance = { id: `e-${lease.id}-${per}`, leaseId: lease.id, lotId: lot.id, tenantId: t.id, period: per, due: `${per}-01`, rent: lease.rent, charges: lease.charges, payments: [], relanceLevel: 0, vat: vat || undefined, vatRate: vat ? p.vat.rate : undefined }
+      const ttc = lease.rent + lease.charges + vat
+      if (per !== PERIOD || p.pay === 'full') e.payments.push({ date: `${per}-0${per === PERIOD ? 3 : 2}`, amount: ttc, mode: 'Virement' })
+      else if (p.pay === 'partial') e.payments.push({ date: '2026-10-05', amount: 6000, mode: 'Virement' })
+      echeances.push(e)
+    }
+  }
+}
 
 // ── Dépenses imputées (octobre) ───────────────────────────────────
 export const expenses: Expense[] = [

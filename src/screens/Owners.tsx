@@ -11,6 +11,7 @@ import { lotStatusMeta, revStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
 import { Avatar, Button, Pills, Status } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
+import { OwnerVatSummary } from '../ui/Vat'
 
 export function Owners() {
   const m = useMetrics()
@@ -113,6 +114,10 @@ export function Owner() {
           <div className="num mt-2 text-[30px] font-bold tracking-[-0.03em]">{pct(mandate.rate, mandate.rate % 1 ? 1 : 0)}</div>
           <div className="text-[12.5px] text-muted">TTC · sur loyers encaissés</div>
         </div>
+      </div>
+
+      <div className="mt-5">
+        <OwnerVatSummary ownerId={owner.id} />
       </div>
 
       <h2 className="mt-12 mb-4 text-[17px] font-bold">Ses biens</h2>

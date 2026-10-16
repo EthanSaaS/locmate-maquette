@@ -9,6 +9,7 @@ import { useStore } from '../store/store'
 import { Button, Input, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { LeaseDoc, type LeaseDocData } from '../ui/LeaseDoc'
 import { LeasePrintPreview } from '../ui/LeasePrint'
+import { USAGE_LABEL, isTaxable, usageOf, vatOf } from '../lib/vat'
 
 const OCR = [
   { key: 'lastName', label: 'Nom', value: 'MARCHESI' },
@@ -64,6 +65,7 @@ export default function BailFlow() {
   const [clauses, setClauses] = useState<string[]>([])
   const [send, setSend] = useState<'idle' | 'run' | 'done'>('idle')
   const [print, setPrint] = useState(false)
+  const vatOn = useStore((s) => s.features.tva)
   const [sendStep, setSendStep] = useState(0)
   const [ref, setRef] = useState('')
 
@@ -338,6 +340,14 @@ export default function BailFlow() {
                       <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
                     </Lbl>
                   </div>
+                  {vatOn && (
+                    <div className="flex items-center gap-2 rounded-2xl bg-mist px-4 py-3 text-[13px] text-body">
+                      <span className="font-semibold">TVA</span>
+                      <span className="text-muted">·</span>
+                      {isTaxable(vatOf(lot)) ? `${vatOf(lot).rate} % en sus du loyer` : `Exonérée · ${USAGE_LABEL[usageOf(lot)].toLowerCase()}`}
+                      <span className="ml-auto text-[12px] text-faint">Modifiable dans la fiche du bien</span>
+                    </div>
+                  )}
                   <Choice t="Durée" value={months} set={setMonths} opts={regime && regime !== 'libre' ? [72] : [12, 24, 36]} fmt={(v) => `${v / 12} an${v > 12 ? 's' : ''}`} />
                   {regime && regime !== 'libre' && <p className="-mt-2 text-[12px] text-muted">Six ans · {regime === 'protege' ? 'loi n° 1.235, art. 11' : 'loi n° 887, art. 3'} (paramètre du référentiel).</p>}
                   <Choice t="Dépôt de garantie" value={depositM} set={setDepositM} opts={[1, 2, 3]} fmt={(v) => `${v} mois`} />

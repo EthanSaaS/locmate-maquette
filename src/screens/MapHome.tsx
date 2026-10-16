@@ -472,6 +472,7 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
               <Status tone={s === 'paye' ? 'ok' : s === 'partiel' ? 'warn' : s === 'retard' ? 'crit' : 'neutral'}>{s === 'paye' ? `Payé le ${fmtDayMonth(e.payments[e.payments.length - 1].date)}` : s === 'partiel' ? 'Partiel' : s === 'retard' ? 'En retard' : 'À venir'}</Status>
             </div>
             <div className="num mt-2 text-[22px] font-bold tracking-[-0.02em]">{eur(totalOf(e))}</div>
+            {!!e.vat && <div className="text-[12px] text-muted">dont TVA {e.vatRate} % : {eur(e.vat, true)} · due par le propriétaire</div>}
             {canMoneyLot && <div className="mt-3 space-y-1.5 border-t border-line pt-3 text-[13px]">
               <Row k="Encaissé (part loyer)" v={eur(st.rentPart, true)} />
               <Row k={`Honoraires ${pct(st.rate, st.rate % 1 ? 1 : 0)}`} v={`− ${eur(st.commission, true)}`} />
