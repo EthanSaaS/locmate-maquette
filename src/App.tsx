@@ -1,0 +1,82 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useStore } from './store/store'
+import { Palette, Shell, Toaster } from './ui/Shell'
+import Login from './screens/Login'
+import MapHome from './screens/MapHome'
+import Argent from './screens/Argent'
+import Biens from './screens/Biens'
+import Bien from './screens/Bien'
+import Relocation from './screens/Relocation'
+import Interventions from './screens/Interventions'
+import Conformite from './screens/Conformite'
+import Messages from './screens/Messages'
+import Rapports from './screens/Rapports'
+import { Owner, Owners } from './screens/Owners'
+import BailFlow from './screens/BailFlow'
+import Portal from './screens/Portal'
+import TenantApp from './screens/TenantApp'
+import NewProperty from './screens/NewProperty'
+import Import from './screens/Import'
+import Settings from './screens/Settings'
+import { TenantSheet } from './screens/sheets'
+import Signup from './screens/Signup'
+import Onboarding from './screens/Onboarding'
+import AgencyMobile from './screens/AgencyMobile'
+import { Guard } from './ui/Guard'
+
+export default function App() {
+  const loggedIn = useStore((s) => s.loggedIn)
+  const authView = useStore((s) => s.authView)
+  const onboarded = useStore((s) => s.onboarded)
+  if (!loggedIn)
+    return (
+      <div className="h-full overflow-y-auto">
+        {authView === 'signup' ? <Signup /> : <Login />}
+        <Toaster />
+      </div>
+    )
+  if (!onboarded)
+    return (
+      <div className="h-full overflow-y-auto">
+        <Onboarding />
+        <Toaster />
+      </div>
+    )
+  return (
+    <>
+      <Routes>
+        <Route path="/bail" element={<Full><BailFlow /></Full>} />
+        <Route path="/import" element={<Full><Import /></Full>} />
+        <Route path="/nouveau-bien" element={<Full><NewProperty /></Full>} />
+        <Route path="/espace/:id" element={<Full><Portal /></Full>} />
+        <Route path="/app-locataire" element={<Full><TenantApp /></Full>} />
+        <Route path="/app-locataire/:id" element={<Full><TenantApp /></Full>} />
+        <Route path="/mobile" element={<Full><AgencyMobile /></Full>} />
+        <Route element={<Shell />}>
+          <Route index element={<MapHome />} />
+          <Route path="argent" element={<Guard perm="argent"><Argent /></Guard>} />
+          <Route path="rapports" element={<Guard perm="argent"><Rapports /></Guard>} />
+          <Route path="biens" element={<Biens />} />
+          <Route path="biens/:id" element={<Bien />} />
+          <Route path="encaissements" element={<Navigate to="/argent" replace />} />
+          <Route path="proprietaires" element={<Guard perm="argent"><Owners /></Guard>} />
+          <Route path="proprietaires/:id" element={<Guard perm="argent"><Owner /></Guard>} />
+          <Route path="comptabilite" element={<Navigate to="/argent?vue=compta" replace />} />
+          <Route path="relocation" element={<Relocation />} />
+          <Route path="interventions" element={<Interventions />} />
+          <Route path="conformite" element={<Conformite />} />
+          <Route path="messages" element={<Guard perm="messages"><Messages /></Guard>} />
+          <Route path="parametres" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+      <Palette />
+      <TenantSheet />
+      <Toaster />
+    </>
+  )
+}
+
+function Full({ children }: { children: React.ReactNode }) {
+  return <div className="h-full overflow-y-auto bg-mist">{children}</div>
+}

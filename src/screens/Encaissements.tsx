@@ -1,0 +1,381 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowRight, Check, FileText, Landmark, Link2, Send, ShieldCheck, Upload, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { PERIOD, TODAY } from '../data/seed'
+import type { EcheanceStatus } from '../data/types'
+import { dueOf, paidOf, statusOf, totalOf } from '../lib/finance'
+import { eur, fmtDayMonth, monthLabel, pct } from '../lib/format'
+import { useMetrics } from '../lib/selectors'
+import { echeanceStatusMeta, relanceLevels } from '../lib/status'
+import { useStore } from '../store/store'
+import { Avatar, Bar, Button, Count, Dialog, Pills, Status, cn } from '../ui/kit'
+import { Page } from '../ui/Shell'
+import { RelanceSheet } from './sheets'
+import { BankImportDialog } from '../ui/BankImport'
+
+type Vue = 'flux' | 'echeances' | 'impayes'
+
+export default function Encaissements() {
+  const [params, setParams] = useSearchParams()
+  const vue = (params.get('vue') as Vue) ?? 'flux'
+  const m = useMetrics()
+  return (
+    <Page width={1160}>
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
+        <div>
+          <h1 className="text-[36px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[42px]">Encaissements</h1>
+          <p className="mt-3 max-w-[620px] text-[16px] text-muted">
+            <Count value={m.collected} format={(n) => eur(n)} className="font-semibold text-ink" /> encaissés sur {eur(m.called)} en {monthLabel(PERIOD).split(' ')[0]}. Les virements sont lus dans le relevé bancaire que vous importez, puis rapprochés automatiquement.
+          </p>
+        </div>
+        <BankConnection />
+      </div>
+      <Bar value={m.collectionRate * 100} className="mb-8 h-2" />
+      <div className="mb-8">
+        <Pills
+          value={vue}
+          onChange={(v) => setParams(v === 'flux' ? {} : { vue: v }, { replace: true })}
+          items={[
+            { value: 'flux', label: 'Flux bancaire' },
+            { value: 'echeances', label: 'Échéances', count: m.cur.length },
+            { value: 'impayes', label: 'Impayés', count: m.lateTenants.length },
+          ]}
+        />
+      </div>
+      <motion.div key={vue} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+        {vue === 'flux' && <Flux />}
+        {vue === 'echeances' && <Echeances />}
+        {vue === 'impayes' && <Impayes />}
+      </motion.div>
+    </Page>
+  )
+}
+
+export function BankConnection() {
+  const [open, setOpen] = useState(false)
+  const last = useStore((s) => s.lastStatement)
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <div className="glass flex items-center gap-3 rounded-2xl px-4 py-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-frost text-brand">
+            <Landmark size={16} />
+          </span>
+          <div className="leading-tight">
+            <div className="text-[13px] font-semibold">Compte mandant · Banque démo</div>
+            <div className="text-[12px] text-muted">Dernier relevé importé le {fmtDayMonth(last.date)}</div>
+          </div>
+        </div>
+        <Button icon={<Upload size={16} />} onClick={() => setOpen(true)}>
+          Importer un relevé
+        </Button>
+      </div>
+      <BankImportDialog open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
+function Flux() {
+  const echeances = useStore((s) => s.echeances)
+  const tenants = useStore((s) => s.tenants)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const leases = useStore((s) => s.leases)
+  const feed = useStore((s) => s.bankFeed)
+  const record = useStore((s) => s.recordPayment)
+  const toast = useStore((s) => s.toast)
+  const [unmatched, setUnmatched] = useState(true)
+  const [assign, setAssign] = useState(false)
+  const place = (lotId: string) => {
+    const l = lots.find((x) => x.id === lotId)!
+    return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
+  }
+  const refOf = (lotId: string) => `LM-${(leases.find((l) => l.lotId === lotId)?.ref ?? '').slice(-4)}`
+
+  const rows = useMemo(() => {
+    const seeded = echeances
+      .filter((e) => e.period === PERIOD)
+      .flatMap((e) => e.payments.map((p, i) => ({ id: e.id + i, date: p.date, amount: p.amount, tenantId: e.tenantId, lotId: e.lotId, live: false, mode: p.mode })))
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 14)
+    return [...feed.map((t) => ({ id: t.id, date: TODAY, amount: t.amount, tenantId: t.tenantId, lotId: t.lotId, live: true, mode: 'Virement' as const })), ...seeded]
+  }, [echeances, feed])
+
+  const open = echeances.filter((e) => e.period === PERIOD && dueOf(e) > 0 && e.due <= TODAY)
+  const suggestions = [...open.filter((e) => e.lotId === 'mirabel-3B'), ...open.filter((e) => e.lotId !== 'mirabel-3B' && dueOf(e) < 3000)].slice(0, 3)
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+      <div className="card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-line px-6 py-4">
+          <span className="text-[15px] font-bold">Opérations du compte mandant</span>
+          <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-ok">
+            <span className="h-1.5 w-1.5 rounded-full bg-ok" /> Relevé importé
+          </span>
+        </div>
+        <AnimatePresence>
+          {unmatched && (
+            <motion.div exit={{ opacity: 0, height: 0 }} className="flex flex-wrap items-center gap-4 border-b border-line bg-warn-bg/60 px-6 py-4">
+              <span className="w-14 text-[12.5px] text-muted">14 oct.</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-[12.5px] text-ink">VIR SEPA TRATTORIA DEMO SARL REF 77812</span>
+                <span className="block text-[12.5px] text-warn">Émetteur inconnu, montant partiel · à confirmer</span>
+              </span>
+              <span className="num text-[15px] font-bold">+{eur(1200)}</span>
+              <Button size="sm" variant="brand" icon={<Link2 size={14} />} onClick={() => setAssign(true)}>
+                Affecter
+              </Button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <AnimatePresence initial={false}>
+          {rows.map((r) => {
+            const t = tenants.find((x) => x.id === r.tenantId)!
+            return (
+              <motion.div key={r.id} layout initial={{ opacity: 0, backgroundColor: 'rgba(31,107,255,0.10)' }} animate={{ opacity: 1, backgroundColor: 'rgba(255,255,255,0)' }} transition={{ duration: 1.4 }} className="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3.5 last:border-0">
+                <span className="w-14 text-[12.5px] text-muted">{r.live ? 'À l’instant' : fmtDayMonth(r.date)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-mono text-[12px] text-muted">
+                    {r.mode === 'Prélèvement' ? 'PRLV SEPA' : 'VIR SEPA'} {t.lastName.toUpperCase()} {refOf(r.lotId)}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-2 text-[13.5px]">
+                    <ArrowRight size={13} className="text-faint" />
+                    <span className="font-semibold">
+                      {t.firstName} {t.lastName}
+                    </span>
+                    <span className="text-muted">{place(r.lotId)}</span>
+                  </span>
+                </span>
+                <span className="hidden gap-1.5 md:flex">
+                  <span className="rounded-full bg-mist px-2 py-0.5 text-[11px] font-medium text-muted">Référence</span>
+                  <span className="rounded-full bg-mist px-2 py-0.5 text-[11px] font-medium text-muted">Montant exact</span>
+                </span>
+                <span className="num w-24 text-right text-[15px] font-bold text-ok">+{eur(r.amount)}</span>
+                <Status tone="ok">Rapproché</Status>
+              </motion.div>
+            )
+          })}
+        </AnimatePresence>
+      </div>
+
+      <div className="space-y-5">
+        <div className="card p-6">
+          <div className="text-[13.5px] text-muted">Rapprochés automatiquement</div>
+          <div className="num mt-1 text-[34px] font-bold tracking-[-0.03em]">97 %</div>
+          <div className="text-[13px] text-muted">des virements depuis 3 mois</div>
+        </div>
+        <div className="card p-6">
+          <div className="flex items-center gap-2 text-[15px] font-bold">
+            <ShieldCheck size={17} className="text-brand" /> Comment LocMate rapproche
+          </div>
+          <ol className="mt-4 space-y-3 text-[13.5px] text-body">
+            <li><b className="text-ink">1. La référence</b> unique du bail, indiquée sur chaque avis d’échéance.</li>
+            <li><b className="text-ink">2. Le montant</b> attendu, total ou partiel.</li>
+            <li><b className="text-ink">3. L’émetteur</b>, comparé au nom du locataire ou du garant.</li>
+            <li><b className="text-ink">En cas de doute,</b> rien n’est rapproché sans vous.</li>
+          </ol>
+          <p className="mt-4 text-[12px] text-faint">Relevés au format CAMT.053 ou MT940, récupérés par EBICS ou importés. Règles déterministes, traçables dans le journal.</p>
+        </div>
+      </div>
+
+      <Dialog open={assign} onClose={() => setAssign(false)} width={520}>
+        <h2 className="text-[22px] font-bold tracking-[-0.02em]">Affecter 1 200,00 €</h2>
+        <p className="mt-1.5 font-mono text-[12.5px] text-muted">VIR SEPA TRATTORIA DEMO SARL REF 77812 · 14 oct.</p>
+        <div className="mt-6 text-[13px] font-semibold text-body">Suggestions de LocMate</div>
+        <div className="mt-3 space-y-2">
+          {suggestions.map((e) => {
+            const t = tenants.find((x) => x.id === e.tenantId)!
+            return (
+              <button
+                key={e.id}
+                onClick={() => {
+                  record(e.id, { amount: 1200, date: '2026-10-14', mode: 'Virement' })
+                  setUnmatched(false)
+                  setAssign(false)
+                  toast({ title: '1 200 € affectés', description: `${t.firstName} ${t.lastName} · règle mémorisée pour cet émetteur` })
+                }}
+                className="card card-hover flex w-full items-center gap-3 p-4 text-left"
+              >
+                <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={36} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14.5px] font-semibold">
+                    {t.firstName} {t.lastName}
+                  </span>
+                  <span className="block text-[12.5px] text-muted">
+                    {place(e.lotId)} · reste dû {eur(dueOf(e))}
+                    {e.lotId === 'mirabel-3B' && ' · employeur : Trattoria (fictive)'}
+                  </span>
+                </span>
+                <ArrowRight size={16} className="text-brand" />
+              </button>
+            )
+          })}
+        </div>
+      </Dialog>
+    </div>
+  )
+}
+
+export function Echeances() {
+  const m = useMetrics()
+  const tenants = useStore((s) => s.tenants)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const toast = useStore((s) => s.toast)
+  const sendRelance = useStore((s) => s.sendRelance)
+  const [f, setF] = useState<'tous' | EcheanceStatus>('tous')
+  const [sel, setSel] = useState<string[]>([])
+  const [limit, setLimit] = useState(15)
+  const order = { retard: 0, partiel: 1, a_venir: 2, paye: 3 }
+  const rows = m.cur.filter((e) => f === 'tous' || statusOf(e) === f).sort((a, b) => order[statusOf(a)] - order[statusOf(b)])
+  const count = (s: EcheanceStatus) => m.cur.filter((e) => statusOf(e) === s).length
+  const selected = m.cur.filter((e) => sel.includes(e.id))
+  const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
+
+  return (
+    <>
+      <div className="mb-5">
+        <Pills
+          value={f}
+          onChange={(v) => (setF(v), setSel([]))}
+          items={[
+            { value: 'tous', label: 'Toutes', count: m.cur.length },
+            { value: 'retard', label: 'En retard', count: count('retard') },
+            { value: 'partiel', label: 'Partielles', count: count('partiel') },
+            { value: 'paye', label: 'Payées', count: count('paye') },
+            { value: 'a_venir', label: 'À venir', count: count('a_venir') },
+          ]}
+        />
+      </div>
+      <div className="card overflow-hidden">
+        <div className="hidden grid-cols-[28px_1.3fr_1.2fr_0.7fr_0.7fr_0.8fr] gap-4 border-b border-line px-6 py-3.5 text-[12.5px] font-semibold text-faint md:grid">
+          <input type="checkbox" className="accent-[#1f6bff]" checked={sel.length > 0 && sel.length === rows.slice(0, limit).length} onChange={(e) => setSel(e.target.checked ? rows.slice(0, limit).map((r) => r.id) : [])} />
+          <span>Locataire</span>
+          <span>Bien</span>
+          <span className="text-right">Appelé</span>
+          <span className="text-right">Reçu</span>
+          <span className="text-right">Statut</span>
+        </div>
+        {rows.slice(0, limit).map((e) => {
+          const t = tenants.find((x) => x.id === e.tenantId)!
+          const l = lots.find((x) => x.id === e.lotId)!
+          const s = statusOf(e)
+          const on = sel.includes(e.id)
+          return (
+            <div key={e.id} onClick={() => toggle(e.id)} className={cn('grid cursor-pointer grid-cols-[28px_1fr_auto] items-center gap-4 border-b border-line px-6 py-3.5 last:border-0 md:grid-cols-[28px_1.3fr_1.2fr_0.7fr_0.7fr_0.8fr]', on ? 'bg-frost/60' : 'hover:bg-mist')}>
+              <input type="checkbox" className="accent-[#1f6bff]" checked={on} readOnly />
+              <span className="truncate text-[14.5px] font-semibold">
+                {t.firstName} {t.lastName}
+              </span>
+              <span className="hidden truncate text-[13.5px] text-muted md:block">
+                {buildings.find((b) => b.id === l.buildingId)?.name} · {l.number}
+              </span>
+              <span className="num hidden text-right text-[14px] md:block">{eur(totalOf(e))}</span>
+              <span className="num hidden text-right text-[14px] font-semibold md:block">{eur(paidOf(e))}</span>
+              <span className="text-right">
+                <Status tone={echeanceStatusMeta[s].tone}>{echeanceStatusMeta[s].label}</Status>
+              </span>
+            </div>
+          )
+        })}
+        {rows.length > limit && (
+          <button onClick={() => setLimit(limit + 40)} className="w-full py-4 text-[14px] font-semibold text-brand hover:bg-mist">
+            Afficher plus · {rows.length - limit} restantes
+          </button>
+        )}
+      </div>
+
+      {/* Barre d'actions groupées */}
+      <AnimatePresence>
+        {sel.length > 0 && (
+          <motion.div initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 34 }} className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-navy py-2 pr-2 pl-5 text-white shadow-[var(--shadow-float)]">
+            <span className="text-[14px] font-semibold">{sel.length} sélectionnée{sel.length > 1 ? 's' : ''}</span>
+            <span className="h-5 w-px bg-white/20" />
+            <button onClick={() => (toast({ title: `${selected.filter((e) => statusOf(e) === 'paye').length} quittances envoyées`, description: 'Par e-mail et dans l’espace locataire · simulation' }), setSel([]))} className="flex h-9 items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold hover:bg-white/10">
+              <FileText size={15} /> Quittances
+            </button>
+            <button
+              onClick={() => {
+                const late = selected.filter((e) => dueOf(e) > 0 && e.due <= TODAY)
+                late.forEach((e) => sendRelance({ tenantId: e.tenantId, level: Math.min(3, e.relanceLevel + 1), date: TODAY, subject: relanceLevels[Math.min(2, e.relanceLevel)].label, amount: dueOf(e), channel: 'E-mail' }))
+                toast({ title: `${late.length} relances envoyées`, description: 'Simulation' })
+                setSel([])
+              }}
+              className="flex h-9 items-center gap-2 rounded-full px-3 text-[13.5px] font-semibold hover:bg-white/10"
+            >
+              <Send size={15} /> Relancer
+            </button>
+            <button onClick={() => setSel([])} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10">
+              <X size={16} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  )
+}
+
+export function Impayes() {
+  const echeances = useStore((s) => s.echeances)
+  const tenants = useStore((s) => s.tenants)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const nav = useNavigate()
+  const [relance, setRelance] = useState<string | null>(null)
+  const files = useMemo(() => {
+    const ids = [...new Set(echeances.filter((e) => e.due <= TODAY && statusOf(e) === 'retard').map((e) => e.tenantId))]
+    return ids
+      .map((id) => {
+        const es = echeances.filter((e) => e.tenantId === id && e.due <= TODAY && dueOf(e) > 0)
+        return { t: tenants.find((x) => x.id === id)!, total: es.reduce((a, e) => a + dueOf(e), 0), n: es.length, level: Math.max(0, ...es.map((e) => e.relanceLevel)) }
+      })
+      .sort((a, b) => b.total - a.total)
+  }, [echeances, tenants])
+  const place = (lotId: string) => {
+    const l = lots.find((x) => x.id === lotId)!
+    return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
+  }
+  return (
+    <>
+      <div className="grid gap-4 md:grid-cols-2">
+        {files.map(({ t, total, n, level }) => (
+          <motion.div layout key={t.id} className="card p-6">
+            <div className="flex items-center gap-3.5">
+              <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={44} />
+              <div className="min-w-0 flex-1">
+                <div className="text-[16px] font-semibold">
+                  {t.firstName} {t.lastName}
+                </div>
+                <div className="text-[13px] text-muted">{place(t.lotId!)}</div>
+              </div>
+              <div className="text-right">
+                <div className="num text-[22px] font-bold tracking-[-0.02em] text-crit">{eur(total)}</div>
+                <div className="text-[12.5px] text-muted">{n > 1 ? `${n} échéances` : '1 échéance'}</div>
+              </div>
+            </div>
+            <div className="mt-6 flex gap-1.5">
+              {relanceLevels.map((r, i) => (
+                <div key={r.level} className="flex-1">
+                  <div className={cn('h-1.5 rounded-full', i < level ? 'bg-crit' : 'bg-line')} />
+                  <div className={cn('mt-1.5 text-[11.5px]', i < level ? 'font-semibold text-ink' : 'text-faint')}>{r.label}</div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 flex gap-2">
+              <Button variant="brand" size="sm" icon={<Send size={14} />} onClick={() => setRelance(t.id)} disabled={level >= 3}>
+                {level >= 3 ? 'Toutes les relances envoyées' : relanceLevels[level].label}
+              </Button>
+              {t.lastName === 'Bellandi' && (
+                <Button size="sm" onClick={() => nav('/messages?id=m4')}>
+                  Échéancier demandé
+                </Button>
+              )}
+            </div>
+          </motion.div>
+        ))}
+      </div>
+      <RelanceSheet tenantId={relance} onClose={() => setRelance(null)} />
+    </>
+  )
+}

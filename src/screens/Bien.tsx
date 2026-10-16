@@ -1,0 +1,229 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowLeft, ChevronDown, ChevronRight, FileSignature, FileText } from 'lucide-react'
+import { useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { PERIOD, TODAY, daysBetween } from '../data/seed'
+import { lotStatement } from '../lib/finance'
+import { eur, fmtDate, monthLabel, pct, relDays } from '../lib/format'
+import { useStatementInput } from '../lib/selectors'
+import { lotStatusMeta, regimeMeta } from '../lib/status'
+import { useStore } from '../store/store'
+import { Avatar, Bar, Button, Status, cn } from '../ui/kit'
+import { Page } from '../ui/Shell'
+import { LeaseReviewSheet } from './sheets'
+import { ComplianceList, RegimeCard, ToValidate, useChecklist } from '../ui/Legal'
+
+export default function Bien() {
+  const { id } = useParams()
+  const nav = useNavigate()
+  const lot = useStore((s) => s.lots.find((l) => l.id === id))
+  const b = useStore((s) => s.buildings.find((x) => x.id === lot?.buildingId))
+  const owner = useStore((s) => s.owners.find((o) => o.id === lot?.ownerId))
+  const tenant = useStore((s) => s.tenants.find((t) => t.id === lot?.tenantId))
+  const lease = useStore((s) => s.leases.find((l) => l.id === lot?.leaseId))
+  const mandate = useStore((s) => s.mandates.find((m) => m.ownerId === lot?.ownerId))
+  const events = useStore((s) => s.events)
+  const openTenant = useStore((s) => s.openTenant)
+  const signLease = useStore((s) => s.signLease)
+  const toast = useStore((s) => s.toast)
+  const input = useStatementInput()
+  const [why, setWhy] = useState(false)
+  const [doc, setDoc] = useState(false)
+  const compliance = useChecklist(lot, lease)
+
+  if (!lot || !b || !owner) return <Page>Bien introuvable.</Page>
+  const st = lotStatement(input, lot, PERIOD)
+  const evs = events.filter((e) => e.lotId === lot.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
+  const free = lot.status === 'vacant' || lot.status === 'travaux'
+  const progress = lease ? Math.min(100, Math.max(0, (daysBetween(lease.start, TODAY) / daysBetween(lease.start, lease.end)) * 100)) : 0
+  const month = monthLabel(PERIOD).split(' ')[0]
+
+  return (
+    <Page>
+      <button onClick={() => nav('/biens')} className="mb-6 flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
+        <ArrowLeft size={16} /> Biens
+      </button>
+
+      <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+        <div>
+          <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
+          <h1 className="mt-4 text-[36px] leading-[1.08] font-bold tracking-[-0.03em] md:text-[44px]">
+            {b.name} · {lot.number}
+          </h1>
+          <p className="mt-3 text-[16px] text-muted">
+            {b.address}, {b.quartier} · {lot.type} · {lot.surface} m² · {lot.floor}e étage
+          </p>
+        </div>
+        {free ? (
+          <Button variant="brand" size="lg" icon={<FileSignature size={17} />} onClick={() => nav(`/bail?lot=${lot.id}`)}>
+            Louer ce bien
+          </Button>
+        ) : lease?.status === 'signature' ? (
+          <Button variant="brand" size="lg" onClick={() => (signLease(lease.id), toast({ title: 'Bail signé par toutes les parties', description: 'Simulation · le bien passe au statut « Loué »' }))}>
+            Simuler la signature
+          </Button>
+        ) : null}
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
+        <div className="space-y-5">
+          {/* Ce mois-ci */}
+          {lot.tenantId && st.echeance ? (
+            <section className="card p-7">
+              <div className="text-[14px] font-medium text-muted">Pour le propriétaire en {month}</div>
+              <div className="num mt-2 text-[40px] font-bold tracking-[-0.035em] text-ink">{eur(st.net, true)}</div>
+              <div className="mt-6 space-y-3 text-[15px]">
+                <Row k="Loyer encaissé" v={eur(st.rentPart, true)} />
+                <Row k={`Honoraires de gestion · ${pct(st.rate, st.rate % 1 ? 1 : 0)}`} v={`− ${eur(st.commission, true)}`} />
+                {st.fees.map((f) => (
+                  <Row key={f.label} k={f.label} v={`− ${eur(f.amount, true)}`} />
+                ))}
+                {st.expenses.map((x) => (
+                  <Row key={x.id} k={x.label} v={`− ${eur(x.amount, true)}`} />
+                ))}
+                <div className="flex items-center justify-between border-t border-line pt-3 font-bold">
+                  <span>Net reversé</span>
+                  <span className="num text-brand">{eur(st.net, true)}</span>
+                </div>
+              </div>
+              <button onClick={() => setWhy(!why)} className="mt-5 flex items-center gap-1.5 text-[14px] font-semibold text-brand">
+                Comment ce montant est-il calculé ? <ChevronDown size={16} className={cn('transition-transform', why && 'rotate-180')} />
+              </button>
+              <AnimatePresence>
+                {why && (
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                    <div className="mt-4 space-y-2 rounded-2xl bg-mist p-5 text-[13.5px] leading-relaxed text-body">
+                      <p>
+                        Le locataire a payé <b>{eur(st.collected, true)}</b> le {fmtDate(st.echeance.payments[0]?.date ?? TODAY)}. La part loyer est de <b>{eur(st.rentPart, true)}</b>, les <b>{eur(st.chargesPart, true)}</b> de charges restent sur le compte de charges du bien.
+                      </p>
+                      <p>
+                        Le mandat <b>{mandate?.ref}</b> prévoit {pct(st.rate, 2)} TTC sur le loyer encaissé : {eur(st.base, true)} × {pct(st.rate, 2)} = <b>{eur(st.commission, true)}</b> (dont {eur(st.commissionVAT, true)} de TVA).
+                      </p>
+                      {lease && <p>Le dépôt de garantie de {eur(lease.deposit)} est conservé à part et n’entre jamais dans le reversement.</p>}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </section>
+          ) : (
+            <section className="luminous rounded-[18px] border border-line p-8">
+              <div className="text-[20px] font-bold tracking-[-0.02em]">Ce bien est prêt à être loué.</div>
+              <p className="mt-2 max-w-md text-[15px] text-muted">LocMate connaît déjà le bien, le propriétaire et le mandat. Le bail se prépare en quelques minutes.</p>
+              <Button variant="brand" className="mt-6" icon={<FileSignature size={16} />} onClick={() => nav(`/bail?lot=${lot.id}`)}>
+                Louer ce bien
+              </Button>
+            </section>
+          )}
+
+          {/* Bail */}
+          {lease && (
+            <section className="card p-7">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[17px] font-bold">Bail</h2>
+                <button onClick={() => setDoc(true)} className="flex items-center gap-1.5 text-[14px] font-semibold text-brand">
+                  <FileText size={15} /> Voir le contrat
+                </button>
+              </div>
+              <div className="mt-5 flex justify-between text-[13px] text-muted">
+                <span>{fmtDate(lease.start)}</span>
+                <span>{fmtDate(lease.end)}</span>
+              </div>
+              <Bar value={progress} className="mt-2" />
+              <div className="mt-2 text-[13px] text-muted">Se termine {relDays(lease.end)}</div>
+              <div className="mt-6 grid grid-cols-3 gap-4">
+                <Fact k="Loyer" v={eur(lease.rent)} />
+                <Fact k="Charges" v={eur(lease.charges)} />
+                <Fact k="Dépôt" v={eur(lease.deposit)} />
+              </div>
+              <div className="mt-5 text-[13px] text-muted">
+                {regimeMeta[lease.regime].label} · paiement le {lease.paymentDay} du mois
+              </div>
+            </section>
+          )}
+        </div>
+
+        <div className="space-y-5">
+          <section className="card p-3">
+            <Person label="Propriétaire" name={owner.name} sub={owner.kind === 'societe' ? `Représentée par ${owner.representative}` : owner.email} hue={owner.hue} square={owner.kind === 'societe'} onClick={() => nav(`/proprietaires/${owner.id}`)} />
+            {tenant && <Person label="Locataire" name={`${tenant.firstName} ${tenant.lastName}`} sub={tenant.email} hue={tenant.hue} onClick={() => openTenant(tenant.id)} />}
+          </section>
+
+          <section className="card p-7">
+            <h2 className="text-[17px] font-bold">Le bien</h2>
+            <div className="mt-4 space-y-3 text-[14.5px]">
+              <Row k="Immeuble" v={`${b.name} (${b.built})`} />
+              <Row k="Surface" v={`${lot.surface} m²`} />
+              <Row k="Vue" v={lot.view} />
+              <Row k="Annexes" v={lot.annexes.join(', ') || '—'} />
+            </div>
+          </section>
+
+          <RegimeCard lot={lot} />
+          {(compliance.length > 0 || (lot.regime ?? b.regime) !== 'libre') && (
+            <section className="card p-7">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-[17px] font-bold">Formalités</h2>
+                <ToValidate />
+              </div>
+              <ComplianceList items={compliance} refLabel={`${b.name} · ${lot.number}`} />
+            </section>
+          )}
+
+          {evs.length > 0 && (
+            <section className="card p-7">
+              <h2 className="text-[17px] font-bold">Derniers événements</h2>
+              <div className="mt-4 space-y-4">
+                {evs.map((e) => (
+                  <div key={e.id} className="flex gap-3">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand/60" />
+                    <div>
+                      <div className="text-[14px] text-ink">{e.label}</div>
+                      <div className="text-[12.5px] text-faint">
+                        {fmtDate(e.date)} · {e.actor}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+      <LeaseReviewSheetReadonly open={doc} leaseId={lease?.id ?? null} onClose={() => setDoc(false)} />
+    </Page>
+  )
+}
+
+function LeaseReviewSheetReadonly({ open, leaseId, onClose }: { open: boolean; leaseId: string | null; onClose: () => void }) {
+  return <LeaseReviewSheet leaseId={open ? leaseId : null} onClose={onClose} readonly />
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <span className="text-muted">{k}</span>
+      <span className="num text-right font-medium text-ink">{v}</span>
+    </div>
+  )
+}
+function Fact({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="rounded-2xl bg-mist p-4">
+      <div className="text-[12.5px] text-muted">{k}</div>
+      <div className="num mt-1 text-[17px] font-bold">{v}</div>
+    </div>
+  )
+}
+function Person({ label, name, sub, hue, square, onClick }: { label: string; name: string; sub: string; hue: number; square?: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="group flex w-full items-center gap-3.5 rounded-2xl p-4 text-left hover:bg-frost/50">
+      <Avatar name={name} hue={hue} size={44} square={square} />
+      <div className="min-w-0 flex-1">
+        <div className="text-[12.5px] text-faint">{label}</div>
+        <div className="truncate text-[15px] font-semibold">{name}</div>
+        <div className="truncate text-[13px] text-muted">{sub}</div>
+      </div>
+      <ChevronRight size={18} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
+    </button>
+  )
+}

@@ -1,0 +1,176 @@
+/**
+ * Moteur de calcul de démonstration — déterministe et traçable.
+ * Chaque montant est accompagné de son explication (assiette, taux, règle).
+ * ⚠️ Règles fictives : à valider par un expert-comptable avant toute production.
+ */
+import { TODAY, daysBetween } from '../data/seed'
+import type { Correction, Echeance, EcheanceStatus, Expense, Lease, Lot, Mandate, Reversement } from '../data/types'
+
+export const r2 = (n: number) => Math.round(n * 100) / 100
+
+export const paidOf = (e: Echeance) => e.payments.reduce((s, p) => s + p.amount, 0)
+export const totalOf = (e: Echeance) => e.rent + e.charges
+export const dueOf = (e: Echeance) => r2(totalOf(e) - paidOf(e))
+
+export function statusOf(e: Echeance): EcheanceStatus {
+  const paid = paidOf(e)
+  if (paid >= totalOf(e)) return 'paye'
+  if (paid > 0) return 'partiel'
+  if (e.due > TODAY) return 'a_venir'
+  return 'retard'
+}
+export const daysLate = (e: Echeance) => Math.max(0, daysBetween(e.due, TODAY))
+
+export const baseLabels: Record<Mandate['base'], string> = {
+  hc_encaisse: 'Loyer hors charges encaissé',
+  cc_encaisse: 'Loyer charges comprises encaissé',
+  hc_appele: 'Loyer hors charges appelé',
+}
+
+export interface FeeLine {
+  label: string
+  amount: number
+  detail: string
+}
+
+export interface LotStatement {
+  lot: Lot
+  echeance?: Echeance
+  called: number
+  collected: number
+  rentPart: number
+  chargesPart: number
+  base: number
+  baseLabel: string
+  rate: number
+  commission: number
+  commissionHT: number
+  commissionVAT: number
+  capped: boolean
+  fees: FeeLine[]
+  expenses: Expense[]
+  net: number
+}
+
+export interface StatementInput {
+  lots: Lot[]
+  echeances: Echeance[]
+  expenses: Expense[]
+  mandates: Mandate[]
+  leases: Lease[]
+  reversements: Reversement[]
+  corrections?: Correction[]
+}
+
+export function lotStatement(s: StatementInput, lot: Lot, period: string): LotStatement {
+  const mandate = s.mandates.find((m) => m.ownerId === lot.ownerId)!
+  const e = s.echeances.find((x) => x.lotId === lot.id && x.period === period)
+  const called = e ? totalOf(e) : 0
+  const collected = e ? paidOf(e) : 0
+  // Imputation au prorata loyer / charges (règle paramétrable)
+  const ratio = e && called ? e.rent / called : 1
+  const rentPart = r2(collected * ratio)
+  const chargesPart = r2(collected - rentPart)
+  const base = mandate.base === 'hc_encaisse' ? rentPart : mandate.base === 'cc_encaisse' ? collected : e ? e.rent : 0
+  let commission = r2((base * mandate.rate) / 100)
+  let capped = false
+  if (mandate.cap && commission > mandate.cap) {
+    commission = mandate.cap
+    capped = true
+  }
+  const commissionHT = r2(commission / (1 + mandate.vat / 100))
+  const fees: FeeLine[] = []
+  for (const f of mandate.fees) {
+    if (!e || collected === 0) continue
+    if (f.unit === 'mois_lot') fees.push({ label: f.label, amount: f.amount, detail: `${f.amount} € par lot et par mois` })
+    if (f.unit === 'pct') fees.push({ label: f.label, amount: r2((collected * f.amount) / 100), detail: `${f.amount} % des sommes encaissées` })
+  }
+  const exp = s.expenses.filter((x) => x.lotId === lot.id && x.date.startsWith(period) && x.nature === 'proprietaire')
+  const net = r2(rentPart - commission - fees.reduce((a, b) => a + b.amount, 0) - exp.reduce((a, b) => a + b.amount, 0))
+  return {
+    lot,
+    echeance: e,
+    called,
+    collected,
+    rentPart,
+    chargesPart,
+    base,
+    baseLabel: baseLabels[mandate.base],
+    rate: mandate.rate,
+    commission,
+    commissionHT,
+    commissionVAT: r2(commission - commissionHT),
+    capped,
+    fees,
+    expenses: exp,
+    net,
+  }
+}
+
+export interface OwnerStatement {
+  lines: LotStatement[]
+  called: number
+  collected: number
+  rentCollected: number
+  chargesKept: number
+  commission: number
+  commissionHT: number
+  fees: number
+  expenses: number
+  previousBalance: number
+  adjustments: { label: string; amount: number; correctionId?: string }[]
+  adjustmentsTotal: number
+  depositsHeld: number
+  net: number
+  unpaid: number
+}
+
+export function ownerStatement(s: StatementInput, ownerId: string, period: string): OwnerStatement {
+  const lines = s.lots.filter((l) => l.ownerId === ownerId).map((l) => lotStatement(s, l, period))
+  const rev = s.reversements.find((r) => r.ownerId === ownerId && r.period === period)
+  const sum = (f: (l: LotStatement) => number) => r2(lines.reduce((a, l) => a + f(l), 0))
+  const traced = (s.corrections ?? []).filter((c) => c.ownerId === ownerId && c.period === period)
+  const adjustments = [...(rev?.adjustments ?? []), ...traced.map((c) => ({ label: c.label, amount: c.amount, correctionId: c.id }))]
+  const adjustmentsTotal = r2(adjustments.reduce((a, b) => a + b.amount, 0))
+  const previousBalance = rev?.previousBalance ?? 0
+  const lineNet = sum((l) => l.net)
+  const depositsHeld = r2(
+    s.leases.filter((l) => l.ownerId === ownerId && (l.status === 'actif' || l.status === 'preavis')).reduce((a, l) => a + l.deposit, 0),
+  )
+  return {
+    lines,
+    called: sum((l) => l.called),
+    collected: sum((l) => l.collected),
+    rentCollected: sum((l) => l.rentPart),
+    chargesKept: sum((l) => l.chargesPart),
+    commission: sum((l) => l.commission),
+    commissionHT: sum((l) => l.commissionHT),
+    fees: sum((l) => l.fees.reduce((a, b) => a + b.amount, 0)),
+    expenses: sum((l) => l.expenses.reduce((a, b) => a + b.amount, 0)),
+    previousBalance,
+    adjustments,
+    adjustmentsTotal,
+    depositsHeld,
+    net: r2(lineNet + previousBalance + adjustmentsTotal),
+    unpaid: sum((l) => l.called - l.collected),
+  }
+}
+
+export function tenantBalance(echeances: Echeance[], tenantId: string) {
+  return r2(
+    echeances
+      .filter((e) => e.tenantId === tenantId && e.due <= TODAY)
+      .reduce((a, e) => a + dueOf(e), 0),
+  )
+}
+
+/** Empreinte déterministe d'un calcul : mêmes entrées → même empreinte (vérifiable). */
+export function fingerprint(parts: (string | number)[]) {
+  let h = 2166136261
+  for (const ch of parts.join('|')) {
+    h ^= ch.charCodeAt(0)
+    h = Math.imul(h, 16777619)
+  }
+  const hex = (h >>> 0).toString(16).toUpperCase().padStart(8, '0')
+  return `${hex.slice(0, 4)}-${hex.slice(4)}`
+}

@@ -1,0 +1,205 @@
+@import 'tailwindcss' source(none);
+@source './';
+
+/* ──────────────────────────────────────────────────────────────
+   LocMate — design tokens
+   Univers du logo : verre bleu sur fond lumineux.
+   « Loc » bleu nuit · « Mate » bleu électrique → ciel.
+   Cadre de navigation bleu nuit, zones de travail blanches et aérées.
+   ────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+}
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+
+  --color-night: #070d22;
+  --color-navy: #0b1530;
+  --color-navy-2: #13204a;
+  --color-electric: #0a4fe0;
+  --color-brand: #1f6bff;
+  --color-sky: #2e9bff;
+  --color-ice: #b9d2ff;
+  --color-frost: #eef4ff;
+  --color-mist: #f6f8fd;
+  --color-ink: #0b1530;
+  --color-body: #3b4560;
+  --color-muted: #6b7591;
+  --color-faint: #9aa3ba;
+  --color-line: #e7ebf4;
+  --color-line-strong: #d6dceb;
+  --color-glow: #ffb98a;
+
+  --color-ok: #067647;
+  --color-ok-bg: #ecfdf3;
+  --color-warn: #b54708;
+  --color-warn-bg: #fff6e8;
+  --color-crit: #c0352b;
+  --color-crit-bg: #fef1ef;
+
+  --shadow-card: 0 1px 2px rgba(11, 21, 48, 0.04);
+  --shadow-lift: 0 10px 28px -10px rgba(10, 79, 224, 0.18), 0 2px 4px rgba(11, 21, 48, 0.04);
+  --shadow-float: 0 30px 80px -20px rgba(11, 21, 48, 0.28);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-navy);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.005em;
+}
+
+::selection {
+  background: #cfe0ff;
+}
+
+button {
+  cursor: pointer;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Univers de marque ─────────────────────────────────────────── */
+
+/* Cadre de navigation : bleu nuit, lumière qui remonte du bas */
+.frame {
+  background:
+    radial-gradient(90% 55% at 0% 100%, rgba(31, 107, 255, 0.32) 0%, transparent 60%),
+    radial-gradient(60% 40% at 100% 0%, rgba(46, 155, 255, 0.12) 0%, transparent 60%),
+    linear-gradient(180deg, #0b1530 0%, #070d22 100%);
+}
+
+/* Zone lumineuse : reprend la lumière du logo (bleu glacier + touche chaude) */
+.luminous {
+  background:
+    radial-gradient(55% 70% at 88% 18%, rgba(46, 155, 255, 0.2) 0%, transparent 62%),
+    radial-gradient(40% 50% at 74% 96%, rgba(255, 185, 138, 0.16) 0%, transparent 60%),
+    radial-gradient(70% 90% at 10% 0%, rgba(185, 210, 255, 0.42) 0%, transparent 60%),
+    linear-gradient(180deg, #f7faff 0%, #eef4ff 72%, #f6f8fd 100%);
+}
+
+.wordmark-mate {
+  background: linear-gradient(90deg, #0a4fe0 0%, #1f6bff 45%, #2e9bff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.btn-brand {
+  background: linear-gradient(180deg, #2a74ff 0%, #0a4fe0 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 6px 16px -6px rgba(10, 79, 224, 0.55);
+}
+.btn-brand:hover {
+  background: linear-gradient(180deg, #3a80ff 0%, #1458ea 100%);
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 1px 2px rgba(11, 21, 48, 0.04), 0 20px 50px -24px rgba(10, 79, 224, 0.25);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.card {
+  background: #fff;
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+}
+.card-hover {
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.card-hover:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-lift);
+  border-color: #c3d6fb;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #d6dceb transparent;
+}
+
+@keyframes scan {
+  0% {
+    transform: translateY(-20%);
+  }
+  100% {
+    transform: translateY(900%);
+  }
+}
+
+@keyframes flash {
+  0% {
+    background: rgba(31, 107, 255, 0.22);
+  }
+  100% {
+    background: rgba(31, 107, 255, 0.06);
+  }
+}
+.flash {
+  animation: flash 1.2s ease-out;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.05);
+  }
+}
+.breathe {
+  animation: breathe 5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+[cmdk-item][data-selected='true'] {
+  background: var(--color-frost);
+}
+[cmdk-group-heading] {
+  padding: 12px 14px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-faint);
+}
+
+/* Fondu des bords des visuels du logo (fond clair intégré à l'image) */
+.fade-edges {
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 62%, transparent 100%);
+}
+
+/* Panneaux posés sur la carte : verre plus dense pour la lisibilité */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 1);
+  box-shadow: 0 1px 2px rgba(11, 21, 48, 0.04), 0 30px 70px -30px rgba(10, 79, 224, 0.4);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+}

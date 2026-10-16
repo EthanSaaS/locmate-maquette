@@ -1,0 +1,639 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { MessageCircle, Send, ArrowLeft, Bell, Camera, Check, ChevronRight, Download, Droplets, FileText, Flame, HelpCircle, Home, KeyRound, ListChecks, Microwave, ShieldCheck, Sparkles, Upload, Wrench, X, Zap } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import type { Ticket } from '../data/extra'
+import { PERIOD, TODAY } from '../data/seed'
+import { paidOf, totalOf } from '../lib/finance'
+import { eur, fmtDate, fmtDayMonth } from '../lib/format'
+import { useStore } from '../store/store'
+import { Avatar, Spinner, Symbol, Wordmark, cn } from '../ui/kit'
+
+type Tab = 'accueil' | 'messages' | 'demandes' | 'documents'
+
+export default function TenantApp() {
+  const { id } = useParams()
+  const nav = useNavigate()
+  const tenants = useStore((s) => s.tenants)
+  const lots = useStore((s) => s.lots)
+  const tenant = tenants.find((t) => t.id === id) ?? tenants.find((t) => t.lastName === 'Lindqvist')!
+  const showcase = tenants.filter((t) => t.lotId && ['helios-5B', 'cap-2A', 'aurore-1A', 'mirabel-3B'].includes(t.lotId))
+  return (
+    <div className="luminous relative min-h-full overflow-hidden">
+      <div className="relative mx-auto flex min-h-full max-w-[1160px] items-center justify-center gap-20 md:px-10 md:py-10">
+        <div className="hidden max-w-[400px] lg:block">
+          <button onClick={() => nav(-1)} className="mb-12 flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
+            <ArrowLeft size={16} /> Retour à l’outil de l’agence
+          </button>
+          <div className="flex items-center gap-2.5">
+            <Symbol size={40} />
+            <Wordmark className="text-[24px]" />
+          </div>
+          <h1 className="mt-8 text-[44px] leading-[1.05] font-bold tracking-[-0.035em]">L’espace locataire.</h1>
+          <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-[12.5px] font-semibold text-electric shadow-sm">Site en ligne · sans téléchargement · V1 bis</div>
+          <p className="mt-4 text-[17px] leading-relaxed text-muted">Accessible depuis un simple lien envoyé par l’agence, sur téléphone ou ordinateur. Le locataire signale un problème en quelques gestes. Ses réponses orientent vers le bon type d’intervenant et le degré d’urgence, et l’agence est prévenue instantanément.</p>
+          <div className="mt-8 space-y-3 text-[15px] text-body">
+            {['Signalement guidé, avec photo', 'Premiers gestes pour limiter les dégâts', 'Suivi de la demande, mis à jour par l’agence', 'Quittances et documents toujours disponibles'].map((t) => (
+              <div key={t} className="flex items-center gap-3">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-frost text-brand">
+                  <Check size={13} strokeWidth={3} />
+                </span>
+                {t}
+              </div>
+            ))}
+          </div>
+          <div className="mt-10">
+            <div className="mb-2 text-[12.5px] text-faint">Voir l’espace de</div>
+            <div className="flex flex-wrap gap-2">
+              {showcase.map((t) => (
+                <button key={t.id} onClick={() => nav(`/app-locataire/${t.id}`, { replace: true })} className={cn('rounded-full border px-3.5 py-1.5 text-[13px] font-semibold', t.id === tenant.id ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body')}>
+                  {t.firstName} {t.lastName}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="relative w-full md:w-[390px]">
+          <div className="pointer-events-none absolute -inset-10 hidden rounded-full bg-sky/20 blur-3xl md:block" />
+          <div className="relative overflow-hidden bg-mist md:h-[820px] md:rounded-[56px] md:border-[10px] md:border-white md:shadow-[0_40px_100px_-30px_rgba(10,79,224,0.45),0_0_0_1px_rgba(11,21,48,0.06)]">
+            <div className="absolute top-3 left-1/2 z-40 hidden h-[28px] w-[104px] -translate-x-1/2 rounded-full bg-navy md:block" />
+            <Phone key={tenant.id} tenantId={tenant.id} lotId={tenant.lotId!} />
+          </div>
+        </div>
+      </div>
+      {lots.length < 0 && null}
+    </div>
+  )
+}
+
+function Phone({ tenantId, lotId }: { tenantId: string; lotId: string }) {
+  const [tab, setTab] = useState<Tab>('accueil')
+  const [report, setReport] = useState(false)
+  const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
+  return (
+    <div className="relative flex h-full min-h-[100dvh] flex-col md:min-h-0">
+      <div className="flex shrink-0 items-center justify-between px-6 pt-5 pb-2 md:pt-12">
+        <span className="flex items-center gap-2">
+          <Symbol size={26} glow={false} />
+          <Wordmark className="text-[16px]" />
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm">
+            <Bell size={15} />
+          </span>
+          <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={36} />
+        </span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-28">
+        <AnimatePresence mode="wait">
+          <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+            {tab === 'accueil' && <HomeTab tenantId={tenantId} lotId={lotId} onReport={() => setReport(true)} onTab={setTab} />}
+            {tab === 'messages' && <Chat tenantId={tenantId} />}
+            {tab === 'demandes' && <Requests lotId={lotId} onReport={() => setReport(true)} />}
+            {tab === 'documents' && <Docs tenantId={tenantId} />}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-line bg-white/90 px-4 pt-2.5 pb-7 backdrop-blur-xl md:absolute md:rounded-b-[46px]">
+        {(
+          [
+            ['accueil', 'Accueil', Home],
+            ['messages', 'Messages', MessageCircle],
+            ['demandes', 'Demandes', ListChecks],
+            ['documents', 'Compte', FileText],
+          ] as const
+        ).map(([k, l, Icon]) => (
+          <button key={k} onClick={() => setTab(k)} className={cn('relative flex w-20 flex-col items-center gap-1 text-[11px] font-semibold', tab === k ? 'text-brand' : 'text-faint')}>
+            <Icon size={21} strokeWidth={1.9} />
+            {l}
+          </button>
+        ))}
+      </nav>
+      <AnimatePresence>{report && <ReportFlow tenantId={tenantId} lotId={lotId} onClose={(sent) => (setReport(false), sent && setTab('demandes'))} />}</AnimatePresence>
+    </div>
+  )
+}
+
+const stageLabel: Record<Ticket['stage'], string> = {
+  nouveau: 'Envoyée à votre agence',
+  pris: 'Prise en compte par votre agence',
+  devis: 'Devis en cours',
+  en_cours: 'Intervention en cours',
+  termine: 'Terminée',
+}
+
+function HomeTab({ tenantId, lotId, onReport, onTab }: { tenantId: string; lotId: string; onReport: () => void; onTab: (t: Tab) => void }) {
+  const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
+  const lot = useStore((s) => s.lots.find((l) => l.id === lotId))!
+  const b = useStore((s) => s.buildings.find((x) => x.id === lot.buildingId))!
+  const e = useStore((s) => s.echeances.find((x) => x.lotId === lotId && x.period === PERIOD))
+  const allTickets = useStore((s) => s.tickets)
+  const tickets = allTickets.filter((x) => x.lotId === lotId && x.stage !== 'termine')
+  const paid = e ? paidOf(e) >= totalOf(e) : false
+  return (
+    <div>
+      <div className="pt-4 pb-6">
+        <div className="text-[14px] text-muted">Bonjour {t.firstName},</div>
+        <div className="mt-1 text-[24px] leading-tight font-bold tracking-[-0.025em]">{b.name} · {lot.number}</div>
+      </div>
+      <div className="relative overflow-hidden rounded-[26px] bg-navy p-6 text-white">
+        <div className="pointer-events-none absolute -top-16 -right-12 h-52 w-52 rounded-full bg-brand/55 blur-3xl" />
+        <div className="relative">
+          <div className="text-[13px] text-white/60">Loyer d’octobre</div>
+          <div className="num mt-1 text-[32px] font-bold tracking-[-0.03em]">{e ? eur(totalOf(e)) : '—'}</div>
+          <div className={cn('mt-1 flex items-center gap-1.5 text-[13px] font-semibold', paid ? 'text-[#86efac]' : 'text-[#fca5a5]')}>
+            {paid ? <Check size={14} strokeWidth={3} /> : <X size={14} strokeWidth={3} />}
+            {paid
+              ? `Payé le ${fmtDayMonth(e!.payments[e!.payments.length - 1].date)} · quittance disponible`
+              : e && paidOf(e) > 0
+                ? `Reste ${eur(totalOf(e) - paidOf(e))} à régler`
+                : 'En attente de paiement'}
+          </div>
+          {e && !paid && paidOf(e) > 0 && <div className="mt-1 text-[12.5px] text-white/60">{eur(paidOf(e))} reçus le {fmtDayMonth(e.payments[e.payments.length - 1].date)} · reçu de paiement partiel disponible</div>}
+          <div className="mt-5 flex items-center justify-between rounded-2xl bg-white/10 px-4 py-3 text-[13px]">
+            <span className="text-white/70">Prochaine échéance</span>
+            <span className="font-semibold">1er novembre</span>
+          </div>
+        </div>
+      </div>
+
+      <button onClick={onReport} className="mt-4 flex w-full items-center gap-4 rounded-[24px] bg-white p-5 text-left shadow-[0_14px_34px_-18px_rgba(10,79,224,0.45)]">
+        <span className="btn-brand flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
+          <Wrench size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-bold">Un problème dans le logement ?</span>
+          <span className="block text-[13px] text-muted">Fuite, panne, serrure… prévenez votre agence.</span>
+        </span>
+        <ChevronRight size={18} className="text-faint" />
+      </button>
+
+      {tickets.length > 0 && (
+        <>
+          <div className="mt-8 mb-3 flex items-center justify-between">
+            <span className="text-[16px] font-bold">En cours</span>
+            <button onClick={() => onTab('demandes')} className="text-[13px] font-semibold text-brand">
+              Tout voir
+            </button>
+          </div>
+          {tickets.map((x) => (
+            <div key={x.id} className="mb-2.5 rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
+              <div className="text-[14.5px] font-semibold">{x.title}</div>
+              <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-brand">
+                <span className="h-1.5 w-1.5 rounded-full bg-brand" /> {stageLabel[x.stage]}
+                {x.stage === 'en_cours' && x.slot ? ` · ${fmtDate(x.slot.slice(0, 10))}` : ''}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+
+      <div className="mt-8 mb-3 text-[16px] font-bold">Votre immeuble</div>
+      <div className="rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
+        <div className="text-[14px] font-semibold">Coupure d’eau programmée</div>
+        <div className="mt-0.5 text-[12.5px] text-muted">Jeudi 23 octobre, de 9 h à 11 h · travaux du syndic</div>
+      </div>
+      <div className="mt-2.5 flex items-center gap-3 rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
+        <ShieldCheck size={18} className="text-ok" />
+        <div className="text-[13px]">
+          <div className="font-semibold">Assurance habitation à jour</div>
+          <div className="text-muted">Valable jusqu’au {fmtDate(t.insuranceExpiry)}</div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Requests({ lotId, onReport }: { lotId: string; onReport: () => void }) {
+  const allTickets = useStore((s) => s.tickets)
+  const tickets = allTickets.filter((x) => x.lotId === lotId)
+  const order: Ticket['stage'][] = ['nouveau', 'pris', 'devis', 'en_cours', 'termine']
+  return (
+    <div className="pt-4">
+      <div className="mb-5 flex items-center justify-between">
+        <div className="text-[24px] font-bold tracking-[-0.025em]">Mes demandes</div>
+        <button onClick={onReport} className="btn-brand rounded-full px-4 py-2 text-[13px] font-semibold text-white">
+          Signaler
+        </button>
+      </div>
+      {tickets.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[14px] text-muted">Aucune demande pour le moment.</div>}
+      <div className="space-y-3">
+        {tickets.map((x) => {
+          const idx = order.indexOf(x.stage)
+          return (
+            <div key={x.id} className="rounded-[22px] bg-white p-5 shadow-[var(--shadow-card)]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-[15px] font-semibold">{x.title}</div>
+                <span className="text-[11.5px] text-faint">{fmtDayMonth(x.reported)}</span>
+              </div>
+              <div className="mt-4 flex gap-1">
+                {order.map((st, i) => (
+                  <div key={st} className={cn('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
+                ))}
+              </div>
+              <div className="mt-2 text-[13px] font-semibold text-brand">
+                {stageLabel[x.stage]}
+                {x.stage === 'en_cours' && x.slot ? ` · ${fmtDate(x.slot.slice(0, 10))}` : ''}
+              </div>
+              <div className="mt-1 text-[12.5px] text-muted">{x.log[x.log.length - 1]?.label}</div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function Docs({ tenantId }: { tenantId: string }) {
+  const toast = useStore((s) => s.toast)
+  const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
+  const lease = useStore((s) => s.leases.find((l) => l.tenantId === tenantId && l.status !== 'termine'))
+  const all = useStore((s) => s.echeances)
+  const rows = all.filter((e) => e.tenantId === tenantId).sort((a, b) => b.period.localeCompare(a.period))
+  const balance = rows.filter((e) => e.due <= TODAY).reduce((a, e) => a + totalOf(e) - paidOf(e), 0)
+  const notice = lease ? { libre: 'Selon les conditions prévues au bail', protege: 'À tout moment, avec un préavis de 3 mois (loi n° 1.235, art. 13)', loi887: 'Résiliable chaque année à votre initiative (loi n° 887, art. 3)' }[lease.regime] : ''
+  return (
+    <div className="pt-4">
+      <div className="mb-5 text-[24px] font-bold tracking-[-0.025em]">Mon compte</div>
+      <div className={cn('rounded-[24px] p-5 text-white', balance > 0 ? 'bg-gradient-to-br from-[#e5484d] to-[#c0352b]' : 'bg-gradient-to-br from-[#2a74ff] to-[#0a4fe0]')}>
+        <div className="text-[13px] text-white/70">Mon solde</div>
+        <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">{balance > 0 ? `${eur(balance, true)} à régler` : 'À jour'}</div>
+        <div className="mt-1 text-[12.5px] text-white/70">Mis à jour à chaque règlement reçu par l’agence</div>
+      </div>
+
+      {lease && (
+        <div className="mt-4 rounded-[20px] bg-white p-5 shadow-[var(--shadow-card)]">
+          <div className="text-[13px] text-faint">Mon bail · {lease.ref}</div>
+          <div className="mt-1 text-[15px] font-semibold">
+            Du {fmtDate(lease.start)} au {fmtDate(lease.end)}
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            {[
+              ['Loyer', eur(lease.rent)],
+              ['Charges', eur(lease.charges)],
+              ['Dépôt', eur(lease.deposit)],
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-mist py-2">
+                <div className="text-[11px] text-faint">{k}</div>
+                <div className="num text-[13.5px] font-bold">{v}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 text-[12.5px] leading-relaxed text-muted">
+            <b className="text-body">Donner congé :</b> {notice}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-6 mb-2 text-[15px] font-bold">Paiements et quittances</div>
+      <div className="space-y-2">
+        {rows.map((e) => {
+          const paid = paidOf(e)
+          const full = paid >= totalOf(e)
+          const kind = full ? 'Quittance' : paid > 0 ? 'Reçu de paiement partiel' : 'Avis d’échéance'
+          return (
+            <button key={e.id} onClick={() => toast({ title: `${kind} téléchargé`, description: `${fmtDate(e.due)} · simulation` })} className="flex w-full items-center gap-3 rounded-[18px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]">
+              <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', full ? 'bg-ok' : paid > 0 ? 'bg-warn' : e.due > TODAY ? 'bg-ice' : 'bg-crit')} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold capitalize">{new Date(e.period + '-01').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</span>
+                <span className="block text-[12px] text-muted">
+                  {full ? `Payé · ${eur(paid)}` : paid > 0 ? `Payé ${eur(paid)} sur ${eur(totalOf(e))}` : e.due > TODAY ? `À régler le ${fmtDayMonth(e.due)}` : `En attente · ${eur(totalOf(e))}`}
+                </span>
+              </span>
+              <span className="text-[11.5px] font-semibold text-brand">{kind.split(' ')[0]}</span>
+              <Download size={15} className="text-faint" />
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="mt-6 mb-2 text-[15px] font-bold">Documents</div>
+      <button onClick={() => toast({ title: 'Attestation reçue par l’agence', description: 'Lue automatiquement · valable jusqu’en 2027 · simulation' })} className="mb-2.5 flex w-full items-center gap-3 rounded-[20px] border-2 border-dashed border-ice bg-white/70 px-5 py-4 text-left">
+        <Upload size={18} className="text-brand" />
+        <span className="text-[14px] font-semibold">Déposer mon attestation d’assurance</span>
+      </button>
+      <div className="space-y-2.5">
+        {['Contrat de location', 'État des lieux d’entrée', `Attestation d’assurance · expire le ${fmtDate(t.insuranceExpiry)}`].map((d) => (
+          <button key={d} onClick={() => toast({ title: 'Document téléchargé', description: d })} className="flex w-full items-center gap-3.5 rounded-[20px] bg-white px-5 py-4 text-left shadow-[var(--shadow-card)]">
+            <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-frost text-[10px] font-bold text-brand">PDF</span>
+            <span className="flex-1 text-[14px] font-semibold">{d}</span>
+            <Download size={17} className="text-faint" />
+          </button>
+        ))}
+      </div>
+      <p className="mt-5 flex items-start gap-2 text-[11.5px] leading-relaxed text-faint">
+        <ShieldCheck size={13} className="mt-0.5 shrink-0" /> Vous ne voyez que votre logement, vos paiements et vos documents. Les données du propriétaire et des autres locataires ne sont jamais accessibles.
+      </p>
+    </div>
+  )
+}
+
+// ── Signalement guidé ─────────────────────────────────────────────
+type Cat = 'fuite' | 'chauffage' | 'electricite' | 'serrure' | 'electromenager' | 'autre'
+const CATS: { key: Cat; label: string; icon: ReactNode; trade: string; category: Ticket['category'] }[] = [
+  { key: 'fuite', label: 'Fuite d’eau', icon: <Droplets size={22} />, trade: 'Plombier', category: 'Plomberie' },
+  { key: 'chauffage', label: 'Chauffage, eau chaude', icon: <Flame size={22} />, trade: 'Chauffagiste', category: 'Chauffage' },
+  { key: 'electricite', label: 'Électricité', icon: <Zap size={22} />, trade: 'Électricien', category: 'Électricité' },
+  { key: 'serrure', label: 'Porte, serrure', icon: <KeyRound size={22} />, trade: 'Serrurier', category: 'Serrurerie' },
+  { key: 'electromenager', label: 'Électroménager', icon: <Microwave size={22} />, trade: 'Technicien électroménager', category: 'Électroménager' },
+  { key: 'autre', label: 'Autre chose', icon: <HelpCircle size={22} />, trade: 'Votre gestionnaire', category: 'Menuiserie' },
+]
+const QUESTIONS: Record<Cat, { q: string; a: string[]; urgent?: string[] }[]> = {
+  fuite: [
+    { q: 'Où se situe la fuite ?', a: ['Salle de bains', 'Cuisine', 'WC', 'Au plafond'] },
+    { q: 'L’eau coule-t-elle en continu ?', a: ['Oui, en continu', 'Goutte à goutte'], urgent: ['Oui, en continu'] },
+  ],
+  chauffage: [
+    { q: 'Quel est le problème ?', a: ['Plus de chauffage', 'Plus d’eau chaude', 'Les deux'], urgent: ['Les deux'] },
+    { q: 'Un code erreur s’affiche-t-il ?', a: ['Oui', 'Non', 'Je ne sais pas'] },
+  ],
+  electricite: [
+    { q: 'Que se passe-t-il ?', a: ['Prise ou interrupteur', 'Plus de courant dans une pièce', 'Plus de courant du tout'], urgent: ['Plus de courant du tout'] },
+    { q: 'Odeur de brûlé ou étincelles ?', a: ['Oui', 'Non'], urgent: ['Oui'] },
+  ],
+  serrure: [
+    { q: 'Quel est le problème ?', a: ['La clé tourne mal', 'La porte ne ferme plus', 'Clé perdue'], urgent: ['La porte ne ferme plus'] },
+    { q: 'Êtes-vous bloqué(e) dehors ?', a: ['Oui', 'Non'], urgent: ['Oui'] },
+  ],
+  electromenager: [
+    { q: 'Quel appareil ?', a: ['Four ou plaques', 'Lave-linge', 'Réfrigérateur', 'Hotte'] },
+    { q: 'Était-il fourni avec le logement ?', a: ['Oui', 'Non', 'Je ne sais pas'] },
+  ],
+  autre: [
+    { q: 'Où se situe le problème ?', a: ['Dans le logement', 'Parties communes', 'Cave ou parking'] },
+    { q: 'Est-ce gênant au quotidien ?', a: ['Oui, beaucoup', 'Un peu'] },
+  ],
+}
+const TIPS: Record<Cat, string[]> = {
+  fuite: ['Coupez l’arrivée d’eau (robinet sous l’évier ou compteur général)', 'Placez un récipient et épongez pour protéger le sol', 'Prévenez votre voisin du dessous si l’eau traverse'],
+  chauffage: ['Vérifiez que le disjoncteur de la chaudière est enclenché', 'Notez le code erreur affiché si possible', 'Ne démontez pas l’appareil'],
+  electricite: ['N’utilisez plus la prise ou l’appareil concerné', 'Coupez le disjoncteur de la pièce', 'En cas d’odeur de brûlé persistante, appelez les secours'],
+  serrure: ['Ne forcez pas la serrure', 'Si vous êtes dehors, l’agence peut organiser une ouverture', 'Gardez votre téléphone à portée de main'],
+  electromenager: ['Débranchez l’appareil', 'Ne tentez pas de réparation vous-même', 'Retrouvez la notice si vous l’avez'],
+  autre: ['Décrivez le problème le plus précisément possible', 'Ajoutez une photo, cela accélère le traitement'],
+}
+
+function ReportFlow({ tenantId, lotId, onClose }: { tenantId: string; lotId: string; onClose: (sent: boolean) => void }) {
+  const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
+  const lot = useStore((s) => s.lots.find((l) => l.id === lotId))!
+  const b = useStore((s) => s.buildings.find((x) => x.id === lot.buildingId))!
+  const addTicket = useStore((s) => s.addTicket)
+  const post = useStore((s) => s.postMessage)
+  const addEvent = useStore((s) => s.addEvent)
+  const toast = useStore((s) => s.toast)
+  const [step, setStep] = useState(0)
+  const [cat, setCat] = useState<Cat | null>(null)
+  const [answers, setAnswers] = useState<string[]>([])
+  const [photo, setPhoto] = useState(false)
+  const [slot, setSlot] = useState('')
+  const [ref, setRef] = useState('')
+  const c = CATS.find((x) => x.key === cat)
+  const qs = cat ? QUESTIONS[cat] : []
+  const urgent = cat ? qs.some((q, i) => q.urgent?.includes(answers[i])) || cat === 'fuite' && answers[1] === 'Oui, en continu' : false
+  const title = c ? (cat === 'fuite' ? `Fuite d’eau · ${answers[0]?.toLowerCase() ?? ''}` : cat === 'chauffage' ? answers[0] ?? c.label : cat === 'electricite' ? (answers[0] ?? c.label) : `${c.label} · ${answers[0]?.toLowerCase() ?? ''}`) : ''
+
+  const send = () => {
+    const id = `i${Date.now() % 100000}`
+    setRef(`INT-${id.slice(1)}`)
+    addTicket({
+      id,
+      lotId,
+      title,
+      category: c!.category,
+      urgency: urgent ? 'urgent' : 'normal',
+      stage: 'nouveau',
+      reportedBy: 'Locataire (espace en ligne)',
+      reported: TODAY,
+      description: `${qs.map((q, i) => `${q.q} ${answers[i]}`).join(' · ')}${photo ? ' · photo jointe' : ''} · disponibilités : ${slot}`,
+      log: [
+        { date: TODAY, label: `Signalé par ${t.firstName} ${t.lastName} depuis son espace en ligne` },
+        { date: TODAY, label: `Orientation : ${c!.trade.toLowerCase()}, ${urgent ? 'signalé urgent' : 'non urgent'}` },
+      ],
+    })
+    addEvent({ date: TODAY, lotId, tenantId, kind: 'travaux', label: `Signalement depuis l’espace locataire : ${title}`, actor: `${t.firstName} ${t.lastName}` })
+    post(tenantId, 'locataire', { from: 'contact', type: 'incident', text: `${qs.map((q, i) => answers[i]).join(' · ')}${photo ? ' · photo jointe' : ''} · disponible : ${slot}`, date: TODAY, at: 'À l’instant', meta: { ticketId: id } })
+    setStep(5)
+    setTimeout(() => toast({ title: `Nouveau signalement${urgent ? ' urgent' : ''}`, description: `${t.firstName} ${t.lastName} · ${b.name} ${lot.number} · ${c!.trade}`, action: { label: 'Ouvrir', to: `/interventions?id=${id}` } }), 900)
+  }
+
+  const next = () => setStep(step + 1)
+  return (
+    <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 300, damping: 34 }} className="absolute inset-0 z-30 flex flex-col bg-mist md:rounded-[46px]">
+      <div className="flex shrink-0 items-center gap-3 px-6 pt-5 pb-3 md:pt-12">
+        <button onClick={() => (step > 0 && step < 5 ? setStep(step - 1) : onClose(step === 5))} className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm">
+          {step > 0 && step < 5 ? <ArrowLeft size={16} /> : <X size={16} />}
+        </button>
+        <div className="flex flex-1 gap-1">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span key={i} className={cn('h-1 flex-1 rounded-full transition-colors', i <= step ? 'bg-brand' : 'bg-ice')} />
+          ))}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-8">
+        <AnimatePresence mode="wait">
+          <motion.div key={step} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
+            {step === 0 && (
+              <>
+                <H t="Que se passe-t-il ?" s="Choisissez ce qui ressemble le plus à votre problème." />
+                <div className="grid grid-cols-2 gap-3">
+                  {CATS.map((x) => (
+                    <button key={x.key} onClick={() => (setCat(x.key), setAnswers([]), next())} className="flex flex-col items-start gap-3 rounded-[22px] bg-white p-4 text-left shadow-[var(--shadow-card)] active:scale-[0.98]">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-frost text-brand">{x.icon}</span>
+                      <span className="text-[14px] leading-tight font-semibold">{x.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {step === 1 && cat && (
+              <>
+                <H t={c!.label} s="Deux questions pour orienter la bonne personne." />
+                {qs.map((q, i) => (
+                  <div key={q.q} className="mb-6">
+                    <div className="mb-3 text-[15px] font-semibold">{q.q}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {q.a.map((a) => (
+                        <button key={a} onClick={() => setAnswers((x) => Object.assign([...x], { [i]: a }))} className={cn('rounded-full border px-4 py-2.5 text-[13.5px] font-semibold transition', answers[i] === a ? 'border-brand bg-brand text-white' : 'border-line bg-white text-body')}>
+                          {a}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <Primary disabled={answers.filter(Boolean).length < qs.length} onClick={next}>
+                  Continuer
+                </Primary>
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <H t="Ajoutez une photo" s="Elle aide votre agence à comprendre la situation." />
+                {photo ? (
+                  <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="relative aspect-[4/3] overflow-hidden rounded-[24px] bg-gradient-to-br from-[#c9d9f2] via-[#e7eef9] to-[#a9bfe0]">
+                    <div className="absolute inset-0 flex items-center justify-center text-brand/60">{c?.icon}</div>
+                    <div className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[12px] font-semibold">photo_signalement.jpg</div>
+                    <button onClick={() => setPhoto(false)} className="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90">
+                      <X size={14} />
+                    </button>
+                  </motion.div>
+                ) : (
+                  <button onClick={() => setPhoto(true)} className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[24px] border-2 border-dashed border-ice bg-white/70">
+                    <span className="btn-brand flex h-14 w-14 items-center justify-center rounded-full text-white">
+                      <Camera size={22} />
+                    </span>
+                    <span className="text-[14.5px] font-semibold">Prendre une photo</span>
+                    <span className="text-[12px] text-muted">Démo : une image fictive est utilisée</span>
+                  </button>
+                )}
+                <div className="mt-6">
+                  <Primary onClick={next}>{photo ? 'Continuer' : 'Passer cette étape'}</Primary>
+                </div>
+              </>
+            )}
+            {step === 3 && c && <Diagnosis cat={cat!} trade={c.trade} urgent={urgent} onNext={next} />}
+            {step === 4 && (
+              <>
+                <H t="Quand êtes-vous disponible ?" s="Votre agence vous confirmera le rendez-vous." />
+                <div className="space-y-2.5">
+                  {[urgent ? 'Aujourd’hui, dès que possible' : 'Aujourd’hui, 14 h – 18 h', 'Demain, 8 h – 12 h', 'Demain, 14 h – 18 h', 'Accès possible en mon absence (clé à l’agence)'].map((s) => (
+                    <button key={s} onClick={() => setSlot(s)} className={cn('flex w-full items-center justify-between rounded-[20px] border bg-white px-5 py-4 text-left text-[14px] font-semibold transition', slot === s ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.15)]' : 'border-white')}>
+                      {s}
+                      {slot === s && <Check size={17} className="text-brand" strokeWidth={3} />}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-6">
+                  <Primary disabled={!slot} onClick={send}>
+                    Envoyer à mon agence
+                  </Primary>
+                </div>
+              </>
+            )}
+            {step === 5 && (
+              <div className="flex flex-col items-center pt-10 text-center">
+                <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} className="btn-brand flex h-20 w-20 items-center justify-center rounded-full text-white">
+                  <Check size={34} strokeWidth={2.6} />
+                </motion.div>
+                <div className="mt-6 text-[22px] font-bold tracking-[-0.02em]">C’est envoyé.</div>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-muted">
+                  Maison Albane a reçu votre demande {ref}. Votre gestionnaire revient vers vous{urgent ? ' en priorité' : ''}.
+                </p>
+                <div className="mt-6 w-full rounded-[20px] bg-white p-4 text-left text-[13.5px] shadow-[var(--shadow-card)]">
+                  <div className="font-semibold">{title}</div>
+                  <div className="mt-0.5 text-muted">
+                    {c?.trade} · {urgent ? 'urgent' : 'non urgent'} · {slot}
+                  </div>
+                </div>
+                <div className="mt-6 w-full">
+                  <Primary onClick={() => onClose(true)}>Suivre ma demande</Primary>
+                </div>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </motion.div>
+  )
+}
+
+function Diagnosis({ cat, trade, urgent, onNext }: { cat: Cat; trade: string; urgent: boolean; onNext: () => void }) {
+  const [ready, setReady] = useState(false)
+  useState(() => {
+    setTimeout(() => setReady(true), 1300)
+  })
+  if (!ready)
+    return (
+      <div className="flex flex-col items-center pt-20 text-center">
+        <motion.div animate={{ scale: [1, 1.08, 1] }} transition={{ duration: 1.2, repeat: Infinity }}>
+          <Symbol size={70} />
+        </motion.div>
+        <div className="mt-6 flex items-center gap-2 text-[15px] font-semibold">
+          <Spinner className="text-brand" /> Préparation de votre demande…
+        </div>
+      </div>
+    )
+  return (
+    <>
+      <div className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
+        <Sparkles size={14} /> Orientation
+      </div>
+      <div className="rounded-[24px] bg-white p-5 shadow-[0_14px_34px_-18px_rgba(10,79,224,0.45)]">
+        <div className="text-[13px] text-muted">Type d’intervenant probable</div>
+        <div className="mt-0.5 text-[22px] font-bold tracking-[-0.02em]">{trade}</div>
+        <div className={cn('mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-bold', urgent ? 'bg-crit-bg text-crit' : 'bg-frost text-electric')}>
+          <span className={cn('h-1.5 w-1.5 rounded-full', urgent ? 'bg-crit' : 'bg-brand')} />
+          {urgent ? 'Signalé comme urgent' : 'Non urgent'}
+        </div>
+      </div>
+      <div className="mt-5 mb-3 text-[15px] font-semibold">À faire maintenant</div>
+      <div className="space-y-2">
+        {TIPS[cat].map((tip, i) => (
+          <motion.div key={tip} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.1 }} className="flex items-start gap-3 rounded-[18px] bg-white px-4 py-3 text-[13.5px] shadow-[var(--shadow-card)]">
+            <span className="num flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-frost text-[12px] font-bold text-brand">{i + 1}</span>
+            {tip}
+          </motion.div>
+        ))}
+      </div>
+      <p className="mt-4 text-[12px] leading-relaxed text-faint">Indication basée sur vos réponses. Votre agence décide de l’intervention et de sa prise en charge selon le bail.</p>
+      <div className="mt-5">
+        <Primary onClick={onNext}>Continuer</Primary>
+      </div>
+    </>
+  )
+}
+
+function H({ t, s }: { t: string; s: string }) {
+  return (
+    <div className="mb-6">
+      <div className="text-[24px] leading-tight font-bold tracking-[-0.025em]">{t}</div>
+      <div className="mt-1.5 text-[14px] text-muted">{s}</div>
+    </div>
+  )
+}
+function Primary({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button disabled={disabled} onClick={onClick} className="btn-brand h-13 w-full rounded-full py-3.5 text-[15px] font-semibold text-white disabled:opacity-40">
+      {children}
+    </button>
+  )
+}
+
+function Chat({ tenantId }: { tenantId: string }) {
+  const thread = useStore((s) => s.threads.find((t) => t.id === `th-${tenantId}`))
+  const post = useStore((s) => s.postMessage)
+  const [text, setText] = useState('')
+  const msgs = thread?.messages ?? []
+  const send = () => {
+    if (!text.trim()) return
+    post(tenantId, 'locataire', { from: 'contact', text: text.trim(), date: TODAY, at: 'À l’instant' })
+    setText('')
+  }
+  return (
+    <div className="flex flex-col pt-4">
+      <div className="mb-1 text-[24px] font-bold tracking-[-0.025em]">Messages</div>
+      <div className="mb-5 text-[13px] text-muted">Votre agence · Maison Albane</div>
+      <div className="space-y-2.5">
+        {msgs.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[14px] text-muted">Écrivez à votre agence, elle vous répond ici.</div>}
+        {msgs.map((m) => {
+          const mine = m.from === 'contact'
+          return (
+            <div key={m.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
+              <div className={cn('max-w-[82%] rounded-[20px] px-4 py-2.5 text-[13.5px] leading-relaxed', mine ? 'btn-brand rounded-br-md text-white' : m.type === 'relance' ? 'rounded-bl-md border border-warn/20 bg-warn-bg' : 'rounded-bl-md bg-white shadow-[var(--shadow-card)]')}>
+                {m.type === 'incident' && <div className="mb-1 flex items-center gap-1 text-[11.5px] font-semibold text-white/80"><Wrench size={11} /> Signalement</div>}
+                {m.type === 'document' ? <span className="flex items-center gap-2"><FileText size={14} className="text-brand" /> {m.meta?.doc}</span> : m.text}
+                <div className={cn('mt-1 text-right text-[10.5px]', mine ? 'text-white/70' : 'text-faint')}>{m.at.split(' · ').pop()}</div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <div className="sticky bottom-0 mt-5 flex items-end gap-2 bg-mist pt-2 pb-1">
+        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Écrire à mon agence…" className="h-11 flex-1 rounded-full bg-white px-4 text-[14px] shadow-[var(--shadow-card)] outline-none" />
+        <button onClick={send} className="btn-brand flex h-11 w-11 items-center justify-center rounded-full text-white">
+          <Send size={16} />
+        </button>
+      </div>
+    </div>
+  )
+}

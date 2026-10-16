@@ -1,0 +1,216 @@
+import { motion } from 'motion/react'
+import { ArrowRight, Check, CreditCard, Minus, RotateCcw, UserPlus, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { PERM_LABELS, PLANS, ROLES, type Perm, type Role } from '../data/team'
+import { useMe, usePerm, useStore } from '../store/store'
+import { Avatar, Button, Dialog, Field, Input, Select, Status, cn } from '../ui/kit'
+import { Page, PageHead } from '../ui/Shell'
+
+export default function Settings() {
+  const nav = useNavigate()
+  const automations = useStore((s) => s.automations)
+  const toggle = useStore((s) => s.toggleAutomation)
+  const reset = useStore((s) => s.resetDemo)
+  const toast = useStore((s) => s.toast)
+  return (
+    <Page width={880}>
+      <PageHead title="Paramètres" subtitle="Votre agence, votre équipe, et ce que LocMate fait seul." />
+
+      <AgencyCard />
+      <Team />
+
+      <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-[22px] border border-line p-7 text-left">
+        <span>
+          <span className="block text-[18px] font-bold tracking-[-0.01em]">Importer vos données depuis LOCKimmo</span>
+          <span className="mt-1 block text-[14.5px] text-muted">Propriétaires, biens, baux et soldes en quelques minutes, sans ressaisie.</span>
+        </span>
+        <span className="btn-brand flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white">
+          <ArrowRight size={18} />
+        </span>
+      </button>
+
+      <h2 className="mt-12 mb-4 text-[17px] font-bold">Automatisations</h2>
+      <div className="card divide-y divide-line">
+        {automations.map((a) => (
+          <div key={a.id} className="flex items-center gap-5 px-6 py-5">
+            <div className="min-w-0 flex-1">
+              <div className="text-[15px] font-semibold">{a.label}</div>
+              <div className="mt-0.5 text-[13.5px] text-muted">{a.description}</div>
+            </div>
+            <span className={cn('hidden shrink-0 text-[12.5px] font-semibold sm:block', a.mode === 'auto' ? 'text-faint' : 'text-brand')}>{a.mode === 'auto' ? 'Automatique' : 'Avec votre accord'}</span>
+            <button onClick={() => toggle(a.id)} role="switch" aria-checked={a.enabled} className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', a.enabled ? 'bg-brand' : 'bg-line-strong')}>
+              <motion.span className="absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow" animate={{ x: a.enabled ? 20 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <h2 className="mt-12 mb-4 text-[17px] font-bold">Démonstration</h2>
+      <div className="card flex flex-wrap items-center justify-between gap-4 p-6">
+        <div className="text-[14.5px] text-muted">Remettre toutes les données fictives dans leur état de départ.</div>
+        <Button icon={<RotateCcw size={16} />} onClick={() => (reset(), toast({ title: 'Démo réinitialisée' }))}>
+          Réinitialiser
+        </Button>
+      </div>
+    </Page>
+  )
+}
+
+function AgencyCard() {
+  const a = useStore((s) => s.agency)
+  const plan = PLANS[a.plan]
+  return (
+    <div className="mb-12 grid gap-4 md:grid-cols-[1.4fr_1fr]">
+      <div className="card p-6">
+        <div className="text-[12.5px] font-semibold text-brand">Agence</div>
+        <div className="mt-1 text-[20px] font-bold tracking-[-0.02em]">{a.name}</div>
+        <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[13.5px]">
+          {[
+            ['Raison sociale', `${a.legal}`],
+            ['Adresse', a.address],
+            ['Carte professionnelle', a.carte],
+            ['Immatriculation', a.rci],
+            ['Compte mandant', `${a.bank} · ${a.mandantIban.slice(0, 9)}…`],
+            ['Garantie', a.guarantee],
+          ].map(([k, v]) => (
+            <div key={k} className="min-w-0">
+              <div className="text-[12px] text-faint">{k}</div>
+              <div className="truncate font-medium">{v}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="luminous rounded-[18px] border border-line p-6">
+        <div className="flex items-center gap-2 text-[12.5px] font-semibold text-brand">
+          <CreditCard size={14} /> Abonnement
+        </div>
+        <div className="mt-1 text-[20px] font-bold">Formule {plan.label}</div>
+        <div className="num mt-1 text-[14px] text-muted">
+          {plan.price} € HT / mois · {plan.lots}
+        </div>
+        <div className="mt-4 text-[12.5px] text-muted">Prochaine facture le 1er novembre 2026 · prélèvement SEPA (simulation)</div>
+      </div>
+    </div>
+  )
+}
+
+function Team() {
+  const team = useStore((s) => s.team)
+  const setRole = useStore((s) => s.setMemberRole)
+  const remove = useStore((s) => s.removeMember)
+  const toast = useStore((s) => s.toast)
+  const me = useMe()
+  const canManage = usePerm('equipe')
+  const [invite, setInvite] = useState(false)
+  const [params] = useSearchParams()
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (params.get('section') === 'equipe') setTimeout(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200)
+  }, [params])
+  return (
+    <div ref={ref} className="mb-12 scroll-mt-28">
+      <div className="mb-4 flex items-end justify-between gap-4">
+        <div>
+          <h2 className="text-[17px] font-bold">Équipe et accès</h2>
+          <p className="mt-0.5 text-[13.5px] text-muted">Chaque compte voit ce dont il a besoin. Les associés voient tout.</p>
+        </div>
+        {canManage && (
+          <Button variant="brand" icon={<UserPlus size={16} />} onClick={() => setInvite(true)}>
+            Inviter
+          </Button>
+        )}
+      </div>
+      <div className="card divide-y divide-line">
+        {team.map((m) => (
+          <div key={m.id} className="flex items-center gap-4 px-5 py-4">
+            <Avatar name={m.name} hue={m.hue} size={40} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-[15px] font-semibold">
+                {m.name}
+                {m.id === me.id && <span className="text-[12px] font-medium text-faint">vous</span>}
+                {m.status === 'invite' && <Status tone="warn">Invitation envoyée</Status>}
+              </div>
+              <div className="truncate text-[13px] text-muted">{m.email}</div>
+            </div>
+            {canManage && m.id !== me.id ? (
+              <>
+                <Select value={m.role} onChange={(e) => (setRole(m.id, e.target.value as Role), toast({ title: 'Rôle modifié', description: `${m.name} · ${ROLES[e.target.value as Role].label}` }))} className="!h-10 !w-[210px] !text-[13.5px]">
+                  {(Object.keys(ROLES) as Role[]).map((r) => (
+                    <option key={r} value={r}>
+                      {ROLES[r].label}
+                    </option>
+                  ))}
+                </Select>
+                <button onClick={() => (remove(m.id), toast({ title: 'Accès retiré', description: m.name }))} title="Retirer l’accès" className="flex h-9 w-9 items-center justify-center rounded-full text-faint hover:bg-crit-bg hover:text-crit">
+                  <X size={16} />
+                </button>
+              </>
+            ) : (
+              <span className="text-[13px] font-semibold text-body">{ROLES[m.role].label}</span>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="card mt-4 overflow-hidden">
+        <div className="grid grid-cols-[1.6fr_repeat(3,1fr)] border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted">
+          <span>Ce que chaque rôle voit</span>
+          {(Object.keys(ROLES) as Role[]).map((r) => (
+            <span key={r} className="text-center">
+              {ROLES[r].short}
+            </span>
+          ))}
+        </div>
+        {(Object.keys(PERM_LABELS) as Perm[]).map((p) => (
+          <div key={p} className="grid grid-cols-[1.6fr_repeat(3,1fr)] items-center border-b border-line px-5 py-3 text-[13.5px] last:border-0">
+            <span>{PERM_LABELS[p]}</span>
+            {(Object.keys(ROLES) as Role[]).map((r) => (
+              <span key={r} className="flex justify-center">
+                {ROLES[r].perms[p] ? <Check size={16} strokeWidth={3} className="text-brand" /> : p === 'gestion' && r === 'comptable' ? <span className="text-[12px] text-muted">Lecture</span> : <Minus size={16} className="text-line-strong" />}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+      <InviteDialog open={invite} onClose={() => setInvite(false)} />
+    </div>
+  )
+}
+
+function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const inviteMember = useStore((s) => s.inviteMember)
+  const toast = useStore((s) => s.toast)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<Role>('gestionnaire')
+  useEffect(() => {
+    if (open) (setName(''), setEmail(''), setRole('gestionnaire'))
+  }, [open])
+  const ok = name.trim().length > 1 && /.+@.+\..+/.test(email)
+  return (
+    <Dialog open={open} onClose={onClose} width={500}>
+      <h2 className="text-[22px] font-bold tracking-[-0.02em]">Inviter un membre</h2>
+      <p className="mt-1.5 text-[14px] text-muted">Il reçoit un lien pour créer son mot de passe. Vous pourrez changer son rôle à tout moment.</p>
+      <div className="mt-5 space-y-4">
+        <Field label="Nom et prénom">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Sophie Martin" />
+        </Field>
+        <Field label="Adresse e-mail">
+          <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="sophie.martin@votre-agence.mc" />
+        </Field>
+        <div className="space-y-2">
+          {(Object.keys(ROLES) as Role[]).map((r) => (
+            <button key={r} onClick={() => setRole(r)} className={cn('w-full rounded-2xl border p-4 text-left transition', role === r ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-line-strong')}>
+              <div className="text-[14.5px] font-semibold">{ROLES[r].label}</div>
+              <div className="text-[13px] text-muted">{ROLES[r].description}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+      <Button variant="brand" className="mt-6 w-full" disabled={!ok} onClick={() => (inviteMember({ name: name.trim(), email: email.trim(), role }), toast({ title: 'Invitation envoyée', description: `${name} · ${ROLES[role].label} · simulation` }), onClose())}>
+        Envoyer l’invitation
+      </Button>
+    </Dialog>
+  )
+}

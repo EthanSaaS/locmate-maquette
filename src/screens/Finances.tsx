@@ -1,0 +1,415 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, Send } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { PERIOD, TODAY } from '../data/seed'
+import type { Owner } from '../data/types'
+import { dueOf, paidOf, statusOf, totalOf, type OwnerStatement } from '../lib/finance'
+import { capitalize, eur, fmtDate, fmtDayMonth, monthLabel, pct } from '../lib/format'
+import { useMetrics } from '../lib/selectors'
+import { echeanceStatusMeta, revStatusMeta } from '../lib/status'
+import { useStore } from '../store/store'
+import { Avatar, Bar, Button, Count, Dialog, Input, Pills, Sheet, Spinner, Status, cn } from '../ui/kit'
+import { Page } from '../ui/Shell'
+import { RelanceSheet } from './sheets'
+
+export default function Finances() {
+  const [params, setParams] = useSearchParams()
+  const vue = params.get('vue') === 'reversements' ? 'reversements' : 'loyers'
+  return (
+    <Page>
+      <div className="mb-10">
+        <Pills value={vue} onChange={(v) => setParams(v === 'loyers' ? {} : { vue: v }, { replace: true })} items={[{ value: 'loyers', label: 'Loyers' }, { value: 'reversements', label: 'Reversements' }]} />
+      </div>
+      <motion.div key={vue} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+        {vue === 'loyers' ? <Loyers /> : <Reversements />}
+      </motion.div>
+    </Page>
+  )
+}
+
+// ── Loyers ────────────────────────────────────────────────────────
+function Loyers() {
+  const m = useMetrics()
+  const echeances = useStore((s) => s.echeances)
+  const tenants = useStore((s) => s.tenants)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const [relance, setRelance] = useState<string | null>(null)
+  const [pay, setPay] = useState<string | null>(null)
+  const [all, setAll] = useState(false)
+  const month = monthLabel(PERIOD).split(' ')[0]
+  const place = (lotId: string) => {
+    const l = lots.find((x) => x.id === lotId)!
+    return `${buildings.find((b) => b.id === l.buildingId)!.name} · ${l.number}`
+  }
+
+  const late = useMemo(() => {
+    const ids = [...new Set(echeances.filter((e) => e.due <= TODAY && statusOf(e) === 'retard').map((e) => e.tenantId))]
+    return ids.map((id) => {
+      const es = echeances.filter((e) => e.tenantId === id && e.due <= TODAY && dueOf(e) > 0)
+      return { t: tenants.find((x) => x.id === id)!, total: es.reduce((a, e) => a + dueOf(e), 0), n: es.length }
+    }).sort((a, b) => b.total - a.total)
+  }, [echeances, tenants])
+  const partial = m.cur.filter((e) => statusOf(e) === 'partiel')
+  const rows = [...m.cur].sort((a, b) => ({ retard: 0, partiel: 1, a_venir: 2, paye: 3 })[statusOf(a)] - ({ retard: 0, partiel: 1, a_venir: 2, paye: 3 })[statusOf(b)])
+
+  return (
+    <>
+      <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[40px]">
+        {capitalize(month)} : {pct(m.collectionRate * 100, 0)} des loyers encaissés.
+      </h1>
+      <p className="mt-3 text-[16px] text-muted">
+        <Count value={m.collected} format={(n) => eur(n)} className="font-semibold text-ink" /> reçus sur {eur(m.called)}. {late.length} locataires en retard, {partial.length} paiements partiels.
+      </p>
+      <Bar value={m.collectionRate * 100} className="mt-6 h-2.5" />
+
+      {late.length > 0 && (
+        <>
+          <h2 className="mt-12 mb-4 text-[17px] font-bold">En retard</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {late.map(({ t, total, n }) => (
+              <motion.div layout key={t.id} className="card flex flex-col p-5">
+                <div className="flex items-center gap-3">
+                  <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={38} />
+                  <div className="min-w-0">
+                    <div className="truncate text-[14.5px] font-semibold">
+                      {t.firstName} {t.lastName}
+                    </div>
+                    <div className="truncate text-[12.5px] text-muted">{place(t.lotId!)}</div>
+                  </div>
+                </div>
+                <div className="num mt-5 text-[24px] font-bold tracking-[-0.02em] text-crit">{eur(total)}</div>
+                <div className="text-[12.5px] text-muted">{n > 1 ? `${n} échéances impayées` : '1 échéance impayée'}</div>
+                <Button variant="brand" size="sm" className="mt-5" icon={<Send size={14} />} onClick={() => setRelance(t.id)}>
+                  Relancer
+                </Button>
+              </motion.div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {partial.length > 0 && (
+        <>
+          <h2 className="mt-12 mb-4 text-[17px] font-bold">Paiements partiels</h2>
+          <div className="card divide-y divide-line">
+            {partial.map((e) => {
+              const t = tenants.find((x) => x.id === e.tenantId)!
+              return (
+                <div key={e.id} className="flex flex-wrap items-center gap-4 px-6 py-4">
+                  <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={34} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14.5px] font-semibold">
+                      {t.firstName} {t.lastName}
+                    </div>
+                    <div className="text-[13px] text-muted">
+                      {place(e.lotId)} · {eur(paidOf(e))} reçus sur {eur(totalOf(e))}
+                    </div>
+                  </div>
+                  <span className="num text-[15px] font-bold text-warn">{eur(dueOf(e))} restants</span>
+                  <Button size="sm" onClick={() => setPay(e.id)}>
+                    Encaisser le solde
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
+
+      <h2 className="mt-12 mb-4 text-[17px] font-bold">Tous les loyers de {month}</h2>
+      <div className="card overflow-hidden">
+        {rows.slice(0, all ? undefined : 8).map((e) => {
+          const t = tenants.find((x) => x.id === e.tenantId)!
+          const s = statusOf(e)
+          return (
+            <div key={e.id} className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-3.5 last:border-0 md:grid-cols-[1.3fr_1.3fr_0.6fr_0.7fr]">
+              <span className="truncate text-[14.5px] font-medium">
+                {t.firstName} {t.lastName}
+              </span>
+              <span className="hidden truncate text-[14px] text-muted md:block">{place(e.lotId)}</span>
+              <span className="num hidden text-right text-[14.5px] font-semibold md:block">{eur(totalOf(e))}</span>
+              <span className="md:justify-self-end">
+                <Status tone={echeanceStatusMeta[s].tone}>{s === 'paye' ? `Payé le ${fmtDayMonth(e.payments[e.payments.length - 1].date)}` : echeanceStatusMeta[s].label}</Status>
+              </span>
+            </div>
+          )
+        })}
+        {!all && (
+          <button onClick={() => setAll(true)} className="w-full py-4 text-[14px] font-semibold text-brand hover:bg-frost/40">
+            Afficher les {rows.length} loyers
+          </button>
+        )}
+      </div>
+
+      <RelanceSheet tenantId={relance} onClose={() => setRelance(null)} />
+      <PayDialog echeanceId={pay} onClose={() => setPay(null)} />
+    </>
+  )
+}
+
+function PayDialog({ echeanceId, onClose }: { echeanceId: string | null; onClose: () => void }) {
+  const e = useStore((s) => s.echeances.find((x) => x.id === echeanceId))
+  const t = useStore((s) => s.tenants.find((x) => x.id === e?.tenantId))
+  const record = useStore((s) => s.recordPayment)
+  const toast = useStore((s) => s.toast)
+  const [amount, setAmount] = useState(0)
+  useEffect(() => {
+    if (e) setAmount(dueOf(e))
+  }, [echeanceId])
+  return (
+    <Dialog open={!!e} onClose={onClose}>
+      {e && t && (
+        <>
+          <h2 className="text-[22px] font-bold tracking-[-0.02em]">Encaisser un règlement</h2>
+          <p className="mt-1.5 text-[14px] text-muted">
+            {t.firstName} {t.lastName} · reste dû {eur(dueOf(e), true)}
+          </p>
+          <div className="mt-6">
+            <Input type="number" value={amount} onChange={(ev) => setAmount(+ev.target.value)} suffix="€" autoFocus />
+          </div>
+          <p className="mt-3 text-[13px] text-muted">{amount >= dueOf(e) ? 'L’échéance sera soldée et la quittance envoyée automatiquement.' : `Il restera ${eur(dueOf(e) - amount, true)} à encaisser.`}</p>
+          <Button
+            variant="brand"
+            size="lg"
+            className="mt-6 w-full"
+            onClick={() => {
+              record(e.id, { amount, date: TODAY, mode: 'Virement' })
+              toast({ title: `${eur(amount, true)} encaissés`, description: amount >= dueOf(e) ? 'Quittance envoyée au locataire' : 'Paiement partiel enregistré' })
+              onClose()
+            }}
+          >
+            Enregistrer
+          </Button>
+        </>
+      )}
+    </Dialog>
+  )
+}
+
+// ── Reversements ──────────────────────────────────────────────────
+export function Reversements() {
+  const m = useMetrics()
+  const setStatus = useStore((s) => s.setReversementStatus)
+  const toast = useStore((s) => s.toast)
+  const [open, setOpen] = useState<string | null>(null)
+  const [batch, setBatch] = useState(false)
+  const ready = m.statements.filter((s) => s.rev.status === 'pret')
+  const total = ready.reduce((a, s) => a + s.st.net, 0)
+  const row = m.statements.find((s) => s.owner.id === open)
+  const order = { a_verifier: 0, bloque: 1, pret: 2, en_cours: 3, vire: 4 }
+  const list = [...m.statements].sort((a, b) => order[a.rev.status] - order[b.rev.status] || b.st.net - a.st.net)
+
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div>
+          <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[40px]">{ready.length ? `${ready.length} virements prêts · ${eur(total)}.` : 'Tous les virements sont partis.'}</h1>
+          <p className="mt-3 max-w-[620px] text-[16px] text-muted">Chaque montant est calculé à partir du mandat du propriétaire et expliqué ligne par ligne. Aucun calcul à refaire dans Excel.</p>
+        </div>
+        {ready.length > 0 && (
+          <Button variant="brand" size="lg" icon={<Send size={17} />} onClick={() => setBatch(true)}>
+            Vérifier et envoyer
+          </Button>
+        )}
+      </div>
+
+      <div className="card mt-10 overflow-hidden">
+        {list.map(({ owner, st, rev }) => (
+          <button key={owner.id} onClick={() => setOpen(owner.id)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-4 text-left last:border-0 hover:bg-frost/40 md:grid-cols-[1.6fr_0.5fr_0.8fr_0.7fr_20px]">
+            <span className="flex min-w-0 items-center gap-3">
+              <Avatar name={owner.name} hue={owner.hue} size={38} square={owner.kind === 'societe'} />
+              <span className="truncate text-[15px] font-semibold">{owner.name}</span>
+            </span>
+            <span className="hidden text-[14px] text-muted md:block">{st.lines.length} biens</span>
+            <span className="num hidden text-right text-[16px] font-bold md:block">{eur(st.net, true)}</span>
+            <span className="md:justify-self-end">
+              <Status tone={revStatusMeta[rev.status].tone}>{revStatusMeta[rev.status].label}</Status>
+            </span>
+            <ChevronRight size={18} className="hidden text-faint group-hover:text-brand md:block" />
+          </button>
+        ))}
+      </div>
+
+      <OwnerSheet
+        owner={row?.owner}
+        st={row?.st}
+        status={row?.rev.status}
+        onClose={() => setOpen(null)}
+        onValidate={() => {
+          if (!row) return
+          setStatus([row.owner.id], 'pret')
+          toast({ title: 'Reversement validé', description: 'Ajouté aux virements prêts' })
+        }}
+      />
+      <BatchDialog open={batch} onClose={() => setBatch(false)} ids={ready.map((s) => s.owner.id)} total={total} onDone={() => setStatus(ready.map((s) => s.owner.id), 'en_cours')} />
+    </>
+  )
+}
+
+function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner; st?: OwnerStatement; status?: string; onClose: () => void; onValidate: () => void }) {
+  const buildings = useStore((s) => s.buildings)
+  const mandate = useStore((s) => s.mandates.find((m) => m.ownerId === owner?.id))
+  const [openLot, setOpenLot] = useState<string | null>(null)
+  return (
+    <Sheet open={!!owner} onClose={onClose} width={560} title={owner?.name} subtitle={mandate ? `Mandat ${mandate.ref} · honoraires ${pct(mandate.rate, mandate.rate % 1 ? 1 : 0)} TTC` : ''}>
+      {owner && st && mandate && (
+        <div className="space-y-7">
+          <div className="luminous rounded-[22px] border border-line p-6">
+            <div className="text-[13.5px] font-medium text-muted">À verser le {mandate.reversementDay} octobre</div>
+            <div className="num mt-1 text-[38px] font-bold tracking-[-0.035em] text-ink">{eur(st.net, true)}</div>
+            <div className="mt-1 font-mono text-[12px] text-faint">{owner.iban}</div>
+          </div>
+          {status === 'a_verifier' && (
+            <div className="flex items-start gap-3 rounded-2xl bg-warn-bg p-4 text-[13.5px] text-warn">
+              <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+              <div className="flex-1">Un solde débiteur de {eur(Math.abs(st.previousBalance), true)} est reporté du mois dernier. Vérifiez-le avant d’envoyer.</div>
+              <Button size="sm" variant="brand" onClick={onValidate}>
+                C’est correct
+              </Button>
+            </div>
+          )}
+          {status === 'bloque' && <div className="rounded-2xl bg-crit-bg p-4 text-[13.5px] text-crit">IBAN modifié récemment : confirmation du propriétaire requise avant tout virement.</div>}
+
+          <div className="space-y-3 text-[15px]">
+            <L k="Loyers encaissés" v={eur(st.rentCollected, true)} />
+            <L k="Honoraires de gestion" v={`− ${eur(st.commission, true)}`} />
+            {st.fees + st.expenses > 0 && <L k="Frais et interventions" v={`− ${eur(st.fees + st.expenses, true)}`} />}
+            {st.previousBalance !== 0 && <L k="Solde du mois précédent" v={eur(st.previousBalance, true)} />}
+            {st.adjustments.map((a) => (
+              <L key={a.label} k={a.label} v={eur(a.amount, true)} />
+            ))}
+            <div className="flex justify-between border-t border-line pt-3 font-bold">
+              <span>Net à verser</span>
+              <span className="num text-brand">{eur(st.net, true)}</span>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-3 text-[13px] font-semibold text-body">Détail par bien</div>
+            <div className="card divide-y divide-line">
+              {st.lines.map((l) => {
+                const b = buildings.find((x) => x.id === l.lot.buildingId)!
+                const on = openLot === l.lot.id
+                return (
+                  <div key={l.lot.id}>
+                    <button onClick={() => setOpenLot(on ? null : l.lot.id)} className="flex w-full items-center gap-3 px-5 py-3.5 text-left">
+                      <span className="flex-1 text-[14.5px] font-medium">
+                        {b.name} · {l.lot.number}
+                      </span>
+                      <span className="num text-[14.5px] font-semibold">{eur(l.net, true)}</span>
+                      <ChevronDown size={16} className={cn('text-faint transition-transform', on && 'rotate-180')} />
+                    </button>
+                    <AnimatePresence>
+                      {on && (
+                        <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} className="overflow-hidden">
+                          <div className="space-y-1.5 bg-mist px-5 py-4 text-[13px]">
+                            {l.called === 0 ? (
+                              <div className="text-muted">Pas de loyer ce mois-ci.</div>
+                            ) : (
+                              <>
+                                <L k={`Encaissé (part loyer)`} v={eur(l.rentPart, true)} small />
+                                <L k={`${eur(l.base, true)} × ${pct(l.rate, 2)}`} v={`− ${eur(l.commission, true)}`} small />
+                                {l.fees.map((f) => (
+                                  <L key={f.label} k={f.label} v={`− ${eur(f.amount, true)}`} small />
+                                ))}
+                                {l.expenses.map((x) => (
+                                  <L key={x.id} k={`${x.label} · ${x.supplier}`} v={`− ${eur(x.amount, true)}`} small />
+                                ))}
+                                {l.collected < l.called && <div className="pt-1 text-warn">Loyer pas encore entièrement payé : seul l’encaissé est reversé.</div>}
+                              </>
+                            )}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          <p className="text-[12.5px] text-faint">Charges ({eur(st.chargesKept)}) et dépôts de garantie ({eur(st.depositsHeld)}) restent sur leurs comptes propres et ne sont pas reversés. Règles de calcul d’exemple, à valider par un expert-comptable.</p>
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+function L({ k, v, small }: { k: string; v: string; small?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <span className={small ? 'text-muted' : 'text-body'}>{k}</span>
+      <span className={cn('num shrink-0', small ? 'text-ink' : 'font-semibold text-ink')}>{v}</span>
+    </div>
+  )
+}
+
+function BatchDialog({ open, onClose, ids, total, onDone }: { open: boolean; onClose: () => void; ids: string[]; total: number; onDone: () => void }) {
+  const toast = useStore((s) => s.toast)
+  const [phase, setPhase] = useState<'review' | 'run' | 'done'>('review')
+  const [step, setStep] = useState(0)
+  const [sent, setSent] = useState({ n: 0, total: 0 })
+  useEffect(() => {
+    if (open) {
+      setPhase('review')
+      setStep(0)
+    }
+  }, [open])
+  const steps = ['Contrôle des montants et des IBAN', 'Préparation du fichier de virements', 'Envoi à la banque', 'Relevés envoyés aux propriétaires']
+  const run = () => {
+    setSent({ n: ids.length, total })
+    setPhase('run')
+    steps.forEach((_, i) => setTimeout(() => setStep(i + 1), 650 * (i + 1)))
+    setTimeout(() => {
+      setPhase('done')
+      onDone()
+      toast({ title: `${ids.length} virements envoyés`, description: `${eur(total)} · simulation` })
+    }, 650 * (steps.length + 1))
+  }
+  return (
+    <Dialog open={open} onClose={() => phase !== 'run' && onClose()} width={500}>
+      {phase === 'review' ? (
+        <>
+          <h2 className="text-[22px] font-bold tracking-[-0.02em]">Envoyer {ids.length} virements ?</h2>
+          <p className="mt-1.5 text-[14px] text-muted">Depuis le compte mandant · exécution le 20 octobre</p>
+          <div className="luminous mt-6 rounded-2xl border border-line p-5">
+            <div className="text-[13px] text-muted">Montant total</div>
+            <div className="num mt-1 text-[32px] font-bold tracking-[-0.03em]">{eur(total, true)}</div>
+          </div>
+          <p className="mt-4 text-[13px] text-faint">Démo : aucune connexion bancaire, l’envoi est simulé.</p>
+          <div className="mt-6 flex justify-end gap-3">
+            <Button variant="ghost" onClick={onClose}>
+              Annuler
+            </Button>
+            <Button variant="brand" icon={<Send size={16} />} onClick={run}>
+              Envoyer
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 className="text-[22px] font-bold tracking-[-0.02em]">{phase === 'done' ? 'Virements envoyés' : 'Envoi en cours…'}</h2>
+          <div className="mt-6 space-y-3">
+            {steps.map((s, i) => (
+              <div key={s} className={cn('flex items-center gap-3 text-[14.5px] transition-opacity', step >= i ? 'opacity-100' : 'opacity-35')}>
+                {step > i ? <CheckCircle2 size={18} className="text-brand" /> : step === i ? <Spinner className="text-brand" /> : <Circle size={18} className="text-faint" />}
+                {s}
+              </div>
+            ))}
+          </div>
+          {phase === 'done' && (
+            <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-6 flex items-center justify-between rounded-2xl bg-ok-bg px-5 py-4">
+              <span className="flex items-center gap-2 text-[14.5px] font-semibold text-ok">
+                <Check size={17} /> {sent.n} virements · {eur(sent.total)}
+              </span>
+              <Button size="sm" onClick={onClose}>
+                Fermer
+              </Button>
+            </motion.div>
+          )}
+        </>
+      )}
+    </Dialog>
+  )
+}

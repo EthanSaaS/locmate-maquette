@@ -1,0 +1,392 @@
+import { LogOut, Scale, Users } from 'lucide-react'
+import { useLegalOverview } from '../screens/Conformite'
+import { Command } from 'cmdk'
+import { AnimatePresence, motion } from 'motion/react'
+import { Smartphone, Upload, ArrowRight, BarChart3, Bell, BookOpen, Building2, Check, FileSignature, Home, KeyRound, Landmark, Menu as MenuIcon, MessageSquare, Plus, Search, Settings, User, UserPlus, Wallet, Wrench, X, Inbox } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { bankQueue } from '../data/extra'
+import { AGENCY, TODAY } from '../data/seed'
+import { statusOf } from '../lib/finance'
+import { eur } from '../lib/format'
+import { useMe, usePerm, useStore } from '../store/store'
+import { ROLES } from '../data/team'
+import { Avatar, Button, Menu, MenuItem, cn, SymbolTile, Wordmark } from './kit'
+
+/** Virements simulés : réservé au film de présentation (?video&bank=n). En usage normal, les encaissements arrivent par import de relevé. */
+function useLiveBank() {
+  const receive = useStore((s) => s.receiveNext)
+  const toast = useStore((s) => s.toast)
+  const timers = useRef<number[]>([])
+  useEffect(() => {
+    // Film de présentation : nombre de virements simulés limité (?bank=n)
+    const video = (window as unknown as { __VIDEO__?: boolean }).__VIDEO__
+    const limit = video ? Number(new URLSearchParams(location.search).get('bank') ?? 0) : 0
+    bankQueue.slice(0, limit).forEach((q) => {
+      timers.current.push(
+        window.setTimeout(() => {
+          const tx = receive()
+          if (tx) {
+            const t = useStore.getState().tenants.find((x) => x.id === tx.tenantId)
+            toast({ title: `Virement reçu · ${eur(tx.amount)}`, description: `${t?.firstName} ${t?.lastName} · rapproché automatiquement, quittance envoyée`, action: { label: 'Voir', to: '/argent' } })
+          }
+        }, q.delay),
+      )
+    })
+    return () => timers.current.forEach(clearTimeout)
+  }, [])
+}
+
+function Notifications() {
+  const feed = useStore((s) => s.bankFeed)
+  const canMoney = usePerm('argent')
+  const threads = useStore((s) => s.threads)
+  const tickets = useStore((s) => s.tickets)
+  const legal = useLegalOverview()
+  const nav = useNavigate()
+  const items = [
+    ...legal.late.slice(0, 2).map((o) => ({ k: o.item.key, t: 'Délai légal dépassé', d: `${o.item.label} · ${o.b?.name} ${o.lot.number}`, time: 'Conformité', to: '/conformite' })),
+    ...(canMoney ? feed : []).map((tx) => ({ k: tx.id, t: `Loyer rapproché · ${eur(tx.amount)}`, d: 'Lu dans le relevé bancaire importé', time: tx.time, to: '/argent' })),
+    ...tickets.filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau').map((t) => ({ k: t.id, t: 'Intervention urgente signalée', d: t.title, time: 'Ce matin', to: '/interventions' })),
+    ...threads.filter((t) => t.unread).slice(0, 3).map((t) => ({ k: t.id, t: 'Nouveau message', d: t.messages[t.messages.length - 1].text, time: t.messages[t.messages.length - 1].at, to: `/messages?t=${t.personId}` })),
+  ]
+  return (
+    <Menu
+      width={360}
+      trigger={(toggle) => (
+        <button onClick={toggle} className="glass relative flex h-11 w-11 items-center justify-center rounded-full text-body">
+          <Bell size={17} />
+          {items.length > 0 && <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full border-2 border-white bg-[#ff6b5b]" />}
+        </button>
+      )}
+    >
+      {(close) => (
+        <div>
+          <div className="px-3 pt-2 pb-2 text-[14px] font-bold">Notifications</div>
+          {items.slice(0, 7).map((n) => (
+            <button key={n.k} onClick={() => (close(), nav(n.to))} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-frost">
+              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-semibold">{n.t}</span>
+                <span className="block truncate text-[12.5px] text-muted">{n.d}</span>
+              </span>
+              <span className="text-[11.5px] text-faint">{n.time}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Menu>
+  )
+}
+
+const MODES = [
+  { to: '/', label: 'Carte', match: (p: string) => p === '/' || ['/biens', '/interventions', '/relocation', '/conformite'].some((x) => p.startsWith(x)) },
+  { to: '/argent', label: 'Argent', match: (p: string) => p.startsWith('/argent') || p.startsWith('/proprietaires') },
+  { to: '/messages', label: 'Messages', match: (p: string) => p.startsWith('/messages') },
+]
+
+export function Shell() {
+  const loc = useLocation()
+  const nav = useNavigate()
+  const setCmd = useStore((s) => s.setCmdOpen)
+  const reset = useStore((s) => s.resetDemo)
+  const toast = useStore((s) => s.toast)
+  const unread = useStore((s) => s.threads.filter((t) => t.unread > 0).length)
+  const me = useMe()
+  const team = useStore((s) => s.team)
+  const switchUser = useStore((s) => s.switchUser)
+  const logout = useStore((s) => s.logout)
+  const agency = useStore((s) => s.agency)
+  const canMoney = usePerm('argent')
+  const canManage = usePerm('equipe')
+  const canMsg = usePerm('messages')
+  const modes = MODES.filter((m) => (m.to !== '/argent' || canMoney) && (m.to !== '/messages' || canMsg))
+  useLiveBank()
+  useEffect(() => {
+    document.getElementById('panel')?.scrollTo({ top: 0 })
+  }, [loc.pathname])
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || e.metaKey || e.ctrlKey) return
+      if (e.key === '1') nav('/')
+      if (e.key === '2' && useStore.getState().team.find((m) => m.id === useStore.getState().meId)?.role !== 'gestionnaire') nav('/argent')
+      if (e.key === '3') nav('/messages')
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [])
+  return (
+    <div className="relative h-full overflow-hidden bg-mist">
+      <header className={cn('pointer-events-none absolute inset-x-0 top-0 z-40 flex h-[76px] items-center gap-3 px-4 md:px-6', loc.pathname !== '/' && 'bg-gradient-to-b from-mist via-mist/90 to-mist/0')}>
+        <button onClick={() => nav('/')} className="glass pointer-events-auto flex h-11 items-center gap-2.5 rounded-full pr-4 pl-1.5">
+          <SymbolTile size={32} />
+          <Wordmark className="text-[17px]" />
+        </button>
+        <div className="flex flex-1 justify-center">
+          <div className="glass pointer-events-auto flex h-11 items-center gap-1 rounded-full p-1">
+            {modes.map((m) => {
+              const on = m.match(loc.pathname)
+              return (
+                <button key={m.to} onClick={() => nav(m.to)} className={cn('relative h-9 rounded-full px-4 text-[14px] font-semibold transition-colors md:px-5', on ? 'text-white' : 'text-body hover:text-ink')}>
+                  {on && <motion.span layoutId="mode" className="btn-brand absolute inset-0 rounded-full" transition={{ type: 'spring', stiffness: 480, damping: 36 }} />}
+                  <span className="relative flex items-center gap-1.5">
+                    {m.label}
+                    {m.label === 'Messages' && unread > 0 && <span className={cn('num flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-bold', on ? 'bg-white text-electric' : 'bg-brand text-white')}>{unread}</span>}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button onClick={() => setCmd(true)} className="glass hidden h-11 items-center gap-2.5 rounded-full px-4 text-[13.5px] text-muted lg:flex">
+            <Search size={15} />
+            <span className="w-28 text-left">Rechercher</span>
+            <kbd className="rounded-md bg-mist px-1.5 py-0.5 text-[11px] font-semibold text-faint">⌘K</kbd>
+          </button>
+          <button onClick={() => setCmd(true)} className="glass flex h-11 w-11 items-center justify-center rounded-full text-muted lg:hidden">
+            <Search size={16} />
+          </button>
+          <Notifications />
+          <Menu
+            width={240}
+            trigger={(toggle) => (
+              <Button variant="brand" size="md" className="h-11" icon={<Plus size={17} strokeWidth={2.4} />} onClick={toggle}>
+                <span className="hidden md:inline">Nouveau</span>
+              </Button>
+            )}
+          >
+            {(close) => (
+              <>
+                <MenuItem icon={<Building2 size={16} />} hint="Bail ou saisie" onClick={() => (close(), nav('/nouveau-bien'))}>Bien</MenuItem>
+                <MenuItem icon={<FileSignature size={16} />} onClick={() => (close(), nav('/bail'))}>Bail</MenuItem>
+                <MenuItem icon={<UserPlus size={16} />} onClick={() => (close(), nav('/relocation'))}>Candidat</MenuItem>
+                <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions?nouveau=1'))}>Intervention</MenuItem>
+                <MenuItem icon={<Wallet size={16} />} onClick={() => (close(), nav('/argent?vue=impayes'))}>Encaissement</MenuItem>
+              </>
+            )}
+          </Menu>
+          <Menu
+            width={280}
+            trigger={(toggle) => (
+              <button onClick={toggle} className="glass hidden h-11 w-11 items-center justify-center rounded-full sm:flex">
+                <Avatar name={me.name} size={34} hue={me.hue} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                <div className="px-3 pt-2 pb-2">
+                  <div className="text-[14px] font-semibold">{me.name}</div>
+                  <div className="text-[12.5px] text-muted">
+                    {ROLES[me.role].short} · {agency.name}
+                  </div>
+                </div>
+                <div className="mx-1 mb-1 rounded-xl bg-mist p-1.5">
+                  <div className="px-2 pt-1 pb-1 text-[11.5px] font-semibold text-faint">Changer de compte (démo)</div>
+                  {team.map((m) => (
+                    <button key={m.id} onClick={() => (close(), switchUser(m.id), toast({ title: `Connecté en tant que ${m.name}`, description: ROLES[m.role].description }), m.role === 'gestionnaire' && loc.pathname.startsWith('/argent') && nav('/'))} className={cn('flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-white', m.id === me.id && 'bg-white')}>
+                      <Avatar name={m.name} size={24} hue={m.hue} />
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{m.name}</span>
+                      <span className="text-[11px] text-muted">{ROLES[m.role].short}</span>
+                    </button>
+                  ))}
+                </div>
+                <MenuItem icon={<Building2 size={16} />} onClick={() => (close(), nav('/biens'))}>Liste des biens</MenuItem>
+                <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions'))}>Interventions</MenuItem>
+                <MenuItem icon={<Scale size={16} />} onClick={() => (close(), nav('/conformite'))}>Baux monégasques</MenuItem>
+                <MenuItem icon={<UserPlus size={16} />} onClick={() => (close(), nav('/relocation'))}>Relocation</MenuItem>
+                {canMoney && <MenuItem icon={<KeyRound size={16} />} onClick={() => (close(), nav('/proprietaires'))}>Propriétaires</MenuItem>}
+                {canMoney && <MenuItem icon={<BarChart3 size={16} />} onClick={() => (close(), nav('/rapports'))}>Rapports</MenuItem>}
+                <div className="my-1 h-px bg-line" />
+                <MenuItem icon={<Smartphone size={16} />} hint="Agence" onClick={() => (close(), nav('/mobile'))}>Application mobile</MenuItem>
+                <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/app-locataire'))}>Espace locataire (en ligne)</MenuItem>
+                <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/espace/o1'))}>Espace propriétaire</MenuItem>
+                <MenuItem icon={<Upload size={16} />} onClick={() => (close(), nav('/import'))}>Importer mes données</MenuItem>
+                <div className="my-1 h-px bg-line" />
+                {canManage && <MenuItem icon={<Users size={16} />} onClick={() => (close(), nav('/parametres?section=equipe'))}>Équipe et accès</MenuItem>}
+                <MenuItem icon={<Settings size={16} />} onClick={() => (close(), nav('/parametres'))}>Paramètres</MenuItem>
+                <MenuItem icon={<Home size={16} />} onClick={() => (close(), reset(), toast({ title: 'Démo réinitialisée' }), nav('/'))}>Réinitialiser la démo</MenuItem>
+                <MenuItem icon={<LogOut size={16} />} onClick={() => (close(), logout())}>Se déconnecter</MenuItem>
+              </>
+            )}
+          </Menu>
+        </div>
+      </header>
+      <main id="panel" className="h-full overflow-y-auto">
+        <motion.div key={loc.pathname.split('/')[1]} className="h-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
+          <Outlet />
+        </motion.div>
+      </main>
+    </div>
+  )
+}
+
+/** Sous-navigation des vues opérationnelles, rattachées à la carte. */
+export function ActivityTabs() {
+  const loc = useLocation()
+  const nav = useNavigate()
+  const tickets = useStore((s) => s.tickets.filter((t) => t.stage !== 'termine').length)
+  const candidates = useStore((s) => s.candidates.length)
+  const legal = useLegalOverview()
+  const items = [
+    ['/interventions', 'Interventions', tickets],
+    ['/relocation', 'Relocation', candidates],
+    ['/conformite', 'Baux monégasques', legal.open.length + legal.toConfirm.length],
+  ] as const
+  return (
+    <div className="mb-8 flex flex-wrap items-center gap-2">
+      <button onClick={() => nav('/')} className="mr-2 text-[13.5px] font-medium text-muted hover:text-ink">← Carte</button>
+      {items.map(([to, l, n]) => {
+        const on = loc.pathname.startsWith(to)
+        return (
+          <button key={to} onClick={() => nav(to)} className={cn('inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13.5px] font-semibold transition-colors', on ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body hover:border-line-strong')}>
+            {l}
+            <span className={cn('num text-[12px]', on ? 'opacity-70' : 'text-faint')}>{n}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** En-tête de page, aligné sous la barre flottante. */
+export function PageHead({ eyebrow, title, subtitle, right }: { eyebrow?: ReactNode; title: ReactNode; subtitle?: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+      <div className="max-w-[720px]">
+        {eyebrow && <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-brand">{eyebrow}</div>}
+        <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] text-ink md:text-[40px]">{title}</h1>
+        {subtitle && <p className="mt-3 text-[16px] leading-relaxed text-muted">{subtitle}</p>}
+      </div>
+      {right}
+    </div>
+  )
+}
+
+export function Page({ children, width = 1120 }: { children: ReactNode; width?: number }) {
+  return (
+    <div className="mx-auto w-full px-5 pt-[104px] pb-20 md:px-10" style={{ maxWidth: width + 80 }}>
+      {children}
+    </div>
+  )
+}
+
+// ── Recherche globale ─────────────────────────────────────────────
+export function Palette() {
+  const open = useStore((s) => s.cmdOpen)
+  const setOpen = useStore((s) => s.setCmdOpen)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const owners = useStore((s) => s.owners)
+  const tenants = useStore((s) => s.tenants)
+  const openTenant = useStore((s) => s.openTenant)
+  const nav = useNavigate()
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setOpen(!useStore.getState().cmdOpen)
+      }
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [])
+  const go = (fn: () => void) => {
+    setOpen(false)
+    setTimeout(fn, 10)
+  }
+  const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-[90] flex items-start justify-center px-4 pt-[14vh]">
+          <motion.div className="absolute inset-0 bg-navy/30 backdrop-blur-[4px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
+          <motion.div initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ type: 'spring', stiffness: 500, damping: 38 }} className="relative w-full max-w-[620px]">
+            <Command loop className="overflow-hidden rounded-[22px] bg-white shadow-[var(--shadow-float)]" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)} filter={(v, s, k) => (norm(s).split(/\s+/).every((w) => norm(v + ' ' + (k ?? []).join(' ')).includes(w)) ? 1 : 0)}>
+              <div className="flex items-center gap-3 border-b border-line px-5">
+                <Search size={18} className="text-muted" />
+                <Command.Input autoFocus placeholder="Un bien, un locataire, un propriétaire…" className="h-16 flex-1 bg-transparent text-[16px] outline-none placeholder:text-faint" />
+                <button onClick={() => setOpen(false)} className="text-muted">
+                  <X size={18} />
+                </button>
+              </div>
+              <Command.List className="max-h-[400px] overflow-y-auto p-2">
+                <Command.Empty className="py-12 text-center text-[14px] text-muted">Aucun résultat</Command.Empty>
+                <Command.Group heading="Actions">
+                  <Item icon={<FileSignature size={16} />} value="Créer un bail" onSelect={() => go(() => nav('/bail'))} />
+                  <Item icon={<Smartphone size={16} />} value="Ouvrir l’espace locataire" keywords={['signalement', 'panne']} onSelect={() => go(() => nav('/app-locataire'))} />
+                  <Item icon={<Upload size={16} />} value="Importer mes données (LOCKimmo, Excel…)" keywords={['migration', 'import']} onSelect={() => go(() => nav('/import'))} />
+                  <Item icon={<Wallet size={16} />} value="Revenus de l’agence" keywords={['commissions', 'honoraires']} onSelect={() => go(() => nav('/argent?vue=agence'))} />
+                  <Item icon={<Inbox size={16} />} value="Messages" onSelect={() => go(() => nav('/messages'))} />
+                  <Item icon={<Wallet size={16} />} value="Préparer les reversements" onSelect={() => go(() => nav('/argent?vue=reversements'))} />
+                </Command.Group>
+                <Command.Group heading="Biens">
+                  {lots.map((l) => {
+                    const b = buildings.find((x) => x.id === l.buildingId)!
+                    const t = tenants.find((x) => x.id === l.tenantId)
+                    return <Item key={l.id} icon={<Building2 size={16} />} value={`${b.name} · ${l.number}`} keywords={[b.quartier, t?.lastName ?? '']} sub={`${b.quartier} · ${eur(l.rent)}`} onSelect={() => go(() => nav(`/biens/${l.id}`))} />
+                  })}
+                </Command.Group>
+                <Command.Group heading="Locataires">
+                  {tenants
+                    .filter((t) => t.lotId)
+                    .map((t) => (
+                      <Item key={t.id} icon={<User size={16} />} value={`${t.firstName} ${t.lastName}`} onSelect={() => go(() => openTenant(t.id))} />
+                    ))}
+                </Command.Group>
+                <Command.Group heading="Propriétaires">
+                  {owners.map((o) => (
+                    <Item key={o.id} icon={<KeyRound size={16} />} value={o.name} onSelect={() => go(() => nav(`/proprietaires/${o.id}`))} />
+                  ))}
+                </Command.Group>
+              </Command.List>
+            </Command>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  )
+}
+function Item({ icon, value, sub, keywords, onSelect }: { icon: ReactNode; value: string; sub?: string; keywords?: string[]; onSelect: () => void }) {
+  return (
+    <Command.Item value={value} keywords={keywords} onSelect={onSelect} className="group flex h-12 cursor-pointer items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium text-ink">
+      <span className="text-muted">{icon}</span>
+      <span className="flex-1 truncate">
+        {value}
+        {sub && <span className="ml-2 text-[13px] font-normal text-faint">{sub}</span>}
+      </span>
+      <ArrowRight size={15} className="text-brand opacity-0 group-data-[selected=true]:opacity-100" />
+    </Command.Item>
+  )
+}
+
+// ── Notifications ─────────────────────────────────────────────────
+export function Toaster() {
+  const toasts = useStore((s) => s.toasts)
+  const dismiss = useStore((s) => s.dismissToast)
+  const nav = useNavigate()
+  return (
+    <div className="pointer-events-none fixed top-[84px] right-6 z-[100] flex w-[400px] max-w-[calc(100vw-32px)] flex-col items-end gap-2">
+      <AnimatePresence>
+        {toasts.map((t) => (
+          <motion.div key={t.id} layout initial={{ opacity: 0, y: -14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 30, scale: 0.97 }} transition={{ type: 'spring', stiffness: 460, damping: 34 }} className="pointer-events-auto flex w-full items-center gap-3 rounded-2xl bg-navy px-4 py-3.5 text-white shadow-[var(--shadow-float)]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#2a74ff] to-electric">
+              <Check size={15} strokeWidth={3} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[14px] font-semibold">{t.title}</div>
+              {t.description && <div className="mt-0.5 text-[12.5px] text-white/60">{t.description}</div>}
+            </div>
+            {t.action && (
+              <button onClick={() => (nav(t.action!.to), dismiss(t.id))} className="text-[13px] font-semibold text-sky">
+                {t.action.label}
+              </button>
+            )}
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  )
+}

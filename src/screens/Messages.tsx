@@ -1,0 +1,517 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowRight, BellRing, Building2, Check, Copy, FileText, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { templates, type Thread, type ThreadMsg } from '../data/threads'
+import { TODAY, daysBetween } from '../data/seed'
+import { dueOf, statusOf } from '../lib/finance'
+import { eur } from '../lib/format'
+import { useStore } from '../store/store'
+import { Avatar, Button, Menu, MenuItem, Pills, Sheet, Status, cn } from '../ui/kit'
+
+export function copyText(text: string, toast: (t: { title: string; description?: string }) => void) {
+  try {
+    navigator.clipboard?.writeText(text).catch(() => {})
+  } catch {}
+  toast({ title: 'Message copié', description: 'Collez-le dans un e-mail ou WhatsApp si vous le souhaitez' })
+}
+
+/** Relances dues selon les règles actives. */
+export function usePendingRelances() {
+  const echeances = useStore((s) => s.echeances)
+  const tenants = useStore((s) => s.tenants)
+  const rules = useStore((s) => s.relanceRules)
+  return useMemo(() => {
+    const ids = [...new Set(echeances.filter((e) => e.due <= TODAY && (statusOf(e) === 'retard' || statusOf(e) === 'partiel')).map((e) => e.tenantId))]
+    return ids
+      .map((id) => {
+        const es = echeances.filter((e) => e.tenantId === id && e.due <= TODAY && dueOf(e) > 0)
+        const amount = es.reduce((a, e) => a + dueOf(e), 0)
+        const oldest = es.reduce((a, e) => (e.due < a ? e.due : a), TODAY)
+        const late = daysBetween(oldest, TODAY)
+        const done = Math.max(0, ...es.map((e) => e.relanceLevel))
+        const rule = rules.find((r) => r.level === done + 1 && r.enabled && late >= r.day)
+        const t = tenants.find((x) => x.id === id)!
+        return rule ? { t, amount, late, rule } : null
+      })
+      .filter(Boolean) as { t: (typeof tenants)[number]; amount: number; late: number; rule: (typeof rules)[number] }[]
+  }, [echeances, tenants, rules])
+}
+
+export function relanceText(level: number, civ: string, last: string, amount: number) {
+  const name = `${civ === 'Mme' ? 'Madame' : 'Monsieur'} ${last}`
+  return [
+    `Bonjour ${name}, sauf erreur de notre part, ${eur(amount)} restent à régler sur votre loyer. Merci de procéder au règlement dès que possible, ou de nous écrire ici en cas de difficulté.`,
+    `Bonjour ${name}, malgré notre précédent rappel, ${eur(amount)} restent impayés à ce jour. Merci de régulariser sous 8 jours. Nous restons disponibles pour convenir d’un échéancier.`,
+    `[Modèle à valider par un juriste] ${name}, nous vous mettons en demeure de régler la somme de ${eur(amount)} sous 8 jours. À défaut, le bailleur pourra engager les démarches prévues au bail.`,
+  ][level - 1]
+}
+
+const suggestions: Record<string, string> = {
+  paiement: 'Bonjour Monsieur, merci de nous avoir prévenus. Nous proposons au propriétaire un échéancier en 3 versements de 900 € (15 nov., 15 déc., 15 janv.) et revenons vers vous dès son accord.',
+  quittance: 'Bonjour Madame, votre quittance de septembre est disponible dans l’application, rubrique Documents. Bonne journée !',
+  edl: 'Bonjour Madame, nous vous proposons l’état des lieux de sortie le samedi 30 novembre à 10 h. Merci de nous confirmer ce créneau.',
+  incident: 'Bonjour, merci pour votre signalement. Par précaution, n’utilisez plus la prise et coupez le disjoncteur correspondant. Un électricien vous contacte aujourd’hui.',
+  devis: 'Bonjour, nous vous recommandons le devis de Chauffage Riviera Démo (5 980 € TTC), le moins cher et le plus rapide. Avec votre accord, nous lançons l’intervention dès demain.',
+}
+function suggestFor(t: Thread) {
+  const last = [...t.messages].reverse().find((x) => x.from === 'contact')
+  if (!last || t.messages[t.messages.length - 1].from !== 'contact') return null
+  const s = last.text.toLowerCase()
+  if (last.type === 'incident' || s.includes('prise')) return suggestions.incident
+  if (s.includes('trois fois') || s.includes('payer')) return suggestions.paiement
+  if (s.includes('quittance')) return suggestions.quittance
+  if (s.includes('état des lieux')) return suggestions.edl
+  if (s.includes('conseillez') || s.includes('devis')) return suggestions.devis
+  return null
+}
+
+export default function Messages() {
+  const [params, setParams] = useSearchParams()
+  const nav = useNavigate()
+  const threads = useStore((s) => s.threads)
+  const tenants = useStore((s) => s.tenants)
+  const owners = useStore((s) => s.owners)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const readThread = useStore((s) => s.readThread)
+  const post = useStore((s) => s.postMessage)
+  const toast = useStore((s) => s.toast)
+  const pending = usePendingRelances()
+  const [f, setF] = useState('tous')
+  const [q, setQ] = useState('')
+  const [draft, setDraft] = useState('')
+  const [relances, setRelances] = useState(false)
+  const end = useRef<HTMLDivElement>(null)
+
+  const who = (t: Thread) => {
+    if (t.kind === 'locataire') {
+      const p = tenants.find((x) => x.id === t.personId)!
+      return { name: `${p.firstName} ${p.lastName}`, hue: p.hue, square: false }
+    }
+    const o = owners.find((x) => x.id === t.personId)!
+    return { name: o.name, hue: o.hue, square: o.kind === 'societe' }
+  }
+  const place = (lotId?: string) => {
+    const l = lots.find((x) => x.id === lotId)
+    return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
+  }
+  const list = threads.filter((t) => (f === 'tous' || (f === 'non' ? t.unread > 0 : t.kind === f)) && (!q || who(t).name.toLowerCase().includes(q.toLowerCase())))
+  const selId = params.get('t') ? `th-${params.get('t')}` : list[0]?.id
+  const sel = threads.find((t) => t.id === selId)
+  const suggestion = sel ? suggestFor(sel) : null
+
+  useEffect(() => {
+    if (sel?.unread) readThread(sel.id)
+    setDraft('')
+    setTimeout(() => end.current?.scrollIntoView({ block: 'end' }), 30)
+  }, [sel?.id])
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [sel?.messages.length])
+
+  const send = () => {
+    if (!sel || !draft.trim()) return
+    post(sel.personId, sel.kind, { from: 'agence', text: draft.trim(), date: TODAY, at: 'À l’instant' })
+    setDraft('')
+    toast({ title: 'Message envoyé dans l’espace en ligne', description: `${who(sel).name} reçoit une notification · simulation` })
+  }
+
+  return (
+    <div className="mx-auto flex h-full w-full max-w-[1400px] flex-col px-4 pt-[92px] pb-5 md:px-6">
+      <div className="card grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[340px_1fr] xl:grid-cols-[340px_1fr_300px]">
+        {/* Liste */}
+        <div className="flex min-h-0 flex-col border-b border-line lg:border-r lg:border-b-0">
+          <div className="px-5 pt-5">
+            <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em]">Messages <span className="rounded-full bg-frost px-2 py-0.5 text-[11px] font-semibold tracking-normal text-electric">V1 bis</span></h1>
+            <div className="relative mt-4">
+              <Search size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher une personne" className="h-10 w-full rounded-full bg-mist pr-4 pl-10 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20" />
+            </div>
+            <div className="mt-3 -mx-1 overflow-x-auto px-1 pb-1">
+              <Pills value={f} onChange={setF} items={[{ value: 'tous', label: 'Tous' }, { value: 'non', label: 'Non lus', count: threads.filter((t) => t.unread).length }, { value: 'locataire', label: 'Locataires' }, { value: 'proprietaire', label: 'Propriétaires' }]} />
+            </div>
+          </div>
+          {pending.length > 0 && (
+            <button onClick={() => setRelances(true)} className="mx-4 mt-3 flex items-center gap-3 rounded-2xl bg-navy px-4 py-3.5 text-left text-white">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10">
+                <BellRing size={16} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold">
+                  {pending.length} relance{pending.length > 1 ? 's' : ''} à envoyer
+                </span>
+                <span className="block text-[12px] text-white/60">Préparées selon vos règles · à relire</span>
+              </span>
+              <ArrowRight size={16} />
+            </button>
+          )}
+          <div className="mt-3 min-h-0 flex-1 overflow-y-auto pb-2">
+            <AnimatePresence initial={false}>
+              {list.map((t) => {
+                const w = who(t)
+                const last = t.messages[t.messages.length - 1]
+                const on = t.id === sel?.id
+                return (
+                  <motion.button layout key={t.id} onClick={() => setParams({ t: t.personId }, { replace: true })} className={cn('flex w-full gap-3 px-5 py-3.5 text-left transition-colors', on ? 'bg-frost' : 'hover:bg-mist')}>
+                    <Avatar name={w.name} hue={w.hue} size={42} square={w.square} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className={cn('truncate text-[14px]', t.unread ? 'font-bold' : 'font-semibold')}>{w.name}</span>
+                        <span className="shrink-0 text-[11.5px] text-faint">{last.at.replace(' · ', ' ')}</span>
+                      </span>
+                      <span className="block truncate text-[12px] text-faint">{t.kind === 'locataire' ? place(t.lotId) : 'Propriétaire'}</span>
+                      <span className="mt-0.5 flex items-center gap-1.5">
+                        {last.type === 'incident' && <Wrench size={12} className="shrink-0 text-crit" />}
+                        {last.type === 'relance' && <BellRing size={12} className="shrink-0 text-warn" />}
+                        <span className={cn('truncate text-[13px]', t.unread ? 'font-medium text-ink' : 'text-muted')}>
+                          {last.from === 'agence' ? 'Vous : ' : last.from === 'auto' ? 'Auto : ' : ''}
+                          {last.text}
+                        </span>
+                        {t.unread > 0 && <span className="num ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white">{t.unread}</span>}
+                      </span>
+                    </span>
+                  </motion.button>
+                )
+              })}
+            </AnimatePresence>
+          </div>
+        </div>
+
+        {/* Conversation */}
+        {sel ? (
+          <div className="flex min-h-0 flex-col">
+            <div className="flex items-center gap-3 border-b border-line px-6 py-4">
+              <Avatar name={who(sel).name} hue={who(sel).hue} size={40} square={who(sel).square} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[15.5px] font-bold">{who(sel).name}</div>
+                <div className="flex items-center gap-1.5 text-[12.5px] text-muted">
+                  <Smartphone size={12} /> {sel.kind === 'locataire' ? `Espace locataire en ligne · ${place(sel.lotId)}` : 'Espace propriétaire'}
+                </div>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-mist/60 px-6 py-6">
+              {sel.messages.map((msg, i) => (
+                <Bubble key={msg.id} msg={msg} prevDate={sel.messages[i - 1]?.date} onCopy={() => copyText(msg.text, toast)} onTicket={(id) => nav(`/interventions?id=${id}`)} />
+              ))}
+              <div ref={end} />
+            </div>
+            <div className="border-t border-line bg-white px-5 py-4">
+              {suggestion && !draft && (
+                <button onClick={() => setDraft(suggestion)} className="mb-3 flex w-full items-start gap-2 rounded-2xl border border-brand/20 bg-frost/50 px-4 py-2.5 text-left text-[13px] text-electric hover:bg-frost">
+                  <Sparkles size={14} className="mt-0.5 shrink-0" />
+                  <span className="line-clamp-2">
+                    <b className="font-semibold">Réponse suggérée · </b>
+                    {suggestion}
+                  </span>
+                </button>
+              )}
+              <div className="flex items-end gap-2">
+                <Menu
+                  align="left"
+                  width={290}
+                  trigger={(toggle) => (
+                    <button onClick={toggle} title="Modèles" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink">
+                      <Zap size={17} />
+                    </button>
+                  )}
+                >
+                  {(close) => (
+                    <>
+                      <div className="px-3 pt-2 pb-1 text-[12px] font-semibold text-faint">Modèles</div>
+                      {templates.map((tp) => (
+                        <MenuItem key={tp.id} onClick={() => (close(), setDraft(tp.text))}>
+                          {tp.label}
+                        </MenuItem>
+                      ))}
+                    </>
+                  )}
+                </Menu>
+                <textarea
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send())}
+                  rows={draft.length > 90 ? 3 : 1}
+                  placeholder="Écrire un message…"
+                  className="max-h-40 min-h-11 flex-1 resize-none rounded-[22px] bg-mist px-4 py-3 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20"
+                />
+                {draft && (
+                  <button onClick={() => copyText(draft, toast)} title="Copier pour e-mail ou WhatsApp" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink">
+                    <Copy size={16} />
+                  </button>
+                )}
+                <button onClick={send} disabled={!draft.trim()} className="btn-brand flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40">
+                  <Send size={16} />
+                </button>
+              </div>
+              <div className="mt-2 pl-[52px] text-[11.5px] text-faint">Envoyé dans l’espace locataire en ligne. Pour un e-mail ou un WhatsApp, copiez le message.</div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center text-[14px] text-muted">Aucune conversation</div>
+        )}
+
+        {/* Contexte */}
+        {sel && <Context thread={sel} onRelance={() => setRelances(true)} />}
+      </div>
+      <RelancesSheet open={relances} onClose={() => setRelances(false)} />
+    </div>
+  )
+}
+
+function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?: string; onCopy: () => void; onTicket: (id: string) => void }) {
+  const tickets = useStore((s) => s.tickets)
+  const mine = msg.from !== 'contact'
+  const day = prevDate !== msg.date
+  const dayLabel = msg.date === TODAY ? 'Aujourd’hui' : msg.at.includes('Hier') ? 'Hier' : msg.at.split(' · ')[0]
+  return (
+    <>
+      {day && <div className="py-2 text-center text-[11.5px] font-semibold text-faint">{dayLabel}</div>}
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cn('group flex items-end gap-2', mine ? 'justify-end' : 'justify-start')}>
+        {mine && (
+          <button onClick={onCopy} title="Copier" className="mb-1 flex h-8 w-8 items-center justify-center rounded-full text-faint opacity-0 transition group-hover:opacity-100 hover:bg-white hover:text-ink">
+            <Copy size={14} />
+          </button>
+        )}
+        {msg.type === 'incident' ? (
+          <IncidentCard msg={msg} ticket={tickets.find((t) => t.id === msg.meta?.ticketId)} onOpen={onTicket} />
+        ) : msg.type === 'document' ? (
+          <div className="flex max-w-[80%] items-center gap-3 rounded-[20px] bg-white px-4 py-3 shadow-[var(--shadow-card)]">
+            <span className="flex h-9 w-8 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand">PDF</span>
+            <span>
+              <span className="block text-[13.5px] font-semibold">{msg.meta?.doc}</span>
+              <span className="block text-[12px] text-muted">Envoyé automatiquement · {msg.at}</span>
+            </span>
+          </div>
+        ) : (
+          <div className={cn('max-w-[78%] rounded-[22px] px-4 py-3 text-[14px] leading-relaxed', msg.from === 'contact' ? 'rounded-bl-md bg-white text-ink shadow-[var(--shadow-card)]' : msg.type === 'relance' ? 'rounded-br-md border border-warn/20 bg-warn-bg text-ink' : msg.from === 'auto' ? 'rounded-br-md bg-frost text-ink' : 'btn-brand rounded-br-md text-white')}>
+            {(msg.type === 'relance' || msg.from === 'auto') && (
+              <div className={cn('mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold', msg.type === 'relance' ? 'text-warn' : 'text-electric')}>
+                {msg.type === 'relance' ? <BellRing size={12} /> : <Zap size={12} />}
+                {msg.type === 'relance' ? `Relance ${msg.from === 'auto' ? 'automatique' : ''} · niveau ${msg.meta?.level ?? 1}` : 'Message automatique'}
+              </div>
+            )}
+            {msg.text}
+            <div className={cn('mt-1 text-right text-[11px]', msg.from === 'agence' && msg.type !== 'relance' ? 'text-white/70' : 'text-faint')}>
+              {msg.at.split(' · ').pop()}
+              {mine && ' · Lu'}
+            </div>
+          </div>
+        )}
+      </motion.div>
+    </>
+  )
+}
+
+const ticketStage: Record<string, string> = { nouveau: 'Nouveau', pris: 'Pris en compte', devis: 'Devis', en_cours: 'En cours', termine: 'Terminé' }
+function IncidentCard({ msg, ticket, onOpen }: { msg: ThreadMsg; ticket?: { id: string; title: string; stage: string; urgency: string }; onOpen: (id: string) => void }) {
+  return (
+    <div className="w-[min(380px,85%)] overflow-hidden rounded-[22px] rounded-bl-md bg-white shadow-[var(--shadow-card)]">
+      <div className="flex items-center gap-2 bg-crit-bg px-4 py-2 text-[12px] font-semibold text-crit">
+        <Wrench size={13} /> Signalement depuis l’espace en ligne
+      </div>
+      <div className="px-4 py-3">
+        <div className="text-[14.5px] font-semibold">{ticket?.title ?? msg.text}</div>
+        <div className="mt-1 text-[13px] text-muted">{msg.text}</div>
+        {ticket && (
+          <div className="mt-3 flex items-center justify-between">
+            <Status tone={ticket.stage === 'nouveau' ? 'crit' : ticket.stage === 'termine' ? 'ok' : 'brand'}>{ticketStage[ticket.stage]}</Status>
+            <button onClick={() => onOpen(ticket.id)} className="text-[13px] font-semibold text-brand">
+              Suivre →
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void }) {
+  const nav = useNavigate()
+  const tenant = useStore((s) => s.tenants.find((t) => t.id === thread.personId))
+  const owner = useStore((s) => s.owners.find((o) => o.id === thread.personId))
+  const lot = useStore((s) => s.lots.find((l) => l.id === thread.lotId))
+  const b = useStore((s) => s.buildings.find((x) => x.id === lot?.buildingId))
+  const lease = useStore((s) => s.leases.find((l) => l.id === lot?.leaseId))
+  const echeances = useStore((s) => s.echeances)
+  const allTickets = useStore((s) => s.tickets)
+  const allLots = useStore((s) => s.lots)
+  const owed = tenant ? echeances.filter((e) => e.tenantId === tenant.id && e.due <= TODAY).reduce((a, e) => a + dueOf(e), 0) : 0
+  const tickets = allTickets.filter((t) => t.lotId === lot?.id && t.stage !== 'termine')
+  return (
+    <aside className="hidden min-h-0 flex-col overflow-y-auto border-l border-line p-5 xl:flex">
+      {tenant && lot && b && (
+        <>
+          <div className="rounded-2xl bg-mist p-4">
+            <div className="text-[12px] text-faint">Logement</div>
+            <div className="mt-0.5 text-[15px] font-bold">
+              {b.name} · {lot.number}
+            </div>
+            <div className="text-[12.5px] text-muted">
+              {lot.type} · {lot.surface} m² · {b.quartier}
+            </div>
+            {lease && <div className="mt-2 text-[12.5px] text-muted">Loyer {eur(lease.rent + lease.charges)} charges comprises</div>}
+          </div>
+          <div className={cn('mt-3 rounded-2xl p-4', owed > 0 ? 'bg-crit-bg' : 'bg-ok-bg')}>
+            <div className={cn('text-[12px] font-medium', owed > 0 ? 'text-crit' : 'text-ok')}>Compte locataire</div>
+            <div className={cn('num mt-0.5 text-[20px] font-bold', owed > 0 ? 'text-crit' : 'text-ok')}>{owed > 0 ? `${eur(owed)} dus` : 'À jour'}</div>
+            {owed > 0 && (
+              <Button size="sm" variant="brand" className="mt-3" icon={<BellRing size={14} />} onClick={onRelance}>
+                Relancer
+              </Button>
+            )}
+          </div>
+          {tickets.map((t) => (
+            <button key={t.id} onClick={() => nav(`/interventions?id=${t.id}`)} className="mt-3 flex items-center gap-3 rounded-2xl bg-white p-3.5 text-left shadow-[var(--shadow-card)]">
+              <Wrench size={16} className="text-crit" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-semibold">{t.title}</span>
+                <span className="block text-[12px] text-muted">{ticketStage[t.stage]}</span>
+              </span>
+            </button>
+          ))}
+          <div className="mt-auto space-y-2 pt-5">
+            <Button className="w-full" icon={<Building2 size={15} />} onClick={() => nav(`/biens/${lot.id}`)}>
+              Fiche du bien
+            </Button>
+            <Button className="w-full" variant="ghost" icon={<Smartphone size={15} />} onClick={() => nav(`/app-locataire/${tenant.id}`)}>
+              Voir son espace
+            </Button>
+          </div>
+        </>
+      )}
+      {owner && (
+        <>
+          <div className="rounded-2xl bg-mist p-4">
+            <div className="text-[12px] text-faint">Propriétaire</div>
+            <div className="mt-0.5 text-[15px] font-bold">{owner.name}</div>
+            <div className="text-[12.5px] text-muted">{allLots.filter((l) => l.ownerId === owner.id).length} biens confiés</div>
+          </div>
+          <div className="mt-auto space-y-2 pt-5">
+            <Button className="w-full" onClick={() => nav(`/proprietaires/${owner.id}`)}>
+              Fiche propriétaire
+            </Button>
+            <Button className="w-full" variant="ghost" icon={<Smartphone size={15} />} onClick={() => nav(`/espace/${owner.id}`)}>
+              Voir son espace
+            </Button>
+          </div>
+        </>
+      )}
+    </aside>
+  )
+}
+
+export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const pending = usePendingRelances()
+  const rules = useStore((s) => s.relanceRules)
+  const toggleRule = useStore((s) => s.toggleRule)
+  const sendRelance = useStore((s) => s.sendRelance)
+  const toast = useStore((s) => s.toast)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const [sent, setSent] = useState<string[]>([])
+  useEffect(() => {
+    if (open) setSent([])
+  }, [open])
+  const place = (id: string) => {
+    const l = lots.find((x) => x.id === id)!
+    return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
+  }
+  const sendOne = (p: (typeof pending)[number]) => {
+    const text = relanceText(p.rule.level, p.t.civility, p.t.lastName, p.amount)
+    sendRelance({ tenantId: p.t.id, level: p.rule.level, date: TODAY, subject: p.rule.label, amount: p.amount, channel: p.rule.channel === 'courrier' ? 'Courrier' : 'E-mail', text })
+    setSent((x) => [...x, p.t.id])
+  }
+  const appPending = pending.filter((p) => p.rule.channel === 'app' && !sent.includes(p.t.id))
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      width={620}
+      title="Relances"
+      subtitle="Préparées automatiquement selon vos règles. Vous gardez la main."
+      footer={
+        appPending.length > 1 ? (
+          <Button variant="brand" icon={<Send size={16} />} onClick={() => (appPending.forEach(sendOne), toast({ title: `${appPending.length} relances envoyées dans l’application`, description: 'Chaque locataire reçoit une notification · simulation' }))}>
+            Tout envoyer dans l’app
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="space-y-7">
+        <div className="space-y-3">
+          {pending.length === 0 && <div className="rounded-2xl bg-ok-bg p-5 text-[14px] text-ok">Aucune relance à envoyer.</div>}
+          {pending.map((p) => {
+            const done = sent.includes(p.t.id)
+            const text = relanceText(p.rule.level, p.t.civility, p.t.lastName, p.amount)
+            return (
+              <motion.div layout key={p.t.id} className={cn('rounded-[20px] border p-5 transition', done ? 'border-ok/25 bg-ok-bg/50' : 'border-line bg-white')}>
+                <div className="flex items-start gap-3">
+                  <Avatar name={`${p.t.firstName} ${p.t.lastName}`} hue={p.t.hue} size={38} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[15px] font-semibold">
+                      {p.t.firstName} {p.t.lastName}
+                    </div>
+                    <div className="text-[12.5px] text-muted">
+                      {place(p.t.lotId!)} · {p.late} jours de retard
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="num text-[16px] font-bold text-crit">{eur(p.amount)}</div>
+                    <Status tone={p.rule.level === 3 ? 'crit' : 'warn'}>{p.rule.label}</Status>
+                  </div>
+                </div>
+                <p className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[13.5px] leading-relaxed text-body">{text}</p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {done ? (
+                    <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ok">
+                      <Check size={15} strokeWidth={3} /> {p.rule.channel === 'app' ? 'Envoyée dans l’application' : 'Marquée comme envoyée'}
+                    </span>
+                  ) : p.rule.channel === 'app' ? (
+                    <Button size="sm" variant="brand" icon={<Send size={14} />} onClick={() => (sendOne(p), toast({ title: 'Relance envoyée dans l’application', description: `${p.t.firstName} ${p.t.lastName}` }))}>
+                      Envoyer dans l’app
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="brand" icon={<FileText size={14} />} onClick={() => (sendOne(p), toast({ title: 'Mise en demeure marquée comme envoyée', description: 'Courrier envoyé hors de LocMate' }))}>
+                      Marquer comme envoyée par courrier
+                    </Button>
+                  )}
+                  {!done && (
+                    <Button size="sm" icon={<Copy size={14} />} onClick={() => copyText(text, toast)}>
+                      Copier
+                    </Button>
+                  )}
+                </div>
+              </motion.div>
+            )
+          })}
+        </div>
+
+        <div>
+          <div className="mb-3 text-[13px] font-semibold text-body">Vos règles de relance</div>
+          <div className="card divide-y divide-line">
+            {rules.map((r) => (
+              <div key={r.level} className="flex items-center gap-4 px-5 py-4">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14.5px] font-semibold">
+                    {r.label} · J+{r.day}
+                  </div>
+                  <div className="text-[12.5px] text-muted">{r.channel === 'app' ? 'Message dans l’application' : 'Courrier, envoyé hors de LocMate (modèle à copier)'}</div>
+                </div>
+                {r.channel === 'app' && (
+                  <button onClick={() => toggleRule(r.level, { mode: r.mode === 'auto' ? 'validation' : 'auto' })} className={cn('rounded-full px-3 py-1 text-[12px] font-semibold', r.mode === 'auto' ? 'bg-frost text-electric' : 'bg-mist text-muted')}>
+                    {r.mode === 'auto' ? 'Automatique' : 'À valider'}
+                  </button>
+                )}
+                <button onClick={() => toggleRule(r.level, { enabled: !r.enabled })} role="switch" aria-checked={r.enabled} className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', r.enabled ? 'bg-brand' : 'bg-line-strong')}>
+                  <motion.span className="absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow" animate={{ x: r.enabled ? 20 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-[12px] text-faint">Délais et formulations d’exemple, à valider au regard du droit monégasque. En mode automatique, le rappel part seul dans l’application à la date prévue.</p>
+        </div>
+      </div>
+    </Sheet>
+  )
+}

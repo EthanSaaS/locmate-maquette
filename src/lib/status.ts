@@ -1,0 +1,45 @@
+import type { Tone } from '../ui/kit'
+import type { EcheanceStatus, LeaseStatus, LotStatus, Regime, Reversement } from '../data/types'
+
+export const lotStatusMeta: Record<LotStatus, { label: string; tone: Tone }> = {
+  loue: { label: 'Loué', tone: 'ok' },
+  vacant: { label: 'Disponible', tone: 'brand' },
+  preavis: { label: 'Départ annoncé', tone: 'warn' },
+  travaux: { label: 'Travaux', tone: 'neutral' },
+  signature: { label: 'En signature', tone: 'brand' },
+}
+
+export const echeanceStatusMeta: Record<EcheanceStatus, { label: string; tone: Tone }> = {
+  paye: { label: 'Payé', tone: 'ok' },
+  partiel: { label: 'Partiel', tone: 'warn' },
+  retard: { label: 'En retard', tone: 'crit' },
+  a_venir: { label: 'À venir', tone: 'neutral' },
+}
+
+export const leaseStatusMeta: Record<LeaseStatus, { label: string; tone: Tone }> = {
+  actif: { label: 'Actif', tone: 'ok' },
+  preavis: { label: 'Préavis', tone: 'warn' },
+  signature: { label: 'Signature en cours', tone: 'brand' },
+  brouillon: { label: 'À valider', tone: 'warn' },
+  termine: { label: 'Terminé', tone: 'neutral' },
+}
+
+export const regimeMeta: Record<Regime, { label: string; short: string }> = {
+  libre: { label: 'Secteur libre', short: 'Libre' },
+  protege: { label: 'Loi n° 1.235 · secteur protégé', short: 'Loi 1.235' },
+  loi887: { label: 'Loi n° 887 · conditions d’occupation', short: 'Loi 887' },
+}
+
+export const revStatusMeta: Record<Reversement['status'], { label: string; tone: Tone }> = {
+  a_verifier: { label: 'À vérifier', tone: 'warn' },
+  pret: { label: 'Prêt', tone: 'brand' },
+  en_cours: { label: 'Envoyé', tone: 'ok' },
+  vire: { label: 'Versé', tone: 'ok' },
+  bloque: { label: 'Bloqué', tone: 'crit' },
+}
+
+export const relanceLevels = [
+  { level: 1, label: 'Rappel amiable', channel: 'E-mail' as const },
+  { level: 2, label: 'Relance formelle', channel: 'E-mail' as const },
+  { level: 3, label: 'Mise en demeure', channel: 'Courrier' as const },
+]

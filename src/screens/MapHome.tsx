@@ -1,0 +1,750 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { PERIOD, TODAY, daysBetween } from '../data/seed'
+import type { Building, Lot, Quartier } from '../data/types'
+import { dueOf, lotStatement, paidOf, statusOf, totalOf } from '../lib/finance'
+import { eur, fmtDate, fmtDayMonth, pct, relDays, todayLong } from '../lib/format'
+import { useMetrics, useStatementInput } from '../lib/selectors'
+import { lotStatusMeta, regimeMeta } from '../lib/status'
+import { useMe, usePerm, useStore } from '../store/store'
+import { BankImportDialog } from '../ui/BankImport'
+import { Avatar, Button, Count, Status, cn, type Tone } from '../ui/kit'
+import { Crumbs } from '../ui/MonacoMap'
+import { Map3D, type Marker } from '../ui/Map3D'
+import { useBalances } from './Compta'
+import { RelanceSheet } from './sheets'
+import { copyText, relanceText } from './Messages'
+import { useLegalOverview } from './Conformite'
+import { useChecklist } from '../ui/Legal'
+
+type LayerKey = 'occupation' | 'loyers' | 'interventions' | 'relocation' | 'echeances'
+const LAYERS: { key: LayerKey; label: string; icon: ReactNode }[] = [
+  { key: 'occupation', label: 'Tout', icon: <Users size={15} /> },
+  { key: 'interventions', label: 'Incidents', icon: <Wrench size={15} /> },
+  { key: 'loyers', label: 'Retards', icon: <Wallet size={15} /> },
+  { key: 'relocation', label: 'À louer', icon: <UserPlus size={15} /> },
+  { key: 'echeances', label: 'Échéances', icon: <CalendarClock size={15} /> },
+]
+const cellColor: Record<Tone | 'faint', string> = {
+  ok: 'bg-[#d6f5e6] text-[#067647]',
+  brand: 'bg-gradient-to-br from-[#2a74ff] to-[#0a4fe0] text-white',
+  warn: 'bg-[#ffe9c2] text-[#b54708]',
+  crit: 'bg-[#ffd9d4] text-[#c0352b]',
+  neutral: 'bg-[#e8eef9] text-muted',
+  faint: 'bg-[#f1f4fa] text-faint',
+}
+
+export default function MapHome() {
+  const nav = useNavigate()
+  const m = useMetrics()
+  const bal = useBalances()
+  const buildings = useStore((s) => s.buildings)
+  const lots = useStore((s) => s.lots)
+  const echeances = useStore((s) => s.echeances)
+  const leases = useStore((s) => s.leases)
+  const tickets = useStore((s) => s.tickets)
+  const candidates = useStore((s) => s.candidates)
+  const tenants = useStore((s) => s.tenants)
+  const feed = useStore((s) => s.bankFeed)
+  const relances = useStore((s) => s.relances)
+  const lastStatement = useStore((s) => s.lastStatement)
+  const canMoney = usePerm('argent')
+  const me = useMe()
+  const [importing, setImporting] = useState(false)
+  const relancedToday = (tenantId: string) => relances.some((r) => r.tenantId === tenantId && r.date === TODAY)
+  const legal = useLegalOverview()
+  const [layer, setLayer] = useState<LayerKey>('occupation')
+  const [quartier, setQuartier] = useState<Quartier | null>(null)
+  const [bId, setBId] = useState<string | null>(null)
+  const [lotId, setLotId] = useState<string | null>(null)
+
+  const cur = (lotId: string) => echeances.find((e) => e.lotId === lotId && e.period === PERIOD)
+  const openTicket = (lotId: string) => tickets.find((t) => t.lotId === lotId && t.stage !== 'termine')
+
+  /** Couleur d'un lot selon le calque actif. */
+  const lotTone = (l: Lot): { tone: Tone | 'faint'; hint: string } => {
+    if (layer === 'occupation') {
+      const t = { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand' } as const
+      return { tone: t[l.status], hint: lotStatusMeta[l.status].label }
+    }
+    if (layer === 'loyers') {
+      const e = cur(l.id)
+      if (!e) return { tone: 'faint', hint: 'Pas de loyer ce mois' }
+      const s = statusOf(e)
+      return { tone: s === 'paye' ? 'ok' : s === 'partiel' ? 'warn' : s === 'retard' ? 'crit' : 'neutral', hint: s === 'paye' ? 'Payé' : s === 'partiel' ? `Partiel · reste ${eur(dueOf(e))}` : s === 'retard' ? `En retard · ${eur(dueOf(e))}` : 'À venir' }
+    }
+    if (layer === 'interventions') {
+      const t = openTicket(l.id)
+      return t ? { tone: t.urgency === 'urgent' ? 'crit' : 'warn', hint: t.title } : { tone: 'faint', hint: 'Rien en cours' }
+    }
+    if (layer === 'relocation') {
+      if (l.status !== 'vacant' && l.status !== 'preavis') return { tone: 'faint', hint: 'Loué' }
+      const n = candidates.filter((c) => c.lotId === l.id).length
+      return { tone: 'brand', hint: `${n} candidat${n > 1 ? 's' : ''}` }
+    }
+    const lg = legal.open.find((o) => o.lot.id === l.id && (o.item.status === 'retard' || (o.item.due && daysBetween(TODAY, o.item.due) <= 60)))
+    if (lg) return { tone: lg.item.status === 'retard' ? 'crit' : 'warn', hint: `${lg.item.label} · ${fmtDate(lg.item.due!)}` }
+    const lease = leases.find((x) => x.id === l.leaseId)
+    if (!lease) return { tone: 'faint', hint: '—' }
+    if (lease.status === 'preavis') return { tone: 'warn', hint: `Départ le ${fmtDate(lease.end)}` }
+    if (lease.status === 'brouillon' || lease.status === 'signature') return { tone: 'brand', hint: `Entrée le ${fmtDate(lease.start)}` }
+    if (daysBetween(TODAY, lease.end) <= 90) return { tone: 'brand', hint: `Fin de bail le ${fmtDate(lease.end)}` }
+    return { tone: 'faint', hint: `Bail jusqu’au ${fmtDate(lease.end)}` }
+  }
+
+  const marker = (b: Building): Marker | null => {
+    const bl = lots.filter((l) => l.buildingId === b.id)
+    if (layer === 'occupation') {
+      const occ = bl.filter((l) => l.status === 'loue' || l.status === 'preavis').length / bl.length
+      return { value: pct(occ * 100, 0), tone: occ === 1 ? 'ok' : 'brand', pulse: bl.some((l) => l.status === 'vacant') }
+    }
+    if (layer === 'loyers') {
+      const late = bl.filter((l) => cur(l.id) && statusOf(cur(l.id)!) === 'retard').length
+      return late ? { value: `${late} retard${late > 1 ? 's' : ''}`, tone: 'crit', pulse: true } : { value: 'À jour', tone: 'ok' }
+    }
+    if (layer === 'interventions') {
+      const ts = bl.map((l) => openTicket(l.id)).filter(Boolean)
+      return ts.length ? { value: String(ts.length), tone: ts.some((t) => t!.urgency === 'urgent') ? 'crit' : 'warn', pulse: ts.some((t) => t!.urgency === 'urgent') } : null
+    }
+    if (layer === 'relocation') {
+      const free = bl.filter((l) => l.status === 'vacant' || l.status === 'preavis')
+      return free.length ? { value: `${free.length} à louer`, tone: 'brand', pulse: true } : null
+    }
+    const hits = bl.filter((l) => lotTone(l).tone !== 'faint')
+    const crit = hits.some((l) => lotTone(l).tone === 'crit')
+    return hits.length ? { value: String(hits.length), tone: crit ? 'crit' : hits.some((l) => lotTone(l).tone === 'warn') ? 'warn' : 'brand', pulse: crit } : null
+  }
+
+  const lotCount = (b: Building) => lots.filter((l) => l.buildingId === b.id).length
+  const quartierStat = (q: Quartier): Marker | null => {
+    const ql = lots.filter((l) => buildings.find((b) => b.id === l.buildingId)?.quartier === q)
+    if (layer === 'occupation') {
+      const occ = ql.filter((l) => l.status === 'loue' || l.status === 'preavis').length / ql.length
+      return { value: pct(occ * 100, 0), tone: occ === 1 ? 'ok' : 'brand' }
+    }
+    const hits = ql.filter((l) => {
+      const t = lotTone(l).tone
+      return layer === 'loyers' ? t === 'crit' : t !== 'faint'
+    })
+    if (!hits.length) return layer === 'loyers' ? { value: 'À jour', tone: 'ok' } : null
+    const tone = hits.some((l) => lotTone(l).tone === 'crit') ? 'crit' : layer === 'relocation' || layer === 'echeances' ? 'brand' : 'warn'
+    const label = { loyers: 'retard', interventions: 'intervention', relocation: 'à louer', echeances: 'échéance', occupation: '' }[layer]
+    return { value: `${hits.length} ${label}${hits.length > 1 && layer !== 'relocation' ? 's' : ''}`, tone, pulse: tone === 'crit' }
+  }
+
+  // Alertes du jour, chacune rattachée à un lieu
+  const place = (id: string) => {
+    const l = lots.find((x) => x.id === id)!
+    return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
+  }
+  const alerts = useMemo(() => {
+    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string }[] = []
+    tickets.filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau').forEach((t) => out.push({ id: t.id, lotId: t.lotId, layer: 'interventions', tone: 'crit', icon: <Wrench size={15} />, title: t.title }))
+    const bel = tenants.find((t) => t.lastName === 'Bellandi')
+    if (bel && echeances.some((e) => e.tenantId === bel.id && statusOf(e) === 'retard')) out.push({ id: 'bel', lotId: bel.lotId!, layer: 'loyers', tone: 'crit', icon: <AlertTriangle size={15} />, title: '2 loyers impayés · 2 700 €' })
+    // Virements incomplets rapprochés : le reste dû est détecté sans pointage manuel
+    echeances
+      .filter((e) => e.period === PERIOD && statusOf(e) === 'partiel' && !relancedToday(e.tenantId))
+      .sort((a, b) => dueOf(b) - dueOf(a))
+      .slice(0, 2)
+      .forEach((e) => out.push({ id: 'p' + e.id, lotId: e.lotId, layer: 'loyers', tone: 'warn', icon: <Wallet size={15} />, title: `Paiement partiel · reste ${eur(dueOf(e))}` }))
+    candidates.filter((c) => c.stage === 'valide').forEach((c) => out.push({ id: c.id, lotId: c.lotId, layer: 'relocation', tone: 'brand', icon: <UserPlus size={15} />, title: `Dossier complet : ${c.name}` }))
+    tickets.filter((t) => t.stage === 'devis').forEach((t) => out.push({ id: t.id, lotId: t.lotId, layer: 'interventions', tone: 'warn', icon: <Wrench size={15} />, title: `${t.title} · devis reçus` }))
+    leases.filter((l) => l.status === 'brouillon').slice(0, 1).forEach((l) => out.push({ id: l.id, lotId: l.lotId, layer: 'echeances', tone: 'warn', icon: <FileSignature size={15} />, title: 'Bail préparé à valider' }))
+    m.ending.slice(0, 1).forEach((l) => out.push({ id: 'e' + l.id, lotId: l.lotId, layer: 'echeances', tone: 'brand', icon: <CalendarClock size={15} />, title: `Fin de bail ${relDays(l.end)}` }))
+    legal.open
+      .filter((o) => o.item.due && daysBetween(TODAY, o.item.due) <= 30)
+      .slice(0, 2)
+      .forEach((o) => out.splice(o.item.status === 'retard' ? 1 : out.length, 0, { id: o.item.key, lotId: o.lot.id, layer: 'echeances', tone: o.item.status === 'retard' ? 'crit' : 'warn', icon: <Scale size={15} />, title: `${o.item.label} · ${o.item.status === 'retard' ? 'délai dépassé' : relDays(o.item.due!)}` }))
+    return out
+  }, [tickets, tenants, echeances, candidates, leases, m.ending, legal, relances])
+
+  const focus = (lotId: string, l: LayerKey) => {
+    const lot = lots.find((x) => x.id === lotId)!
+    setLayer(l)
+    setQuartier(buildings.find((b) => b.id === lot.buildingId)!.quartier)
+    setBId(lot.buildingId)
+    setLotId(lotId)
+  }
+
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const f = params.get('focus')
+    if (f && lots.some((l) => l.id === f)) {
+      setTimeout(() => focus(f, 'occupation'), 400)
+      setParams({}, { replace: true })
+    }
+  }, [])
+  const building = buildings.find((b) => b.id === bId)
+  const lot = lots.find((x) => x.id === lotId)
+
+  return (
+    <div className="luminous relative h-full overflow-hidden">
+      <Map3D
+            buildings={buildings}
+            lotCount={lotCount}
+            quartier={quartier}
+            selected={bId}
+            onQuartier={(q) => (setQuartier(q), setBId(null), setLotId(null))}
+            onSelect={(id) => (setBId(id), setLotId(null))}
+            marker={marker}
+            quartierStat={quartierStat}
+        padLeft={400}
+          />
+
+      {/* Fil d'Ariane et recherche sur la carte */}
+      <div className="absolute top-[88px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2">
+        <MapSearch onPick={(lotId) => focus(lotId, layer)} onBuilding={(id) => { const bb = buildings.find((x) => x.id === id)!; setQuartier(bb.quartier); setBId(id); setLotId(null) }} />
+        <Crumbs quartier={quartier} building={building?.name} onRoot={() => (setQuartier(null), setBId(null), setLotId(null))} onQuartier={() => (setBId(null), setLotId(null))} />
+      </div>
+
+      {/* Panneau Aujourd'hui */}
+      <AnimatePresence>
+        {quartier && (
+          <motion.aside key="qp" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.35 }} className="glass-panel absolute top-[92px] bottom-24 left-4 z-20 hidden w-[340px] flex-col overflow-hidden rounded-[28px] md:flex md:left-6">
+            <QuartierPanel q={quartier} buildings={buildings.filter((b) => b.quartier === quartier)} marker={marker} selected={bId} onSelect={(id) => (setBId(id), setLotId(null))} />
+          </motion.aside>
+        )}
+        {!quartier && (
+          <motion.aside key="today" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.35 }} className="glass-panel absolute top-[92px] bottom-24 left-4 z-20 hidden w-[360px] flex-col overflow-hidden rounded-[28px] md:flex md:left-6">
+            <div className="px-6 pt-6">
+              <div className="text-[13px] font-medium text-muted">{todayLong()}</div>
+              <h1 className="mt-1 text-[30px] leading-tight font-bold tracking-[-0.03em]">Bonjour {me.name.split(' ')[0]}.</h1>
+            </div>
+            {canMoney ? (
+              <div className="mx-4 mt-5 rounded-[22px] bg-navy p-5 text-white">
+                <div className="flex items-center gap-2 text-[12.5px] text-white/60">
+                  <Landmark size={13} /> Compte mandant · relevé du {fmtDayMonth(lastStatement.date)}
+                </div>
+                <Count value={bal.total} format={(n) => eur(n)} className="mt-1 block text-[28px] font-bold tracking-[-0.03em]" />
+                <div className="mt-3 flex items-center justify-between text-[12.5px]">
+                  <span className="text-white/60">Loyers d’octobre</span>
+                  <span className="num font-semibold">{pct(m.collectionRate * 100, 0)} encaissés</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
+                  <motion.div className="h-full rounded-full bg-gradient-to-r from-[#5b9bff] to-[#9fd0ff]" animate={{ width: `${m.collectionRate * 100}%` }} transition={{ duration: 1 }} />
+                </div>
+                <button onClick={() => setImporting(true)} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-left text-[12.5px] hover:bg-white/15">
+                  <Upload size={14} className="text-[#9fd0ff]" />
+                  <span className="min-w-0 flex-1 truncate">{feed.length ? `${feed.length} loyers rapprochés au dernier import` : 'Importer le relevé du jour'}</span>
+                  <ArrowRight size={14} className="text-white/50" />
+                </button>
+              </div>
+            ) : (
+              <div className="mx-4 mt-5 rounded-[22px] bg-navy p-5 text-white">
+                <div className="text-[12.5px] text-white/60">Votre journée</div>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      [tickets.filter((t) => t.stage !== 'termine').length, 'interventions'],
+                      [candidates.filter((c) => c.stage === 'valide').length, 'dossiers prêts'],
+                      [legal.open.filter((o) => o.item.status === 'retard' || (o.item.due && daysBetween(TODAY, o.item.due) <= 30)).length, 'formalités'],
+                    ] as const
+                  ).map(([n, l]) => (
+                    <div key={l} className="rounded-xl bg-white/10 px-3 py-2.5">
+                      <div className="num text-[20px] font-bold">{n}</div>
+                      <div className="text-[11.5px] text-white/60">{l}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="mt-5 flex items-center justify-between px-6">
+              <span className="text-[14px] font-bold">Sur la carte aujourd’hui</span>
+              <span className="text-[12.5px] text-muted">{alerts.length}</span>
+            </div>
+            <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+              {alerts.map((a, i) => (
+                <motion.button key={a.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 + i * 0.05 }} onClick={() => focus(a.lotId, a.layer)} className="group flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-white">
+                  <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', { crit: 'bg-crit-bg text-crit', warn: 'bg-warn-bg text-warn', brand: 'bg-frost text-brand', ok: 'bg-ok-bg text-ok', neutral: 'bg-mist text-muted' }[a.tone])}>{a.icon}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] font-semibold">{a.title}</span>
+                    <span className="block truncate text-[12px] text-muted">{place(a.lotId)}</span>
+                  </span>
+                  <ArrowRight size={15} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
+                </motion.button>
+              ))}
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+
+      {/* Panneau immeuble / appartement */}
+      <AnimatePresence>
+        {building && (
+          <motion.aside key="panel" initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 40 }} transition={{ type: 'spring', stiffness: 260, damping: 30 }} className="glass-panel absolute top-[92px] right-4 bottom-24 z-20 flex w-[min(440px,calc(100vw-32px))] flex-col overflow-hidden rounded-[28px] md:right-6">
+            <AnimatePresence mode="wait">
+              {lot ? (
+                <motion.div key={lot.id} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="flex min-h-0 flex-1 flex-col">
+                  <LotPanel lot={lot} building={building} onBack={() => setLotId(null)} />
+                </motion.div>
+              ) : (
+                <motion.div key={building.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="flex min-h-0 flex-1 flex-col">
+                  <BuildingPanel b={building} lots={lots.filter((l) => l.buildingId === building.id)} tone={lotTone} layer={LAYERS.find((x) => x.key === layer)!.label} onLot={(id) => setLotId(id)} onClose={() => setBId(null)} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+
+      <BankImportDialog open={importing} onClose={() => setImporting(false)} />
+
+      {/* Calques */}
+      <div className="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2">
+        <div className="glass flex items-center gap-1 rounded-full p-1.5">
+          {LAYERS.map((l) => (
+            <button key={l.key} onClick={() => setLayer(l.key)} className={cn('relative flex h-10 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors', layer === l.key ? 'text-white' : 'text-body hover:text-ink')}>
+              {layer === l.key && <motion.span layoutId="layer" className="absolute inset-0 rounded-full bg-navy" transition={{ type: 'spring', stiffness: 480, damping: 36 }} />}
+              <span className="relative">{l.icon}</span>
+              <span className="relative whitespace-nowrap">{l.label}</span>
+            </button>
+          ))}
+        </div>
+        <button onClick={() => nav('/biens')} className="glass flex h-[52px] items-center gap-2 rounded-full px-5 text-[13.5px] font-semibold text-body hover:text-ink">
+          <List size={16} /> <span className="hidden sm:inline">Liste</span>
+        </button>
+      </div>
+
+    </div>
+  )
+}
+
+function BuildingPanel({ b, lots, tone, layer, onLot, onClose }: { b: Building; lots: Lot[]; tone: (l: Lot) => { tone: Tone | 'faint'; hint: string }; layer: string; onLot: (id: string) => void; onClose: () => void }) {
+  const echeances = useStore((s) => s.echeances)
+  const occ = lots.filter((l) => l.status === 'loue' || l.status === 'preavis').length
+  const rent = lots.filter((l) => l.tenantId).reduce((a, l) => a + l.rent, 0)
+  const called = lots.reduce((a, l) => a + (echeances.find((e) => e.lotId === l.id && e.period === PERIOD) ? totalOf(echeances.find((e) => e.lotId === l.id && e.period === PERIOD)!) : 0), 0)
+  const paid = lots.reduce((a, l) => a + (echeances.find((e) => e.lotId === l.id && e.period === PERIOD) ? paidOf(echeances.find((e) => e.lotId === l.id && e.period === PERIOD)!) : 0), 0)
+  const [hover, setHover] = useState<Lot | null>(null)
+  return (
+    <>
+      <div className="flex items-start justify-between gap-3 px-6 pt-6">
+        <div>
+          <div className="text-[12.5px] font-semibold text-brand">{b.quartier}</div>
+          <h2 className="mt-0.5 text-[24px] leading-tight font-bold tracking-[-0.025em]">{b.name}</h2>
+          <div className="mt-1 text-[13px] text-muted">
+            {b.address} · {b.built} · {regimeMeta[b.regime].short}
+          </div>
+        </div>
+        <button onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-white hover:text-ink">
+          <X size={18} />
+        </button>
+      </div>
+      <div className="mt-5 grid grid-cols-3 gap-2 px-6">
+        {[
+          [`${occ}/${lots.length}`, 'lots loués'],
+          [eur(rent), 'loyers / mois'],
+          [called ? pct((paid / called) * 100, 0) : '—', 'encaissé oct.'],
+        ].map(([v, l]) => (
+          <div key={l} className="rounded-2xl bg-white/80 px-3 py-3">
+            <div className="num text-[16px] font-bold tracking-[-0.02em]">{v}</div>
+            <div className="text-[11.5px] text-muted">{l}</div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-6 flex items-center justify-between px-6">
+        <span className="text-[13.5px] font-bold">{lots.length} lot{lots.length > 1 ? 's' : ''} géré{lots.length > 1 ? 's' : ''} · {layer}</span>
+        <span className="text-[12px] text-muted">Cliquez un appartement</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-3 pb-4">
+        <div className="mx-auto mb-1 h-2 w-[80%] rounded-t-lg bg-white/70" />
+        <div className="space-y-1.5 rounded-2xl bg-white/60 p-2">
+          {groupFloors(b, lots).map((g) =>
+            g.empty ? (
+              <div key={g.key} className="flex h-7 items-center gap-1.5">
+                <span className="num w-9 text-right text-[10.5px] text-faint">{g.label}</span>
+                <span className="flex h-full flex-1 items-center justify-center rounded-lg border border-dashed border-line-strong text-[11px] text-faint">Aucun lot géré</span>
+              </div>
+            ) : (
+              <div key={g.key} className="flex items-center gap-1.5">
+                <span className="num w-9 text-right text-[11px] text-faint">{g.label}</span>
+                {g.slots.map((slot) => {
+                  const l = lots.find((x) => x.number === slot)
+                  if (!l)
+                    return (
+                      <span key={slot} className="flex h-10 flex-1 items-center justify-center rounded-xl border border-dashed border-line-strong text-[10.5px] text-faint" title="Lot non géré par l’agence">
+                        {slot}
+                      </span>
+                    )
+                  const t = tone(l)
+                  return (
+                    <motion.button key={l.id} layout whileHover={{ y: -2 }} onMouseEnter={() => setHover(l)} onMouseLeave={() => setHover(null)} onClick={() => onLot(l.id)} className={cn('flex h-10 flex-1 items-center justify-between rounded-xl px-2.5 text-[12px] font-bold transition-colors', cellColor[t.tone])}>
+                      <span>{l.number}</span>
+                      <span className="num font-medium opacity-70">{l.surface} m²</span>
+                    </motion.button>
+                  )
+                })}
+              </div>
+            ),
+          )}
+        </div>
+        <div className="mt-2 flex items-center gap-2 px-1 text-[11.5px] text-faint">
+          <span className="h-3 w-5 rounded border border-dashed border-line-strong" /> Lot non géré par l’agence
+        </div>
+        <div className="mt-3 h-12 rounded-2xl bg-white/60 px-4 py-2 text-[12.5px]">
+          {hover ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold">
+                Lot {hover.number} · {hover.type}
+              </span>
+              <span className="truncate text-muted">{tone(hover).hint}</span>
+            </div>
+          ) : (
+            <span className="text-faint">Survolez un appartement pour un aperçu</span>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onBack: () => void }) {
+  const nav = useNavigate()
+  const tenant = useStore((s) => s.tenants.find((t) => t.id === lot.tenantId))
+  const owner = useStore((s) => s.owners.find((o) => o.id === lot.ownerId))
+  const lease = useStore((s) => s.leases.find((l) => l.id === lot.leaseId))
+  const ticket = useStore((s) => s.tickets.find((t) => t.lotId === lot.id && t.stage !== 'termine'))
+  const allCands = useStore((s) => s.candidates)
+  const cands = allCands.filter((c) => c.lotId === lot.id)
+  const echeances = useStore((s) => s.echeances)
+  const openTenant = useStore((s) => s.openTenant)
+  const input = useStatementInput()
+  const [relance, setRelance] = useState<string | null>(null)
+  const canMoneyLot = usePerm('argent')
+  const e = echeances.find((x) => x.lotId === lot.id && x.period === PERIOD)
+  const st = lotStatement(input, lot, PERIOD)
+  const s = e ? statusOf(e) : null
+  const owed = tenant ? echeances.filter((x) => x.tenantId === tenant.id && x.due <= TODAY).reduce((a, x) => a + dueOf(x), 0) : 0
+  const free = lot.status === 'vacant' || lot.status === 'travaux'
+  const legalOpen = useChecklist(lot, lease).filter((i) => i.status === 'retard' || i.status === 'auto_ko' || (i.status === 'a_faire' && i.due && daysBetween(TODAY, i.due) <= 60))
+
+  return (
+    <>
+      <div className="px-6 pt-6">
+        <button onClick={onBack} className="flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink">
+          <ArrowLeft size={15} /> {building.name}
+        </button>
+        <div className="mt-3 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-[26px] leading-tight font-bold tracking-[-0.025em]">Lot {lot.number}</h2>
+            <div className="mt-1 text-[13px] text-muted">
+              {lot.type} · {lot.surface} m² · {lot.floor}e étage · vue {lot.view.toLowerCase()}
+            </div>
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-[11.5px] font-semibold text-body">
+              <Scale size={12} className="text-brand" /> {regimeMeta[lot.regime ?? building.regime].label}
+              {lot.regimeCheck?.status === 'suggere' && <span className="text-warn">· à confirmer</span>}
+            </div>
+          </div>
+          <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-5 pb-4">
+        {/* Actions contextuelles */}
+        {owed > 0 && tenant && <RelanceCard tenant={tenant} owed={owed} onThread={() => setRelance(tenant.id)} />}
+        {ticket && <Act tone={ticket.urgency === 'urgent' ? 'crit' : 'warn'} title={ticket.title} sub={{ nouveau: 'Signalé par le locataire, à prendre en compte', pris: 'Pris en compte', devis: 'Devis en attente', en_cours: 'Intervention en cours', termine: 'Terminée' }[ticket.stage]} cta="Ouvrir" onClick={() => nav(`/interventions?id=${ticket.id}`)} />}
+        {free && <Act tone="brand" title="Prêt à être loué" sub={cands.length ? `${cands.length} candidat${cands.length > 1 ? 's' : ''}, dont ${cands.filter((c) => c.stage === 'valide').length} dossier complet` : 'Aucun candidat pour l’instant'} cta={cands.some((c) => c.stage === 'valide') ? 'Créer le bail' : 'Candidats'} onClick={() => nav(cands.some((c) => c.stage === 'valide') ? `/bail?lot=${lot.id}` : '/relocation')} />}
+        {lease?.status === 'brouillon' && <Act tone="warn" title="Bail préparé à valider" sub={`Entrée le ${fmtDate(lease.start)}`} cta="Relire" onClick={() => nav(`/biens/${lot.id}`)} />}
+        {legalOpen.slice(0, 2).map((o) => (
+          <Act key={o.key} tone={o.status === 'retard' ? 'crit' : 'warn'} title={o.label} sub={o.due ? `${o.status === 'retard' ? 'Délai dépassé' : 'Échéance'} le ${fmtDate(o.due)} · ${o.rule.sources[0].article}` : o.auto?.detail ?? ''} cta="Tracer" onClick={() => nav(`/biens/${lot.id}`)} />
+        ))}
+        {lot.regimeCheck?.status === 'suggere' && <Act tone="warn" title="Régime à confirmer" sub={`Suggestion : ${regimeMeta[lot.regime ?? building.regime].short} · immeuble de ${building.built}`} cta="Vérifier" onClick={() => nav(`/biens/${lot.id}`)} />}
+
+        {tenant && (
+          <button onClick={() => openTenant(tenant.id)} className="flex w-full items-center gap-3 rounded-2xl bg-white/85 p-4 text-left hover:bg-white">
+            <Avatar name={`${tenant.firstName} ${tenant.lastName}`} hue={tenant.hue} size={42} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] text-faint">Locataire</span>
+              <span className="block truncate text-[15px] font-semibold">
+                {tenant.firstName} {tenant.lastName}
+              </span>
+            </span>
+            <ChevronRight size={17} className="text-faint" />
+          </button>
+        )}
+
+        {e && (
+          <div className="rounded-2xl bg-white/85 p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[13px] text-muted">Loyer d’octobre</span>
+              <Status tone={s === 'paye' ? 'ok' : s === 'partiel' ? 'warn' : s === 'retard' ? 'crit' : 'neutral'}>{s === 'paye' ? `Payé le ${fmtDayMonth(e.payments[e.payments.length - 1].date)}` : s === 'partiel' ? 'Partiel' : s === 'retard' ? 'En retard' : 'À venir'}</Status>
+            </div>
+            <div className="num mt-2 text-[22px] font-bold tracking-[-0.02em]">{eur(totalOf(e))}</div>
+            {canMoneyLot && <div className="mt-3 space-y-1.5 border-t border-line pt-3 text-[13px]">
+              <Row k="Encaissé (part loyer)" v={eur(st.rentPart, true)} />
+              <Row k={`Honoraires ${pct(st.rate, st.rate % 1 ? 1 : 0)}`} v={`− ${eur(st.commission, true)}`} />
+              {st.expenses.map((x) => (
+                <Row key={x.id} k={x.label} v={`− ${eur(x.amount, true)}`} />
+              ))}
+              <div className="flex justify-between pt-1 font-bold">
+                <span>Pour le propriétaire</span>
+                <span className="num text-brand">{eur(st.net, true)}</span>
+              </div>
+            </div>}
+          </div>
+        )}
+
+        {lease && (
+          <div className="rounded-2xl bg-white/85 p-4 text-[13px]">
+            <div className="text-muted">Bail {lease.ref}</div>
+            <div className="mt-1 font-semibold">
+              {fmtDate(lease.start)} → {fmtDate(lease.end)}
+            </div>
+            <div className="mt-1 text-muted">
+              Dépôt {eur(lease.deposit)} · {regimeMeta[lease.regime].short}
+            </div>
+          </div>
+        )}
+
+        {owner && (
+          <button onClick={() => nav(`/proprietaires/${owner.id}`)} className="flex w-full items-center gap-3 rounded-2xl bg-white/85 p-4 text-left hover:bg-white">
+            <Avatar name={owner.name} hue={owner.hue} size={42} square={owner.kind === 'societe'} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] text-faint">Propriétaire</span>
+              <span className="block truncate text-[15px] font-semibold">{owner.name}</span>
+            </span>
+            <ChevronRight size={17} className="text-faint" />
+          </button>
+        )}
+      </div>
+      <div className="border-t border-white/80 px-6 py-4">
+        <Button className="w-full" iconRight={<ArrowRight size={16} />} onClick={() => nav(`/biens/${lot.id}`)}>
+          Fiche complète
+        </Button>
+      </div>
+      <RelanceSheet tenantId={relance} onClose={() => setRelance(null)} />
+    </>
+  )
+}
+
+/** Relance en un clic depuis la fiche du lot, puis suivi des étapes. */
+function RelanceCard({ tenant, owed, onThread }: { tenant: { id: string; firstName: string; lastName: string; civility: 'M.' | 'Mme' }; owed: number; onThread: () => void }) {
+  const echeances = useStore((s) => s.echeances)
+  const rules = useStore((s) => s.relanceRules)
+  const relances = useStore((s) => s.relances)
+  const sendRelance = useStore((s) => s.sendRelance)
+  const toast = useStore((s) => s.toast)
+  const [open, setOpen] = useState(false)
+  const unpaid = echeances.filter((e) => e.tenantId === tenant.id && e.due <= TODAY && dueOf(e) > 0).sort((a, b) => a.due.localeCompare(b.due))
+  const level = Math.min(2, Math.max(0, ...unpaid.map((e) => e.relanceLevel)) + 1)
+  const rule = rules.find((r) => r.level === level)
+  const text = relanceText(level, tenant.civility, tenant.lastName, owed)
+  const sent = relances.find((r) => r.tenantId === tenant.id && r.date === TODAY)
+  const first = unpaid[0]
+  const partial = first && first.payments.length > 0
+  const detected = first ? (partial ? first.payments[first.payments.length - 1].date : first.due) : TODAY
+
+  if (sent) {
+    const steps: [string, string, boolean][] = [
+      ['Retard détecté', `${fmtDate(detected)} · ${partial ? 'virement incomplet rapproché' : 'échéance non réglée'}`, true],
+      ['Relance préparée', `${sent.subject} · selon vos règles`, true],
+      ['Envoyée au locataire', 'Espace en ligne · à l’instant', true],
+      ['Règlement attendu', `Reste ${eur(owed)}`, false],
+    ]
+    return (
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl bg-white/90 p-4">
+        <div className="flex items-center justify-between">
+          <span className="text-[14px] font-bold">Suivi de la relance</span>
+          <Status tone="brand">En cours</Status>
+        </div>
+        <div className="mt-3 space-y-0">
+          {steps.map(([t, sub, done], i) => (
+            <motion.div key={t} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15 + i * 0.22 }} className="flex gap-3">
+              <div className="flex flex-col items-center">
+                <span className={cn('mt-0.5 flex h-5 w-5 items-center justify-center rounded-full', done ? 'bg-brand text-white' : 'border-2 border-brand/40 bg-white')}>
+                  {done ? <Check size={12} strokeWidth={3} /> : <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" />}
+                </span>
+                {i < steps.length - 1 && <span className="my-0.5 w-px flex-1 bg-brand/25" />}
+              </div>
+              <div className="pb-3">
+                <div className={cn('text-[13.5px] font-semibold', !done && 'text-muted')}>{t}</div>
+                <div className="text-[12px] text-muted">{sub}</div>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+        <button onClick={onThread} className="flex items-center gap-1.5 text-[12.5px] font-semibold text-brand">
+          <MessageSquare size={13} /> Voir la conversation
+        </button>
+      </motion.div>
+    )
+  }
+
+  return (
+    <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="overflow-hidden rounded-2xl bg-crit-bg p-4">
+      <div className="flex items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-bold text-crit">{eur(owed)} impayés</span>
+          <span className="block truncate text-[12.5px] text-body">
+            {tenant.firstName} {tenant.lastName} · relance prête
+          </span>
+        </span>
+        {!open && (
+          <Button size="sm" variant="brand" onClick={() => setOpen(true)}>
+            Relancer
+          </Button>
+        )}
+      </div>
+      <AnimatePresence>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-3 rounded-xl bg-white p-3.5">
+              <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-warn">
+                <BellRing size={12} /> {rule?.label ?? 'Rappel'} · préparée automatiquement
+              </div>
+              <p className="text-[13px] leading-relaxed text-body">{text}</p>
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="brand"
+                icon={<Send size={14} />}
+                onClick={() => (
+                  sendRelance({ tenantId: tenant.id, level, date: TODAY, subject: rule?.label ?? 'Rappel', amount: owed, channel: 'E-mail', text }),
+                  toast({ title: 'Relance envoyée dans l’espace locataire', description: `${tenant.firstName} ${tenant.lastName} reçoit une notification · simulation` })
+                )}
+              >
+                Envoyer
+              </Button>
+              <Button size="sm" icon={<Copy size={14} />} onClick={() => copyText(text, toast)}>
+                Copier
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  )
+}
+
+function Act({ tone, title, sub, cta, onClick }: { tone: Tone; title: string; sub: string; cta: string; onClick: () => void }) {
+  return (
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cn('flex items-center gap-3 rounded-2xl p-4', { crit: 'bg-crit-bg', warn: 'bg-warn-bg', brand: 'bg-frost', ok: 'bg-ok-bg', neutral: 'bg-mist' }[tone])}>
+      <span className="min-w-0 flex-1">
+        <span className={cn('block text-[14px] font-bold', { crit: 'text-crit', warn: 'text-warn', brand: 'text-electric', ok: 'text-ok', neutral: 'text-ink' }[tone])}>{title}</span>
+        <span className="block truncate text-[12.5px] text-body">{sub}</span>
+      </span>
+      <Button size="sm" variant="brand" onClick={onClick}>
+        {cta}
+      </Button>
+    </motion.div>
+  )
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span className="truncate text-muted">{k}</span>
+      <span className="num shrink-0">{v}</span>
+    </div>
+  )
+}
+
+/** Regroupe les étages : chaque étage avec un lot géré, et les suites d'étages sans lot géré en une ligne. */
+function groupFloors(b: Building, lots: Lot[]) {
+  const out: { key: string; label: string; empty: boolean; slots: string[] }[] = []
+  let run: number[] = []
+  const flush = () => {
+    if (!run.length) return
+    out.push({ key: `e${run[0]}`, label: run.length > 1 ? `${run[run.length - 1]}–${run[0]}` : String(run[0]), empty: true, slots: [] })
+    run = []
+  }
+  for (let f = b.floors; f >= 1; f--) {
+    const has = lots.some((l) => l.floor === f)
+    if (!has) {
+      run.push(f)
+      continue
+    }
+    flush()
+    out.push({ key: `f${f}`, label: String(f), empty: false, slots: Array.from({ length: b.perFloor }, (_, k) => `${f}${'ABC'[k]}`) })
+  }
+  flush()
+  return out
+}
+
+function QuartierPanel({ q, buildings, marker, selected, onSelect }: { q: Quartier; buildings: Building[]; marker: (b: Building) => Marker | null; selected: string | null; onSelect: (id: string) => void }) {
+  const lots = useStore((s) => s.lots)
+  const ql = lots.filter((l) => buildings.some((b) => b.id === l.buildingId))
+  const occ = ql.filter((l) => l.status === 'loue' || l.status === 'preavis').length
+  const rent = ql.filter((l) => l.tenantId).reduce((a, l) => a + l.rent, 0)
+  const sorted = [...buildings].sort((a, b) => {
+    const rank = (m: Marker | null) => (m ? { crit: 0, warn: 1, brand: 2, ok: 3, neutral: 4 }[m.tone] : 5)
+    return rank(marker(a)) - rank(marker(b)) || a.name.localeCompare(b.name)
+  })
+  return (
+    <>
+      <div className="px-6 pt-6">
+        <div className="text-[12.5px] font-semibold text-brand">Quartier</div>
+        <h2 className="mt-0.5 text-[26px] leading-tight font-bold tracking-[-0.025em]">{q}</h2>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[
+            [String(ql.length), 'biens gérés'],
+            [`${occ}/${ql.length}`, 'loués'],
+            [eur(rent), 'loyers / mois'],
+          ].map(([v, l]) => (
+            <div key={l} className="rounded-2xl bg-white/80 px-3 py-3">
+              <div className="num text-[15px] font-bold tracking-[-0.02em]">{v}</div>
+              <div className="text-[11px] text-muted">{l}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="mt-5 flex items-center justify-between px-6">
+        <span className="text-[13.5px] font-bold">{buildings.length} immeubles</span>
+        <span className="text-[12px] text-muted">Les plus urgents en premier</span>
+      </div>
+      <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        {sorted.map((b) => {
+          const mk = marker(b)
+          const n = lots.filter((l) => l.buildingId === b.id).length
+          return (
+            <button key={b.id} onClick={() => onSelect(b.id)} className={cn('flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors', selected === b.id ? 'bg-navy text-white' : 'hover:bg-white')}>
+              <span className={cn('num flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', selected === b.id ? 'bg-white/15' : 'bg-gradient-to-br from-[#5b9bff] to-[#0a3fd0] text-white')}>{n}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-semibold">{b.name}</span>
+                <span className={cn('block truncate text-[12px]', selected === b.id ? 'text-white/60' : 'text-muted')}>{b.address}</span>
+              </span>
+              {mk && <Status tone={mk.tone}>{mk.value}</Status>}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+function MapSearch({ onPick, onBuilding }: { onPick: (lotId: string) => void; onBuilding: (id: string) => void }) {
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const tenants = useStore((s) => s.tenants)
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(false)
+  const n = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const res = q.length < 2 ? [] : [
+    ...buildings.filter((b) => n(`${b.name} ${b.address}`).includes(n(q))).slice(0, 4).map((b) => ({ k: b.id, t: b.name, s: `${b.address} · ${b.quartier}`, go: () => onBuilding(b.id) })),
+    ...tenants.filter((t) => t.lotId && n(`${t.firstName} ${t.lastName}`).includes(n(q))).slice(0, 4).map((t) => {
+      const l = lots.find((x) => x.id === t.lotId)!
+      return { k: t.id, t: `${t.firstName} ${t.lastName}`, s: `Locataire · ${buildings.find((b) => b.id === l.buildingId)?.name} ${l.number}`, go: () => onPick(l.id) }
+    }),
+  ]
+  return (
+    <div className="relative">
+      <div className="glass-panel flex h-10 w-[300px] items-center gap-2 rounded-full px-4">
+        <Search size={15} className="text-faint" />
+        <input value={q} onChange={(e) => (setQ(e.target.value), setOpen(true))} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} placeholder="Adresse, immeuble, locataire…" className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-faint" />
+      </div>
+      {open && res.length > 0 && (
+        <div className="absolute top-12 left-0 z-50 w-[340px] rounded-2xl bg-white p-1.5 shadow-[var(--shadow-float)]">
+          {res.map((r) => (
+            <button key={r.k} onMouseDown={() => (r.go(), setQ(''), setOpen(false))} className="flex w-full flex-col rounded-xl px-3 py-2 text-left hover:bg-frost">
+              <span className="text-[13.5px] font-semibold">{r.t}</span>
+              <span className="text-[12px] text-muted">{r.s}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

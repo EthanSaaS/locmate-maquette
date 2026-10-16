@@ -1,0 +1,271 @@
+export type Quartier =
+  | 'Monte-Carlo'
+  | 'La Condamine'
+  | 'Fontvieille'
+  | 'Larvotto'
+  | 'Jardin Exotique'
+  | 'Moneghetti'
+  | 'Monaco-Ville'
+  | 'Saint-Roman'
+
+export type Regime = 'libre' | 'protege' | 'loi887'
+
+/** Régime d'un lot : proposé par LocMate, toujours confirmé par un gestionnaire. */
+export interface RegimeCheck {
+  status: 'suggere' | 'confirme'
+  basis: string
+  by?: string
+  at?: string
+}
+export type LotStatus = 'loue' | 'vacant' | 'preavis' | 'travaux' | 'signature'
+export type LotType = 'Studio' | '2 pièces' | '3 pièces' | '4 pièces' | '5 pièces' | 'Penthouse'
+
+export interface Building {
+  id: string
+  name: string
+  address: string
+  quartier: Quartier
+  built: number
+  floors: number
+  perFloor: number
+  regime: Regime
+  syndic: string
+  hue: number
+}
+
+export interface Lot {
+  id: string
+  buildingId: string
+  number: string
+  floor: number
+  type: LotType
+  rooms: number
+  surface: number
+  ownerId: string
+  tenantId: string | null
+  leaseId: string | null
+  rent: number
+  charges: number
+  status: LotStatus
+  annexes: string[]
+  view: 'Mer' | 'Port' | 'Ville' | 'Jardin' | 'Rocher'
+  seed: number
+  regime?: Regime
+  regimeCheck?: RegimeCheck
+  vacantSince?: string
+}
+
+export interface Owner {
+  id: string
+  kind: 'personne' | 'societe'
+  name: string
+  civility?: 'M.' | 'Mme'
+  firstName?: string
+  lastName?: string
+  form?: 'SCI' | 'SAM' | 'SARL'
+  representative?: string
+  email: string
+  phone: string
+  address: string
+  nationality: string
+  iban: string
+  mandateId: string
+  since: string
+  hue: number
+  portal: boolean
+}
+
+export interface MandateFee {
+  label: string
+  amount: number
+  unit: 'mois_lot' | 'ponctuel' | 'pct'
+}
+
+export interface Mandate {
+  id: string
+  ref: string
+  ownerId: string
+  signedAt: string
+  rate: number // % TTC
+  base: 'hc_encaisse' | 'cc_encaisse' | 'hc_appele'
+  fees: MandateFee[]
+  cap?: number // plafond commission / lot / mois
+  exceptions: string[]
+  reversementDay: number
+  vat: number
+}
+
+export interface Tenant {
+  id: string
+  civility: 'M.' | 'Mme'
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  birthDate: string
+  birthPlace: string
+  nationality: string
+  profession: string
+  employer: string
+  insuranceExpiry: string
+  lotId: string | null
+  hue: number
+}
+
+export type LeaseStatus = 'actif' | 'preavis' | 'signature' | 'brouillon' | 'termine'
+
+export interface Lease {
+  id: string
+  ref: string
+  lotId: string
+  tenantId: string
+  ownerId: string
+  regime: Regime
+  start: string
+  end: string
+  months: number
+  rent: number
+  charges: number
+  deposit: number
+  paymentDay: number
+  indexation: 'aucune' | 'annuelle'
+  status: LeaseStatus
+  noticeDate?: string
+}
+
+export interface Payment {
+  date: string
+  amount: number
+  mode: 'Virement' | 'Prélèvement' | 'Chèque' | 'Espèces'
+}
+
+export type EcheanceStatus = 'paye' | 'partiel' | 'retard' | 'a_venir'
+
+export interface Echeance {
+  id: string
+  leaseId: string
+  lotId: string
+  tenantId: string
+  period: string // 2026-10
+  due: string
+  rent: number
+  charges: number
+  payments: Payment[]
+  relanceLevel: number
+}
+
+export interface Expense {
+  id: string
+  lotId: string
+  ownerId: string
+  label: string
+  supplier: string
+  amount: number
+  date: string
+  nature: 'proprietaire' | 'recuperable'
+}
+
+export type OperationKind =
+  | 'preavis'
+  | 'sinistre'
+  | 'travaux'
+  | 'assurance'
+  | 'renouvellement'
+  | 'etat_des_lieux'
+  | 'document'
+  | 'depot'
+
+export interface Operation {
+  id: string
+  kind: OperationKind
+  title: string
+  lotId: string
+  tenantId?: string
+  status: 'a_traiter' | 'en_cours' | 'attente' | 'termine'
+  priority: 'haute' | 'normale' | 'basse'
+  date: string
+  due?: string
+  amount?: number
+  assignee: string
+  detail: string
+  steps?: { label: string; done: boolean }[]
+}
+
+export type DocKind =
+  | 'Bail'
+  | 'Quittance'
+  | 'Mandat'
+  | 'État des lieux'
+  | 'Attestation assurance'
+  | 'Compte-rendu de gestion'
+  | "Pièce d'identité"
+  | 'Devis'
+  | 'Facture'
+  | 'Avis d’échéance'
+
+export interface Doc {
+  id: string
+  name: string
+  kind: DocKind
+  lotId?: string
+  ownerId?: string
+  tenantId?: string
+  date: string
+  size: string
+  status: 'signe' | 'genere' | 'recu' | 'a_valider' | 'expire' | 'envoye'
+}
+
+export interface HistoryEvent {
+  id: string
+  date: string
+  lotId?: string
+  ownerId?: string
+  tenantId?: string
+  kind: 'bail' | 'paiement' | 'relance' | 'document' | 'travaux' | 'systeme' | 'reversement' | 'note'
+  label: string
+  actor: string
+}
+
+export interface Relance {
+  id: string
+  tenantId: string
+  level: number
+  date: string
+  subject: string
+  amount: number
+  channel: 'E-mail' | 'Courrier'
+}
+
+export interface Reversement {
+  ownerId: string
+  period: string
+  status: 'a_verifier' | 'pret' | 'en_cours' | 'vire' | 'bloque'
+  previousBalance: number
+  adjustments: { label: string; amount: number }[]
+}
+
+/** Écriture corrective : jamais de suppression, toujours une opération tracée. */
+export interface Correction {
+  id: string
+  date: string
+  period: string
+  ownerId: string
+  lotId?: string
+  label: string
+  amount: number // + au crédit du propriétaire, − au débit
+  reason: string
+  author: string
+  kind: 'correction' | 'annulation'
+  reversesId?: string
+}
+
+/** Solde repris à la migration, avec sa pièce justificative. */
+export interface OpeningBalance {
+  id: string
+  account: 'proprietaire' | 'locataire' | 'depot'
+  personId: string
+  amount: number
+  date: string
+  source: string
+  checked: boolean
+}
