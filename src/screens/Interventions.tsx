@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button, Input, Sheet, Status, Textarea, cn } from '../ui/kit'
 import { ActivityTabs, Page } from '../ui/Shell'
 
+const PAYER = { proprietaire: 'Propriétaire', recuperable: 'Locataire (récupérable)', agence: 'Agence' } as const
 const COLS: { key: TicketStage; label: string }[] = (['nouveau', 'pris', 'devis', 'validation', 'en_cours', 'termine'] as TicketStage[]).map((key) => ({ key, label: TICKET_STAGE[key].agency }))
 
 export default function Interventions() {
@@ -101,6 +102,9 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
   const [q, setQ] = useState<Quote>({ supplier: '', amount: 0, delay: '' })
   const [note, setNote] = useState('')
   const [cost, setCost] = useState(0)
+  const [payer, setPayer] = useState<'proprietaire' | 'recuperable' | 'agence'>('proprietaire')
+  const lots = useStore((s) => s.lots)
+  const addExpense = useStore((s) => s.addExpense)
   useEffect(() => {
     setAdding(false)
     setQ({ supplier: '', amount: 0, delay: '' })
@@ -130,9 +134,14 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
     toast({ title: 'Devis enregistré', description: `${q.supplier} · ${eur(q.amount)}` })
   }
   const close = () => {
-    update(t.id, { stage: 'termine', cost }, `Intervention terminée · ${eur(cost)} imputés au propriétaire`)
-    addEvent({ date: TODAY, lotId: t.lotId, kind: 'travaux', label: `${t.title} · terminé (${eur(cost)})`, actor: 'Camille Rinaldi' })
-    toast({ title: 'Intervention clôturée', description: `${eur(cost)} déduits du prochain reversement du propriétaire` })
+    const lot = lots.find((l) => l.id === t.lotId)!
+    const supplier = t.quotes?.[t.chosen ?? 0]?.supplier ?? 'Prestataire'
+    // La facture rejoint automatiquement la comptabilité, au compte de celui qui la supporte
+    addExpense({ lotId: t.lotId, ownerId: lot.ownerId, label: t.title, supplier, amount: cost, date: TODAY, nature: payer, ticketId: t.id })
+    const where = { proprietaire: 'déduits du prochain reversement du propriétaire', recuperable: 'refacturés au locataire avec ses charges', agence: 'passés en frais de l’agence, sans toucher au propriétaire' }[payer]
+    update(t.id, { stage: 'termine', cost }, `Intervention terminée · ${eur(cost)} ${where}`)
+    addEvent({ date: TODAY, lotId: t.lotId, kind: 'travaux', label: `${t.title} · terminé (${eur(cost)}, ${PAYER[payer].toLowerCase()})`, actor: 'Camille Rinaldi' })
+    toast({ title: 'Intervention clôturée · comptabilité à jour', description: `${eur(cost)} ${where}` })
     onClose()
   }
 
@@ -244,10 +253,18 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
                 Terminer
               </Button>
             </div>
-            <div className="mt-2 text-[12px] text-faint">Le coût est imputé au propriétaire et apparaît dans son prochain reversement.</div>
+            <div className="mt-3 text-[12.5px] font-semibold text-body">Qui prend en charge la facture ?</div>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {(['proprietaire', 'recuperable', 'agence'] as const).map((k) => (
+                <button key={k} onClick={() => setPayer(k)} className={cn('rounded-2xl border px-3 py-2.5 text-left text-[12.5px] font-semibold', payer === k ? 'border-brand bg-frost/60 text-electric' : 'border-line text-body')}>
+                  {PAYER[k]}
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 text-[12px] text-faint">{{ proprietaire: 'Enregistrée en comptabilité au compte du propriétaire et déduite de son prochain reversement.', recuperable: 'Enregistrée comme charge récupérable, refacturée au locataire lors de la régularisation.', agence: 'Enregistrée dans les frais propres de l’agence : le relevé du propriétaire n’est pas touché.' }[payer]}</div>
           </div>
         ) : (
-          t.cost && <div className="rounded-2xl bg-ok-bg p-4 text-[14px] text-ok">Terminée · {eur(t.cost)} imputés au propriétaire.</div>
+          t.cost && <div className="rounded-2xl bg-ok-bg p-4 text-[14px] text-ok">Terminée · {eur(t.cost)} enregistrés en comptabilité.</div>
         )}
 
         <div>

@@ -190,7 +190,10 @@ export interface Expense {
   supplier: string
   amount: number
   date: string
-  nature: 'proprietaire' | 'recuperable'
+  /** Qui supporte la dépense : propriétaire (déduite du reversement), locataire (refacturée), agence (frais propres). */
+  nature: 'proprietaire' | 'recuperable' | 'agence'
+  /** Intervention d'origine, pour la traçabilité. */
+  ticketId?: string
 }
 
 export type OperationKind =

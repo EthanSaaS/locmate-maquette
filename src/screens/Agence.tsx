@@ -25,6 +25,7 @@ export function useAgencyRevenue(scale = DEFAULT_SCALE) {
   const buildings = useStore((s) => s.buildings)
   const tenants = useStore((s) => s.tenants)
   const tickets = useStore((s) => s.tickets)
+  const expenses = useStore((s) => s.expenses)
   return useMemo(() => {
     const vat = 1.2
     const gestionHT = r2(m.statements.reduce((a, s) => a + s.st.commission + s.st.fees, 0) / vat)
@@ -51,8 +52,9 @@ export function useAgencyRevenue(scale = DEFAULT_SCALE) {
       { name: 'Hugo Fabre', role: 'Négociateur · gestionnaire', hue: 28, base: locationHT, rate: scale.negotiatorRate, label: 'des honoraires de location' },
       { name: 'Marco Aliprandi', role: 'Gestionnaire technique', hue: 140, base: worksHT, rate: scale.technicalRate, label: 'des honoraires de suivi de travaux' },
     ].map((p) => ({ ...p, amount: r2((p.base * p.rate) / 100) }))
-    return { gestionHT, newLeases, locationHT, forfaitsHT, works, worksHT, totalHT, vat: r2(totalHT * 0.2), team, net: r2(totalHT - team.reduce((a, p) => a + p.amount, 0)) }
-  }, [m.statements, leases, lots, buildings, tenants, tickets, scale])
+    const agencyCosts = r2(expenses.filter((x) => x.nature === 'agence').reduce((a, x) => a + x.amount, 0))
+    return { gestionHT, newLeases, locationHT, forfaitsHT, works, worksHT, totalHT, vat: r2(totalHT * 0.2), team, agencyCosts, net: r2(totalHT - team.reduce((a, p) => a + p.amount, 0) - agencyCosts) }
+  }, [m.statements, leases, lots, buildings, tenants, tickets, scale, expenses])
 }
 
 export function AgencyRevenue() {
@@ -73,7 +75,7 @@ export function AgencyRevenue() {
           <div className="text-[14px] font-medium text-muted">Revenus de l’agence · octobre 2026</div>
           <div className="num mt-2 text-[42px] font-bold tracking-[-0.04em]">{eur(r.totalHT, true)}</div>
           <div className="num text-[14px] text-muted">
-            HT · {eur(r.totalHT + r.vat, true)} TTC · {eur(r.net, true)} après commissions des collaborateurs
+            HT · {eur(r.totalHT + r.vat, true)} TTC · {eur(r.net, true)} après commissions des collaborateurs{r.agencyCosts ? ` et ${eur(r.agencyCosts, true)} d’interventions prises en charge par l’agence` : ''}
           </div>
           <div className="mt-6 flex h-3 gap-1 overflow-hidden rounded-full">
             {parts.map((p, i) => (

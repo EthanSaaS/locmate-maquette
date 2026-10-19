@@ -251,7 +251,7 @@ export function Honoraires() {
 
 interface Entry {
   date: string
-  j: 'BQ' | 'HO' | 'AC' | 'VI'
+  j: 'BQ' | 'HO' | 'AC' | 'VI' | 'AG'
   piece: string
   label: string
   account: string
@@ -263,6 +263,7 @@ function useEntries() {
   const m = useMetrics()
   const echeances = useStore((s) => s.echeances)
   const tenants = useStore((s) => s.tenants)
+  const lots = useStore((s) => s.lots)
   const expenses = useStore((s) => s.expenses)
   return useMemo(() => {
     const out: Entry[] = []
@@ -273,10 +274,16 @@ function useEntries() {
         e.payments.forEach((p, i) => out.push({ date: p.date, j: 'BQ', piece: `BQ-${e.lotId}-${i}`, label: `Loyer octobre · ${t.lastName}`, account: `411 ${t.lastName.toUpperCase()}`, debit: 0, credit: p.amount }))
       })
     m.statements.forEach(({ owner, st }) => st.commission && out.push({ date: '2026-10-15', j: 'HO', piece: `HO-${owner.id}`, label: `Honoraires octobre · ${owner.name}`, account: `467 ${owner.id.toUpperCase()}`, debit: st.commission, credit: 0 }))
-    expenses.forEach((x) => out.push({ date: x.date, j: 'AC', piece: `AC-${x.id}`, label: `${x.label} · ${x.supplier}`, account: `467 ${x.ownerId.toUpperCase()}`, debit: x.amount, credit: 0 }))
+    // Chaque facture est passée au compte de celui qui la supporte
+    expenses.forEach((x) => {
+      const lot = lots.find((l) => l.id === x.lotId)
+      const tn = tenants.find((t) => t.id === lot?.tenantId)
+      const account = x.nature === 'agence' ? '615 FRAIS PROPRES AGENCE' : x.nature === 'recuperable' ? `411 ${tn?.lastName.toUpperCase() ?? 'LOCATAIRE'} (à refacturer)` : `467 ${x.ownerId.toUpperCase()}`
+      out.push({ date: x.date, j: x.nature === 'agence' ? 'AG' : 'AC', piece: `AC-${x.id}`, label: `${x.label} · ${x.supplier}${x.ticketId ? ' · intervention' : ''}`, account, debit: x.amount, credit: 0 })
+    })
     m.statements.filter((s) => s.rev.status === 'vire' || s.rev.status === 'en_cours').forEach(({ owner, st }) => out.push({ date: '2026-10-10', j: 'VI', piece: `VIR-${owner.id}`, label: `Reversement octobre · ${owner.name}`, account: `467 ${owner.id.toUpperCase()}`, debit: st.net, credit: 0 }))
     return out.sort((a, b) => b.date.localeCompare(a.date))
-  }, [m, echeances, tenants, expenses])
+  }, [m, echeances, tenants, expenses, lots])
 }
 
 export function Journal() {
@@ -287,7 +294,7 @@ export function Journal() {
   return (
     <>
       <div className="mb-5">
-        <Pills value={j} onChange={setJ} items={[{ value: 'tous', label: 'Tous', count: entries.length }, { value: 'BQ', label: 'Banque' }, { value: 'HO', label: 'Honoraires' }, { value: 'AC', label: 'Factures' }, { value: 'VI', label: 'Reversements' }]} />
+        <Pills value={j} onChange={setJ} items={[{ value: 'tous', label: 'Tous', count: entries.length }, { value: 'BQ', label: 'Banque' }, { value: 'HO', label: 'Honoraires' }, { value: 'AC', label: 'Factures' }, { value: 'AG', label: 'Frais agence' }, { value: 'VI', label: 'Reversements' }]} />
       </div>
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[820px] text-[13.5px]">

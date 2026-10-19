@@ -795,13 +795,13 @@ function ScanInvoice({ onBack }: { onBack: () => void }) {
   const toast = useStore((s) => s.toast)
   const [step, setStep] = useState<'camera' | 'read' | 'check'>('camera')
   const [lotId, setLotId] = useState('port-4B')
-  const [nature, setNature] = useState<'proprietaire' | 'recuperable'>('proprietaire')
+  const [nature, setNature] = useState<'proprietaire' | 'recuperable' | 'agence'>('proprietaire')
   const lot = lots.find((l) => l.id === lotId)!
   const owner = owners.find((o) => o.id === lot.ownerId)!
   const shoot = () => (setStep('read'), setTimeout(() => setStep('check'), 1500))
   const save = () => {
     addExpense({ lotId, ownerId: lot.ownerId, label: 'Remplacement serrure porte d’entrée', supplier: 'Serrurerie Azur (démo)', amount: 480, date: TODAY, nature })
-    toast({ title: 'Facture enregistrée', description: nature === 'proprietaire' ? `Déduite du prochain relevé de ${owner.name}` : 'À refacturer au locataire avec les charges' })
+    toast({ title: 'Facture enregistrée en comptabilité', description: nature === 'proprietaire' ? `Déduite du prochain relevé de ${owner.name}` : nature === 'agence' ? 'Frais propres de l’agence' : 'À refacturer au locataire avec les charges' })
     onBack()
   }
   return (
@@ -870,11 +870,13 @@ function ScanInvoice({ onBack }: { onBack: () => void }) {
               ))}
             </select>
             <div className="mt-1.5 px-1 text-[12px] text-muted">Suggéré : intervention « serrure » en cours sur ce lot · propriétaire {owner.name}</div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
+            <div className="mt-4 mb-1.5 text-[13px] font-semibold text-body">Qui la prend en charge ?</div>
+            <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  ['proprietaire', 'À la charge du propriétaire'],
-                  ['recuperable', 'Récupérable sur le locataire'],
+                  ['proprietaire', 'Propriétaire'],
+                  ['recuperable', 'Locataire'],
+                  ['agence', 'Agence'],
                 ] as const
               ).map(([k, l]) => (
                 <button key={k} onClick={() => setNature(k)} className={cn('rounded-2xl border px-3 py-3 text-[12.5px] font-semibold', nature === k ? 'border-brand bg-frost/60 text-electric' : 'border-line bg-white')}>
