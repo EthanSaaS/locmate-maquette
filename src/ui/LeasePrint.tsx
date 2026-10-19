@@ -59,6 +59,7 @@ ul { margin: 0 0 6px; padding-left: 18px; } li { margin-bottom: 2px; }
 .keep { break-inside: avoid; }
 .bar { position: sticky; top: 0; display: flex; justify-content: center; gap: 8px; padding: 10px; background: rgba(233,237,243,.9); backdrop-filter: blur(6px); }
 .bar button { font: 600 13px 'Plus Jakarta Sans', Arial, sans-serif; border: 0; border-radius: 99px; padding: 9px 18px; background: #1f6bff; color: #fff; cursor: pointer; }
+@media (max-width: 640px) { .sheet { width: auto; min-height: 0; margin: 0; padding: 18px 16px 28px; box-shadow: none; } .head { flex-direction: column; } .sign { grid-template-columns: 1fr; } table.money td:last-child { white-space: normal; } table.money td { padding: 5px 4px; } }
 @media print { html, body { background: #fff; } .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; } .bar { display: none; } }
 `
 

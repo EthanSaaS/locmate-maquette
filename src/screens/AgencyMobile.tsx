@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Bell, Building2, Camera, Check, ChevronRight, FileText, Home, Landmark, Map as MapIcon, MessageCircle, Phone, Receipt, Scale, Send, Sparkles, Upload, User, Users, Wallet, Wrench, X } from 'lucide-react'
+import { TrendingUp, Plus, ArrowLeft, Bell, Building2, Camera, Check, ChevronRight, FileText, Home, Landmark, Map as MapIcon, MessageCircle, Phone, Receipt, Scale, Send, Sparkles, Upload, User, Users, Wallet, Wrench, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { PERIOD, TODAY, daysBetween } from '../data/seed'
+import { PERIOD, TODAY, addDays, daysBetween } from '../data/seed'
 import { ROLES } from '../data/team'
 import type { Building, Lot, Quartier } from '../data/types'
 import { dueOf, paidOf, statusOf, totalOf } from '../lib/finance'
@@ -10,6 +10,7 @@ import { eur, fmtDate, fmtDayMonth, pct, todayLong } from '../lib/format'
 import { useMetrics } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
 import { useCan, useMe, usePerm, useStore } from '../store/store'
+import { stageOf, potentialFees } from '../data/growth'
 import { Avatar, Button, Spinner, Status, Symbol, Wordmark, cn, type Tone } from '../ui/kit'
 import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
@@ -21,7 +22,7 @@ import { TICKET_STAGE } from '../data/extra'
  * Application mobile de l'agence : l'essentiel du bureau dans la poche.
  * Carte (la même qu'à l'ordinateur), messages, argent, factures et relevés.
  */
-type Tab = 'accueil' | 'carte' | 'messages' | 'argent' | 'plus'
+type Tab = 'accueil' | 'carte' | 'growth' | 'messages' | 'argent' | 'plus'
 type Overlay = { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
 
 export default function AgencyMobile() {
@@ -41,7 +42,7 @@ export default function AgencyMobile() {
             <Wordmark className="text-[24px]" />
           </div>
           <h1 className="mt-8 text-[44px] leading-[1.05] font-bold tracking-[-0.035em]">L’agence dans la poche.</h1>
-          <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-[12.5px] font-semibold text-electric shadow-sm">Application iPhone et Android · comptes de l’agence</div>
+          <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-[12.5px] font-semibold text-electric shadow-sm">Version mobile de démonstration · iOS et Android à venir</div>
           <p className="mt-4 text-[17px] leading-relaxed text-muted">La même carte qu’au bureau, les échanges avec propriétaires et locataires, les impayés à relancer, et l’import d’une facture ou d’un relevé bancaire en quelques gestes.</p>
           <div className="mt-10">
             <div className="mb-2 text-[12.5px] text-faint">Voir l’application avec le compte de</div>
@@ -71,6 +72,7 @@ export default function AgencyMobile() {
 function PhoneApp() {
   const canMoney = usePerm('argent')
   const canMsg = usePerm('messages')
+  const canGrowth = useCan('growth_crm')
   const [tab, setTab] = useState<Tab>('accueil')
   const [ov, setOv] = useState<Overlay>(null)
   const unread = useStore((s) => s.threads.filter((t) => t.unread > 0).length)
@@ -78,6 +80,7 @@ function PhoneApp() {
     [
       ['accueil', 'Accueil', Home, true],
       ['carte', 'Carte', MapIcon, true],
+      ['growth', 'Growth', TrendingUp, canGrowth],
       ['messages', 'Messages', MessageCircle, canMsg],
       ['argent', 'Argent', Wallet, canMoney],
       ['plus', 'Compte', User, true],
@@ -88,13 +91,14 @@ function PhoneApp() {
       <div className={cn('min-h-0 flex-1', tab === 'carte' ? 'relative' : 'overflow-y-auto px-5 pb-28')}>
         {tab === 'accueil' && <HomeTab open={setOv} goTab={setTab} />}
         {tab === 'carte' && <MapTab open={setOv} />}
+        {tab === 'growth' && <GrowthTab />}
         {tab === 'messages' && <MessagesTab open={setOv} />}
         {tab === 'argent' && <MoneyTab open={setOv} />}
         {tab === 'plus' && <AccountTab />}
       </div>
       <nav className="absolute inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-white/92 px-3 pt-2.5 pb-7 backdrop-blur-xl md:rounded-b-[46px]">
         {tabs.map(([k, l, Icon]) => (
-          <button key={k} onClick={() => (setTab(k), setOv(null))} className={cn('relative flex w-16 flex-col items-center gap-1 text-[11px] font-semibold', tab === k ? 'text-brand' : 'text-faint')}>
+          <button key={k} onClick={() => (setTab(k), setOv(null))} className={cn('relative flex flex-col items-center gap-1 font-semibold', tabs.length > 5 ? 'w-14 text-[10px]' : 'w-16 text-[11px]', tab === k ? 'text-brand' : 'text-faint')}>
             <Icon size={21} strokeWidth={1.9} />
             {l}
             {k === 'messages' && unread > 0 && <span className="absolute -top-1 right-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{unread}</span>}
@@ -1009,3 +1013,62 @@ function AccountTab() {
   )
 }
 
+
+// ── Growth sur le terrain (Performance) ───────────────────────────
+function GrowthTab() {
+  const nav = useNavigate()
+  const me = useMe()
+  const prospects = useStore((s) => s.prospects)
+  const visits = useStore((s) => s.visits)
+  const update = useStore((s) => s.updateProspect)
+  const toast = useStore((s) => s.toast)
+  const mine = prospects.filter((p) => p.assigneeId === me.id && p.stage !== 'perdu' && !p.convertedOwnerId).sort((a, b) => (a.nextAction?.date ?? '9').localeCompare(b.nextAction?.date ?? '9'))
+  return (
+    <>
+      <TopBar title="Growth" sub="Mes prospects et mes visites" />
+      <button onClick={() => nav('/visite/nouvelle')} className="btn-brand flex w-full items-center justify-center gap-2 rounded-[20px] py-4 text-[15px] font-semibold text-white">
+        <Plus size={18} /> Nouvelle visite
+      </button>
+      <div className="mt-6 mb-2 flex items-center justify-between">
+        <span className="text-[16px] font-bold">Mes prospects</span>
+        <span className="text-[12.5px] text-muted">{mine.length}</span>
+      </div>
+      <div className="space-y-2">
+        {mine.map((p) => {
+          const vs = visits.filter((v) => v.prospectId === p.id && v.status === 'terminee').length
+          const prop = p.deals?.find((d) => d.kind === 'proposition')
+          return (
+            <div key={p.id} className="rounded-[20px] bg-white p-4 shadow-[var(--shadow-card)]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate text-[14.5px] font-semibold">{p.name}</div>
+                  <div className="truncate text-[12px] text-muted">
+                    {stageOf(p.stage).label} · {p.quartier} · {eur(potentialFees(p))}/an
+                  </div>
+                </div>
+                {p.phone && (
+                  <a href={`tel:${p.phone}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-frost text-brand">
+                    <Phone size={15} />
+                  </a>
+                )}
+              </div>
+              {p.nextAction && <div className={cn('mt-2 text-[12.5px] font-semibold', p.nextAction.date < TODAY ? 'text-crit' : 'text-brand')}>{p.nextAction.label} · {fmtDate(p.nextAction.date).replace(' 2026', '')}</div>}
+              <div className="mt-1 text-[11.5px] text-faint">
+                {vs ? `${vs} visite${vs > 1 ? 's' : ''} réalisée${vs > 1 ? 's' : ''}` : 'Pas encore visité'}
+                {prop ? ` · proposition ${prop.status === 'envoye' ? 'envoyée' : prop.status === 'signe' ? 'acceptée' : 'en brouillon'}` : ''}
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button onClick={() => nav(`/visite/nouvelle?prospect=${p.id}`)} className="h-10 rounded-xl bg-mist text-[13px] font-semibold">
+                  Démarrer une visite
+                </button>
+                <button onClick={() => (update(p.id, { nextAction: { kind: 'relance', date: addDays(TODAY, 2), label: 'Relancer' } }, { kind: 'note', text: 'Relance programmée depuis le téléphone' }), toast({ title: 'Relance programmée', description: `${p.name} · dans 2 jours` }))} className="h-10 rounded-xl bg-mist text-[13px] font-semibold">
+                  Relancer dans 2 j
+                </button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </>
+  )
+}

@@ -19,22 +19,22 @@ export const PLANS: Record<PlanId, { label: string; price: number; promise: stri
     label: 'Essential',
     price: 299,
     promise: 'Centralisez votre gestion locative.',
-    highlights: ['Carte de Monaco, immeubles et logements', 'Baux, loyers, charges et dépôts', 'Encaissements et import de relevés', 'Comptabilité locative et quittances', 'Documents, alertes et historique'],
+    highlights: ['Carte de Monaco, immeubles, étages et logements', 'Baux, loyers, charges et quittances', 'Encaissements et import de relevés', 'Comptabilité locative et documents', 'Alertes et échéances essentielles'],
   },
   automate: {
     label: 'Automate',
     price: 599,
     promise: 'Automatisez votre gestion. Libérez votre quotidien.',
-    highlights: ['Tout Essential', 'Génération assistée des baux', 'Portails locataire et propriétaire', 'Circuit des incidents de bout en bout', 'Messagerie et automatisations standards'],
+    highlights: ['Tout Essential', 'Génération assistée des baux', 'Portails et application mobile locataires et propriétaires', 'Incidents, messagerie et pièces jointes', 'Relances, notifications et suivi des impayés'],
   },
   performance: {
     label: 'Performance',
-    price: 999,
-    promise: 'Développez vos mandats. Pilotez votre croissance.',
-    highlights: ['Tout Automate', 'LocMate Growth : CRM des mandats', 'Espace Équipe : portefeuilles, tâches, règles automatiques', 'Application mobile agence'],
+    price: 899,
+    promise: 'Développez votre portefeuille. Pas votre charge de travail.',
+    highlights: ['Tout Automate', 'LocMate Growth : prospects, propositions, mandats', 'LocMate Visite : la visite sur téléphone, sans ressaisie', 'Équipe : portefeuilles, tâches, responsabilités', 'Application professionnelle Growth et Visite'],
   },
 }
-export const ENTERPRISE = { label: 'Enterprise', note: 'Réseaux et groupes : sur devis' }
+export const ENTERPRISE = { label: 'Enterprise', note: 'Marque blanche, portail à vos couleurs, accompagnement dédié : sur devis' }
 export const PLAN_ORDER: PlanId[] = ['essential', 'automate', 'performance']
 const rank = (p: PlanId) => PLAN_ORDER.indexOf(p)
 
@@ -52,6 +52,8 @@ export type FeatureKey =
   | 'team_management'
   | 'advanced_workflows'
   | 'mobile_agency'
+  | 'mobile_clients'
+  | 'visit'
 
 const ALL: Role[] = ['admin', 'gestionnaire', 'comptable']
 
@@ -68,7 +70,10 @@ export const FEATURES: Record<FeatureKey, { label: string; plan: PlanId; roles: 
   growth_crm: { label: 'LocMate Growth : CRM des mandats', plan: 'performance', roles: ['admin', 'gestionnaire'] },
   team_management: { label: 'Espace Équipe : portefeuilles et tâches', plan: 'performance', roles: ['admin'] },
   advanced_workflows: { label: 'Workflows prédéfinis', plan: 'performance', roles: ['admin'] },
-  mobile_agency: { label: 'Application mobile agence', plan: 'performance', roles: ALL },
+  // L'agence garde l'usage mobile de ses fonctions dès Automate ; Growth et Visite s'y ajoutent en Performance
+  mobile_agency: { label: 'Application mobile agence (incidents, messages, argent)', plan: 'automate', roles: ALL },
+  mobile_clients: { label: 'Application mobile locataires et propriétaires', plan: 'automate', roles: ALL },
+  visit: { label: 'LocMate Visite : visite sur téléphone, fiche et proposition', plan: 'performance', roles: ['admin', 'gestionnaire'] },
 }
 
 export type Denial = null | { reason: 'plan'; needed: PlanId } | { reason: 'role' }

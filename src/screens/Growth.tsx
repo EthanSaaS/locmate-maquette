@@ -6,7 +6,7 @@ import { DEAL_STATUS, DOC_TEMPLATES, MESSAGE_TEMPLATES, ORIGINS, SERVICES, STAGE
 import { TODAY, addDays, daysBetween } from '../data/seed'
 import type { Quartier } from '../data/types'
 import { eur, fmtDate, monthLabel } from '../lib/format'
-import { growthDocHtml } from '../lib/growthDocs'
+import { growthDocHtml, mandateMissing } from '../lib/growthDocs'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { AcquisitionTab } from './Acquisition'
 import { useCan, useMe, useStore } from '../store/store'
@@ -91,7 +91,7 @@ function useActions(memberId?: string): Action[] {
       if (memberId && p.assigneeId !== memberId) continue
       if (p.stage === 'signe') {
         const mandat = p.deals?.find((d) => d.kind === 'mandat' && d.status === 'signe')
-        if (!p.convertedOwnerId) out.push({ p, label: mandat ? 'Ajouter ce bien à votre portefeuille' : 'Importer le mandat signé', when: 'Mandat signé', late: false, tone: 'brand' })
+        if (!p.convertedOwnerId) out.push({ p, label: mandat ? 'Ajouter au portefeuille de gestion' : 'Importer le mandat signé', when: 'Mandat signé', late: false, tone: 'brand' })
         continue
       }
       if (p.stage === 'perdu') continue
@@ -418,7 +418,7 @@ function Kanban({ onOpen }: { onOpen: (id: string) => void }) {
                       </div>
                       <div className="num mt-2 text-[13.5px] font-bold text-brand">{eur(potentialFees(p))} / an</div>
                       {p.nextAction && <div className={cn('mt-1 text-[11.5px]', overdue(p) ? 'font-semibold text-warn' : 'text-faint')}>{p.nextAction.label} · {fmtDate(p.nextAction.date)}</div>}
-                      {p.convertedOwnerId && <div className="mt-1 text-[11.5px] font-semibold text-ok">Dossier de gestion créé</div>}
+                      <StateBadge p={p} />
                     </button>
                     {c.key !== 'signe' && (
                       <div className="mt-2 flex justify-between border-t border-line pt-2">
@@ -522,7 +522,7 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
             <div className="text-[15px] font-bold text-ok">Mandat signé</div>
             <p className="mt-1 text-[13.5px] text-body">Le propriétaire, son mandat et ses biens sont repris de cette fiche. Vous vérifiez, vous choisissez le gestionnaire, et le bien apparaît sur la carte et dans la gestion.</p>
             <Button variant="brand" className="mt-4" icon={<Building2 size={16} />} onClick={() => setConverting(true)}>
-              Ajouter ce bien à mon portefeuille
+              Ajouter au portefeuille de gestion
             </Button>
           </div>
         )}
@@ -649,6 +649,8 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
           </div>
         </div>
 
+        <Visits p={p} />
+
         <Deals p={p} />
 
         <div>
@@ -718,23 +720,27 @@ function ConvertDialog({ p, open, onClose }: { p: Prospect; open: boolean; onClo
   const [manager, setManager] = useState(p.assigneeId)
   const toast = useStore((s) => s.toast)
   const b = buildings.find((x) => x.id === p.buildingId)
-  const [d, setD] = useState({ name: p.name, email: p.email ?? '', phone: p.phone ?? '', address: b ? `${b.address}, 98000 Monaco` : p.address ?? '', kind: p.kind, rate: p.rate, units: p.units, rent: p.rentEstimate })
-  useEffect(() => setD({ name: p.name, email: p.email ?? '', phone: p.phone ?? '', address: b ? `${b.address}, 98000 Monaco` : p.address ?? '', kind: p.kind, rate: p.rate, units: p.units, rent: p.rentEstimate }), [p.id, open])
+  const visit = useStore((s) => s.visits).filter((x) => x.prospectId === p.id && x.status === 'terminee').sort((a, z) => z.date.localeCompare(a.date))[0]
+  const initial = () => ({ name: p.name, email: p.email ?? '', phone: p.phone ?? '', address: b ? `${b.address}, 98000 Monaco` : p.address ?? '', kind: p.kind, rate: p.rate, units: p.units.length ? p.units : visit?.property.unit ? [visit.property.unit] : [], rent: p.rentEstimate })
+  const [d, setD] = useState(initial)
+  useEffect(() => setD(initial()), [p.id, open])
+  const newB = !b && visit && (visit.property.buildingName || visit.property.address) ? { name: visit.property.buildingName || visit.property.address, address: visit.property.address, quartier: visit.property.quartier, floors: Math.max(visit.property.floor ?? 1, 1) } : undefined
+  const lotInfo = visit ? { type: visit.property.type, surface: visit.property.surface, rooms: visit.property.rooms, floor: visit.property.floor, charges: visit.charges } : undefined
   const norm = (x: string) => x.trim().toLowerCase()
   const dup = useMemo(() => owners.find((o) => (d.email && norm(o.email) === norm(d.email)) || norm(o.name) === norm(d.name)), [owners, d.email, d.name])
   const go = () => {
-    const r = convert(p.id, d)
+    const r = convert(p.id, { ...d, lot: lotInfo, newBuilding: newB })
     if (manager) {
-      if (b && !buildingManager[b.id]) setBuildingManager(b.id, manager)
+      if (r.buildingId && !buildingManager[r.buildingId]) setBuildingManager(r.buildingId, manager)
       else r.lots.forEach((l) => setLotManager(l, manager))
     }
-    toast({ title: 'Bien ajouté à votre portefeuille', description: `${r.existing ? 'Propriétaire existant rattaché' : 'Nouveau propriétaire'} · ${r.lots.length} lot(s) · visible sur la carte · origine Growth tracée` })
+    toast({ title: 'Bien ajouté au portefeuille de gestion', description: `${r.existing ? 'Propriétaire existant rattaché' : 'Nouveau propriétaire'} · ${r.lots.length} lot(s) · visible sur la carte`, action: r.lots[0] ? { label: 'Créer le bail', to: `/bail?lot=${r.lots[0]}` } : undefined })
     onClose()
-    nav(b ? `/immeubles/${b.id}` : `/proprietaires/${r.ownerId}`)
+    nav(r.buildingId ? `/immeubles/${r.buildingId}` : `/proprietaires/${r.ownerId}`)
   }
   return (
     <Dialog open={open} onClose={onClose} width={540}>
-      <h2 className="text-[22px] font-bold tracking-[-0.02em]">Ajouter ce bien à mon portefeuille</h2>
+      <h2 className="text-[22px] font-bold tracking-[-0.02em]">Ajouter au portefeuille de gestion</h2>
       <p className="mt-1.5 text-[14px] text-muted">Repris de la fiche prospect. Vérifiez avant de valider : le propriétaire, son mandat et ses lots rejoignent votre portefeuille.</p>
       <div className="mt-5 grid grid-cols-2 gap-3">
         <Field label="Propriétaire" className="col-span-2">
@@ -768,7 +774,17 @@ function ConvertDialog({ p, open, onClose }: { p: Prospect; open: boolean; onClo
           </div>
         </div>
       ) : (
-        <div className="mt-4 rounded-2xl bg-mist p-4 text-[13px] text-muted">Immeuble non encore connu : le propriétaire et son mandat sont créés, les biens s’ajoutent ensuite depuis « Nouveau bien ».</div>
+        newB ? (
+          <div className="mt-4 rounded-2xl bg-mist p-4 text-[13px]">
+            <div className="font-semibold">Nouvel immeuble créé : {newB.name}</div>
+            <div className="text-muted">
+              {newB.address} · {newB.quartier} · lot {d.units[0] ?? 'à préciser'} · repris de la visite
+            </div>
+            <div className="mt-1 text-[12px] text-faint">Si un immeuble du même nom existe déjà, le lot y est rattaché, sans doublon.</div>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-2xl bg-mist p-4 text-[13px] text-muted">Immeuble non encore connu : le propriétaire et son mandat sont créés, les biens s’ajoutent ensuite depuis « Nouveau bien ».</div>
+        )
       )}
       {canTeam && (
         <Field label="Gestionnaire responsable du bien" className="mt-4">
@@ -902,13 +918,23 @@ function Deals({ p }: { p: Prospect }) {
   const update = useStore((s) => s.updateProspect)
   const toast = useStore((s) => s.toast)
   const me = useMe()
-  const [editing, setEditing] = useState<null | 'proposition' | 'mandat'>(null)
+  const [params, setParams] = useSearchParams()
+  const [editing, setEditing] = useState<null | 'proposition' | 'mandat'>(params.get('preparer') === 'proposition' ? 'proposition' : null)
+  useEffect(() => {
+    if (params.get('preparer')) setParams({ p: p.id }, { replace: true })
+  }, [])
   const [preview, setPreview] = useState<GrowthDoc | null>(null)
   const b = buildings.find((x) => x.id === p.buildingId)
+  const visit = useStore((s) => s.visits).filter((x) => x.prospectId === p.id && x.status === 'terminee').sort((a, z) => z.date.localeCompare(a.date))[0]
   const deals = p.deals ?? []
+  const missing = mandateMissing(p, b)
   const hasProposal = deals.some((d) => d.kind === 'proposition')
   const hasMandate = deals.some((d) => d.kind === 'mandat')
   const setStatus = (d: GrowthDoc, st: DealStatus) => {
+    if (d.kind === 'mandat' && (st === 'pret' || st === 'envoye') && missing.length) {
+      toast({ title: 'Informations obligatoires manquantes', description: missing.join(' · ') })
+      return
+    }
     if (st === 'signe' && d.kind === 'mandat' && !d.signedFile) {
       toast({ title: 'Importez d’abord le mandat signé', description: 'La signature se fait hors de LocMate : joignez le scan pour confirmer.' })
       return
@@ -961,6 +987,11 @@ function Deals({ p }: { p: Prospect }) {
                 </button>
               ))}
             </div>
+            {d.kind === 'mandat' && missing.length > 0 && d.status === 'brouillon' && (
+              <div className="mt-3 rounded-xl bg-warn-bg px-3 py-2 text-[12.5px] text-body">
+                <b>À compléter avant envoi :</b> {missing.join(', ')}
+              </div>
+            )}
             {d.kind === 'mandat' &&
               (d.signedFile ? (
                 <div className="mt-3 flex items-center gap-2 text-[12.5px] text-ok">
@@ -981,7 +1012,7 @@ function Deals({ p }: { p: Prospect }) {
       )}
       <p className="mt-2 text-[11.5px] text-faint">Les envois se font depuis votre messagerie et la signature hors de LocMate : vous indiquez ici le statut. Modèle de mandat à faire valider juridiquement.</p>
       <DealEditor p={p} kind={editing} onClose={() => setEditing(null)} onCreate={(d) => (addDeal(p.id, d), update(p.id, {}, { kind: 'proposition', text: `${d.kind === 'proposition' ? 'Proposition' : 'Mandat'} préparé${d.kind === 'proposition' ? 'e' : ''} (brouillon)` }), setEditing(null), toast({ title: d.kind === 'proposition' ? 'Proposition prête' : 'Mandat prêt', description: 'Prévisualisez le PDF, puis marquez-le envoyé' }))} />
-      <HtmlPrintPreview html={preview ? growthDocHtml(preview, p, agency, b) : ''} name={`${preview?.kind ?? 'document'}-${p.name.toLowerCase().replace(/\s+/g, '-')}.html`} title={preview ? `${preview.kind === 'proposition' ? 'Proposition de gestion' : 'Mandat de gestion'} · ${p.name}` : ''} sub="Format A4 · modèle de démonstration" open={!!preview} onClose={() => setPreview(null)} />
+      <HtmlPrintPreview html={preview ? growthDocHtml(preview, p, agency, b, visit) : ''} name={`${preview?.kind ?? 'document'}-${p.name.toLowerCase().replace(/\s+/g, '-')}.html`} title={preview ? `${preview.kind === 'proposition' ? 'Proposition de gestion' : 'Mandat de gestion'} · ${p.name}` : ''} sub="Format A4 · modèle de démonstration" open={!!preview} onClose={() => setPreview(null)} />
     </div>
   )
 }
@@ -993,6 +1024,7 @@ function DealEditor({ p, kind, onClose, onCreate }: { p: Prospect; kind: null | 
   const [rate, setRate] = useState(p.rate)
   const [services, setServices] = useState<string[]>(SERVICES.slice(0, 4))
   const [preview, setPreview] = useState(false)
+  const visitForDraft = useStore((s) => s.visits).filter((x) => x.prospectId === p.id && x.status === 'terminee').sort((a, z) => z.date.localeCompare(a.date))[0]
   useEffect(() => {
     if (kind) {
       setTemplate(DOC_TEMPLATES[kind][0].id)
@@ -1006,7 +1038,7 @@ function DealEditor({ p, kind, onClose, onCreate }: { p: Prospect; kind: null | 
   return (
     <Dialog open={!!kind} onClose={onClose} width={560}>
       <h2 className="text-[22px] font-bold tracking-[-0.02em]">{kind === 'proposition' ? 'Préparer la proposition' : 'Préparer le mandat de gestion'}</h2>
-      <p className="mt-1.5 text-[14px] text-muted">Coordonnées de l’agence et du propriétaire, biens et loyers sont repris de la fiche. Vous ajustez les honoraires et les prestations.</p>
+      <p className="mt-1.5 text-[14px] text-muted">Coordonnées de l’agence et du propriétaire, biens et loyers sont repris de la fiche{visitForDraft ? ` et de la visite du ${fmtDate(visitForDraft.date)}` : ''}. Vous ajustez les honoraires et les prestations.</p>
       <div className="mt-5 space-y-4">
         <Field label="Modèle">
           <Select value={template} onChange={(e) => setTemplate(e.target.value)}>
@@ -1045,7 +1077,77 @@ function DealEditor({ p, kind, onClose, onCreate }: { p: Prospect; kind: null | 
           Enregistrer en brouillon
         </Button>
       </div>
-      <HtmlPrintPreview html={preview ? growthDocHtml({ ...draft, id: 'apercu' }, p, agency, buildings.find((x) => x.id === p.buildingId)) : ''} name="apercu.html" title="Aperçu" sub="Brouillon · modèle de démonstration" open={preview} onClose={() => setPreview(false)} />
+      <HtmlPrintPreview html={preview ? growthDocHtml({ ...draft, id: 'apercu' }, p, agency, buildings.find((x) => x.id === p.buildingId), visitForDraft) : ''} name="apercu.html" title="Aperçu" sub="Brouillon · modèle de démonstration" open={preview} onClose={() => setPreview(false)} />
     </Dialog>
   )
+}
+
+// ── LocMate Visite dans la fiche du prospect ──────────────────────
+function Visits({ p }: { p: Prospect }) {
+  const nav = useNavigate()
+  const canVisit = useCan('visit')
+  const visits = useStore((s) => s.visits).filter((v) => v.prospectId === p.id).sort((a, z) => z.date.localeCompare(a.date))
+  if (!canVisit) return null
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between text-[13px] font-semibold text-body">
+        <span>Visites</span>
+        <button onClick={() => nav(`/visite/nouvelle?prospect=${p.id}`)} className="flex items-center gap-1 text-brand">
+          <Plus size={14} /> Démarrer une visite
+        </button>
+      </div>
+      {visits.length === 0 && (
+        <button onClick={() => nav(`/visite/nouvelle?prospect=${p.id}`)} className="flex w-full items-center gap-3 rounded-[18px] border border-dashed border-ice bg-frost/40 p-4 text-left">
+          <span className="btn-brand flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white">
+            <Building2 size={18} />
+          </span>
+          <span>
+            <span className="block text-[14px] font-semibold">Démarrer une visite sur téléphone</span>
+            <span className="block text-[12.5px] text-muted">Caractéristiques, photos, loyer envisagé : tout est repris dans la proposition et le mandat.</span>
+          </span>
+        </button>
+      )}
+      <div className="space-y-2">
+        {visits.map((v) => (
+          <button key={v.id} onClick={() => nav(`/visite/${v.id}`)} className="flex w-full items-center gap-3 rounded-[18px] border border-line p-3 text-left hover:bg-mist/50">
+            {v.photos[0] ? <img src={v.photos[0].src} alt="" className="h-14 w-20 shrink-0 rounded-xl object-cover" /> : <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl bg-mist text-faint"><Building2 size={18} /></span>}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold">
+                {v.property.buildingName || v.property.address}
+                {v.property.unit ? ` · ${v.property.unit}` : ''}
+              </span>
+              <span className="block truncate text-[12px] text-muted">
+                {fmtDate(v.date)} · {v.by} · {v.photos.length} photo{v.photos.length > 1 ? 's' : ''}
+                {v.rent ? ` · ${eur(v.rent)} / mois` : ''}
+              </span>
+            </span>
+            <Status tone={v.status === 'terminee' ? 'ok' : 'warn'}>{v.status === 'terminee' ? 'Réalisée' : 'Brouillon'}</Status>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** État de l'opportunité (visite, documents), affiché sans multiplier les étapes du pipeline. */
+function StateBadge({ p }: { p: Prospect }) {
+  const visits = useStore((s) => s.visits).filter((v) => v.prospectId === p.id)
+  const done = visits.some((v) => v.status === 'terminee')
+  const prop = p.deals?.find((d) => d.kind === 'proposition')
+  const mandat = p.deals?.find((d) => d.kind === 'mandat')
+  const [label, cls] = p.convertedOwnerId
+    ? ['Dans le portefeuille', 'bg-ok-bg text-ok']
+    : mandat?.status === 'signe'
+      ? ['Mandat signé', 'bg-ok-bg text-ok']
+      : mandat
+        ? ['Mandat en attente', 'bg-frost text-electric']
+        : done && !prop
+          ? ['Proposition à préparer', 'bg-warn-bg text-warn']
+          : done
+            ? ['Visite réalisée', 'bg-[#f3efff] text-[#7c3aed]']
+            : p.stage === 'rdv' || p.stage === 'contact'
+              ? ['Visite à prévoir', 'bg-mist text-body']
+              : ['', '']
+  if (!label) return null
+  return <span className={cn('mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold', cls)}>{label}</span>
 }

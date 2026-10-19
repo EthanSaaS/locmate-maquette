@@ -9,7 +9,7 @@ import type { ItemState } from '../data/legal'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
 import { check, type FeatureKey, type PlanId } from '../lib/access'
-import { initialProspects, type GrowthDoc, type Interaction, type Prospect, type Simulation, type Origin } from '../data/growth'
+import { initialProspects, initialVisits, type Visit, type GrowthDoc, type Interaction, type Prospect, type Simulation, type Origin } from '../data/growth'
 import { responsibleFor, type Absence } from '../lib/team'
 import type {
   Doc,
@@ -216,7 +216,7 @@ interface State extends Data {
   prospects: Prospect[]
   addProspect: (p: Omit<Prospect, 'id' | 'createdAt' | 'interactions' | 'documents'>) => string
   updateProspect: (id: string, patch: Partial<Prospect>, log?: Omit<Interaction, 'date' | 'by'>) => void
-  convertProspect: (id: string, data: { name: string; email: string; phone: string; address: string; kind: 'personne' | 'societe'; rate: number; units: string[]; rent: number }) => { ownerId: string; lots: string[]; existing: boolean }
+  convertProspect: (id: string, data: { name: string; email: string; phone: string; address: string; kind: 'personne' | 'societe'; rate: number; units: string[]; rent: number; lot?: { type: string; surface?: number; rooms?: number; floor?: number; charges?: number }; newBuilding?: { name: string; address: string; quartier: Quartier; floors: number } }) => { ownerId: string; lots: string[]; existing: boolean; buildingId?: string }
   updateTask: (id: string, patch: Partial<Task>) => void
   lotManager: Record<string, string>
   setLotManager: (lotId: string, memberId: string) => void
@@ -234,6 +234,8 @@ interface State extends Data {
   setProposalAlertDays: (n: number) => void
   addDeal: (prospectId: string, d: Omit<GrowthDoc, 'id'>) => string
   updateDeal: (prospectId: string, dealId: string, patch: Partial<GrowthDoc>) => void
+  visits: Visit[]
+  saveVisit: (v: Visit) => void
   submitLead: (f: { name: string; email?: string; phone?: string; quartier: Quartier; propertyType: string; surface?: number; rent?: number; message?: string; origin: Origin; simulation?: Simulation }) => string
   growthGoal: { mandats: number; lots: number }
   setGrowthGoal: (g: { mandats: number; lots: number }) => void
@@ -357,17 +359,26 @@ export const useStore = create<State>((set, get) => ({
       }))
     }
     const lots: string[] = []
-    if (p.buildingId) {
+    // Immeuble : celui de la fiche, sinon un immeuble existant de même nom, sinon création (sans doublon)
+    const norm2 = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
+    let buildingId = p.buildingId
+    if (!buildingId && d.newBuilding) {
+      const same = get().buildings.find((b) => norm2(b.name) === norm2(d.newBuilding!.name))
+      buildingId = same?.id ?? get().addBuilding({ name: d.newBuilding.name, address: d.newBuilding.address, quartier: d.newBuilding.quartier, built: 2000, floors: Math.max(d.newBuilding.floors, 1), perFloor: 3, regime: 'libre', syndic: 'À renseigner' })
+    }
+    if (buildingId) {
+      const lt = (d.lot?.type ?? '3 pièces') as Lot['type']
       for (const u of d.units) {
-        if (get().lots.some((l) => l.buildingId === p.buildingId && l.number === u)) continue
-        const lid = get().addLot({ buildingId: p.buildingId, number: u, floor: parseInt(u) || 0, type: '3 pièces', rooms: 3, surface: 80, ownerId, tenantId: null, leaseId: null, rent: d.rent, charges: 0, status: 'vacant', annexes: [], view: 'Ville' })
+        if (get().lots.some((l) => l.buildingId === buildingId && l.number === u)) continue
+        const lid = get().addLot({ buildingId, number: u, floor: d.lot?.floor ?? (parseInt(u) || 0), type: lt, rooms: d.lot?.rooms ?? 3, surface: d.lot?.surface ?? 80, ownerId, tenantId: null, leaseId: null, rent: d.rent, charges: d.lot?.charges ?? 0, status: 'vacant', annexes: [], view: 'Ville', vacantSince: seed.TODAY, regime: 'libre', regimeCheck: { status: 'suggere', basis: 'Bien issu de LocMate Growth : régime à confirmer' } })
         lots.push(lid)
         get().addEvent({ date: seed.TODAY, lotId: lid, ownerId, kind: 'systeme', label: `Lot intégré au portefeuille depuis LocMate Growth (${p.name}) · bail en cours à saisir si le logement est occupé`, actor: by })
       }
     }
     set((s) => ({ prospects: s.prospects.map((x) => (x.id === id ? { ...x, stage: 'signe', convertedOwnerId: ownerId, interactions: [...x.interactions, { date: seed.TODAY, kind: 'note', text: `Dossier de gestion créé : ${found ? 'propriétaire existant rattaché' : 'nouveau propriétaire'}, ${lots.length} lot(s)`, by }] } : x)) }))
     get().addTask({ title: `Intégrer le nouveau mandat : ${d.name}`, kind: 'mandat', assigneeId: p.assigneeId, due: seed.addDays(seed.TODAY, 3), link: `/proprietaires/${ownerId}`, source: 'workflow' })
-    return { ownerId, lots, existing: !!found }
+    if (buildingId && buildingId !== p.buildingId) set((s) => ({ prospects: s.prospects.map((x) => (x.id === id ? { ...x, buildingId } : x)) }))
+    return { ownerId, lots, existing: !!found, buildingId }
   },
   updateTask: (id, patch) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
   lotManager: { 'port-RDC': 'u1', 'port-P12': 'u1', 'helios-9B': 'u1' } as Record<string, string>,
@@ -424,6 +435,8 @@ export const useStore = create<State>((set, get) => ({
     return id
   },
   updateDeal: (prospectId, dealId, patch) => set((s) => ({ prospects: s.prospects.map((p) => (p.id === prospectId ? { ...p, deals: (p.deals ?? []).map((d) => (d.id === dealId ? { ...d, ...patch } : d)) } : p)) })),
+  visits: structuredClone(initialVisits) as Visit[],
+  saveVisit: (v) => set((s) => ({ visits: s.visits.some((x) => x.id === v.id) ? s.visits.map((x) => (x.id === v.id ? v : x)) : [v, ...s.visits] })),
   submitLead: (f) => {
     const st = get()
     // Attribution simple : responsable commercial par défaut = administrateur de l'agence

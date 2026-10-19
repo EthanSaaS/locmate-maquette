@@ -36,13 +36,14 @@ const SCENARIOS: { plan: PlanId; title: string; steps: Step[] }[] = [
   },
   {
     plan: 'performance',
-    title: 'Gagner un mandat, organiser l’équipe',
+    title: 'Du prospect au bien géré',
     steps: [
-      { t: 'Vos actions du jour', d: 'Prospects à relancer, propositions sans réponse, mandats à intégrer.', to: '/growth' },
-      { t: 'Une demande arrive', d: 'Le formulaire public de l’agence : la demande crée un prospect dans Growth.', to: '/demande-de-gestion' },
-      { t: 'Proposition en PDF', d: 'Mme Castellani : proposition pré-remplie, statut suivi, relance planifiée.', to: '/growth?p=pr1' },
-      { t: 'Mandat signé → portefeuille', d: 'Mme Benedetti : ajoutez le bien, choisissez le gestionnaire, il apparaît sur la carte.', to: '/growth?p=pr7' },
-      { t: 'Mon espace de travail', d: 'Ce que chacun doit traiter aujourd’hui, la boîte commune, les portefeuilles.', to: '/equipe' },
+      { t: 'Le prospect', d: 'M. Lindgren, un 4 pièces au Royal Charlotte (Monte-Carlo) : la visite est prévue aujourd’hui.', to: '/growth?p=pr5' },
+      { t: 'La visite sur téléphone', d: 'Lot 9A, photos, état, loyer envisagé : 4 étapes, enregistrées au fil de l’eau.', to: '/visite/nouvelle?prospect=pr5' },
+      { t: 'Fiche PDF et proposition', d: 'En fin de visite : « Préparer la proposition », pré-remplie avec la visite.', to: '/growth?p=pr5' },
+      { t: 'Mandat signé → portefeuille', d: 'Préparez le mandat, importez le scan signé, puis « Ajouter au portefeuille de gestion ».', to: '/growth?p=pr5' },
+      { t: 'Le bien sur la carte', d: 'Le Royal Charlotte, 9e étage : le lot 9A est géré, prêt pour le bail.', to: '/immeubles/b-charlotte' },
+      { t: 'L’équipe', d: 'Mon espace, boîte commune, portefeuilles.', to: '/equipe' },
     ],
   },
 ]

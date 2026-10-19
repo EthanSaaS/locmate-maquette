@@ -345,7 +345,7 @@ export default function Onboarding() {
               )}
 
               {key === 'portails' && (
-                <StepHead n={step + 1} total={STEPS.length} title="Portails locataire et propriétaire" sub="Chaque locataire et chaque propriétaire accède à son propre espace en ligne, depuis un simple lien. Il ne voit que ses données.">
+                <StepHead n={step + 1} total={STEPS.length} title="Portails locataire et propriétaire" sub="Chaque locataire et chaque propriétaire accède à son espace, en ligne ou dans l’application mobile LocMate (iOS et Android à venir). Il ne voit que ses données.">
                   <div className="grid gap-3 md:grid-cols-2">
                     {(
                       [
@@ -406,7 +406,7 @@ export default function Onboarding() {
               )}
 
               {key === 'growth' && (
-                <StepHead n={step + 1} total={STEPS.length} title="LocMate Growth" sub="Suivez les propriétaires que vous démarchez jusqu’au mandat signé, puis créez leur dossier de gestion sans ressaisie.">
+                <StepHead n={step + 1} total={STEPS.length} title="LocMate Growth et Visite" sub="Suivez les propriétaires démarchés, visitez leur bien avec votre téléphone, générez proposition et mandat, puis ajoutez le bien à votre portefeuille, sans ressaisie.">
                   <div className="grid gap-3 md:grid-cols-[1.4fr_1fr]">
                     <div className="space-y-3 rounded-[20px] border border-line p-5">
                       <div className="text-[14px] font-bold">Votre premier prospect propriétaire</div>

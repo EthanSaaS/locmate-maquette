@@ -141,8 +141,8 @@ export const initialProspects: Prospect[] = [
     interactions: [{ date: '2026-10-05', kind: 'email', text: 'Demande d’information via le site.', by: 'Camille Rinaldi' }], documents: [], createdAt: '2026-10-05',
   },
   {
-    id: 'pr5', name: 'M. Stefan Lindgren', kind: 'personne', origin: 'Prospection manuelle', quartier: 'Monte-Carlo', buildingId: 'b-charlotte', units: ['9A'], lots: 1, rentEstimate: 11000, rate: 6, assigneeId: 'u2', stage: 'nouveau', priority: 'basse',
-    lastContact: '2026-09-12', notes: 'Rencontré à un dîner du réseau. Aucun contact depuis.', interactions: [{ date: '2026-09-12', kind: 'note', text: 'Carte de visite échangée.', by: 'Hugo Fabre' }], documents: [], createdAt: '2026-09-12',
+    id: 'pr5', name: 'M. Stefan Lindgren', kind: 'personne', phone: '+377 6 07 18 29 30', email: 's.lindgren@exemple.com', origin: 'Prospection manuelle', quartier: 'Monte-Carlo', buildingId: 'b-charlotte', units: ['9A'], lots: 1, rentEstimate: 11000, rate: 6, assigneeId: 'u2', stage: 'rdv', priority: 'haute',
+    nextAction: { kind: 'rdv', date: '2026-10-15', label: 'Visite de l’appartement 9A' }, lastContact: '2026-10-13', notes: 'Rencontré à un dîner du réseau. Possède un 4 pièces au Royal Charlotte, actuellement loué en direct.', interactions: [{ date: '2026-09-12', kind: 'note', text: 'Carte de visite échangée.', by: 'Hugo Fabre' }], documents: [], createdAt: '2026-09-12',
   },
   {
     id: 'pr6', name: 'SAM Riviera Invest', kind: 'societe', email: 'office@riviera-invest.exemple', origin: 'Autre', quartier: 'Fontvieille', buildingId: 'b-voiles', units: ['3A', '3B', '6C'], lots: 3, rentEstimate: 5400, rate: 6, assigneeId: 'u1', stage: 'contact', priority: 'haute',
@@ -168,5 +168,74 @@ export const initialProspects: Prospect[] = [
   {
     id: 'pr8', name: 'M. Paolo Ferretti', kind: 'personne', origin: 'Appel entrant', quartier: 'Saint-Roman', units: [], lots: 2, rentEstimate: 4800, rate: 6, assigneeId: 'u1', stage: 'perdu', priority: 'basse',
     lastContact: '2026-09-20', notes: '', lostReason: 'A choisi de gérer lui-même', interactions: [], documents: [], createdAt: '2026-08-30',
+  },
+]
+
+// ── LocMate Visite : la visite d'un bien sur téléphone, rattachée au prospect ─
+export type Condition = 'tres_bon' | 'bon' | 'rafraichir' | 'travaux'
+export const CONDITION: Record<Condition, string> = { tres_bon: 'Très bon état', bon: 'Bon état', rafraichir: 'À rafraîchir', travaux: 'Travaux à prévoir' }
+export const EQUIPMENTS = ['Cuisine équipée', 'Climatisation', 'Terrasse ou balcon', 'Vue mer', 'Cave', 'Parking', 'Ascenseur', 'Meublé', 'Double vitrage', 'Concierge']
+export const PROPERTY_TYPES = ['Studio', '2 pièces', '3 pièces', '4 pièces', '5 pièces', 'Penthouse', 'Bureau']
+
+export interface VisitPhoto {
+  id: string
+  label: string
+  /** Image réelle (prise ou importée, réduite) ou visuel de démonstration. */
+  src: string
+  demo?: boolean
+}
+export interface Visit {
+  id: string
+  prospectId: string
+  date: string
+  by: string
+  status: 'brouillon' | 'terminee'
+  property: {
+    buildingId?: string
+    buildingName: string
+    address: string
+    quartier: Quartier
+    floor?: number
+    unit: string
+    type: string
+    surface?: number
+    rooms?: number
+    bedrooms?: number
+  }
+  photos: VisitPhoto[]
+  condition?: Condition
+  equipments: string[]
+  works: string
+  toCheck: string
+  /** Communicable au propriétaire (fiche PDF, proposition). */
+  notesPublic: string
+  /** Jamais imprimées dans la version propriétaire. */
+  notesInternal: string
+  rent?: number
+  charges?: number
+  worksBudget?: number
+  availability?: string
+  rate: number
+  nextAction?: { kind: 'appel' | 'rdv' | 'relance' | 'proposition'; date: string; label: string }
+}
+
+/** Visuel de démonstration (aucune vraie photo n'est inventée : il est marqué comme tel). */
+export function demoPhoto(label: string, hue: number) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},55%,82%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360},60%,62%)"/></linearGradient></defs><rect width="640" height="480" fill="url(#g)"/><rect x="60" y="250" width="520" height="170" rx="14" fill="white" opacity=".35"/><rect x="380" y="70" width="190" height="150" rx="10" fill="white" opacity=".45"/><text x="40" y="70" font-family="Helvetica,Arial" font-size="34" font-weight="700" fill="white">${label}</text><text x="40" y="450" font-family="Helvetica,Arial" font-size="20" fill="white" opacity=".85">Visuel de démonstration</text></svg>`
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+}
+
+export const initialVisits: Visit[] = [
+  {
+    id: 'vi1', prospectId: 'pr1', date: '2026-10-02', by: 'Hugo Fabre', status: 'terminee',
+    property: { buildingId: 'b-port', buildingName: 'Le Port Lumière', address: '22 quai Jean-Charles Rey', quartier: 'Fontvieille', floor: 5, unit: '5B', type: '3 pièces', surface: 92, rooms: 3, bedrooms: 2 },
+    photos: [
+      { id: 'ph1', label: 'Séjour', src: demoPhoto('Séjour', 210), demo: true },
+      { id: 'ph2', label: 'Vue port', src: demoPhoto('Vue port', 195), demo: true },
+      { id: 'ph3', label: 'Cuisine', src: demoPhoto('Cuisine', 30), demo: true },
+    ],
+    condition: 'tres_bon', equipments: ['Cuisine équipée', 'Climatisation', 'Terrasse ou balcon', 'Cave'], works: '', toCheck: 'Contrat d’entretien de la climatisation',
+    notesPublic: 'Appartement lumineux, refait en 2022, terrasse de 12 m² côté port.', notesInternal: 'Propriétaire mécontente des délais de reversement de son gestionnaire actuel : insister sur le reversement le 10.',
+    rent: 7800, charges: 420, availability: '2026-11-01', rate: 6,
   },
 ]
