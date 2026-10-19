@@ -8,7 +8,7 @@ import { dueOf, lotStatement, paidOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth, pct, relDays, todayLong } from '../lib/format'
 import { useMetrics, useStatementInput } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
-import { useMe, usePerm, useStore } from '../store/store'
+import { useCan, useMe, usePerm, useStore } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
 import { Avatar, Button, Count, Status, cn, type Tone } from '../ui/kit'
 import { Crumbs } from '../ui/MonacoMap'
@@ -542,6 +542,8 @@ function RelanceCard({ tenant, owed, onThread }: { tenant: { id: string; firstNa
   const sendRelance = useStore((s) => s.sendRelance)
   const toast = useStore((s) => s.toast)
   const [open, setOpen] = useState(false)
+  // Sans portail locataire (offre Essential), la relance se copie pour un e-mail
+  const canSend = useCan('messaging')
   const unpaid = echeances.filter((e) => e.tenantId === tenant.id && e.due <= TODAY && dueOf(e) > 0).sort((a, b) => a.due.localeCompare(b.due))
   const level = Math.min(2, Math.max(0, ...unpaid.map((e) => e.relanceLevel)) + 1)
   const rule = rules.find((r) => r.level === level)
@@ -612,7 +614,7 @@ function RelanceCard({ tenant, owed, onThread }: { tenant: { id: string; firstNa
               <p className="text-[13px] leading-relaxed text-body">{text}</p>
             </div>
             <div className="mt-3 flex items-center gap-2">
-              <Button
+              {canSend && <Button
                 size="sm"
                 variant="brand"
                 icon={<Send size={14} />}
@@ -622,7 +624,7 @@ function RelanceCard({ tenant, owed, onThread }: { tenant: { id: string; firstNa
                 )}
               >
                 Envoyer
-              </Button>
+              </Button>}
               <Button size="sm" icon={<Copy size={14} />} onClick={() => copyText(text, toast)}>
                 Copier
               </Button>

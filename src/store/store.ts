@@ -7,6 +7,7 @@ import * as legal from '../data/legal'
 import type { ItemState } from '../data/legal'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
+import { check, type FeatureKey, type PlanId } from '../lib/access'
 import type {
   Doc,
   Echeance,
@@ -92,7 +93,7 @@ const fresh = () => ({
     bank: 'Banque démo Monaco',
     mandantIban: 'MC58 0000 0000 0000 0000 0000 000',
     guarantee: 'Garantie financière · organisme démo',
-    plan: 'agence',
+    plan: 'performance',
   } as AgencyProfile,
   threads: structuredClone(th.threads) as Thread[],
   relanceRules: structuredClone(th.relanceRules) as RelanceRule[],
@@ -185,6 +186,8 @@ interface State extends Data {
   completeOnboarding: (a: Partial<AgencyProfile>, invites: { name: string; email: string; role: Role }[]) => void
   startSignup: (a: Partial<AgencyProfile>, me: { name: string; email: string }) => void
   switchUser: (id: string) => void
+  /** Démonstration uniquement : change l'offre de l'agence (réservé à un administrateur). */
+  setPlan: (p: PlanId) => void
   inviteMember: (m: { name: string; email: string; role: Role }) => void
   setMemberRole: (id: string, role: Role) => void
   removeMember: (id: string) => void
@@ -295,6 +298,12 @@ export const useStore = create<State>((set, get) => ({
     Object.assign(seed.AGENCY, { name: get().agency.name, legal: get().agency.legal, address: get().agency.address, carte: get().agency.carte })
   },
   switchUser: (id) => set({ meId: id }),
+  setPlan: (p) => {
+    const me = get().team.find((m) => m.id === get().meId)
+    if (me?.role !== 'admin') return
+    // Les données restent intactes : seuls les accès et les actions changent
+    set((s) => ({ agency: { ...s.agency, plan: p } }))
+  },
   inviteMember: (m) => set((s) => ({ team: [...s.team, { ...m, id: `u${++uid}`, hue: 40 + ((uid * 47) % 300), status: 'invite' }] })),
   setMemberRole: (id, role) => set((s) => ({ team: s.team.map((m) => (m.id === id ? { ...m, role } : m)) })),
   removeMember: (id) => set((s) => ({ team: s.team.filter((m) => m.id !== id) })),
@@ -549,7 +558,21 @@ export const useStore = create<State>((set, get) => ({
 
 // Sélecteurs utilitaires
 export const useMe = () => useStore((s) => s.team.find((m) => m.id === s.meId) ?? s.team[0])
-export const usePerm = (p: Perm) => useStore((s) => ROLES[(s.team.find((m) => m.id === s.meId) ?? s.team[0]).role].perms[p])
+/** Droit d'un rôle, combiné à l'offre de l'agence quand la fonction en dépend. */
+const PERM_FEATURE: Partial<Record<Perm, FeatureKey>> = { messages: 'messaging' }
+export const usePerm = (p: Perm) =>
+  useStore((s) => {
+    const role = (s.team.find((m) => m.id === s.meId) ?? s.team[0]).role
+    const f = PERM_FEATURE[p]
+    return ROLES[role].perms[p] && (!f || check(s.agency.plan, role, f) === null)
+  })
+/** Accès à une fonctionnalité du registre (offre × rôle). */
+export const useCan = (k: FeatureKey) => useStore((s) => check(s.agency.plan, (s.team.find((m) => m.id === s.meId) ?? s.team[0]).role, k) === null)
+export const useDenial = (k: FeatureKey) => {
+  const plan = useStore((s) => s.agency.plan)
+  const role = useMe().role
+  return check(plan, role, k)
+}
 export const useLot = (id?: string) => useStore((s) => s.lots.find((l) => l.id === id))
 export const useBuilding = (id?: string) => useStore((s) => s.buildings.find((b) => b.id === id))
 export const useOwner = (id?: string) => useStore((s) => s.owners.find((o) => o.id === id))

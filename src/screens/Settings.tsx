@@ -2,7 +2,8 @@ import { motion } from 'motion/react'
 import { ArrowRight, Check, CreditCard, Minus, RotateCcw, UserPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { PERM_LABELS, PLANS, ROLES, type Perm, type Role } from '../data/team'
+import { PERM_LABELS, ROLES, type Perm, type Role } from '../data/team'
+import { FEATURES, PLANS, PLAN_ORDER, can, type FeatureKey } from '../lib/access'
 import { useMe, usePerm, useStore } from '../store/store'
 import { Avatar, Button, Dialog, Field, Input, Select, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
@@ -19,6 +20,7 @@ export default function Settings() {
       <PageHead title="Paramètres" subtitle="Votre agence, votre équipe, et ce que LocMate fait seul." />
 
       <AgencyCard />
+      <PlanMatrix />
       <Team />
       <Trials />
 
@@ -87,10 +89,9 @@ function AgencyCard() {
         <div className="flex items-center gap-2 text-[12.5px] font-semibold text-brand">
           <CreditCard size={14} /> Abonnement
         </div>
-        <div className="mt-1 text-[20px] font-bold">Formule {plan.label}</div>
-        <div className="num mt-1 text-[14px] text-muted">
-          {plan.price} € HT / mois · {plan.lots}
-        </div>
+        <div className="mt-1 text-[20px] font-bold">Offre {plan.label}</div>
+        <div className="num mt-1 text-[14px] text-muted">{plan.price} € HT / mois</div>
+        <div className="mt-1 text-[13px] text-body">{plan.promise}</div>
         <div className="mt-4 text-[12.5px] text-muted">Prochaine facture le 1er novembre 2026 · prélèvement SEPA (simulation)</div>
       </div>
     </div>
@@ -255,6 +256,36 @@ function Trials() {
           <div className="px-5 py-3 text-[12px] text-faint">{VAT_SOURCE}. Taux normal : 20 %.</div>
         </div>
       )}
+    </div>
+  )
+}
+
+function PlanMatrix() {
+  const current = useStore((s) => s.agency.plan)
+  return (
+    <div className="mb-12">
+      <h2 className="text-[17px] font-bold">Ce que comprend chaque offre</h2>
+      <p className="mt-0.5 mb-4 text-[13.5px] text-muted">Les accès suivent ce tableau, combiné au rôle de chaque utilisateur. Changer d’offre ne supprime aucune donnée.</p>
+      <div className="card overflow-hidden">
+        <div className="grid grid-cols-[1.8fr_repeat(3,1fr)] border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted">
+          <span>Fonctionnalité</span>
+          {PLAN_ORDER.map((p) => (
+            <span key={p} className={cn('text-center', p === current && 'text-brand')}>
+              {PLANS[p].label} · {PLANS[p].price} €
+            </span>
+          ))}
+        </div>
+        {(Object.keys(FEATURES) as FeatureKey[]).map((k) => (
+          <div key={k} className="grid grid-cols-[1.8fr_repeat(3,1fr)] items-center border-b border-line px-5 py-2.5 text-[13.5px] last:border-0">
+            <span>{FEATURES[k].label}</span>
+            {PLAN_ORDER.map((p) => (
+              <span key={p} className={cn('flex justify-center', p === current && 'bg-frost/40')}>
+                {can(p, 'admin', k) ? <Check size={15} strokeWidth={3} className="text-brand" /> : <Minus size={15} className="text-line-strong" />}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

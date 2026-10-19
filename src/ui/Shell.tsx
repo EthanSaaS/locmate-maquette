@@ -9,7 +9,8 @@ import { bankQueue } from '../data/extra'
 import { AGENCY, TODAY } from '../data/seed'
 import { statusOf } from '../lib/finance'
 import { eur } from '../lib/format'
-import { useMe, usePerm, useStore } from '../store/store'
+import { useCan, useMe, usePerm, useStore } from '../store/store'
+import { PLANS, PLAN_ORDER } from '../lib/access'
 import { ROLES } from '../data/team'
 import { Avatar, Button, Menu, MenuItem, cn, SymbolTile, Wordmark } from './kit'
 
@@ -101,6 +102,14 @@ export function Shell() {
   const canManage = usePerm('equipe')
   const canMsg = usePerm('messages')
   const modes = MODES.filter((m) => (m.to !== '/argent' || canMoney) && (m.to !== '/messages' || canMsg))
+  const plan = useStore((s) => s.agency.plan)
+  const setPlan = useStore((s) => s.setPlan)
+  const canLease = useCan('lease_generation')
+  const canIncidents = useCan('incident_management')
+  const canMobile = useCan('mobile_agency')
+  const canPortals = useCan('tenant_portal')
+  const canGrowth = useCan('growth_crm')
+  const canTeam = useCan('team_management')
   useLiveBank()
   useEffect(() => {
     document.getElementById('panel')?.scrollTo({ top: 0 })
@@ -160,9 +169,10 @@ export function Shell() {
             {(close) => (
               <>
                 <MenuItem icon={<Building2 size={16} />} hint="Bail ou saisie" onClick={() => (close(), nav('/nouveau-bien'))}>Bien</MenuItem>
-                <MenuItem icon={<FileSignature size={16} />} onClick={() => (close(), nav('/bail'))}>Bail</MenuItem>
+                {canLease && <MenuItem icon={<FileSignature size={16} />} onClick={() => (close(), nav('/bail'))}>Bail</MenuItem>}
                 <MenuItem icon={<UserPlus size={16} />} onClick={() => (close(), nav('/relocation'))}>Candidat</MenuItem>
-                <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions?nouveau=1'))}>Intervention</MenuItem>
+                {canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions?nouveau=1'))}>Intervention</MenuItem>}
+                {canGrowth && <MenuItem icon={<UserPlus size={16} />} hint="Growth" onClick={() => (close(), nav('/growth?nouveau=1'))}>Prospect propriétaire</MenuItem>}
                 <MenuItem icon={<Wallet size={16} />} onClick={() => (close(), nav('/argent?vue=impayes'))}>Encaissement</MenuItem>
               </>
             )}
@@ -183,6 +193,18 @@ export function Shell() {
                     {ROLES[me.role].short} · {agency.name}
                   </div>
                 </div>
+                {me.role === 'admin' && (
+                  <div className="mx-1 mb-1 rounded-xl bg-frost/70 p-1.5">
+                    <div className="px-2 pt-1 pb-1 text-[11.5px] font-semibold text-faint">Offre de l’agence (démo, réservé administrateur)</div>
+                    <div className="flex gap-1">
+                      {PLAN_ORDER.map((p) => (
+                        <button key={p} onClick={() => (setPlan(p), toast({ title: `Offre ${PLANS[p].label}`, description: 'Démonstration · les données sont conservées' }))} className={cn('flex-1 rounded-lg px-2 py-1.5 text-[12px] font-semibold', plan === p ? 'bg-navy text-white' : 'bg-white text-body hover:bg-mist')}>
+                          {PLANS[p].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="mx-1 mb-1 rounded-xl bg-mist p-1.5">
                   <div className="px-2 pt-1 pb-1 text-[11.5px] font-semibold text-faint">Changer de compte (démo)</div>
                   {team.map((m) => (
@@ -194,15 +216,17 @@ export function Shell() {
                   ))}
                 </div>
                 <MenuItem icon={<Building2 size={16} />} onClick={() => (close(), nav('/biens'))}>Liste des biens</MenuItem>
-                <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions'))}>Interventions</MenuItem>
+                {canGrowth && <MenuItem icon={<BarChart3 size={16} />} hint="Performance" onClick={() => (close(), nav('/growth'))}>LocMate Growth</MenuItem>}
+                {canTeam && <MenuItem icon={<Users size={16} />} hint="Performance" onClick={() => (close(), nav('/pilotage'))}>Pilotage de l’équipe</MenuItem>}
+                {canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions'))}>Interventions</MenuItem>}
                 <MenuItem icon={<Scale size={16} />} onClick={() => (close(), nav('/conformite'))}>Baux monégasques</MenuItem>
                 <MenuItem icon={<UserPlus size={16} />} onClick={() => (close(), nav('/relocation'))}>Relocation</MenuItem>
                 {canMoney && <MenuItem icon={<KeyRound size={16} />} onClick={() => (close(), nav('/proprietaires'))}>Propriétaires</MenuItem>}
                 {canMoney && <MenuItem icon={<BarChart3 size={16} />} onClick={() => (close(), nav('/rapports'))}>Rapports</MenuItem>}
                 <div className="my-1 h-px bg-line" />
-                <MenuItem icon={<Smartphone size={16} />} hint="Agence" onClick={() => (close(), nav('/mobile'))}>Application mobile</MenuItem>
-                <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/app-locataire'))}>Espace locataire (en ligne)</MenuItem>
-                <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/espace/o1'))}>Espace propriétaire</MenuItem>
+                {canMobile && <MenuItem icon={<Smartphone size={16} />} hint="Agence" onClick={() => (close(), nav('/mobile'))}>Application mobile</MenuItem>}
+                {canPortals && <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/app-locataire'))}>Portail locataire</MenuItem>}
+                {canPortals && <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/espace/o1'))}>Portail propriétaire</MenuItem>}
                 <MenuItem icon={<Upload size={16} />} onClick={() => (close(), nav('/import'))}>Importer mes données</MenuItem>
                 <div className="my-1 h-px bg-line" />
                 {canManage && <MenuItem icon={<Users size={16} />} onClick={() => (close(), nav('/parametres?section=equipe'))}>Équipe et accès</MenuItem>}
@@ -230,8 +254,9 @@ export function ActivityTabs() {
   const tickets = useStore((s) => s.tickets.filter((t) => t.stage !== 'termine').length)
   const candidates = useStore((s) => s.candidates.length)
   const legal = useLegalOverview()
+  const canIncidents = useCan('incident_management')
   const items = [
-    ['/interventions', 'Interventions', tickets],
+    ...(canIncidents ? [['/interventions', 'Interventions', tickets] as const] : []),
     ['/relocation', 'Relocation', candidates],
     ['/conformite', 'Baux monégasques', legal.open.length + legal.toConfirm.length],
   ] as const

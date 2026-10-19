@@ -1,3 +1,4 @@
+import type { PlanId } from '../lib/access'
 /** Comptes utilisateurs de l'agence et droits d'accès par rôle. */
 
 export type Role = 'admin' | 'gestionnaire' | 'comptable'
@@ -59,10 +60,5 @@ export interface AgencyProfile {
   bank: string
   mandantIban: string
   guarantee: string
-  plan: 'essentiel' | 'agence'
+  plan: PlanId
 }
-
-export const PLANS = {
-  essentiel: { label: 'Essentiel', price: 600, lots: 'jusqu’à 150 lots', features: ['Carte et suivi des biens', 'Baux monégasques et formalités', 'Encaissements par import de relevés', 'Relevés propriétaires', '3 utilisateurs'] },
-  agence: { label: 'Agence', price: 1000, lots: 'lots illimités', features: ['Tout Essentiel', 'Espaces propriétaire et locataire en ligne', 'Application mobile agence', 'Comptabilité mandant complète', 'Utilisateurs illimités, rôles et droits'] },
-} as const

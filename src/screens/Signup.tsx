@@ -1,18 +1,18 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, ArrowRight, Check, CreditCard, Landmark, Lock, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
-import { PLANS } from '../data/team'
+import { ENTERPRISE, PLANS, PLAN_ORDER, type PlanId } from '../lib/access'
 import { useStore } from '../store/store'
 import { Button, Field, Input, Symbol, Wordmark, cn } from '../ui/kit'
 
-type PlanKey = keyof typeof PLANS
+type PlanKey = PlanId
 
 /** Abonnement d'une nouvelle agence : formule → compte → paiement (simulé) → accès à l'espace. */
 export default function Signup() {
   const setAuthView = useStore((s) => s.setAuthView)
   const startSignup = useStore((s) => s.startSignup)
   const [step, setStep] = useState(0)
-  const [plan, setPlan] = useState<PlanKey>('agence')
+  const [plan, setPlan] = useState<PlanKey>('automate')
   const [first, setFirst] = useState('')
   const [last, setLast] = useState('')
   const [email, setEmail] = useState('')
@@ -52,22 +52,22 @@ export default function Signup() {
             <motion.div key={step} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.25 }}>
               {step === 0 && (
                 <>
-                  <h1 className="mt-8 text-[30px] font-bold tracking-[-0.03em]">Choisissez votre formule</h1>
-                  <p className="mt-2 text-[15px] text-muted">Mensuelle, hors taxes. Vous changez de formule quand vous voulez.</p>
-                  <div className="mt-7 grid gap-4 md:grid-cols-2">
-                    {(Object.keys(PLANS) as PlanKey[]).map((k) => {
+                  <h1 className="mt-8 text-[30px] font-bold tracking-[-0.03em]">Choisissez votre offre</h1>
+                  <p className="mt-2 text-[15px] text-muted">Prix mensuels hors taxes. Vos données restent les mêmes si vous changez d’offre.</p>
+                  <div className="mt-7 grid gap-3 lg:grid-cols-3">
+                    {PLAN_ORDER.map((k) => {
                       const on = plan === k
                       return (
                         <button key={k} onClick={() => setPlan(k)} className={cn('relative rounded-[22px] border bg-white p-6 text-left transition', on ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-line-strong')}>
-                          {k === 'agence' && <span className="absolute top-5 right-5 rounded-full bg-frost px-2.5 py-1 text-[11.5px] font-bold text-electric">Recommandée</span>}
+                          {k === 'automate' && <span className="absolute top-4 right-4 rounded-full bg-frost px-2.5 py-1 text-[11px] font-bold text-electric">La plus choisie</span>}
                           <div className="text-[15px] font-semibold text-muted">{PLANS[k].label}</div>
                           <div className="mt-2 flex items-baseline gap-1">
-                            <span className="num text-[34px] font-bold tracking-[-0.03em]">{PLANS[k].price} €</span>
-                            <span className="text-[14px] text-muted">HT / mois</span>
+                            <span className="num text-[32px] font-bold tracking-[-0.03em]">{PLANS[k].price} €</span>
+                            <span className="text-[13px] text-muted">HT / mois</span>
                           </div>
-                          <div className="text-[13px] text-muted">{PLANS[k].lots}</div>
-                          <div className="mt-5 space-y-2">
-                            {PLANS[k].features.map((f) => (
+                          <div className="mt-1 min-h-[40px] text-[13px] leading-snug text-body">{PLANS[k].promise}</div>
+                          <div className="mt-4 space-y-2">
+                            {PLANS[k].highlights.map((f) => (
                               <div key={f} className="flex items-center gap-2 text-[13.5px]">
                                 <Check size={14} strokeWidth={3} className="shrink-0 text-brand" /> {f}
                               </div>
@@ -77,8 +77,14 @@ export default function Signup() {
                       )
                     })}
                   </div>
-                  <Button variant="brand" size="lg" className="mt-8" iconRight={<ArrowRight size={17} />} onClick={() => setStep(1)}>
-                    Continuer
+                  <div className="mt-5 flex items-center justify-between rounded-2xl bg-mist px-5 py-3.5 text-[13.5px]">
+                    <span>
+                      <b>{ENTERPRISE.label}</b> <span className="text-muted">· {ENTERPRISE.note}</span>
+                    </span>
+                    <span className="font-semibold text-brand">Nous contacter</span>
+                  </div>
+                  <Button variant="brand" size="lg" className="mt-6" iconRight={<ArrowRight size={17} />} onClick={() => setStep(1)}>
+                    Continuer avec {p.label}
                   </Button>
                 </>
               )}
@@ -184,8 +190,9 @@ export default function Signup() {
           <div className="text-[13px] text-white/60">Votre formule</div>
           <div className="mt-1 text-[24px] font-bold">{p.label}</div>
           <div className="num mt-1 text-[15px] text-white/80">{p.price} € HT / mois</div>
+          <div className="mt-2 text-[13.5px] text-white/70">{p.promise}</div>
           <div className="mt-6 space-y-2.5">
-            {p.features.map((f) => (
+            {p.highlights.map((f) => (
               <div key={f} className="flex items-center gap-2.5 text-[13.5px] text-white/85">
                 <Check size={14} strokeWidth={3} className="shrink-0 text-[#9fd0ff]" /> {f}
               </div>

@@ -46,13 +46,13 @@ export default function App() {
   return (
     <>
       <Routes>
-        <Route path="/bail" element={<Full><BailFlow /></Full>} />
+        <Route path="/bail" element={<Full><Guard feature="lease_generation" bare><BailFlow /></Guard></Full>} />
         <Route path="/import" element={<Full><Import /></Full>} />
         <Route path="/nouveau-bien" element={<Full><NewProperty /></Full>} />
-        <Route path="/espace/:id" element={<Full><Portal /></Full>} />
-        <Route path="/app-locataire" element={<Full><TenantApp /></Full>} />
-        <Route path="/app-locataire/:id" element={<Full><TenantApp /></Full>} />
-        <Route path="/mobile" element={<Full><AgencyMobile /></Full>} />
+        <Route path="/espace/:id" element={<Full><Guard feature="owner_portal" bare><Portal /></Guard></Full>} />
+        <Route path="/app-locataire" element={<Full><Guard feature="tenant_portal" bare><TenantApp /></Guard></Full>} />
+        <Route path="/app-locataire/:id" element={<Full><Guard feature="tenant_portal" bare><TenantApp /></Guard></Full>} />
+        <Route path="/mobile" element={<Full><Guard feature="mobile_agency" bare><AgencyMobile /></Guard></Full>} />
         <Route element={<Shell />}>
           <Route index element={<MapHome />} />
           <Route path="argent" element={<Guard perm="argent"><Argent /></Guard>} />
@@ -65,9 +65,9 @@ export default function App() {
           <Route path="proprietaires/:id" element={<Guard perm="argent"><Owner /></Guard>} />
           <Route path="comptabilite" element={<Navigate to="/argent?vue=compta" replace />} />
           <Route path="relocation" element={<Relocation />} />
-          <Route path="interventions" element={<Interventions />} />
+          <Route path="interventions" element={<Guard feature="incident_management"><Interventions /></Guard>} />
           <Route path="conformite" element={<Conformite />} />
-          <Route path="messages" element={<Guard perm="messages"><Messages /></Guard>} />
+          <Route path="messages" element={<Guard feature="messaging"><Messages /></Guard>} />
           <Route path="parametres" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
