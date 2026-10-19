@@ -2,13 +2,15 @@ import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
 import type { Candidate, Ticket, Message } from '../data/extra'
+import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
 import * as legal from '../data/legal'
 import type { ItemState } from '../data/legal'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
 import { check, type FeatureKey, type PlanId } from '../lib/access'
-import { initialProspects, type Interaction, type Prospect } from '../data/growth'
+import { initialProspects, type GrowthDoc, type Interaction, type Prospect, type Simulation, type Origin } from '../data/growth'
+import { responsibleFor, type Absence } from '../lib/team'
 import type {
   Doc,
   Echeance,
@@ -159,7 +161,18 @@ export interface Task {
   done: boolean
   link?: string
   source: 'workflow' | 'manuel'
+  description?: string
+  priority?: 'haute' | 'normale'
+  /** « En cours » quand quelqu'un s'en occupe ; « Terminé » = done. */
+  started?: boolean
 }
+export interface AssignmentLog {
+  id: string
+  date: string
+  label: string
+  by: string
+}
+export type InboxStatus = 'a_traiter' | 'pris' | 'termine'
 export interface Workflow {
   id: string
   label: string
@@ -204,6 +217,24 @@ interface State extends Data {
   addProspect: (p: Omit<Prospect, 'id' | 'createdAt' | 'interactions' | 'documents'>) => string
   updateProspect: (id: string, patch: Partial<Prospect>, log?: Omit<Interaction, 'date' | 'by'>) => void
   convertProspect: (id: string, data: { name: string; email: string; phone: string; address: string; kind: 'personne' | 'societe'; rate: number; units: string[]; rent: number }) => { ownerId: string; lots: string[]; existing: boolean }
+  updateTask: (id: string, patch: Partial<Task>) => void
+  lotManager: Record<string, string>
+  setLotManager: (lotId: string, memberId: string) => void
+  buildingBackup: Record<string, string>
+  setBuildingBackup: (buildingId: string, memberId: string) => void
+  absences: Absence[]
+  addAbsence: (a: Omit<Absence, 'id'>) => void
+  removeAbsence: (id: string) => void
+  assignmentLog: AssignmentLog[]
+  transferPortfolio: (fromId: string, toId: string, opts: { tasks: boolean; incidents: boolean }) => { buildings: number; lots: number; tasks: number; incidents: number }
+  assignTicket: (ticketId: string, memberId: string) => void
+  inbox: Record<string, { status: InboxStatus; assigneeId?: string }>
+  setInbox: (key: string, patch: { status?: InboxStatus; assigneeId?: string }) => void
+  proposalAlertDays: number
+  setProposalAlertDays: (n: number) => void
+  addDeal: (prospectId: string, d: Omit<GrowthDoc, 'id'>) => string
+  updateDeal: (prospectId: string, dealId: string, patch: Partial<GrowthDoc>) => void
+  submitLead: (f: { name: string; email?: string; phone?: string; quartier: Quartier; propertyType: string; surface?: number; rent?: number; message?: string; origin: Origin; simulation?: Simulation }) => string
   growthGoal: { mandats: number; lots: number }
   setGrowthGoal: (g: { mandats: number; lots: number }) => void
   tasks: Task[]
@@ -338,6 +369,74 @@ export const useStore = create<State>((set, get) => ({
     get().addTask({ title: `Intégrer le nouveau mandat : ${d.name}`, kind: 'mandat', assigneeId: p.assigneeId, due: seed.addDays(seed.TODAY, 3), link: `/proprietaires/${ownerId}`, source: 'workflow' })
     return { ownerId, lots, existing: !!found }
   },
+  updateTask: (id, patch) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+  lotManager: { 'port-RDC': 'u1', 'port-P12': 'u1', 'helios-9B': 'u1' } as Record<string, string>,
+  setLotManager: (lotId, memberId) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    const who = get().team.find((m) => m.id === memberId)?.name ?? 'gestionnaire de l’immeuble'
+    set((s) => {
+      const lm = { ...s.lotManager }
+      if (memberId) lm[lotId] = memberId
+      else delete lm[lotId]
+      return { lotManager: lm, assignmentLog: [{ id: `as${++uid}`, date: seed.TODAY, label: `Lot ${lotId} attribué à ${who}`, by }, ...s.assignmentLog] }
+    })
+  },
+  buildingBackup: { 'b-helios': 'u1', 'b-port': 'u1' } as Record<string, string>,
+  setBuildingBackup: (b, m) => set((s) => ({ buildingBackup: { ...s.buildingBackup, [b]: m } })),
+  absences: [{ id: 'ab1', memberId: 'u2', from: '2026-10-26', to: '2026-10-30', replacementId: 'u1' }] as Absence[],
+  addAbsence: (a) => {
+    const st = get()
+    const name = (id: string) => st.team.find((m) => m.id === id)?.name ?? ''
+    set((s) => ({ absences: [...s.absences, { ...a, id: `ab${++uid}` }], assignmentLog: [{ id: `as${++uid}`, date: seed.TODAY, label: `Absence de ${name(a.memberId)} du ${a.from} au ${a.to} · remplaçant ${name(a.replacementId)}`, by: name(st.meId) }, ...s.assignmentLog] }))
+  },
+  removeAbsence: (id) => set((s) => ({ absences: s.absences.filter((a) => a.id !== id) })),
+  assignmentLog: [{ id: 'as0', date: '2026-09-01', label: 'Portefeuilles initiaux attribués après la reprise des données', by: 'Camille Rinaldi' }] as AssignmentLog[],
+  transferPortfolio: (fromId, toId, opts) => {
+    const st = get()
+    const name = (id: string) => st.team.find((m) => m.id === id)?.name ?? ''
+    const bIds = Object.entries(st.buildingManager).filter(([, m]) => m === fromId).map(([b]) => b)
+    const lIds = Object.entries(st.lotManager).filter(([, m]) => m === fromId).map(([l]) => l)
+    const lotsMoved = st.lots.filter((l) => bIds.includes(l.buildingId)).length + lIds.length
+    const tasks = opts.tasks ? st.tasks.filter((t) => !t.done && t.assigneeId === fromId).length : 0
+    const incidents = opts.incidents ? st.tickets.filter((t) => t.stage !== 'termine' && t.assigneeId === fromId).length : 0
+    set((s) => ({
+      buildingManager: Object.fromEntries(Object.entries(s.buildingManager).map(([b, m]) => [b, m === fromId ? toId : m])),
+      lotManager: Object.fromEntries(Object.entries(s.lotManager).map(([l, m]) => [l, m === fromId ? toId : m])),
+      tasks: opts.tasks ? s.tasks.map((t) => (!t.done && t.assigneeId === fromId ? { ...t, assigneeId: toId } : t)) : s.tasks,
+      tickets: opts.incidents ? s.tickets.map((t) => (t.stage !== 'termine' && t.assigneeId === fromId ? { ...t, assigneeId: toId } : t)) : s.tickets,
+      assignmentLog: [{ id: `as${++uid}`, date: seed.TODAY, label: `Passation de portefeuille : ${name(fromId)} → ${name(toId)} · ${bIds.length} immeuble(s), ${lotsMoved} lot(s)${opts.tasks ? `, ${tasks} tâche(s)` : ''}${opts.incidents ? `, ${incidents} incident(s)` : ''}`, by: name(s.meId) }, ...s.assignmentLog],
+    }))
+    return { buildings: bIds.length, lots: lotsMoved, tasks, incidents }
+  },
+  assignTicket: (ticketId, memberId) => {
+    const name = get().team.find((m) => m.id === memberId)?.name ?? ''
+    set((s) => ({ tickets: s.tickets.map((t) => (t.id === ticketId ? { ...t, assigneeId: memberId, log: [...t.log, { date: seed.TODAY, label: `Attribué à ${name}` }] } : t)) }))
+  },
+  inbox: {} as Record<string, { status: InboxStatus; assigneeId?: string }>,
+  setInbox: (key, patch) => set((s) => ({ inbox: { ...s.inbox, [key]: { ...(s.inbox[key] ?? { status: 'a_traiter' as InboxStatus }), ...patch } } })),
+  proposalAlertDays: 7,
+  setProposalAlertDays: (n) => set({ proposalAlertDays: n }),
+  addDeal: (prospectId, d) => {
+    const id = `dl${++uid}`
+    set((s) => ({ prospects: s.prospects.map((p) => (p.id === prospectId ? { ...p, deals: [...(p.deals ?? []), { ...d, id }] } : p)) }))
+    return id
+  },
+  updateDeal: (prospectId, dealId, patch) => set((s) => ({ prospects: s.prospects.map((p) => (p.id === prospectId ? { ...p, deals: (p.deals ?? []).map((d) => (d.id === dealId ? { ...d, ...patch } : d)) } : p)) })),
+  submitLead: (f) => {
+    const st = get()
+    // Attribution simple : responsable commercial par défaut = administrateur de l'agence
+    const assignee = st.team.find((m) => m.role === 'admin' && m.status === 'actif')?.id ?? st.meId
+    const id = `pr${++uid}`
+    const prospect: Prospect = {
+      id, name: f.name, kind: 'personne', email: f.email, phone: f.phone, origin: f.origin, quartier: f.quartier, units: [], lots: 1, rentEstimate: f.rent ?? f.simulation?.rent ?? 0, rate: f.simulation?.rate ?? 6, assigneeId: assignee, stage: 'nouveau', priority: 'haute',
+      nextAction: { kind: 'appel', date: seed.TODAY, label: 'Rappeler suite à sa demande' }, lastContact: seed.TODAY, notes: '', message: f.message, propertyType: f.propertyType, surface: f.surface, simulation: f.simulation,
+      interactions: [{ date: seed.TODAY, kind: 'note', text: `Demande reçue via ${f.origin === 'Simulateur' ? 'le simulateur' : 'le formulaire'} de l’agence`, by: 'LocMate' }], documents: [], createdAt: seed.TODAY,
+    }
+    set((s) => ({ prospects: [prospect, ...s.prospects] }))
+    get().logAutomation(`Nouvelle demande de gestion (${f.origin}) : prospect créé et attribué`)
+    get().toast({ title: 'Nouvelle demande de propriétaire', description: `${f.name} · ${f.quartier} · ajouté à Growth`, action: { label: 'Voir', to: `/growth?p=${id}` } })
+    return id
+  },
   growthGoal: { mandats: 2, lots: 6 },
   setGrowthGoal: (g) => set({ growthGoal: g }),
   tasks: [
@@ -455,7 +554,14 @@ export const useStore = create<State>((set, get) => ({
   updateCandidate: (id, patch) => set((s) => ({ candidates: s.candidates.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
   updateTicket: (id, patch, log) =>
     set((s) => ({ tickets: s.tickets.map((t) => (t.id === id ? { ...t, ...patch, log: log ? [...t.log, { date: seed.TODAY, label: log }] : t.log } : t)) })),
-  addTicket: (t) => set((s) => ({ tickets: [t, ...s.tickets] })),
+  addTicket: (t) => {
+    // Attribution automatique au responsable du logement (ou à son remplaçant pendant une absence)
+    const st = get()
+    const r = t.assigneeId ? { memberId: t.assigneeId } : responsibleFor(st, t.lotId, seed.TODAY)
+    const name = (id?: string) => st.team.find((m) => m.id === id)?.name
+    const log = r.memberId ? [...t.log, { date: seed.TODAY, label: `Attribué automatiquement à ${name(r.memberId)}${'replacing' in r && r.replacing ? ` (remplace ${name(r.replacing)})` : ''}` }] : t.log
+    set((s) => ({ tickets: [{ ...t, assigneeId: r.memberId || undefined, log }, ...s.tickets] }))
+  },
   postMessage: (personId, kind, msg) =>
     set((s) => {
       const id = `th-${personId}`

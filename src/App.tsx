@@ -25,6 +25,7 @@ import AgencyMobile from './screens/AgencyMobile'
 import { Guard } from './ui/Guard'
 import Immeuble from './screens/Immeuble'
 import Growth from './screens/Growth'
+import { LeadFormPage, SimulatorPage } from './screens/Acquisition'
 import Pilotage from './screens/Pilotage'
 import { DemoGuide } from './ui/DemoGuide'
 
@@ -55,6 +56,8 @@ export default function App() {
         <Route path="/espace/:id" element={<Full><Guard feature="owner_portal" bare><Portal /></Guard></Full>} />
         <Route path="/app-locataire" element={<Full><Guard feature="tenant_portal" bare><TenantApp /></Guard></Full>} />
         <Route path="/app-locataire/:id" element={<Full><Guard feature="tenant_portal" bare><TenantApp /></Guard></Full>} />
+        <Route path="/demande-de-gestion" element={<Full><Guard feature="growth_crm" bare><LeadFormPage /></Guard></Full>} />
+        <Route path="/simulateur" element={<Full><Guard feature="growth_crm" bare><SimulatorPage /></Guard></Full>} />
         <Route path="/mobile" element={<Full><Guard feature="mobile_agency" bare><AgencyMobile /></Guard></Full>} />
         <Route element={<Shell />}>
           <Route index element={<MapHome />} />

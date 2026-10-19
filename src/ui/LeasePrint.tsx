@@ -18,9 +18,9 @@ import type { LeaseDocData } from './LeaseDoc'
  * reprennent le référentiel juridique, avec leur source, et restent « à valider ».
  */
 
-const MARK = `<svg viewBox="0 0 64 64" width="34" height="34" fill="none"><defs><linearGradient id="pa" gradientUnits="userSpaceOnUse" x1="4" y1="18.5" x2="28" y2="50.5"><stop offset="0" stop-color="#2f8dff"/><stop offset="0.24" stop-color="#1b6dff"/><stop offset="0.26" stop-color="#0f4ade"/><stop offset="1" stop-color="#05229a"/></linearGradient><linearGradient id="pb" gradientUnits="userSpaceOnUse" x1="36" y1="10" x2="56" y2="52"><stop offset="0" stop-color="#6fcbff"/><stop offset="0.5" stop-color="#3aa6ff"/><stop offset="1" stop-color="#1c86ff"/></linearGradient><linearGradient id="pc" gradientUnits="userSpaceOnUse" x1="18" y1="45" x2="49" y2="57"><stop offset="0" stop-color="#1b63f5"/><stop offset="0.55" stop-color="#3a9dff"/><stop offset="1" stop-color="#5ec2ff"/></linearGradient></defs><path d="M33 50.5 L14 50.5 Q9.5 50.5 9.5 46 L9.5 26.2 Q9.5 24 11.3 22.8 L30 10.6 Q32 9.3 34 10.6 L38 13.2" stroke="url(#pa)" stroke-width="11" stroke-linejoin="round"/><path d="M36.5 12.2 L52.7 22.8 Q54.5 24 54.5 26.2 L54.5 48.5" stroke="url(#pb)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.5 44.6 Q16.8 44 17.6 44 L37.6 44 Q39.6 44 41.3 45.1 L47.6 50.9 A5 5 0 0 1 43 59.7 L34.6 57 Q33.4 56.6 32.4 55.9 L17.8 46.2 Q16.3 45.5 16.5 44.6 Z" fill="url(#pc)"/><circle cx="32" cy="34" r="7" fill="#1f7bff"/></svg>`
+export const MARK = `<svg viewBox="0 0 64 64" width="34" height="34" fill="none"><defs><linearGradient id="pa" gradientUnits="userSpaceOnUse" x1="4" y1="18.5" x2="28" y2="50.5"><stop offset="0" stop-color="#2f8dff"/><stop offset="0.24" stop-color="#1b6dff"/><stop offset="0.26" stop-color="#0f4ade"/><stop offset="1" stop-color="#05229a"/></linearGradient><linearGradient id="pb" gradientUnits="userSpaceOnUse" x1="36" y1="10" x2="56" y2="52"><stop offset="0" stop-color="#6fcbff"/><stop offset="0.5" stop-color="#3aa6ff"/><stop offset="1" stop-color="#1c86ff"/></linearGradient><linearGradient id="pc" gradientUnits="userSpaceOnUse" x1="18" y1="45" x2="49" y2="57"><stop offset="0" stop-color="#1b63f5"/><stop offset="0.55" stop-color="#3a9dff"/><stop offset="1" stop-color="#5ec2ff"/></linearGradient></defs><path d="M33 50.5 L14 50.5 Q9.5 50.5 9.5 46 L9.5 26.2 Q9.5 24 11.3 22.8 L30 10.6 Q32 9.3 34 10.6 L38 13.2" stroke="url(#pa)" stroke-width="11" stroke-linejoin="round"/><path d="M36.5 12.2 L52.7 22.8 Q54.5 24 54.5 26.2 L54.5 48.5" stroke="url(#pb)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.5 44.6 Q16.8 44 17.6 44 L37.6 44 Q39.6 44 41.3 45.1 L47.6 50.9 A5 5 0 0 1 43 59.7 L34.6 57 Q33.4 56.6 32.4 55.9 L17.8 46.2 Q16.3 45.5 16.5 44.6 Z" fill="url(#pc)"/><circle cx="32" cy="34" r="7" fill="#1f7bff"/></svg>`
 
-const CSS = `
+export const CSS = `
 @page { size: A4; margin: 20mm 18mm 22mm;
   @bottom-left { content: "Paraphes : ________   ________"; font: 8pt 'Plus Jakarta Sans', Arial, sans-serif; color: #7a8599; }
   @bottom-right { content: "Page " counter(page) " / " counter(pages); font: 8pt 'Plus Jakarta Sans', Arial, sans-serif; color: #7a8599; } }
@@ -62,7 +62,7 @@ ul { margin: 0 0 6px; padding-left: 18px; } li { margin-bottom: 2px; }
 @media print { html, body { background: #fff; } .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; } .bar { display: none; } }
 `
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const long = (iso: string) => fmtDate(iso, 'long').replace(/^1 /, '1er ')
 const v = (s: unknown) => (s === undefined || s === null || s === '' ? '<span class="blank">&nbsp;</span>' : `<span class="v">${esc(s)}</span>`)
 
@@ -180,11 +180,9 @@ ${art('Élection de domicile', `<p>Pour l’exécution des présentes, le baille
 }
 
 /** Aperçu A4 plein écran, avec impression et téléchargement. */
-export function LeasePrintPreview({ d, basis, open, onClose }: { d: LeaseDocData | null; basis?: string; open: boolean; onClose: () => void }) {
+export function HtmlPrintPreview({ html, name, title, sub, open, onClose }: { html: string; name: string; title: string; sub: string; open: boolean; onClose: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const toast = useStore((s) => s.toast)
-  const html = useMemo(() => (d ? leaseHtml(d, { basis }) : ''), [d, basis])
-  const name = `contrat-${(d?.ref ?? 'brouillon').toLowerCase()}.html`
 
   const download = () => {
     try {
@@ -210,12 +208,12 @@ export function LeasePrintPreview({ d, basis, open, onClose }: { d: LeaseDocData
 
   return createPortal(
     <AnimatePresence>
-      {open && d && (
+      {open && !!html && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[90] flex flex-col bg-navy/70 backdrop-blur-sm">
           <div className="flex items-center justify-between gap-3 bg-white px-5 py-3 shadow-sm">
             <div className="min-w-0">
-              <div className="truncate text-[15px] font-bold">Contrat {d.ref ?? 'brouillon'} · aperçu avant impression</div>
-              <div className="truncate text-[12.5px] text-muted">Format A4 · modèle de démonstration à valider juridiquement</div>
+              <div className="truncate text-[15px] font-bold">{title}</div>
+              <div className="truncate text-[12.5px] text-muted">{sub}</div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <Button variant="secondary" icon={<Download size={16} />} onClick={download}>
@@ -229,10 +227,15 @@ export function LeasePrintPreview({ d, basis, open, onClose }: { d: LeaseDocData
               </button>
             </div>
           </div>
-          <iframe ref={frame} title="Contrat imprimable" srcDoc={html} className="min-h-0 w-full flex-1 border-0" />
+          <iframe ref={frame} title="Document imprimable" srcDoc={html} className="min-h-0 w-full flex-1 border-0" />
         </motion.div>
       )}
     </AnimatePresence>,
     document.body,
   )
+}
+
+export function LeasePrintPreview({ d, basis, open, onClose }: { d: LeaseDocData | null; basis?: string; open: boolean; onClose: () => void }) {
+  const html = useMemo(() => (d ? leaseHtml(d, { basis }) : ''), [d, basis])
+  return <HtmlPrintPreview html={html} name={`contrat-${(d?.ref ?? 'brouillon').toLowerCase()}.html`} title={`Contrat ${d?.ref ?? 'brouillon'} · aperçu avant impression`} sub="Format A4 · modèle de démonstration à valider juridiquement" open={open} onClose={onClose} />
 }

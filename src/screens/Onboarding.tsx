@@ -85,7 +85,7 @@ export default function Onboarding() {
       { name: a.name, legal: a.legal || `${a.name} ${a.form}`, form: a.form, address: a.address || '98000 Monaco', phone: a.phone, email: a.email, carte: a.carte || 'Carte professionnelle (à compléter)', rci: a.rci, bank: bank.bank, mandantIban: bank.mandant || 'À compléter', guarantee: bank.guarantee || 'À compléter' },
       invites.filter((i) => i.name && i.email).map(({ name, email, role }) => ({ name, email, role })),
     )
-    if (plan === 'performance' && prospect.name.trim()) addProspect({ name: prospect.name.trim(), kind: 'personne', origin: 'Réseau', quartier: prospect.quartier, units: [], lots: +prospect.lots || 1, rentEstimate: +prospect.rent || 0, rate: +prospect.rate || 6, assigneeId: me.id, stage: 'nouveau', priority: 'normale', lastContact: '2026-10-19', notes: 'Créé pendant l’accueil' })
+    if (plan === 'performance' && prospect.name.trim()) addProspect({ name: prospect.name.trim(), kind: 'personne', origin: 'Prospection manuelle', quartier: prospect.quartier, units: [], lots: +prospect.lots || 1, rentEstimate: +prospect.rent || 0, rate: +prospect.rate || 6, assigneeId: me.id, stage: 'nouveau', priority: 'normale', lastContact: '2026-10-19', notes: 'Créé pendant l’accueil' })
     toast({ title: `${a.name} est prêt`, description: 'Votre espace est configuré · données de démonstration affichées' })
   }
 

@@ -18,7 +18,43 @@ export const STAGES: { key: GrowthStage; label: string; probability: number }[] 
 ]
 export const stageOf = (k: GrowthStage) => STAGES.find((s) => s.key === k)!
 
-export type Origin = 'Recommandation' | 'Site web' | 'Appel entrant' | 'Réseau' | 'Copropriété gérée' | 'Salon'
+/** Sources d'acquisition : uniquement ce que l'agence enregistre, jamais de données achetées ou collectées. */
+export type Origin = 'Site de l’agence' | 'Formulaire LocMate' | 'Simulateur' | 'Recommandation' | 'Appel entrant' | 'Prospection manuelle' | 'Autre'
+export const ORIGINS: Origin[] = ['Recommandation', 'Appel entrant', 'Prospection manuelle', 'Site de l’agence', 'Formulaire LocMate', 'Simulateur', 'Autre']
+
+/** Documents commerciaux du parcours Growth (le bail reste dans le parcours de location). */
+export type DealStatus = 'brouillon' | 'pret' | 'envoye' | 'signe' | 'refuse'
+export const DEAL_STATUS: Record<DealStatus, string> = { brouillon: 'Brouillon', pret: 'Prêt à signer', envoye: 'Envoyé', signe: 'Signé', refuse: 'Refusé' }
+export interface GrowthDoc {
+  id: string
+  kind: 'proposition' | 'mandat'
+  template: string
+  status: DealStatus
+  date: string
+  sentAt?: string
+  rate: number
+  services: string[]
+  /** Mandat signé hors LocMate puis importé (scan). */
+  signedFile?: string
+}
+export const SERVICES = ['Encaissement des loyers et relances', 'Relevé de gestion mensuel détaillé', 'Reversement à date fixe', 'Suivi des incidents et des travaux', 'Espace propriétaire en ligne', 'Recherche de locataire et état des lieux', 'Gestion des formalités des baux monégasques']
+export const DOC_TEMPLATES = {
+  proposition: [{ id: 'prop-std', label: 'Proposition de gestion · standard' }, { id: 'prop-premium', label: 'Proposition de gestion · premium avec relocation' }],
+  mandat: [{ id: 'mandat-std', label: 'Mandat de gestion · modèle de l’agence (à faire valider)' }],
+}
+
+export interface Simulation {
+  rent: number
+  rate: number
+  vacancyMonths: number
+  charges: number
+}
+export const simulate = (s: Simulation) => {
+  const gross = s.rent * (12 - s.vacancyMonths)
+  const fees = Math.round(gross * (s.rate / 100))
+  const afterFees = gross - fees
+  return { gross, fees, afterFees, net: afterFees - s.charges * 12 }
+}
 
 export interface Interaction {
   date: string
@@ -53,6 +89,11 @@ export interface Prospect {
   lostReason?: string
   convertedOwnerId?: string
   createdAt: string
+  deals?: GrowthDoc[]
+  simulation?: Simulation
+  message?: string
+  surface?: number
+  propertyType?: string
 }
 
 /** Honoraires annuels potentiels = lots × loyer mensuel estimé × 12 × taux. Hypothèse, jamais garantie. */
@@ -60,21 +101,24 @@ export const potentialFees = (p: Pick<Prospect, 'lots' | 'rentEstimate' | 'rate'
 export const weightedFees = (p: Prospect) => Math.round((potentialFees(p) * stageOf(p.stage).probability) / 100)
 
 export const MESSAGE_TEMPLATES = [
-  { id: 'm1', label: 'Premier contact après recommandation', text: 'Bonjour, {nom} nous a recommandé auprès de vous. Nous gérons plusieurs biens dans votre immeuble et serions ravis de vous présenter notre accompagnement en gestion locative. Seriez-vous disponible pour un échange de 20 minutes cette semaine ?' },
-  { id: 'm2', label: 'Relance après rendez-vous', text: 'Bonjour, merci pour notre échange. Comme convenu, vous trouverez ci-joint notre proposition de mandat de gestion pour vos {lots} lots. Je reste à votre disposition pour en parler.' },
-  { id: 'm3', label: 'Relance sans réponse', text: 'Bonjour, je me permets de revenir vers vous au sujet de la gestion de votre bien. Souhaitez-vous que nous convenions d’un moment pour en parler ?' },
+  { id: 'm1', label: 'Premier contact', text: 'Bonjour {nom}, merci pour votre intérêt. Nous gérons de nombreux biens à {quartier} et serions ravis de vous présenter notre accompagnement en gestion locative. Seriez-vous disponible pour un échange de 20 minutes cette semaine ?' },
+  { id: 'm2', label: 'Confirmation de rendez-vous', text: 'Bonjour {nom}, je vous confirme notre rendez-vous du {date}. Je viendrai avec une présentation de notre gestion et des exemples de relevés. À très bientôt.' },
+  { id: 'm3', label: 'Envoi de la proposition', text: 'Bonjour {nom}, comme convenu, vous trouverez ci-joint notre proposition de gestion pour vos {lots} lot(s), au taux de {taux} % TTC des loyers encaissés. Je reste à votre disposition pour en parler.' },
+  { id: 'm4', label: 'Relance après proposition', text: 'Bonjour {nom}, je me permets de revenir vers vous au sujet de notre proposition de gestion. Avez-vous pu la consulter ? Je peux répondre à vos questions par téléphone si vous le souhaitez.' },
+  { id: 'm5', label: 'Remerciement après signature', text: 'Bonjour {nom}, merci pour votre confiance. Votre mandat est enregistré : vous recevrez prochainement l’accès à votre espace propriétaire en ligne.' },
 ]
 
 export const initialProspects: Prospect[] = [
   {
-    id: 'pr1', name: 'Mme Hélène Castellani', kind: 'personne', email: 'h.castellani@exemple.com', phone: '+377 6 12 34 56 78', origin: 'Copropriété gérée', quartier: 'Fontvieille', buildingId: 'b-port', units: ['5B', '7B'], lots: 2, rentEstimate: 7800, rate: 6, assigneeId: 'u2', stage: 'proposition', priority: 'haute',
+    id: 'pr1', name: 'Mme Hélène Castellani', kind: 'personne', email: 'h.castellani@exemple.com', phone: '+377 6 12 34 56 78', origin: 'Prospection manuelle', quartier: 'Fontvieille', buildingId: 'b-port', units: ['5B', '7B'], lots: 2, rentEstimate: 7800, rate: 6, assigneeId: 'u2', stage: 'proposition', priority: 'haute',
     nextAction: { kind: 'relance', date: '2026-10-17', label: 'Relancer sur la proposition' }, lastContact: '2026-10-08', notes: 'Copropriétaire au Port Lumière, voit déjà notre travail sur l’immeuble. Insatisfaite de son gestionnaire actuel (délais de reversement).',
     interactions: [
       { date: '2026-09-24', kind: 'appel', text: 'Premier appel, intéressée par un comparatif.', by: 'Hugo Fabre' },
       { date: '2026-10-02', kind: 'rdv', text: 'Visite des deux appartements, état très bon. Loyers actuels 7 600 € et 8 000 €.', by: 'Hugo Fabre' },
       { date: '2026-10-08', kind: 'proposition', text: 'Proposition envoyée : 6 % TTC, relevé mensuel, espace propriétaire.', by: 'Hugo Fabre' },
     ],
-    documents: [{ name: 'Proposition de mandat — Castellani.pdf', date: '2026-10-08' }], createdAt: '2026-09-22',
+    documents: [], createdAt: '2026-09-22',
+    deals: [{ id: 'dl1', kind: 'proposition', template: 'prop-std', status: 'envoye', date: '2026-10-07', sentAt: '2026-10-08', rate: 6, services: ['Encaissement des loyers et relances', 'Relevé de gestion mensuel détaillé', 'Reversement à date fixe', 'Espace propriétaire en ligne'] }],
   },
   {
     id: 'pr2', name: 'SCI Les Oliviers', kind: 'societe', email: 'contact@sci-oliviers.exemple', origin: 'Recommandation', quartier: 'Monte-Carlo', buildingId: 'b-helios', units: ['2A', '4B', '7A'], lots: 3, rentEstimate: 6200, rate: 6.5, assigneeId: 'u1', stage: 'negociation', priority: 'haute',
@@ -83,7 +127,8 @@ export const initialProspects: Prospect[] = [
       { date: '2026-09-30', kind: 'appel', text: 'Appel du gérant, 3 lots à la Résidence Hélios.', by: 'Camille Rinaldi' },
       { date: '2026-10-12', kind: 'email', text: 'Demande de révision du taux à 6 %.', by: 'Camille Rinaldi' },
     ],
-    documents: [{ name: 'Proposition SCI Les Oliviers v2.pdf', date: '2026-10-10' }], createdAt: '2026-09-28',
+    documents: [], createdAt: '2026-09-28',
+    deals: [{ id: 'dl2', kind: 'proposition', template: 'prop-premium', status: 'envoye', date: '2026-10-10', sentAt: '2026-10-10', rate: 6.5, services: ['Encaissement des loyers et relances', 'Relevé de gestion mensuel détaillé', 'Suivi des incidents et des travaux', 'Recherche de locataire et état des lieux'] }],
   },
   {
     id: 'pr3', name: 'M. Arnaud Delmas', kind: 'personne', phone: '+377 6 44 21 09 87', origin: 'Appel entrant', quartier: 'La Condamine', buildingId: 'b-mirabel', units: ['1A'], lots: 1, rentEstimate: 2900, rate: 7, assigneeId: 'u2', stage: 'rdv', priority: 'normale',
@@ -91,22 +136,34 @@ export const initialProspects: Prospect[] = [
     interactions: [{ date: '2026-10-11', kind: 'appel', text: 'Appel entrant, rendez-vous fixé.', by: 'Hugo Fabre' }], documents: [], createdAt: '2026-10-11',
   },
   {
-    id: 'pr4', name: 'Famille Rossi-Kerr', kind: 'personne', email: 'rossi.kerr@exemple.com', origin: 'Site web', quartier: 'Larvotto', address: 'Avenue Princesse Grace', units: [], lots: 4, rentEstimate: 9500, rate: 6, assigneeId: 'u1', stage: 'contact', priority: 'normale',
+    id: 'pr4', name: 'Famille Rossi-Kerr', kind: 'personne', email: 'rossi.kerr@exemple.com', origin: 'Site de l’agence', quartier: 'Larvotto', address: 'Avenue Princesse Grace', units: [], lots: 4, rentEstimate: 9500, rate: 6, assigneeId: 'u1', stage: 'contact', priority: 'normale',
     nextAction: { kind: 'appel', date: '2026-10-20', label: 'Qualifier les 4 lots' }, lastContact: '2026-10-05', notes: 'Formulaire du site. Adresse exacte à confirmer : pas de point sur la carte tant qu’elle n’est pas vérifiée.',
     interactions: [{ date: '2026-10-05', kind: 'email', text: 'Demande d’information via le site.', by: 'Camille Rinaldi' }], documents: [], createdAt: '2026-10-05',
   },
   {
-    id: 'pr5', name: 'M. Stefan Lindgren', kind: 'personne', origin: 'Réseau', quartier: 'Monte-Carlo', buildingId: 'b-charlotte', units: ['9A'], lots: 1, rentEstimate: 11000, rate: 6, assigneeId: 'u2', stage: 'nouveau', priority: 'basse',
+    id: 'pr5', name: 'M. Stefan Lindgren', kind: 'personne', origin: 'Prospection manuelle', quartier: 'Monte-Carlo', buildingId: 'b-charlotte', units: ['9A'], lots: 1, rentEstimate: 11000, rate: 6, assigneeId: 'u2', stage: 'nouveau', priority: 'basse',
     lastContact: '2026-09-12', notes: 'Rencontré à un dîner du réseau. Aucun contact depuis.', interactions: [{ date: '2026-09-12', kind: 'note', text: 'Carte de visite échangée.', by: 'Hugo Fabre' }], documents: [], createdAt: '2026-09-12',
   },
   {
-    id: 'pr6', name: 'SAM Riviera Invest', kind: 'societe', email: 'office@riviera-invest.exemple', origin: 'Salon', quartier: 'Fontvieille', buildingId: 'b-voiles', units: ['3A', '3B', '6C'], lots: 3, rentEstimate: 5400, rate: 6, assigneeId: 'u1', stage: 'contact', priority: 'haute',
+    id: 'pr6', name: 'SAM Riviera Invest', kind: 'societe', email: 'office@riviera-invest.exemple', origin: 'Autre', quartier: 'Fontvieille', buildingId: 'b-voiles', units: ['3A', '3B', '6C'], lots: 3, rentEstimate: 5400, rate: 6, assigneeId: 'u1', stage: 'contact', priority: 'haute',
     nextAction: { kind: 'proposition', date: '2026-10-18', label: 'Envoyer la proposition' }, lastContact: '2026-09-29', notes: 'Rencontrée au salon de l’immobilier. Attend une proposition écrite.',
     interactions: [{ date: '2026-09-29', kind: 'rdv', text: 'Échange au salon, 3 lots aux Voiles Blanches.', by: 'Camille Rinaldi' }], documents: [], createdAt: '2026-09-29',
   },
   {
     id: 'pr7', name: 'Mme Claire Benedetti', kind: 'personne', origin: 'Recommandation', quartier: 'Moneghetti', buildingId: 'b-charles', units: ['4C'], lots: 1, rentEstimate: 3600, rate: 7, assigneeId: 'u2', stage: 'signe', priority: 'normale',
-    lastContact: '2026-10-14', notes: 'Mandat signé sur papier le 14 octobre. Dossier de gestion à créer.', interactions: [{ date: '2026-10-14', kind: 'rdv', text: 'Signature du mandat en agence.', by: 'Hugo Fabre' }], documents: [{ name: 'Mandat de gestion Benedetti (scan).pdf', date: '2026-10-14' }], createdAt: '2026-09-02',
+    lastContact: '2026-10-14', notes: 'Mandat signé sur papier le 14 octobre. Dossier de gestion à créer.', interactions: [{ date: '2026-10-14', kind: 'rdv', text: 'Signature du mandat en agence.', by: 'Hugo Fabre' }], documents: [], createdAt: '2026-09-02',
+    deals: [{ id: 'dl3', kind: 'proposition', template: 'prop-std', status: 'signe', date: '2026-09-20', sentAt: '2026-09-21', rate: 7, services: ['Encaissement des loyers et relances', 'Relevé de gestion mensuel détaillé'] }, { id: 'dl4', kind: 'mandat', template: 'mandat-std', status: 'signe', date: '2026-10-10', sentAt: '2026-10-10', rate: 7, services: ['Encaissement des loyers et relances', 'Relevé de gestion mensuel détaillé'], signedFile: 'Mandat Benedetti signé (scan).pdf' }],
+  },
+  {
+    id: 'pr9', name: 'Mme Sofia Marchand', kind: 'personne', email: 'sofia.marchand@exemple.com', origin: 'Simulateur', quartier: 'La Condamine', units: [], lots: 1, rentEstimate: 3800, rate: 7, assigneeId: 'u2', stage: 'nouveau', priority: 'haute',
+    nextAction: { kind: 'appel', date: '2026-10-15', label: 'Rappeler suite à sa simulation' }, lastContact: '2026-10-15', notes: '', message: 'Je viens d’hériter d’un 2 pièces, je ne sais pas comment le gérer depuis Paris.', propertyType: '2 pièces', surface: 52,
+    simulation: { rent: 3800, rate: 7, vacancyMonths: 1, charges: 150 },
+    interactions: [{ date: '2026-10-15', kind: 'note', text: 'Demande reçue via le simulateur de l’agence (données de démonstration)', by: 'LocMate' }], documents: [], createdAt: '2026-10-15',
+  },
+  {
+    id: 'pr10', name: 'M. Julien Aubry', kind: 'personne', phone: '+377 6 80 11 22 33', origin: 'Formulaire LocMate', quartier: 'Monte-Carlo', units: [], lots: 2, rentEstimate: 6500, rate: 6, assigneeId: 'u1', stage: 'contact', priority: 'normale',
+    nextAction: { kind: 'rdv', date: '2026-10-23', label: 'Visite des deux studios' }, lastContact: '2026-10-09', notes: 'Deux studios loués en direct, souhaite déléguer.', propertyType: 'Studio',
+    interactions: [{ date: '2026-10-06', kind: 'note', text: 'Demande reçue via le formulaire de l’agence (données de démonstration)', by: 'LocMate' }, { date: '2026-10-09', kind: 'appel', text: 'Appel de qualification, visite fixée.', by: 'Camille Rinaldi' }], documents: [], createdAt: '2026-10-06',
   },
   {
     id: 'pr8', name: 'M. Paolo Ferretti', kind: 'personne', origin: 'Appel entrant', quartier: 'Saint-Roman', units: [], lots: 2, rentEstimate: 4800, rate: 6, assigneeId: 'u1', stage: 'perdu', priority: 'basse',

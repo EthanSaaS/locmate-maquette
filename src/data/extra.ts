@@ -84,6 +84,8 @@ export interface Ticket {
   /** Validation du devis par le propriétaire, dans son espace. */
   approval?: Approval
   photos?: number
+  /** Collaborateur responsable du traitement. */
+  assigneeId?: string
 }
 
 export const tickets: Ticket[] = [

@@ -115,7 +115,7 @@ const scroller = (k: string) => {
   if (!d) return null
   return Array.from(d.querySelectorAll<HTMLElement>('*')).find((e) => e.scrollHeight > e.clientHeight + 80 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)) ?? null
 }
-tweens.push({ a: 47.5, b: 49.3, run: (p) => (winOf('contrat')?.document.querySelector<HTMLIFrameElement>('iframe[title="Contrat imprimable"]')?.contentWindow?.scrollTo(0, p * 520)) })
+tweens.push({ a: 47.5, b: 49.3, run: (p) => (winOf('contrat')?.document.querySelector<HTMLIFrameElement>('iframe[title="Document imprimable"]')?.contentWindow?.scrollTo(0, p * 520)) })
 tweens.push({ a: 49.05, b: 50.8, run: (p) => { const el = scroller('moteur'); if (el) el.scrollTop = p * 300 } })
 
 // Transitions sonores
