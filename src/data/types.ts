@@ -94,6 +94,8 @@ export interface Owner {
   vatNumber?: string
   mandateId: string
   since: string
+  /** Origine commerciale (ex. opportunité LocMate Growth). */
+  origin?: string
   hue: number
   portal: boolean
 }

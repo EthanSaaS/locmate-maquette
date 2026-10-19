@@ -8,6 +8,7 @@ import type { ItemState } from '../data/legal'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
 import { check, type FeatureKey, type PlanId } from '../lib/access'
+import { initialProspects, type Interaction, type Prospect } from '../data/growth'
 import type {
   Doc,
   Echeance,
@@ -149,6 +150,28 @@ export interface LeaseDraft {
 type Data = ReturnType<typeof fresh>
 
 export type Feature = 'tva' | 'immeuble'
+export interface Task {
+  id: string
+  title: string
+  kind: 'prospect' | 'incident' | 'bail' | 'impaye' | 'mandat' | 'autre'
+  assigneeId: string
+  due: string
+  done: boolean
+  link?: string
+  source: 'workflow' | 'manuel'
+}
+export interface Workflow {
+  id: string
+  label: string
+  description: string
+  enabled: boolean
+}
+export interface AutomationEvent {
+  id: string
+  date: string
+  label: string
+  channel: 'Dans LocMate' | 'Simulation (aucun envoi externe)'
+}
 /** Incident ou document des parties communes : rattaché à l'immeuble, jamais à un logement. */
 export interface CommonItem {
   id: string
@@ -175,6 +198,19 @@ interface State extends Data {
   setFeature: (f: Feature, on: boolean) => void
   vatLog: VatLogEntry[]
   setVat: (lotId: string, cfg: VatConfig, reason: string, label: string) => void
+  prospects: Prospect[]
+  addProspect: (p: Omit<Prospect, 'id' | 'createdAt' | 'interactions' | 'documents'>) => string
+  updateProspect: (id: string, patch: Partial<Prospect>, log?: Omit<Interaction, 'date' | 'by'>) => void
+  convertProspect: (id: string, data: { name: string; email: string; phone: string; address: string; kind: 'personne' | 'societe'; rate: number; units: string[]; rent: number }) => { ownerId: string; lots: string[]; existing: boolean }
+  tasks: Task[]
+  addTask: (t: Omit<Task, 'id' | 'done'>) => void
+  toggleTask: (id: string) => void
+  workflows: Workflow[]
+  toggleWorkflow: (id: string) => void
+  buildingManager: Record<string, string>
+  setBuildingManager: (buildingId: string, memberId: string) => void
+  automationLog: AutomationEvent[]
+  logAutomation: (label: string, channel?: AutomationEvent['channel']) => void
   commonItems: CommonItem[]
   addCommonItem: (c: Omit<CommonItem, 'id'>) => void
   loggedIn: boolean
@@ -257,6 +293,74 @@ export const useStore = create<State>((set, get) => ({
   vatLog: [
     { id: 'vl1', date: '2024-01-03', actor: 'Camille Rinaldi', lotId: 'port-RDC', label: 'Option pour la TVA enregistrée (20 %)', reason: 'Lettre d’option du bailleur du 12 décembre 2023' },
   ],
+  prospects: structuredClone(initialProspects) as Prospect[],
+  addProspect: (p) => {
+    const id = `pr${++uid}`
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ prospects: [{ ...p, id, createdAt: seed.TODAY, interactions: [{ date: seed.TODAY, kind: 'note', text: 'Prospect créé', by }], documents: [] }, ...s.prospects] }))
+    return id
+  },
+  updateProspect: (id, patch, log) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ prospects: s.prospects.map((p) => (p.id === id ? { ...p, ...patch, ...(log ? { interactions: [...p.interactions, { ...log, date: seed.TODAY, by }], lastContact: log.kind === 'note' ? p.lastContact : seed.TODAY } : {}) } : p)) }))
+  },
+  convertProspect: (id, d) => {
+    const st = get()
+    const p = st.prospects.find((x) => x.id === id)!
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    // Pas de doublon : on rattache à un propriétaire existant (même e-mail ou même nom)
+    const norm = (x: string) => x.trim().toLowerCase()
+    const found = st.owners.find((o) => (d.email && norm(o.email) === norm(d.email)) || norm(o.name) === norm(d.name))
+    let ownerId = found?.id ?? ''
+    if (!found) {
+      ownerId = `o-new${++uid}`
+      const mandateId = `m-new${uid}`
+      set((s) => ({
+        owners: [...s.owners, { id: ownerId, kind: d.kind, name: d.name, email: d.email, phone: d.phone, address: d.address, nationality: '—', iban: 'À compléter', mandateId, since: seed.TODAY, hue: (uid * 53) % 360, portal: false, origin: `LocMate Growth · ${p.name}` }],
+        mandates: [...s.mandates, { id: mandateId, ref: `MG-2026-${String(uid).padStart(3, '0')}`, ownerId, signedAt: seed.TODAY, rate: d.rate, base: 'hc_encaisse', fees: [], exceptions: [], reversementDay: 10, vat: 20 }],
+        reversements: [...s.reversements, { ownerId, period: seed.PERIOD, status: 'a_verifier', previousBalance: 0, adjustments: [] }],
+      }))
+    }
+    const lots: string[] = []
+    if (p.buildingId) {
+      for (const u of d.units) {
+        if (get().lots.some((l) => l.buildingId === p.buildingId && l.number === u)) continue
+        const lid = get().addLot({ buildingId: p.buildingId, number: u, floor: parseInt(u) || 0, type: '3 pièces', rooms: 3, surface: 80, ownerId, tenantId: null, leaseId: null, rent: d.rent, charges: 0, status: 'vacant', annexes: [], view: 'Ville' })
+        lots.push(lid)
+        get().addEvent({ date: seed.TODAY, lotId: lid, ownerId, kind: 'systeme', label: `Lot intégré au portefeuille depuis LocMate Growth (${p.name}) · bail en cours à saisir si le logement est occupé`, actor: by })
+      }
+    }
+    set((s) => ({ prospects: s.prospects.map((x) => (x.id === id ? { ...x, stage: 'signe', convertedOwnerId: ownerId, interactions: [...x.interactions, { date: seed.TODAY, kind: 'note', text: `Dossier de gestion créé : ${found ? 'propriétaire existant rattaché' : 'nouveau propriétaire'}, ${lots.length} lot(s)`, by }] } : x)) }))
+    get().addTask({ title: `Intégrer le nouveau mandat : ${d.name}`, kind: 'mandat', assigneeId: p.assigneeId, due: seed.addDays(seed.TODAY, 3), link: `/proprietaires/${ownerId}`, source: 'workflow' })
+    return { ownerId, lots, existing: !!found }
+  },
+  tasks: [
+    { id: 'tk1', title: 'Relancer Mme Castellani sur la proposition', kind: 'prospect', assigneeId: 'u2', due: '2026-10-17', done: false, link: '/growth?p=pr1', source: 'workflow' },
+    { id: 'tk2', title: 'Valider le devis chaudière avec le propriétaire', kind: 'incident', assigneeId: 'u2', due: '2026-10-14', done: false, link: '/interventions?id=i2', source: 'workflow' },
+    { id: 'tk3', title: 'Préparer le renouvellement du bail Le Carré Saint-Charles 3A', kind: 'bail', assigneeId: 'u2', due: '2026-10-25', done: false, link: '/biens/charles-3A', source: 'workflow' },
+    { id: 'tk4', title: 'Point impayés Résidence Hélios 9B', kind: 'impaye', assigneeId: 'u3', due: '2026-10-13', done: false, link: '/biens/helios-9B', source: 'workflow' },
+    { id: 'tk5', title: 'Rendez-vous SCI Les Oliviers', kind: 'prospect', assigneeId: 'u1', due: '2026-10-21', done: false, link: '/growth?p=pr2', source: 'manuel' },
+    { id: 'tk6', title: 'Contrôler le relevé de septembre', kind: 'autre', assigneeId: 'u3', due: '2026-10-10', done: true, source: 'manuel' },
+  ] as Task[],
+  addTask: (t) => set((s) => ({ tasks: [{ ...t, id: `tk${++uid}`, done: false }, ...s.tasks] })),
+  toggleTask: (id) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) })),
+  workflows: [
+    { id: 'wf1', label: 'Prospect sans nouvelle depuis 14 jours', description: 'Crée une tâche de relance pour le collaborateur responsable.', enabled: true },
+    { id: 'wf2', label: 'Incident en attente de validation', description: 'Crée une tâche si le propriétaire n’a pas répondu sous 48 h.', enabled: true },
+    { id: 'wf3', label: 'Bail arrivant à échéance', description: 'Crée une tâche 90 jours avant la fin du bail.', enabled: true },
+    { id: 'wf4', label: 'Impayé nécessitant une action', description: 'Crée une tâche au comptable 10 jours après l’échéance, relance à valider.', enabled: true },
+    { id: 'wf5', label: 'Nouveau mandat à intégrer', description: 'Crée la check-list d’intégration quand un mandat est signé dans Growth.', enabled: true },
+  ] as Workflow[],
+  toggleWorkflow: (id) => set((s) => ({ workflows: s.workflows.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w)) })),
+  buildingManager: { 'b-helios': 'u2', 'b-port': 'u2', 'b-charles': 'u2', 'b-cap': 'u1', 'b-mirabel': 'u1', 'b-aurore': 'u2', 'b-millo': 'u1' } as Record<string, string>,
+  setBuildingManager: (b, m) => set((s) => ({ buildingManager: { ...s.buildingManager, [b]: m } })),
+  automationLog: [
+    { id: 'al1', date: '2026-10-15', label: 'Rappel amiable préparé pour 4 locataires (J+5)', channel: 'Dans LocMate' },
+    { id: 'al2', date: '2026-10-15', label: 'Nouvel incident « Prise électrique qui chauffe » : alerte au gestionnaire', channel: 'Dans LocMate' },
+    { id: 'al3', date: '2026-10-14', label: '3 baux arrivent à échéance sous 90 jours : tâches créées', channel: 'Dans LocMate' },
+    { id: 'al4', date: '2026-10-13', label: 'E-mail de relance au locataire (aucun service d’envoi configuré)', channel: 'Simulation (aucun envoi externe)' },
+  ] as AutomationEvent[],
+  logAutomation: (label, channel = 'Dans LocMate') => set((s) => ({ automationLog: [{ id: `al${++uid}`, date: seed.TODAY, label, channel }, ...s.automationLog] })),
   commonItems: [
     { id: 'ci1', buildingId: 'b-helios', kind: 'incident', area: 'Ascenseur', title: 'Ascenseur à l’arrêt par intermittence', date: '2026-10-11', status: 'en_cours', note: 'Signalé au syndic · technicien prévu le 17 octobre' },
     { id: 'ci2', buildingId: 'b-helios', kind: 'document', area: 'Syndic et assemblées', title: 'Procès-verbal d’assemblée générale 2026', date: '2026-06-18' },

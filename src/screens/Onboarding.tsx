@@ -1,23 +1,33 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, ArrowRight, Building2, Check, FileScan, Image, Landmark, Plus, Settings2, Smartphone, Sparkles, Trash2, Upload, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, Check, FileScan, Image, Landmark, Map as MapIcon, Plus, Settings2, Smartphone, Sparkles, Trash2, TrendingUp, Upload, Users, Wrench } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ROLES, type Role } from '../data/team'
 import { useMe, useStore } from '../store/store'
+import { PLANS, type PlanId } from '../lib/access'
+import { STAGES, potentialFees } from '../data/growth'
+import type { Quartier } from '../data/types'
 import { Button, Field, Input, Select, Spinner, Symbol, Wordmark, cn } from '../ui/kit'
 
 /**
  * Accueil d'une agence qui vient de s'abonner : 5 étapes courtes, chacune passable,
  * pour que l'espace soit utilisable dès la fin.
  */
-const STEPS = [
-  { key: 'agence', label: 'Votre agence', icon: <Building2 size={16} /> },
-  { key: 'banque', label: 'Compte mandant', icon: <Landmark size={16} /> },
-  { key: 'equipe', label: 'Votre équipe', icon: <Users size={16} /> },
-  { key: 'donnees', label: 'Vos données', icon: <Upload size={16} /> },
-  { key: 'reglages', label: 'Vos réglages', icon: <Settings2 size={16} /> },
-] as const
+type StepKey = 'agence' | 'compta' | 'donnees' | 'portails' | 'incidents' | 'equipe' | 'growth' | 'carte'
+const STEP_META: Record<StepKey, { label: string; icon: ReactNode }> = {
+  agence: { label: 'Votre agence', icon: <Building2 size={16} /> },
+  compta: { label: 'Comptabilité', icon: <Landmark size={16} /> },
+  donnees: { label: 'Vos biens', icon: <Upload size={16} /> },
+  portails: { label: 'Portails clients', icon: <Smartphone size={16} /> },
+  incidents: { label: 'Incidents et messages', icon: <Settings2 size={16} /> },
+  equipe: { label: 'Votre équipe', icon: <Users size={16} /> },
+  growth: { label: 'LocMate Growth', icon: <TrendingUp size={16} /> },
+  carte: { label: 'Votre carte', icon: <MapIcon size={16} /> },
+}
+/** L'accueil suit l'offre : chaque formule ajoute seulement ses propres étapes. */
+const stepsFor = (plan: PlanId): StepKey[] =>
+  plan === 'essential' ? ['agence', 'compta', 'donnees', 'carte'] : plan === 'automate' ? ['agence', 'compta', 'donnees', 'portails', 'incidents', 'carte'] : ['agence', 'compta', 'donnees', 'portails', 'incidents', 'equipe', 'growth', 'carte']
 
-type Invite = { name: string; email: string; role: Role }
+type Invite = { name: string; email: string; role: Role; scope: string }
 
 export default function Onboarding() {
   const me = useMe()
@@ -25,6 +35,15 @@ export default function Onboarding() {
   const complete = useStore((s) => s.completeOnboarding)
   const toast = useStore((s) => s.toast)
   const [step, setStep] = useState(0)
+  const plan = useStore((s) => s.agency.plan)
+  const addProspect = useStore((s) => s.addProspect)
+  const STEPS = stepsFor(plan).map((key) => ({ key, ...STEP_META[key] }))
+  const key = (step < STEPS.length ? STEPS[step].key : 'fin') as StepKey | 'fin'
+  const [lotsCount, setLotsCount] = useState('50 à 150')
+  const [portals, setPortals] = useState({ tenant: true, owner: true })
+  const [invitePortal, setInvitePortal] = useState({ kind: 'locataire', email: '' })
+  const [notifs, setNotifs] = useState({ ack: true, status: true, rent: true })
+  const [prospect, setProspect] = useState({ name: '', quartier: 'Monte-Carlo' as Quartier, lots: '2', rent: '6000', rate: '6' })
 
   // 1 · Agence
   const [a, setA] = useState({ name: agency0.name, legal: agency0.legal, form: 'SARL', address: '', phone: '', email: '', carte: '', rci: '' })
@@ -46,7 +65,7 @@ export default function Onboarding() {
   const [bank, setBank] = useState({ bank: 'Banque démo Monaco', mandant: '', fonctionnement: '', guarantee: '', insurer: '' })
 
   // 3 · Équipe
-  const [invites, setInvites] = useState<Invite[]>([{ name: '', email: '', role: 'gestionnaire' }])
+  const [invites, setInvites] = useState<Invite[]>([{ name: '', email: '', role: 'gestionnaire', scope: 'Tout le portefeuille' }])
 
   // 4 · Données
   const [source, setSource] = useState<'lockimmo' | 'autre' | 'excel' | 'zero'>('lockimmo')
@@ -64,8 +83,9 @@ export default function Onboarding() {
   const finish = () => {
     complete(
       { name: a.name, legal: a.legal || `${a.name} ${a.form}`, form: a.form, address: a.address || '98000 Monaco', phone: a.phone, email: a.email, carte: a.carte || 'Carte professionnelle (à compléter)', rci: a.rci, bank: bank.bank, mandantIban: bank.mandant || 'À compléter', guarantee: bank.guarantee || 'À compléter' },
-      invites.filter((i) => i.name && i.email),
+      invites.filter((i) => i.name && i.email).map(({ name, email, role }) => ({ name, email, role })),
     )
+    if (plan === 'performance' && prospect.name.trim()) addProspect({ name: prospect.name.trim(), kind: 'personne', origin: 'Réseau', quartier: prospect.quartier, units: [], lots: +prospect.lots || 1, rentEstimate: +prospect.rent || 0, rate: +prospect.rate || 6, assigneeId: me.id, stage: 'nouveau', priority: 'normale', lastContact: '2026-10-19', notes: 'Créé pendant l’accueil' })
     toast({ title: `${a.name} est prêt`, description: 'Votre espace est configuré · données de démonstration affichées' })
   }
 
@@ -80,7 +100,7 @@ export default function Onboarding() {
           </span>
           <div className="mt-8 text-[13px] text-muted">Bonjour {me.name.split(' ')[0]},</div>
           <div className="mt-1 text-[22px] leading-tight font-bold tracking-[-0.02em]">Configurons {a.name}.</div>
-          <div className="mt-1 text-[13.5px] text-muted">Environ 10 minutes. Chaque étape peut être complétée plus tard.</div>
+          <div className="mt-1 text-[13.5px] text-muted">Offre {PLANS[plan].label} · environ 10 minutes. Chaque étape peut être complétée plus tard.</div>
           <div className="mt-7 space-y-1">
             {STEPS.map((s, i) => (
               <button key={s.key} onClick={() => setStep(i)} className={cn('flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-[14px] font-semibold transition', i === step ? 'bg-white text-ink shadow-[var(--shadow-card)]' : i < step ? 'text-body hover:bg-white/60' : 'text-faint hover:bg-white/60')}>
@@ -97,8 +117,8 @@ export default function Onboarding() {
         <main className="card min-h-[640px] p-8 md:p-10">
           <AnimatePresence mode="wait">
             <motion.div key={step} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25 }}>
-              {step === 0 && (
-                <StepHead n={1} title="Votre agence" sub="Ces informations figurent sur vos baux, quittances et relevés propriétaires.">
+              {key === 'agence' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Votre agence" sub="Ces informations figurent sur vos baux, quittances et relevés propriétaires.">
                   <button onClick={runScan} disabled={scan === 'read'} className={cn('flex w-full items-center gap-4 rounded-[20px] border-2 border-dashed p-5 text-left transition', scan === 'done' ? 'border-brand/40 bg-frost/50' : 'border-ice bg-mist hover:border-brand')}>
                     <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">{scan === 'read' ? <Spinner className="text-brand" /> : scan === 'done' ? <Check size={20} strokeWidth={3} /> : <FileScan size={20} />}</span>
                     <span>
@@ -136,6 +156,18 @@ export default function Onboarding() {
                       <Input value={a.email} onChange={(e) => setA({ ...a, email: e.target.value })} placeholder="contact@votre-agence.mc" />
                     </F>
                   </div>
+                  <div className="mt-4 grid gap-4 md:grid-cols-2">
+                    <Field label="Responsable de l’agence">
+                      <Input value={me.name} readOnly />
+                    </Field>
+                    <Field label="Nombre approximatif de lots gérés">
+                      <Select value={lotsCount} onChange={(e) => setLotsCount(e.target.value)}>
+                        {['Moins de 50', '50 à 150', '150 à 400', 'Plus de 400'].map((o) => (
+                          <option key={o}>{o}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                  </div>
                   <div className="mt-5 flex items-center gap-4 rounded-2xl bg-mist p-4">
                     <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl text-[18px] font-bold', logo ? 'bg-navy text-white' : 'border-2 border-dashed border-line-strong text-faint')}>{logo ? a.name.slice(0, 2).toUpperCase() : <Image size={20} />}</span>
                     <div className="min-w-0 flex-1">
@@ -147,8 +179,8 @@ export default function Onboarding() {
                 </StepHead>
               )}
 
-              {step === 1 && (
-                <StepHead n={2} title="Compte mandant et garanties" sub="Les fonds de vos mandants restent sur votre compte bancaire. LocMate lit les relevés que vous importez pour rapprocher les loyers.">
+              {key === 'compta' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Comptabilité et compte mandant" sub="Les fonds de vos mandants restent sur votre compte bancaire. LocMate lit les relevés que vous importez pour rapprocher les loyers.">
                   <div className="grid gap-4 md:grid-cols-2">
                     <Field label="Banque du compte mandant">
                       <Select value={bank.bank} onChange={(e) => setBank({ ...bank, bank: e.target.value })}>
@@ -173,14 +205,41 @@ export default function Onboarding() {
                   <div className="mt-6 rounded-2xl bg-frost/60 p-5 text-[13.5px] leading-relaxed text-body">
                     <b className="text-ink">Comment arrivent les loyers dans LocMate ?</b> Vous exportez le relevé depuis votre banque en ligne (CAMT.053, MT940 ou CSV) et le déposez dans LocMate, depuis l’ordinateur ou le téléphone. Les virements sont rapprochés avec les loyers attendus ; les cas douteux vous sont soumis. Une connexion directe aux banques monégasques sera étudiée avec elles plus tard.
                   </div>
+                  <div className="mt-8 text-[15px] font-bold">Vos réglages de départ</div>
+                  <div className="mt-1 mb-4 text-[13.5px] text-muted">Valeurs par défaut, modifiables mandat par mandat.</div>
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <Field label="Honoraires de gestion par défaut" hint="% TTC des loyers encaissés">
+                      <Input value={rate} onChange={(e) => setRate(e.target.value)} suffix="%" />
+                    </Field>
+                    <Field label="Jour d’exigibilité des loyers">
+                      <Select value={day} onChange={(e) => setDay(e.target.value)}>
+                        {['1', '5', '10'].map((d) => (
+                          <option key={d} value={d}>
+                            Le {d === '1' ? '1er' : d} du mois
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Date de bascule" hint="Premier mois géré dans LocMate">
+                      <Input type="date" value={switchDate} onChange={(e) => setSwitchDate(e.target.value)} />
+                    </Field>
+                  </div>
+                  <label className="mt-5 flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-line p-4">
+                    <span>
+                      <span className="block text-[14.5px] font-semibold">Rappel amiable automatique à J+5</span>
+                      <span className="block text-[12.5px] text-muted">Envoyé dans l’espace locataire. Les relances suivantes attendent votre validation.</span>
+                    </span>
+                    <input type="checkbox" checked={autoReminder} onChange={(e) => setAutoReminder(e.target.checked)} className="h-5 w-5 accent-[#1f6bff]" />
+                  </label>
+                  <div className="mt-4 rounded-2xl bg-warn-bg/70 px-4 py-3 text-[12.5px] text-body">Délais et modèles de relance proposés à titre d’exemple, à valider au regard du droit monégasque.</div>
                 </StepHead>
               )}
 
-              {step === 2 && (
-                <StepHead n={3} title="Votre équipe" sub="Invitez vos collaborateurs. Chacun voit ce dont il a besoin : un gestionnaire n’a pas accès à l’argent, un comptable ne modifie pas les biens.">
+              {key === 'equipe' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Votre équipe et ses responsabilités" sub="Invitez vos collaborateurs et attribuez-leur un portefeuille. Chacun voit ce dont il a besoin : un gestionnaire n’a pas accès à l’argent, un comptable ne modifie pas les biens.">
                   <div className="space-y-3">
                     {invites.map((inv, i) => (
-                      <div key={i} className="grid gap-2 rounded-2xl border border-line p-3 md:grid-cols-[1fr_1.3fr_210px_40px]">
+                      <div key={i} className="grid gap-2 rounded-2xl border border-line p-3 md:grid-cols-[1fr_1.2fr_190px_170px_40px]">
                         <Input value={inv.name} onChange={(e) => setInvites(invites.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Nom et prénom" />
                         <Input value={inv.email} onChange={(e) => setInvites(invites.map((x, j) => (j === i ? { ...x, email: e.target.value } : x)))} placeholder="e-mail" />
                         <Select value={inv.role} onChange={(e) => setInvites(invites.map((x, j) => (j === i ? { ...x, role: e.target.value as Role } : x)))}>
@@ -190,6 +249,11 @@ export default function Onboarding() {
                             </option>
                           ))}
                         </Select>
+                        <Select value={inv.scope} onChange={(e) => setInvites(invites.map((x, j) => (j === i ? { ...x, scope: e.target.value } : x)))}>
+                          {['Tout le portefeuille', ...['Monte-Carlo', 'La Condamine', 'Fontvieille', 'Larvotto', 'Jardin Exotique', 'Moneghetti', 'Monaco-Ville', 'Saint-Roman']].map((q) => (
+                            <option key={q}>{q}</option>
+                          ))}
+                        </Select>
                         <button onClick={() => setInvites(invites.filter((_, j) => j !== i))} className="flex h-12 items-center justify-center rounded-xl text-faint hover:bg-crit-bg hover:text-crit">
                           <Trash2 size={16} />
                         </button>
@@ -197,10 +261,10 @@ export default function Onboarding() {
                     ))}
                   </div>
                   <div className="mt-3 flex gap-3">
-                    <Button icon={<Plus size={16} />} onClick={() => setInvites([...invites, { name: '', email: '', role: 'gestionnaire' }])}>
+                    <Button icon={<Plus size={16} />} onClick={() => setInvites([...invites, { name: '', email: '', role: 'gestionnaire', scope: 'Tout le portefeuille' }])}>
                       Ajouter une personne
                     </Button>
-                    <button onClick={() => setInvites([{ name: 'Julien Rossi', email: 'julien.rossi@riviera-gestion.mc', role: 'admin' }, { name: 'Clara Vial', email: 'clara.vial@riviera-gestion.mc', role: 'gestionnaire' }, { name: 'Nadia Ferri', email: 'nadia.ferri@riviera-gestion.mc', role: 'comptable' }])} className="text-[13px] font-semibold text-brand">
+                    <button onClick={() => setInvites([{ name: 'Julien Rossi', email: 'julien.rossi@riviera-gestion.mc', role: 'admin', scope: 'Tout le portefeuille' }, { name: 'Clara Vial', email: 'clara.vial@riviera-gestion.mc', role: 'gestionnaire', scope: 'Monte-Carlo' }, { name: 'Nadia Ferri', email: 'nadia.ferri@riviera-gestion.mc', role: 'comptable', scope: 'Tout le portefeuille' }])} className="text-[13px] font-semibold text-brand">
                       Remplir (démo)
                     </button>
                   </div>
@@ -215,8 +279,8 @@ export default function Onboarding() {
                 </StepHead>
               )}
 
-              {step === 3 && (
-                <StepHead n={4} title="Vos données actuelles" sub="Pour démarrer avec votre vrai portefeuille, exportez vos données depuis votre logiciel actuel. LocMate les lit et vous montre tout avant import.">
+              {key === 'donnees' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Vos biens" sub="Pour démarrer avec votre vrai portefeuille, exportez vos données depuis votre logiciel actuel. LocMate les lit et vous montre tout avant import.">
                   <div className="grid gap-2 md:grid-cols-4">
                     {(
                       [
@@ -280,37 +344,126 @@ export default function Onboarding() {
                 </StepHead>
               )}
 
-              {step === 4 && (
-                <StepHead n={5} title="Vos réglages de départ" sub="Des valeurs par défaut, modifiables mandat par mandat et bail par bail.">
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <Field label="Honoraires de gestion par défaut" hint="% TTC des loyers encaissés">
-                      <Input value={rate} onChange={(e) => setRate(e.target.value)} suffix="%" />
-                    </Field>
-                    <Field label="Jour d’exigibilité des loyers">
-                      <Select value={day} onChange={(e) => setDay(e.target.value)}>
-                        {['1', '5', '10'].map((d) => (
-                          <option key={d} value={d}>
-                            Le {d === '1' ? '1er' : d} du mois
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="Date de bascule" hint="Premier mois géré dans LocMate">
-                      <Input type="date" value={switchDate} onChange={(e) => setSwitchDate(e.target.value)} />
-                    </Field>
+              {key === 'portails' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Portails locataire et propriétaire" sub="Chaque locataire et chaque propriétaire accède à son propre espace en ligne, depuis un simple lien. Il ne voit que ses données.">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {(
+                      [
+                        ['tenant', 'Portail locataire', 'Bail, loyers, quittances, incidents, messages'],
+                        ['owner', 'Portail propriétaire', 'Biens, relevés, documents, validations de devis'],
+                      ] as const
+                    ).map(([k, t, d]) => (
+                      <label key={k} className={cn('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', portals[k] ? 'border-brand bg-frost/40' : 'border-line')}>
+                        <input type="checkbox" checked={portals[k]} onChange={() => setPortals({ ...portals, [k]: !portals[k] })} className="mt-1 h-4 w-4 accent-[#1f6bff]" />
+                        <span>
+                          <span className="block text-[14.5px] font-semibold">{t}</span>
+                          <span className="block text-[12.5px] text-muted">{d}</span>
+                        </span>
+                      </label>
+                    ))}
                   </div>
-                  <label className="mt-5 flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-line p-4">
-                    <span>
-                      <span className="block text-[14.5px] font-semibold">Rappel amiable automatique à J+5</span>
-                      <span className="block text-[12.5px] text-muted">Envoyé dans l’espace locataire. Les relances suivantes attendent votre validation.</span>
-                    </span>
-                    <input type="checkbox" checked={autoReminder} onChange={(e) => setAutoReminder(e.target.checked)} className="h-5 w-5 accent-[#1f6bff]" />
-                  </label>
-                  <div className="mt-4 rounded-2xl bg-warn-bg/70 px-4 py-3 text-[12.5px] text-body">Délais et modèles de relance proposés à titre d’exemple, à valider au regard du droit monégasque.</div>
+                  <div className="mt-6 text-[14px] font-bold">Inviter un premier client (facultatif)</div>
+                  <div className="mt-3 grid gap-2 md:grid-cols-[200px_1fr]">
+                    <Select value={invitePortal.kind} onChange={(e) => setInvitePortal({ ...invitePortal, kind: e.target.value })}>
+                      <option value="locataire">Un locataire</option>
+                      <option value="proprietaire">Un propriétaire</option>
+                    </Select>
+                    <Input value={invitePortal.email} onChange={(e) => setInvitePortal({ ...invitePortal, email: e.target.value })} placeholder="adresse e-mail" />
+                  </div>
+                  <p className="mt-2 text-[12.5px] text-faint">Démonstration : l’invitation est préparée mais aucun e-mail n’est envoyé tant qu’un service d’envoi n’est pas configuré.</p>
                 </StepHead>
               )}
 
-              {step === 5 && (
+              {key === 'incidents' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Incidents, messages et notifications" sub="Un incident déclaré par un locataire arrive chez vous relié au bon logement. Vous le traitez, le propriétaire valide le devis si besoin, le locataire suit chaque étape.">
+                  <div className="grid gap-2 md:grid-cols-4">
+                    {['Le locataire déclare, avec photo', 'L’agence prend en charge', 'Le propriétaire valide le devis', 'Intervention, puis clôture'].map((t, i) => (
+                      <div key={t} className="rounded-2xl bg-mist p-4">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-[12px] font-bold text-white">{i + 1}</div>
+                        <div className="mt-2 text-[13px] font-semibold leading-snug">{t}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-6 text-[14px] font-bold">Messages automatiques</div>
+                  <div className="mt-3 divide-y divide-line rounded-2xl border border-line">
+                    {(
+                      [
+                        ['ack', 'Accusé de réception d’un incident'],
+                        ['status', 'Changement de statut d’un incident'],
+                        ['rent', 'Rappel de loyer à J+5'],
+                      ] as const
+                    ).map(([k, t]) => (
+                      <label key={k} className="flex items-center justify-between gap-3 px-4 py-3 text-[14px]">
+                        <span>
+                          {t}
+                          <span className="block text-[12px] text-muted">Dans LocMate, dans l’espace du client · e-mail : service d’envoi à configurer</span>
+                        </span>
+                        <input type="checkbox" checked={notifs[k]} onChange={() => setNotifs({ ...notifs, [k]: !notifs[k] })} className="h-5 w-5 accent-[#1f6bff]" />
+                      </label>
+                    ))}
+                  </div>
+                </StepHead>
+              )}
+
+              {key === 'growth' && (
+                <StepHead n={step + 1} total={STEPS.length} title="LocMate Growth" sub="Suivez les propriétaires que vous démarchez jusqu’au mandat signé, puis créez leur dossier de gestion sans ressaisie.">
+                  <div className="grid gap-3 md:grid-cols-[1.4fr_1fr]">
+                    <div className="space-y-3 rounded-[20px] border border-line p-5">
+                      <div className="text-[14px] font-bold">Votre premier prospect propriétaire</div>
+                      <Input value={prospect.name} onChange={(e) => setProspect({ ...prospect, name: e.target.value })} placeholder="Nom du propriétaire" />
+                      <div className="grid grid-cols-2 gap-2">
+                        <Select value={prospect.quartier} onChange={(e) => setProspect({ ...prospect, quartier: e.target.value as Quartier })}>
+                          {['Monte-Carlo', 'La Condamine', 'Fontvieille', 'Larvotto', 'Jardin Exotique', 'Moneghetti', 'Monaco-Ville', 'Saint-Roman'].map((q) => (
+                            <option key={q}>{q}</option>
+                          ))}
+                        </Select>
+                        <Input value={prospect.lots} onChange={(e) => setProspect({ ...prospect, lots: e.target.value })} suffix="lots" />
+                        <Input value={prospect.rent} onChange={(e) => setProspect({ ...prospect, rent: e.target.value })} suffix="€ / lot" />
+                        <Input value={prospect.rate} onChange={(e) => setProspect({ ...prospect, rate: e.target.value })} suffix="%" />
+                      </div>
+                      <div className="rounded-xl bg-frost/60 px-3 py-2 text-[12.5px] text-body">
+                        Honoraires annuels potentiels : <b>{potentialFees({ lots: +prospect.lots || 0, rentEstimate: +prospect.rent || 0, rate: +prospect.rate || 0 }).toLocaleString('fr-FR')} €</b> · hypothèse, pas un chiffre garanti
+                      </div>
+                    </div>
+                    <div className="rounded-[20px] bg-mist p-5">
+                      <div className="text-[13px] font-semibold text-muted">Votre pipeline</div>
+                      <div className="mt-3 space-y-1.5">
+                        {STAGES.filter((st) => st.key !== 'perdu').map((st, i) => (
+                          <div key={st.key} className="flex items-center gap-2 text-[13px]">
+                            <span className="h-2 rounded-full bg-brand" style={{ width: `${24 + (5 - i) * 14}px`, opacity: 0.35 + i * 0.12 }} />
+                            {st.label}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </StepHead>
+              )}
+
+              {key === 'carte' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Votre portefeuille sur la carte" sub="Toute votre gestion part d’une carte de Monaco : un quartier, un immeuble, un étage, un logement.">
+                  <div className="luminous relative overflow-hidden rounded-[24px] border border-line p-6">
+                    <div className="grid gap-3 md:grid-cols-4">
+                      {(
+                        [
+                          [<MapIcon key="m" size={18} />, 'La carte', 'Vos immeubles en 3D, colorés selon ce qui demande votre attention'],
+                          [<Building2 key="b" size={18} />, 'L’immeuble', 'Sa façade étage par étage, ses parties communes'],
+                          [<Wrench key="w" size={18} />, 'Le logement', 'Bail, loyers, documents, incidents, échanges'],
+                          [<Sparkles key="s" size={18} />, 'Aujourd’hui', 'Ce qui demande une action, chaque matin'],
+                        ] as const
+                      ).map(([icon, t, d]) => (
+                        <div key={t} className="rounded-2xl bg-white/80 p-4">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-frost text-brand">{icon}</span>
+                          <div className="mt-3 text-[14px] font-bold">{t}</div>
+                          <div className="mt-1 text-[12.5px] leading-snug text-muted">{d}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </StepHead>
+              )}
+
+              {key === 'fin' && (
                 <div className="py-4">
                   <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
                     <Sparkles size={15} /> Configuration terminée
@@ -318,9 +471,12 @@ export default function Onboarding() {
                   <h2 className="mt-2 text-[32px] font-bold tracking-[-0.03em]">{a.name} est prêt.</h2>
                   <div className="mt-6 space-y-2">
                     {[
+                      ['Offre', `${PLANS[plan].label} · ${PLANS[plan].price} € HT / mois`, true],
                       ['Agence', a.legal || a.name, !!a.legal],
                       ['Compte mandant', bank.mandant ? `${bank.bank} · ${bank.mandant}` : 'À compléter dans Paramètres', !!bank.mandant],
-                      ['Équipe', `${invites.filter((i) => i.email).length} invitation${invites.filter((i) => i.email).length > 1 ? 's' : ''} envoyée${invites.filter((i) => i.email).length > 1 ? 's' : ''}`, invites.some((i) => i.email)],
+                      ...(plan !== 'essential' ? [['Portails', [portals.tenant && 'locataire', portals.owner && 'propriétaire'].filter(Boolean).join(' et ') || 'désactivés', portals.tenant || portals.owner]] : []),
+                      ...(plan === 'performance' ? [['Growth', prospect.name ? `Premier prospect : ${prospect.name}` : 'Pipeline prêt', true]] : []),
+                      ...(plan === 'performance' ? [['Équipe', `${invites.filter((i) => i.email).length} invitation${invites.filter((i) => i.email).length > 1 ? 's' : ''} envoyée${invites.filter((i) => i.email).length > 1 ? 's' : ''}`, invites.some((i) => i.email)]] : []),
                       ['Données', files === 'done' ? 'Fichiers reçus · à vérifier dans l’assistant d’import' : source === 'zero' ? 'Départ de zéro' : 'À importer', files === 'done' || source === 'zero'],
                       ['Réglages', `Honoraires ${rate} % · loyers le ${day === '1' ? '1er' : day} · bascule le ${new Date(switchDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ')}`, true],
                     ].map(([k, v, ok]) => (
@@ -346,7 +502,7 @@ export default function Onboarding() {
                 </div>
               )}
 
-              {step < 5 && (
+              {key !== 'fin' && (
                 <div className="mt-10 flex items-center justify-between border-t border-line pt-6">
                   <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={back} disabled={step === 0}>
                     Retour
@@ -356,7 +512,7 @@ export default function Onboarding() {
                       Plus tard
                     </button>
                     <Button variant="brand" size="lg" iconRight={<ArrowRight size={17} />} onClick={next}>
-                      {step === 4 ? 'Terminer' : 'Continuer'}
+                      {step === STEPS.length - 1 ? 'Terminer' : 'Continuer'}
                     </Button>
                   </div>
                 </div>
@@ -369,10 +525,10 @@ export default function Onboarding() {
   )
 }
 
-function StepHead({ n, title, sub, children }: { n: number; title: string; sub: string; children: ReactNode }) {
+function StepHead({ n, total, title, sub, children }: { n: number; total: number; title: string; sub: string; children: ReactNode }) {
   return (
     <div>
-      <div className="text-[13px] font-semibold text-brand">Étape {n} sur 5</div>
+      <div className="text-[13px] font-semibold text-brand">Étape {n} sur {total}</div>
       <h2 className="mt-1 text-[28px] font-bold tracking-[-0.03em]">{title}</h2>
       <p className="mt-2 max-w-[640px] text-[15px] leading-relaxed text-muted">{sub}</p>
       <div className="mt-7">{children}</div>
