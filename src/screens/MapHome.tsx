@@ -18,6 +18,7 @@ import { RelanceSheet } from './sheets'
 import { copyText, relanceText } from './Messages'
 import { useLegalOverview } from './Conformite'
 import { useChecklist } from '../ui/Legal'
+import { TICKET_STAGE } from '../data/extra'
 
 type LayerKey = 'occupation' | 'loyers' | 'interventions' | 'relocation' | 'echeances'
 const LAYERS: { key: LayerKey; label: string; icon: ReactNode }[] = [
@@ -458,7 +459,7 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-5 pb-4">
         {/* Actions contextuelles */}
         {owed > 0 && tenant && <RelanceCard tenant={tenant} owed={owed} onThread={() => setRelance(tenant.id)} />}
-        {ticket && <Act tone={ticket.urgency === 'urgent' ? 'crit' : 'warn'} title={ticket.title} sub={{ nouveau: 'Signalé par le locataire, à prendre en compte', pris: 'Pris en compte', devis: 'Devis en attente', en_cours: 'Intervention en cours', termine: 'Terminée' }[ticket.stage]} cta="Ouvrir" onClick={() => nav(`/interventions?id=${ticket.id}`)} />}
+        {ticket && <Act tone={ticket.urgency === 'urgent' ? 'crit' : 'warn'} title={ticket.title} sub={TICKET_STAGE[ticket.stage].agency} cta="Ouvrir" onClick={() => nav(`/interventions?id=${ticket.id}`)} />}
         {free && <Act tone="brand" title="Prêt à être loué" sub={cands.length ? `${cands.length} candidat${cands.length > 1 ? 's' : ''}, dont ${cands.filter((c) => c.stage === 'valide').length} dossier complet` : 'Aucun candidat pour l’instant'} cta={cands.some((c) => c.stage === 'valide') ? 'Créer le bail' : 'Candidats'} onClick={() => nav(cands.some((c) => c.stage === 'valide') ? `/bail?lot=${lot.id}` : '/relocation')} />}
         {lease?.status === 'brouillon' && <Act tone="warn" title="Bail préparé à valider" sub={`Entrée le ${fmtDate(lease.start)}`} cta="Relire" onClick={() => nav(`/biens/${lot.id}`)} />}
         {legalOpen.slice(0, 2).map((o) => (

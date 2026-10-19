@@ -2,20 +2,15 @@ import { motion } from 'motion/react'
 import { Bell, Check, FileText, Paperclip, Plus, Smartphone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { Quote, Ticket, TicketStage } from '../data/extra'
+import { TICKET_STAGE, type Quote, type Ticket, type TicketStage } from '../data/extra'
 import { TODAY } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
-import { useStore } from '../store/store'
+import { useCan, useStore } from '../store/store'
+import { useNavigate } from 'react-router-dom'
 import { Button, Input, Sheet, Status, Textarea, cn } from '../ui/kit'
 import { ActivityTabs, Page } from '../ui/Shell'
 
-const COLS: { key: TicketStage; label: string }[] = [
-  { key: 'nouveau', label: 'Signalés' },
-  { key: 'pris', label: 'Pris en compte' },
-  { key: 'devis', label: 'Devis' },
-  { key: 'en_cours', label: 'En cours' },
-  { key: 'termine', label: 'Terminés' },
-]
+const COLS: { key: TicketStage; label: string }[] = (['nouveau', 'pris', 'devis', 'validation', 'en_cours', 'termine'] as TicketStage[]).map((key) => ({ key, label: TICKET_STAGE[key].agency }))
 
 export default function Interventions() {
   const [params, setParams] = useSearchParams()
@@ -56,7 +51,7 @@ export default function Interventions() {
         </motion.div>
       )}
 
-      <div className="mt-8 grid gap-4 md:grid-cols-3 xl:grid-cols-5">
+      <div className="mt-8 grid gap-4 md:grid-cols-3 xl:grid-cols-6">
         {COLS.map((col) => {
           const items = tickets.filter((x) => x.stage === col.key)
           return (
@@ -99,6 +94,10 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
   const addEvent = useStore((s) => s.addEvent)
   const tenant = useStore((s) => s.tenants.find((x) => x.lotId === t?.lotId))
   const [adding, setAdding] = useState(false)
+  const logAutomation = useStore((s) => s.logAutomation)
+  const canOwnerPortal = useCan('owner_portal')
+  const nav = useNavigate()
+  const ownerId = useStore((s) => s.lots.find((l) => l.id === t?.lotId)?.ownerId)
   const [q, setQ] = useState<Quote>({ supplier: '', amount: 0, delay: '' })
   const [note, setNote] = useState('')
   const [cost, setCost] = useState(0)
@@ -114,7 +113,14 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
     if (stage === t.stage) return
     const label = COLS.find((c) => c.key === stage)!.label
     update(t.id, { stage }, `Statut mis à jour : ${label.toLowerCase()} · Camille Rinaldi`)
-    toast({ title: `Intervention : ${label.toLowerCase()}`, description: 'Le locataire voit la mise à jour dans son application' })
+    logAutomation(`Statut « ${label} » : notification au locataire dans son espace (${t.title})`)
+    toast({ title: `Intervention : ${label.toLowerCase()}`, description: 'Le locataire voit la mise à jour dans son espace' })
+  }
+  const askApproval = () => {
+    const chosen = t.quotes?.[t.chosen ?? 0]
+    update(t.id, { stage: 'validation', approval: { status: 'demandee', requestedAt: TODAY } }, `Validation demandée au propriétaire : ${chosen?.supplier} · ${eur(chosen?.amount ?? 0)}`)
+    logAutomation(`Demande de validation du devis déposée dans l’espace propriétaire (${t.title})`)
+    toast({ title: 'Validation demandée au propriétaire', description: 'Visible dans son espace en ligne · aucun e-mail envoyé' })
   }
   const addQuote = () => {
     const quotes = [...(t.quotes ?? []), q]
@@ -182,6 +188,24 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
               </button>
             ))}
           </div>
+          {t.approval ? (
+            <div className={cn('mt-3 rounded-2xl px-4 py-3 text-[13.5px]', t.approval.status === 'acceptee' ? 'bg-ok-bg text-ok' : t.approval.status === 'refusee' ? 'bg-crit-bg text-crit' : 'bg-warn-bg text-warn')}>
+              {t.approval.status === 'demandee' ? `Validation demandée au propriétaire le ${fmtDate(t.approval.requestedAt)} · en attente de sa réponse` : t.approval.status === 'acceptee' ? `Devis validé par le propriétaire le ${fmtDate(t.approval.answeredAt!)}` : `Devis refusé par le propriétaire${t.approval.comment ? ` : « ${t.approval.comment} »` : ''}`}
+              {ownerId && (
+                <button onClick={() => nav(`/espace/${ownerId}`)} className="mt-1 block text-[12.5px] font-semibold underline underline-offset-2">
+                  Voir l’espace du propriétaire
+                </button>
+              )}
+            </div>
+          ) : (
+            !!t.quotes?.length &&
+            canOwnerPortal &&
+            t.stage !== 'termine' && (
+              <Button className="mt-3 w-full" icon={<Check size={15} />} onClick={askApproval}>
+                Demander la validation du propriétaire
+              </Button>
+            )
+          )}
           {adding && (
             <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-3 space-y-3 rounded-[20px] border border-line bg-white p-4">
               <Input placeholder="Artisan ou entreprise" value={q.supplier} onChange={(e) => setQ({ ...q, supplier: e.target.value })} />

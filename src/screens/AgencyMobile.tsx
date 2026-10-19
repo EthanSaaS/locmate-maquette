@@ -15,6 +15,7 @@ import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
 import { useLegalOverview } from './Conformite'
 import { relanceText } from './Messages'
+import { TICKET_STAGE } from '../data/extra'
 
 /**
  * Application mobile de l'agence : l'essentiel du bureau dans la poche.
@@ -471,7 +472,7 @@ function LotView({ id, onBack, open }: { id: string; onBack: () => void; open: (
             <Wrench size={16} className="text-warn" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-bold text-warn">{ticket.title}</span>
-              <span className="block text-[12px] text-body">{{ nouveau: 'Signalé, à prendre en compte', pris: 'Pris en compte', devis: 'Devis en attente', en_cours: 'En cours', termine: 'Terminé' }[ticket.stage]}</span>
+              <span className="block text-[12px] text-body">{TICKET_STAGE[ticket.stage].agency}</span>
             </span>
           </div>
         )}

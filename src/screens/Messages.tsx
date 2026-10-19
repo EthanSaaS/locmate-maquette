@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowRight, BellRing, Building2, Check, Copy, FileText, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
+import { ArrowRight, BellRing, Building2, Check, Copy, FileText, Paperclip, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { templates, type Thread, type ThreadMsg } from '../data/threads'
@@ -8,6 +8,7 @@ import { dueOf, statusOf } from '../lib/finance'
 import { eur } from '../lib/format'
 import { useStore } from '../store/store'
 import { Avatar, Button, Menu, MenuItem, Pills, Sheet, Status, cn } from '../ui/kit'
+import { TICKET_STAGE } from '../data/extra'
 
 export function copyText(text: string, toast: (t: { title: string; description?: string }) => void) {
   try {
@@ -235,6 +236,9 @@ export default function Messages() {
                   placeholder="Écrire un message…"
                   className="max-h-40 min-h-11 flex-1 resize-none rounded-[22px] bg-mist px-4 py-3 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20"
                 />
+                <button onClick={() => sel && (post(sel.personId, sel.kind, { from: 'agence', type: 'document', text: 'Document joint', date: TODAY, at: 'À l’instant', meta: { doc: 'devis_intervention.pdf · 240 Ko' } }), toast({ title: 'Pièce jointe envoyée', description: 'PDF vérifié (type et taille) · visible par ce seul destinataire · simulation' }))} title="Joindre un PDF, une photo ou un devis (10 Mo max)" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink">
+                  <Paperclip size={16} />
+                </button>
                 {draft && (
                   <button onClick={() => copyText(draft, toast)} title="Copier pour e-mail ou WhatsApp" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink">
                     <Copy size={16} />
@@ -280,7 +284,7 @@ function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?
             <span className="flex h-9 w-8 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand">PDF</span>
             <span>
               <span className="block text-[13.5px] font-semibold">{msg.meta?.doc}</span>
-              <span className="block text-[12px] text-muted">Envoyé automatiquement · {msg.at}</span>
+              <span className="block text-[12px] text-muted">{msg.from === 'auto' ? 'Envoyé automatiquement' : 'Pièce jointe'} · {msg.at}</span>
             </span>
           </div>
         ) : (
@@ -303,7 +307,7 @@ function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?
   )
 }
 
-const ticketStage: Record<string, string> = { nouveau: 'Nouveau', pris: 'Pris en compte', devis: 'Devis', en_cours: 'En cours', termine: 'Terminé' }
+const ticketStage: Record<string, string> = Object.fromEntries(Object.entries(TICKET_STAGE).map(([k, v]) => [k, v.agency]))
 function IncidentCard({ msg, ticket, onOpen }: { msg: ThreadMsg; ticket?: { id: string; title: string; stage: string; urgency: string }; onOpen: (id: string) => void }) {
   return (
     <div className="w-[min(380px,85%)] overflow-hidden rounded-[22px] rounded-bl-md bg-white shadow-[var(--shadow-card)]">

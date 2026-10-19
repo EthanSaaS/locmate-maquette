@@ -34,6 +34,7 @@ export default function Settings() {
         </span>
       </button>
 
+      <AutomationLog />
       <h2 className="mt-12 mb-4 text-[17px] font-bold">Automatisations</h2>
       <div className="card divide-y divide-line">
         {automations.map((a) => (
@@ -283,6 +284,27 @@ function PlanMatrix() {
                 {can(p, 'admin', k) ? <Check size={15} strokeWidth={3} className="text-brand" /> : <Minus size={15} className="text-line-strong" />}
               </span>
             ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function AutomationLog() {
+  const log = useStore((s) => s.automationLog)
+  const can = useStore((s) => s.agency.plan !== 'essential')
+  if (!can) return null
+  return (
+    <div className="mb-2">
+      <h2 className="mb-1 text-[17px] font-bold">Historique des automatisations</h2>
+      <p className="mb-4 text-[13.5px] text-muted">Ce que LocMate a fait seul. Aucun e-mail ni SMS n’est envoyé tant qu’un service d’envoi n’est pas configuré : ces envois sont marqués « Simulation ».</p>
+      <div className="card divide-y divide-line">
+        {log.slice(0, 6).map((e) => (
+          <div key={e.id} className="flex items-center gap-4 px-6 py-3.5 text-[14px]">
+            <span className="w-20 shrink-0 text-[12.5px] text-faint">{e.date.slice(8)}/{e.date.slice(5, 7)}</span>
+            <span className="min-w-0 flex-1">{e.label}</span>
+            <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold', e.channel === 'Dans LocMate' ? 'bg-frost text-electric' : 'bg-warn-bg text-warn')}>{e.channel}</span>
           </div>
         ))}
       </div>

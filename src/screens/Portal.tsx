@@ -9,6 +9,7 @@ import { useStatementInput } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Avatar, Symbol, Wordmark, cn } from '../ui/kit'
 import { OwnerVatSummary } from '../ui/Vat'
+import { TICKET_STAGE } from '../data/extra'
 
 type Tab = 'accueil' | 'finances' | 'documents'
 
@@ -119,7 +120,19 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
   const tickets = useStore((s) => s.tickets)
   const updateTicket = useStore((s) => s.updateTicket)
   const toast = useStore((s) => s.toast)
-  const pending = tickets.find((t) => t.stage !== 'termine' && ol.some((l) => l.id === t.lotId))
+  const approvals = tickets.filter((t) => t.approval?.status === 'demandee' && ol.some((l) => l.id === t.lotId))
+  const pending = tickets.find((t) => t.stage !== 'termine' && !approvals.includes(t) && ol.some((l) => l.id === t.lotId))
+  const logAutomation = useStore((s) => s.logAutomation)
+  const [refusing, setRefusing] = useState<string | null>(null)
+  const [comment, setComment] = useState('')
+  const answer = (id: string, ok: boolean) => {
+    const t = tickets.find((x) => x.id === id)!
+    updateTicket(id, { approval: { ...t.approval!, status: ok ? 'acceptee' : 'refusee', answeredAt: '2026-10-19', comment: ok ? undefined : comment.trim() || undefined }, stage: ok ? 'en_cours' : 'devis' }, ok ? 'Devis validé par le propriétaire depuis son espace' : `Devis refusé par le propriétaire${comment.trim() ? ` : « ${comment.trim()} »` : ''}`)
+    logAutomation(`Réponse du propriétaire (${ok ? 'devis validé' : 'devis refusé'}) : alerte au gestionnaire`)
+    toast({ title: ok ? 'Devis validé' : 'Devis refusé', description: 'Votre agence est prévenue dans LocMate' })
+    setRefusing(null)
+    setComment('')
+  }
   const leasesAll = useStore((s) => s.leases)
   const notices = leasesAll.filter((l) => l.ownerId === ownerId && l.status === 'preavis')
   const status = rev?.status === 'vire' ? `Versé le ${mandate.reversementDay} octobre` : rev?.status === 'en_cours' ? 'Virement en route · arrivée sous 24 h' : `Versement prévu le ${mandate.reversementDay} octobre`
@@ -127,8 +140,42 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
     <div>
       <div className="pt-4 pb-6">
         <div className="text-[14px] text-muted">Bonjour {first},</div>
-        <div className="mt-1 text-[24px] leading-tight font-bold tracking-[-0.025em]">Tout est en ordre ce mois-ci.</div>
+        <div className="mt-1 text-[24px] leading-tight font-bold tracking-[-0.025em]">{approvals.length ? 'Une décision vous attend.' : 'Tout est en ordre ce mois-ci.'}</div>
       </div>
+      {approvals.map((t) => {
+        const q = t.quotes?.[t.chosen ?? 0]
+        const lot = ol.find((l) => l.id === t.lotId)!
+        const b = buildings.find((x) => x.id === lot.buildingId)!
+        return (
+          <motion.div key={t.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-4 rounded-[24px] border border-brand/20 bg-white p-5 shadow-[0_14px_30px_-18px_rgba(10,79,224,0.45)]">
+            <div className="text-[12.5px] font-semibold text-brand">Devis à valider · {b.name} {lot.number}</div>
+            <div className="mt-1 text-[16px] font-bold">{t.title}</div>
+            {q && (
+              <div className="mt-3 flex items-center justify-between rounded-2xl bg-mist px-4 py-3 text-[13.5px]">
+                <span>
+                  <span className="block font-semibold">{q.supplier}</span>
+                  <span className="block text-[12px] text-muted">{q.delay ? `Délai ${q.delay}` : 'Devis transmis par votre agence'}{q.file ? ` · ${q.file}` : ''}</span>
+                </span>
+                <span className="num text-[16px] font-bold">{eur(q.amount)}</span>
+              </div>
+            )}
+            {refusing === t.id ? (
+              <div className="mt-3 space-y-2">
+                <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} placeholder="Votre commentaire pour l’agence (facultatif)" className="w-full rounded-2xl bg-mist px-4 py-3 text-[13.5px] outline-none" />
+                <div className="flex gap-2">
+                  <button onClick={() => setRefusing(null)} className="h-10 flex-1 rounded-full bg-mist text-[13.5px] font-semibold">Annuler</button>
+                  <button onClick={() => answer(t.id, false)} className="h-10 flex-1 rounded-full bg-crit text-[13.5px] font-semibold text-white">Refuser le devis</button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 flex gap-2">
+                <button onClick={() => setRefusing(t.id)} className="h-11 flex-1 rounded-full border border-line-strong text-[14px] font-semibold">Refuser</button>
+                <button onClick={() => answer(t.id, true)} className="btn-brand h-11 flex-1 rounded-full text-[14px] font-semibold text-white">Valider le devis</button>
+              </div>
+            )}
+          </motion.div>
+        )
+      })}
       {pending && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-4 rounded-[24px] bg-white p-5 shadow-[0_14px_30px_-18px_rgba(10,79,224,0.45)]">
           <div className="text-[12.5px] font-semibold text-brand">Intervention en cours dans votre bien</div>
@@ -188,7 +235,7 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
         <News icon={<Check size={15} strokeWidth={3} />} title="Loyers d’octobre encaissés" sub={`${eur(st.rentCollected)} reçus`} />
         {st.unpaid > 0 && <News icon={<Bell size={15} />} title="Un loyer est en attente" sub={`${eur(st.unpaid)} · votre agence s’en occupe, relance envoyée`} />}
         {tickets.filter((t) => t.stage !== 'termine' && t.id !== pending?.id && ol.some((l) => l.id === t.lotId)).map((t) => (
-          <News key={t.id} icon={<Wrench size={15} />} title={`Intervention · ${t.title}`} sub={{ nouveau: 'Signalée par le locataire', pris: 'Prise en compte par l’agence', devis: 'Devis en cours, votre agence vous contacte', en_cours: 'Travaux en cours', termine: 'Terminée' }[t.stage]} />
+          <News key={t.id} icon={<Wrench size={15} />} title={`Intervention · ${t.title}`} sub={TICKET_STAGE[t.stage].owner} />
         ))}
         {notices.map((l) => (
           <News key={l.id} icon={<Home size={15} />} title="Départ annoncé" sub={`Fin de bail le ${fmtDate(l.end)} · relocation préparée par l’agence`} />

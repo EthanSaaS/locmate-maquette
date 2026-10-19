@@ -1,7 +1,7 @@
 import { Camera, Check, MessageCircle, Plus, Upload, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Ticket } from '../data/extra'
+import { TICKET_STAGE, type Ticket } from '../data/extra'
 import { TODAY } from '../data/seed'
 import type { DocKind, Lot } from '../data/types'
 import { dueOf, paidOf, statusOf, totalOf } from '../lib/finance'
@@ -14,7 +14,7 @@ import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, Textarea, 
  * (interventions, messages, encaissements). Une seule donnée, plusieurs façons d'y accéder.
  */
 
-const stageLabel: Record<Ticket['stage'], string> = { nouveau: 'Nouveau', pris: 'Pris en compte', devis: 'Devis', en_cours: 'En cours', termine: 'Terminé' }
+const stageLabel = (k: Ticket['stage']) => TICKET_STAGE[k].agency
 
 export function DocumentsTab({ lot, onAdd }: { lot: Lot; onAdd: () => void }) {
   const docs = useStore((s) => s.documents).filter((d) => d.lotId === lot.id)
@@ -60,7 +60,7 @@ export function IncidentsTab({ lot, onNew }: { lot: Lot; onNew: () => void }) {
                   {t.category} · signalé le {fmtDate(t.reported)} par {t.reportedBy.toLowerCase()}
                 </div>
               </div>
-              <Status tone={t.stage === 'termine' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{stageLabel[t.stage]}</Status>
+              <Status tone={t.stage === 'termine' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{stageLabel(t.stage)}</Status>
             </div>
             <p className="mt-2 text-[13px] text-body">{t.description}</p>
             {t.quotes && t.quotes.length > 0 && (

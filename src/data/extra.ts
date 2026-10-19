@@ -43,12 +43,27 @@ export const candidates: Candidate[] = [
 ]
 
 // ── Interventions ─────────────────────────────────────────────────
-export type TicketStage = 'nouveau' | 'pris' | 'devis' | 'en_cours' | 'termine'
+export type TicketStage = 'nouveau' | 'pris' | 'devis' | 'validation' | 'en_cours' | 'termine'
+/** Libellés d'un même statut, selon qui le lit : une seule source pour les trois espaces. */
+export const TICKET_STAGE: Record<TicketStage, { agency: string; tenant: string; owner: string }> = {
+  nouveau: { agency: 'Signalé', tenant: 'Envoyée à votre agence', owner: 'Signalé par le locataire' },
+  pris: { agency: 'Pris en charge', tenant: 'Prise en charge par votre agence', owner: 'Pris en charge par votre agence' },
+  devis: { agency: 'En attente de devis', tenant: 'Devis en cours', owner: 'Devis demandés par votre agence' },
+  validation: { agency: 'En attente de validation', tenant: 'Devis en cours de validation', owner: 'Votre validation est attendue' },
+  en_cours: { agency: 'Intervention planifiée', tenant: 'Intervention planifiée', owner: 'Intervention planifiée' },
+  termine: { agency: 'Résolu', tenant: 'Résolue', owner: 'Résolu' },
+}
 export interface Quote {
   supplier: string
   amount: number
   delay: string
   file?: string
+}
+export interface Approval {
+  status: 'demandee' | 'acceptee' | 'refusee'
+  requestedAt: string
+  answeredAt?: string
+  comment?: string
 }
 export interface Ticket {
   id: string
@@ -66,6 +81,9 @@ export interface Ticket {
   cost?: number
   note?: string
   log: { date: string; label: string }[]
+  /** Validation du devis par le propriétaire, dans son espace. */
+  approval?: Approval
+  photos?: number
 }
 
 export const tickets: Ticket[] = [

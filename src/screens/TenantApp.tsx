@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { MessageCircle, Send, ArrowLeft, Bell, Camera, Check, ChevronRight, Download, Droplets, FileText, Flame, HelpCircle, Home, KeyRound, ListChecks, Microwave, ShieldCheck, Sparkles, Upload, Wrench, X, Zap } from 'lucide-react'
+import { Paperclip, MessageCircle, Send, ArrowLeft, Bell, Camera, Check, ChevronRight, Download, Droplets, FileText, Flame, HelpCircle, Home, KeyRound, ListChecks, Microwave, ShieldCheck, Sparkles, Upload, Wrench, X, Zap } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { Ticket } from '../data/extra'
@@ -9,6 +9,7 @@ import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { Avatar, Spinner, Symbol, Wordmark, cn } from '../ui/kit'
 import { isTaxable, vatInvoiced, vatOf } from '../lib/vat'
+import { TICKET_STAGE } from '../data/extra'
 
 type Tab = 'accueil' | 'messages' | 'demandes' | 'documents'
 
@@ -116,13 +117,7 @@ function Phone({ tenantId, lotId }: { tenantId: string; lotId: string }) {
   )
 }
 
-const stageLabel: Record<Ticket['stage'], string> = {
-  nouveau: 'Envoyée à votre agence',
-  pris: 'Prise en compte par votre agence',
-  devis: 'Devis en cours',
-  en_cours: 'Intervention en cours',
-  termine: 'Terminée',
-}
+const stageLabel = Object.fromEntries(Object.entries(TICKET_STAGE).map(([k, v]) => [k, v.tenant])) as Record<Ticket['stage'], string>
 
 function HomeTab({ tenantId, lotId, onReport, onTab }: { tenantId: string; lotId: string; onReport: () => void; onTab: (t: Tab) => void }) {
   const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
@@ -617,7 +612,7 @@ function Chat({ tenantId }: { tenantId: string }) {
   return (
     <div className="flex flex-col pt-4">
       <div className="mb-1 text-[24px] font-bold tracking-[-0.025em]">Messages</div>
-      <div className="mb-5 text-[13px] text-muted">Votre agence · Maison Albane</div>
+      <div className="mb-5 text-[13px] text-muted">Votre agence · Maison Albane · photos et PDF jusqu’à 10 Mo</div>
       <div className="space-y-2.5">
         {msgs.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[14px] text-muted">Écrivez à votre agence, elle vous répond ici.</div>}
         {msgs.map((m) => {
@@ -634,6 +629,9 @@ function Chat({ tenantId }: { tenantId: string }) {
         })}
       </div>
       <div className="sticky bottom-0 mt-5 flex items-end gap-2 bg-mist pt-2 pb-1">
+        <button onClick={() => post(tenantId, 'locataire', { from: 'contact', type: 'document', text: 'Photo jointe', date: TODAY, at: 'À l’instant', meta: { doc: 'photo_' + (msgs.length + 1) + '.jpg · 1,2 Mo' } })} title="Joindre une photo ou un PDF (10 Mo max)" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-muted shadow-[var(--shadow-card)]">
+          <Paperclip size={16} />
+        </button>
         <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Écrire à mon agence…" className="h-11 flex-1 rounded-full bg-white px-4 text-[14px] shadow-[var(--shadow-card)] outline-none" />
         <button onClick={send} className="btn-brand flex h-11 w-11 items-center justify-center rounded-full text-white">
           <Send size={16} />
