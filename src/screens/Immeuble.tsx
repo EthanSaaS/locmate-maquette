@@ -8,7 +8,7 @@ import { dueOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDate } from '../lib/format'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
 import { REGIME_LABEL, effectiveRegime, vatOf } from '../lib/vat'
-import { usePerm, useStore, type CommonItem } from '../store/store'
+import { useCan, usePerm, useStore, type CommonItem } from '../store/store'
 import { Button, Dialog, Field, Input, Pills, Select, Status, cn } from '../ui/kit'
 
 /**
@@ -37,6 +37,8 @@ export default function Immeuble() {
   const tickets = useStore((s) => s.tickets)
   const common = useStore((s) => s.commonItems).filter((c) => c.buildingId === id)
   const canMoney = usePerm('argent')
+  const canGrowth = useCan('growth_crm')
+  const prospects = useStore((s) => s.prospects)
   const [filter, setFilter] = useState<Filter>('tout')
   const [sel, setSel] = useState<Sel>(null)
   const enabled = useStore((s) => s.features.immeuble)
@@ -88,7 +90,17 @@ export default function Immeuble() {
       </motion.button>
     )
   }
-  const empty = (k: string) => <span key={k} className="flex h-[46px] flex-1 items-center justify-center rounded-xl border border-dashed border-line-strong text-[10.5px] text-faint">non géré</span>
+  const empty = (k: string, slot?: string) => {
+    const pr = canGrowth && slot ? prospects.find((p) => p.buildingId === b.id && p.units.includes(slot) && p.stage !== 'perdu' && !p.convertedOwnerId) : undefined
+    if (pr)
+      return (
+        <button key={k} onClick={(e) => (e.stopPropagation(), nav(`/growth?p=${pr.id}`))} className="flex h-[46px] flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#a78bfa] bg-[#f3efff] text-[10.5px] leading-tight font-semibold text-[#7c3aed]">
+          <span>{slot} · prospect</span>
+          <span className="font-medium opacity-80">{pr.name.split(' ').slice(-1)[0]}</span>
+        </button>
+      )
+    return <span key={k} className="flex h-[46px] flex-1 items-center justify-center rounded-xl border border-dashed border-line-strong text-[10.5px] text-faint">non géré</span>
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-5 pt-[104px] pb-20 md:px-10">
@@ -146,7 +158,7 @@ export default function Immeuble() {
                     <button onClick={(e) => (e.stopPropagation(), hasLots && setSel({ kind: 'floor', floor: f }))} className={cn('num w-12 shrink-0 text-right text-[12px] font-semibold', on ? 'text-brand' : 'text-faint group-hover:text-body')}>
                       {f === 1 ? '1er' : `${f}e`}
                     </button>
-                    <div className="flex min-w-0 flex-1 gap-2">{hasLots ? slots.map((s) => fl.find((l) => l.number === s) ?? null).map((l, k) => (l ? tile(l) : empty(`${f}-${k}`))) : <span className="flex h-[30px] flex-1 items-center justify-center rounded-xl border border-dashed border-line text-[10.5px] text-faint">aucun lot géré</span>}</div>
+                    <div className="flex min-w-0 flex-1 gap-2">{hasLots ? slots.map((sl) => ({ sl, l: fl.find((x) => x.number === sl) ?? null })).map(({ sl, l }, k) => (l ? tile(l) : empty(`${f}-${k}`, sl))) : <span className="flex h-[30px] flex-1 items-center justify-center rounded-xl border border-dashed border-line text-[10.5px] text-faint">aucun lot géré</span>}</div>
                   </div>
                 )
               })}
@@ -177,6 +189,7 @@ export default function Immeuble() {
             <Legend c="bg-[#fff1d6]" t="À suivre" />
             <Legend c="bg-[#ffe3df]" t="Urgent" />
             <Legend c="border border-dashed border-line-strong bg-white" t="Non géré par l’agence" />
+            {canGrowth && <Legend c="border border-dashed border-[#a78bfa] bg-[#f3efff]" t="Prospect Growth" />}
           </div>
         </div>
 

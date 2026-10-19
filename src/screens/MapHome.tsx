@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
+import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY, daysBetween } from '../data/seed'
@@ -19,8 +19,9 @@ import { copyText, relanceText } from './Messages'
 import { useLegalOverview } from './Conformite'
 import { useChecklist } from '../ui/Legal'
 import { TICKET_STAGE } from '../data/extra'
+import { stageOf, type Prospect } from '../data/growth'
 
-type LayerKey = 'occupation' | 'loyers' | 'interventions' | 'relocation' | 'echeances'
+type LayerKey = 'occupation' | 'loyers' | 'interventions' | 'relocation' | 'echeances' | 'prospects'
 const LAYERS: { key: LayerKey; label: string; icon: ReactNode }[] = [
   { key: 'occupation', label: 'Tout', icon: <Users size={15} /> },
   { key: 'interventions', label: 'Incidents', icon: <Wrench size={15} /> },
@@ -57,6 +58,10 @@ export default function MapHome() {
   const relancedToday = (tenantId: string) => relances.some((r) => r.tenantId === tenantId && r.date === TODAY)
   const legal = useLegalOverview()
   const [layer, setLayer] = useState<LayerKey>('occupation')
+  const canGrowth = useCan('growth_crm')
+  const prospects = useStore((s) => s.prospects)
+  const prospectsIn = (bId: string) => prospects.filter((p) => p.buildingId === bId && p.stage !== 'perdu' && !p.convertedOwnerId)
+  const layers = canGrowth ? [...LAYERS, { key: 'prospects' as LayerKey, label: 'Prospects', icon: <TrendingUp size={15} /> }] : LAYERS
   const [quartier, setQuartier] = useState<Quartier | null>(null)
   const [bId, setBId] = useState<string | null>(null)
   const [lotId, setLotId] = useState<string | null>(null)
@@ -97,6 +102,10 @@ export default function MapHome() {
 
   const marker = (b: Building): Marker | null => {
     const bl = lots.filter((l) => l.buildingId === b.id)
+    if (layer === 'prospects') {
+      const n = prospectsIn(b.id).length
+      return n ? { value: `${n} prospect${n > 1 ? 's' : ''}`, tone: 'prospect' } : null
+    }
     if (layer === 'occupation') {
       const occ = bl.filter((l) => l.status === 'loue' || l.status === 'preavis').length / bl.length
       return { value: pct(occ * 100, 0), tone: occ === 1 ? 'ok' : 'brand', pulse: bl.some((l) => l.status === 'vacant') }
@@ -121,6 +130,10 @@ export default function MapHome() {
   const lotCount = (b: Building) => lots.filter((l) => l.buildingId === b.id).length
   const quartierStat = (q: Quartier): Marker | null => {
     const ql = lots.filter((l) => buildings.find((b) => b.id === l.buildingId)?.quartier === q)
+    if (layer === 'prospects') {
+      const n = prospects.filter((p) => p.buildingId && buildings.find((b) => b.id === p.buildingId)?.quartier === q && p.stage !== 'perdu' && !p.convertedOwnerId).length
+      return n ? { value: `${n} prospect${n > 1 ? 's' : ''}`, tone: 'prospect' } : null
+    }
     if (layer === 'occupation') {
       const occ = ql.filter((l) => l.status === 'loue' || l.status === 'preavis').length / ql.length
       return { value: pct(occ * 100, 0), tone: occ === 1 ? 'ok' : 'brand' }
@@ -283,7 +296,7 @@ export default function MapHome() {
                 </motion.div>
               ) : (
                 <motion.div key={building.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="flex min-h-0 flex-1 flex-col">
-                  <BuildingPanel b={building} lots={lots.filter((l) => l.buildingId === building.id)} tone={lotTone} layer={LAYERS.find((x) => x.key === layer)!.label} onLot={(id) => setLotId(id)} onClose={() => setBId(null)} />
+                  <BuildingPanel b={building} lots={lots.filter((l) => l.buildingId === building.id)} tone={lotTone} layer={layers.find((x) => x.key === layer)!.label} onLot={(id) => setLotId(id)} onClose={() => setBId(null)} prospects={layer === 'prospects' ? prospectsIn(building.id) : []} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -296,7 +309,7 @@ export default function MapHome() {
       {/* Calques */}
       <div className="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2">
         <div className="glass flex items-center gap-1 rounded-full p-1.5">
-          {LAYERS.map((l) => (
+          {layers.map((l) => (
             <button key={l.key} onClick={() => setLayer(l.key)} className={cn('relative flex h-10 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors', layer === l.key ? 'text-white' : 'text-body hover:text-ink')}>
               {layer === l.key && <motion.span layoutId="layer" className="absolute inset-0 rounded-full bg-navy" transition={{ type: 'spring', stiffness: 480, damping: 36 }} />}
               <span className="relative">{l.icon}</span>
@@ -313,7 +326,7 @@ export default function MapHome() {
   )
 }
 
-function BuildingPanel({ b, lots, tone, layer, onLot, onClose }: { b: Building; lots: Lot[]; tone: (l: Lot) => { tone: Tone | 'faint'; hint: string }; layer: string; onLot: (id: string) => void; onClose: () => void }) {
+function BuildingPanel({ b, lots, tone, layer, onLot, onClose, prospects }: { b: Building; lots: Lot[]; tone: (l: Lot) => { tone: Tone | 'faint'; hint: string }; layer: string; onLot: (id: string) => void; onClose: () => void; prospects: Prospect[] }) {
   const nav = useNavigate()
   const buildingView = useStore((s) => s.features.immeuble)
   const echeances = useStore((s) => s.echeances)
@@ -360,6 +373,22 @@ function BuildingPanel({ b, lots, tone, layer, onLot, onClose }: { b: Building; 
           </button>
         </div>
       )}
+      {prospects.length > 0 && (
+        <div className="mt-4 space-y-1.5 px-6">
+          {prospects.map((p) => (
+            <button key={p.id} onClick={() => nav(`/growth?p=${p.id}`)} className="flex w-full items-center gap-3 rounded-2xl bg-[#f3efff] px-4 py-3 text-left">
+              <TrendingUp size={16} className="text-[#7c3aed]" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-semibold">{p.name}</span>
+                <span className="block text-[12px] text-muted">
+                  Lots {p.units.join(', ')} · {stageOf(p.stage).label}
+                </span>
+              </span>
+              <ArrowRight size={15} className="text-[#7c3aed]" />
+            </button>
+          ))}
+        </div>
+      )}
       <div className="mt-6 flex items-center justify-between px-6">
         <span className="text-[13.5px] font-bold">{lots.length} lot{lots.length > 1 ? 's' : ''} géré{lots.length > 1 ? 's' : ''} · {layer}</span>
         <span className="text-[12px] text-muted">Cliquez un appartement</span>
@@ -378,6 +407,13 @@ function BuildingPanel({ b, lots, tone, layer, onLot, onClose }: { b: Building; 
                 <span className="num w-9 text-right text-[11px] text-faint">{g.label}</span>
                 {g.slots.map((slot) => {
                   const l = lots.find((x) => x.number === slot)
+                  const pr = !l && prospects.find((p) => p.units.includes(slot))
+                  if (pr)
+                    return (
+                      <button key={slot} onClick={() => nav(`/growth?p=${pr.id}`)} className="flex h-10 flex-1 items-center justify-center rounded-xl border border-dashed border-[#a78bfa] bg-[#f3efff] text-[10.5px] font-semibold text-[#7c3aed]" title={`Prospect : ${pr.name}`}>
+                        {slot} · prospect
+                      </button>
+                    )
                   if (!l)
                     return (
                       <span key={slot} className="flex h-10 flex-1 items-center justify-center rounded-xl border border-dashed border-line-strong text-[10.5px] text-faint" title="Lot non géré par l’agence">
@@ -693,7 +729,7 @@ function QuartierPanel({ q, buildings, marker, selected, onSelect }: { q: Quarti
   const occ = ql.filter((l) => l.status === 'loue' || l.status === 'preavis').length
   const rent = ql.filter((l) => l.tenantId).reduce((a, l) => a + l.rent, 0)
   const sorted = [...buildings].sort((a, b) => {
-    const rank = (m: Marker | null) => (m ? { crit: 0, warn: 1, brand: 2, ok: 3, neutral: 4 }[m.tone] : 5)
+    const rank = (m: Marker | null) => (m ? { prospect: 0, crit: 0, warn: 1, brand: 2, ok: 3, neutral: 4 }[m.tone] : 5)
     return rank(marker(a)) - rank(marker(b)) || a.name.localeCompare(b.name)
   })
   return (
@@ -729,7 +765,7 @@ function QuartierPanel({ q, buildings, marker, selected, onSelect }: { q: Quarti
                 <span className="block truncate text-[14px] font-semibold">{b.name}</span>
                 <span className={cn('block truncate text-[12px]', selected === b.id ? 'text-white/60' : 'text-muted')}>{b.address}</span>
               </span>
-              {mk && <Status tone={mk.tone}>{mk.value}</Status>}
+              {mk && (mk.tone === 'prospect' ? <span className="rounded-full bg-[#f3efff] px-2.5 py-0.5 text-[12px] font-semibold text-[#7c3aed]">{mk.value}</span> : <Status tone={mk.tone}>{mk.value}</Status>)}
             </button>
           )
         })}

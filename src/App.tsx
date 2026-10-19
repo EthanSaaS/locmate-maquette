@@ -24,6 +24,7 @@ import Onboarding from './screens/Onboarding'
 import AgencyMobile from './screens/AgencyMobile'
 import { Guard } from './ui/Guard'
 import Immeuble from './screens/Immeuble'
+import Growth from './screens/Growth'
 
 export default function App() {
   const loggedIn = useStore((s) => s.loggedIn)
@@ -60,6 +61,7 @@ export default function App() {
           <Route path="biens" element={<Biens />} />
           <Route path="biens/:id" element={<Bien />} />
           <Route path="immeubles/:id" element={<Immeuble />} />
+          <Route path="growth" element={<Guard feature="growth_crm"><Growth /></Guard>} />
           <Route path="encaissements" element={<Navigate to="/argent" replace />} />
           <Route path="proprietaires" element={<Guard perm="argent"><Owners /></Guard>} />
           <Route path="proprietaires/:id" element={<Guard perm="argent"><Owner /></Guard>} />

@@ -12,10 +12,10 @@ import { cn } from './kit'
 
 export interface Marker {
   value: string
-  tone: 'brand' | 'ok' | 'warn' | 'crit' | 'neutral'
+  tone: 'brand' | 'ok' | 'warn' | 'crit' | 'neutral' | 'prospect'
   pulse?: boolean
 }
-const toneColor = { brand: '#1f6bff', ok: '#1f6bff', warn: '#f59e0b', crit: '#ef4444', neutral: '#7f9ee0' }
+const toneColor = { brand: '#1f6bff', ok: '#1f6bff', warn: '#f59e0b', crit: '#ef4444', neutral: '#7f9ee0', prospect: '#8b5cf6' }
 
 type Geo = { managed: Record<string, { c: [number, number]; poly: [number, number][]; h: number }>; streets: Record<string, [number, number][]>; centers: Record<string, [number, number]>; sea: [number, number][] }
 let G: Geo = { managed: {}, streets: {}, centers: {}, sea: [] }
@@ -144,7 +144,7 @@ export function Map3D({
             type: 'fill-extrusion',
             source: 'managed',
             paint: {
-              'fill-extrusion-color': ['case', ['get', 'sel'], '#0a3fd0', ['match', ['get', 'tone'], 'crit', '#ef4444', 'warn', '#f59e0b', 'dim', '#9db6ea', '#1f6bff']],
+              'fill-extrusion-color': ['case', ['get', 'sel'], '#0a3fd0', ['match', ['get', 'tone'], 'crit', '#ef4444', 'warn', '#f59e0b', 'prospect', '#8b5cf6', 'dim', '#9db6ea', '#1f6bff']],
               'fill-extrusion-height': ['+', ['get', 'h'], 1.5],
               'fill-extrusion-opacity': 0.97,
               'fill-extrusion-vertical-gradient': true,
@@ -181,7 +181,7 @@ export function Map3D({
     if (!m || !ready) return
     const features = placed.map(({ b, poly, h }) => {
       const mk = marker(b)
-      const tone = selected === b.id ? 'sel' : mk ? (mk.tone === 'crit' ? 'crit' : mk.tone === 'warn' ? 'warn' : 'brand') : 'dim'
+      const tone = selected === b.id ? 'sel' : mk ? (mk.tone === 'crit' ? 'crit' : mk.tone === 'warn' ? 'warn' : mk.tone === 'prospect' ? 'prospect' : 'brand') : 'dim'
       return { type: 'Feature', properties: { id: b.id, h, tone, sel: selected === b.id }, geometry: { type: 'Polygon', coordinates: [poly] } }
     })
     ;(m.getSource('managed') as maplibregl.GeoJSONSource)?.setData({ type: 'FeatureCollection', features } as never)
