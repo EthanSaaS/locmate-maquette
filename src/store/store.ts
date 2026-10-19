@@ -672,6 +672,9 @@ export const usePerm = (p: Perm) =>
   })
 /** Accès à une fonctionnalité du registre (offre × rôle). */
 export const useCan = (k: FeatureKey) => useStore((s) => check(s.agency.plan, (s.team.find((m) => m.id === s.meId) ?? s.team[0]).role, k) === null)
+const NO_TICKETS: never[] = []
+/** Incidents visibles seulement si l'offre comprend leur suivi (pas en Essential). */
+export const useTickets = () => useStore((s) => (check(s.agency.plan, 'admin', 'incident_management') === null ? s.tickets : NO_TICKETS))
 export const useDenial = (k: FeatureKey) => {
   const plan = useStore((s) => s.agency.plan)
   const role = useMe().role

@@ -7,7 +7,7 @@ import { lotStatement } from '../lib/finance'
 import { eur, fmtDate, monthLabel, pct, relDays } from '../lib/format'
 import { useStatementInput } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
-import { useStore } from '../store/store'
+import { useStore, useCan } from '../store/store'
 import { Avatar, Bar, Button, Pills, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
 import { LeaseReviewSheet } from './sheets'
@@ -34,6 +34,8 @@ export default function Bien() {
   const [tab, setTab] = useState<'apercu' | 'documents' | 'incidents' | 'paiements' | 'echanges' | 'historique'>('apercu')
   const [addDoc, setAddDoc] = useState(false)
   const [newIncident, setNewIncident] = useState(false)
+  const canIncidents = useCan('incident_management')
+  const canMessages = useCan('messaging')
   const buildingView = useStore((s) => s.features.immeuble)
   const docCount = useStore((s) => s.documents.filter((d) => d.lotId === id).length)
   const ticketCount = useStore((s) => s.tickets.filter((t) => t.lotId === id && t.stage !== 'termine').length)
@@ -87,9 +89,9 @@ export default function Bien() {
           items={[
             { value: 'apercu', label: 'Vue d’ensemble' },
             { value: 'documents', label: 'Documents', count: counts.docs },
-            { value: 'incidents', label: 'Incidents', count: counts.tickets },
+            ...(canIncidents ? [{ value: 'incidents' as const, label: 'Incidents', count: counts.tickets }] : []),
             { value: 'paiements', label: 'Paiements' },
-            { value: 'echanges', label: 'Échanges' },
+            ...(canMessages ? [{ value: 'echanges' as const, label: 'Échanges' }] : []),
             { value: 'historique', label: 'Historique' },
           ]}
         />
@@ -97,9 +99,11 @@ export default function Bien() {
           <Button size="sm" icon={<Plus size={14} />} onClick={() => setAddDoc(true)}>
             Document
           </Button>
-          <Button size="sm" icon={<Wrench size={14} />} onClick={() => setNewIncident(true)}>
-            Incident
-          </Button>
+          {canIncidents && (
+            <Button size="sm" icon={<Wrench size={14} />} onClick={() => setNewIncident(true)}>
+              Incident
+            </Button>
+          )}
         </div>
       </div>
       {tab === 'documents' && <DocumentsTab lot={lot} onAdd={() => setAddDoc(true)} />}

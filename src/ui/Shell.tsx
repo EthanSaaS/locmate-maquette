@@ -9,7 +9,7 @@ import { bankQueue } from '../data/extra'
 import { AGENCY, TODAY } from '../data/seed'
 import { statusOf } from '../lib/finance'
 import { eur } from '../lib/format'
-import { useCan, useMe, usePerm, useStore } from '../store/store'
+import { useCan, useMe, usePerm, useStore, useTickets } from '../store/store'
 import { PLANS, PLAN_ORDER } from '../lib/access'
 import { ROLES } from '../data/team'
 import { Avatar, Button, Menu, MenuItem, cn, SymbolTile, Wordmark } from './kit'
@@ -42,7 +42,7 @@ function Notifications() {
   const feed = useStore((s) => s.bankFeed)
   const canMoney = usePerm('argent')
   const threads = useStore((s) => s.threads)
-  const tickets = useStore((s) => s.tickets)
+  const tickets = useTickets()
   const legal = useLegalOverview()
   const nav = useNavigate()
   const items = [

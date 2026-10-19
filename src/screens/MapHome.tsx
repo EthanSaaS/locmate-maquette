@@ -8,7 +8,7 @@ import { dueOf, lotStatement, paidOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth, pct, relDays, todayLong } from '../lib/format'
 import { useMetrics, useStatementInput } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
-import { useCan, useMe, usePerm, useStore } from '../store/store'
+import { useCan, useMe, usePerm, useStore, useTickets } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
 import { Avatar, Button, Count, Status, cn, type Tone } from '../ui/kit'
 import { Crumbs } from '../ui/MonacoMap'
@@ -46,7 +46,8 @@ export default function MapHome() {
   const lots = useStore((s) => s.lots)
   const echeances = useStore((s) => s.echeances)
   const leases = useStore((s) => s.leases)
-  const tickets = useStore((s) => s.tickets)
+  const tickets = useTickets()
+  const canIncidents = useCan('incident_management')
   const candidates = useStore((s) => s.candidates)
   const tenants = useStore((s) => s.tenants)
   const feed = useStore((s) => s.bankFeed)
@@ -61,7 +62,8 @@ export default function MapHome() {
   const canGrowth = useCan('growth_crm')
   const prospects = useStore((s) => s.prospects)
   const prospectsIn = (bId: string) => prospects.filter((p) => p.buildingId === bId && p.stage !== 'perdu' && !p.convertedOwnerId)
-  const layers = canGrowth ? [...LAYERS, { key: 'prospects' as LayerKey, label: 'Prospects', icon: <TrendingUp size={15} /> }] : LAYERS
+  const baseLayers = canIncidents ? LAYERS : LAYERS.filter((l) => l.key !== 'interventions')
+  const layers = canGrowth ? [...baseLayers, { key: 'prospects' as LayerKey, label: 'Prospects', icon: <TrendingUp size={15} /> }] : baseLayers
   const [quartier, setQuartier] = useState<Quartier | null>(null)
   const [bId, setBId] = useState<string | null>(null)
   const [lotId, setLotId] = useState<string | null>(null)
@@ -252,7 +254,7 @@ export default function MapHome() {
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   {(
                     [
-                      [tickets.filter((t) => t.stage !== 'termine').length, 'interventions'],
+                      ...(canIncidents ? [[tickets.filter((t) => t.stage !== 'termine').length, 'interventions'] as const] : [[m.ending.length, 'fins de bail'] as const]),
                       [candidates.filter((c) => c.stage === 'valide').length, 'dossiers prêts'],
                       [legal.open.filter((o) => o.item.status === 'retard' || (o.item.due && daysBetween(TODAY, o.item.due) <= 30)).length, 'formalités'],
                     ] as const
@@ -457,7 +459,7 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
   const tenant = useStore((s) => s.tenants.find((t) => t.id === lot.tenantId))
   const owner = useStore((s) => s.owners.find((o) => o.id === lot.ownerId))
   const lease = useStore((s) => s.leases.find((l) => l.id === lot.leaseId))
-  const ticket = useStore((s) => s.tickets.find((t) => t.lotId === lot.id && t.stage !== 'termine'))
+  const ticket = useTickets().find((t) => t.lotId === lot.id && t.stage !== 'termine')
   const allCands = useStore((s) => s.candidates)
   const cands = allCands.filter((c) => c.lotId === lot.id)
   const echeances = useStore((s) => s.echeances)

@@ -2,13 +2,13 @@ import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, ArrowLeft, ArrowRight, DoorOpen, FileText, Plus, Wallet, Wrench } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { PERIOD } from '../data/seed'
+import { PERIOD, TODAY, daysBetween } from '../data/seed'
 import type { Lot } from '../data/types'
 import { dueOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDate } from '../lib/format'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
 import { REGIME_LABEL, effectiveRegime, vatOf } from '../lib/vat'
-import { useCan, usePerm, useStore, type CommonItem } from '../store/store'
+import { useCan, usePerm, useStore, type CommonItem, useTickets } from '../store/store'
 import { Button, Dialog, Field, Input, Pills, Select, Status, cn } from '../ui/kit'
 
 /**
@@ -34,7 +34,9 @@ export default function Immeuble() {
   const b = useStore((s) => s.buildings.find((x) => x.id === id))
   const allLots = useStore((s) => s.lots)
   const echeances = useStore((s) => s.echeances)
-  const tickets = useStore((s) => s.tickets)
+  const leases = useStore((s) => s.leases)
+  const tickets = useTickets()
+  const canIncidents = useCan('incident_management')
   const common = useStore((s) => s.commonItems).filter((c) => c.buildingId === id)
   const canMoney = usePerm('argent')
   const canGrowth = useCan('growth_crm')
@@ -72,6 +74,7 @@ export default function Immeuble() {
   const occ = lots.filter((l) => l.status === 'loue' || l.status === 'preavis').length
   const openTickets = lots.filter((l) => ticketOf(l)).length + common.filter((c) => c.kind === 'incident' && c.status !== 'termine').length
   const lateCount = lots.filter(late).length
+  const endingSoon = leases.filter((x) => x.status === 'actif' && lots.some((l) => l.id === x.lotId) && daysBetween(TODAY, x.end) <= 90 && daysBetween(TODAY, x.end) >= 0).length
 
   const tile = (l: Lot) => {
     const t = lotTone(l)
@@ -118,7 +121,7 @@ export default function Immeuble() {
         <div className="flex gap-2">
           {[
             [`${occ}/${lots.length}`, 'logements loués'],
-            [String(openTickets), 'incidents ouverts'],
+            canIncidents ? [String(openTickets), 'incidents ouverts'] : [String(endingSoon), 'baux à échéance (90 j)'],
             ...(canMoney ? [[String(lateCount), 'loyers en attente']] : []),
           ].map(([v, l]) => (
             <div key={l} className="card px-4 py-3">
@@ -138,7 +141,7 @@ export default function Immeuble() {
               onChange={setFilter}
               items={[
                 { value: 'tout', label: 'Tout' },
-                { value: 'incidents', label: 'Incidents' },
+                ...(canIncidents ? [{ value: 'incidents' as Filter, label: 'Incidents' }] : []),
                 ...(canMoney ? [{ value: 'loyers' as Filter, label: 'Loyers' }] : []),
                 { value: 'vacants', label: 'À louer' },
               ]}
@@ -169,7 +172,7 @@ export default function Immeuble() {
                   {ground.map(tile)}
                   <button onClick={(e) => (e.stopPropagation(), setSel({ kind: 'common' }))} className={cn('flex h-[46px] flex-1 items-center justify-center gap-2 rounded-xl border bg-white text-[12px] font-semibold text-body', sel?.kind === 'common' ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.25)]' : 'border-line-strong')}>
                     <DoorOpen size={14} className="text-brand" /> Parties communes
-                    {common.some((c) => c.kind === 'incident' && c.status !== 'termine') && <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />}
+                    {canIncidents && common.some((c) => c.kind === 'incident' && c.status !== 'termine') && <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />}
                   </button>
                 </div>
               </div>
@@ -242,7 +245,7 @@ function LotPreview({ id }: { id: string }) {
   const tenant = useStore((s) => s.tenants.find((t) => t.id === lot.tenantId))
   const owner = useStore((s) => s.owners.find((o) => o.id === lot.ownerId))!
   const e = useStore((s) => s.echeances.find((x) => x.lotId === lot.id && x.period === PERIOD))
-  const ticket = useStore((s) => s.tickets.find((t) => t.lotId === lot.id && t.stage !== 'termine'))
+  const ticket = useTickets().find((t) => t.lotId === lot.id && t.stage !== 'termine')
   const docs = useStore((s) => s.documents.filter((d) => d.lotId === lot.id).length)
   const canMoney = usePerm('argent')
   const vatOn = useStore((s) => s.features.tva)
@@ -273,7 +276,7 @@ function LotPreview({ id }: { id: string }) {
 
 function FloorPanel({ floor, lots, onLot }: { floor: number; lots: Lot[]; onLot: (id: string) => void }) {
   const tenants = useStore((s) => s.tenants)
-  const tickets = useStore((s) => s.tickets)
+  const tickets = useTickets()
   return (
     <Panel title={floor === 1 ? '1er étage' : `${floor}e étage`} sub={`${lots.length} logement${lots.length > 1 ? 's' : ''} géré${lots.length > 1 ? 's' : ''}`}>
       <div className="space-y-2">
@@ -300,13 +303,14 @@ function FloorPanel({ floor, lots, onLot }: { floor: number; lots: Lot[]; onLot:
 
 function CommonPanel({ buildingId, items, intro }: { buildingId: string; items: CommonItem[]; intro: boolean }) {
   const [add, setAdd] = useState<null | 'incident' | 'document'>(null)
-  const incidents = items.filter((i) => i.kind === 'incident')
+  const canIncidents = useCan('incident_management')
+  const incidents = canIncidents ? items.filter((i) => i.kind === 'incident') : []
   const docs = items.filter((i) => i.kind === 'document')
   return (
     <Panel title="Parties communes" sub={intro ? 'Touchez un étage ou un logement' : 'Immeuble'}>
-      <div className="text-[12.5px] font-semibold text-muted">Incidents</div>
-      <div className="mt-2 space-y-2">
-        {incidents.length === 0 && <div className="text-[13px] text-faint">Aucun incident en cours.</div>}
+      {canIncidents && <div className="text-[12.5px] font-semibold text-muted">Incidents</div>}
+      <div className={cn('space-y-2', canIncidents && 'mt-2')}>
+        {canIncidents && incidents.length === 0 && <div className="text-[13px] text-faint">Aucun incident en cours.</div>}
         {incidents.map((i) => (
           <div key={i.id} className="rounded-2xl bg-mist px-3.5 py-3">
             <div className="flex items-center justify-between gap-2">
@@ -323,7 +327,7 @@ function CommonPanel({ buildingId, items, intro }: { buildingId: string; items: 
           </div>
         ))}
       </div>
-      <div className="mt-5 text-[12.5px] font-semibold text-muted">Documents</div>
+      <div className={cn('text-[12.5px] font-semibold text-muted', canIncidents && 'mt-5')}>Documents</div>
       <div className="mt-2 space-y-1.5">
         {docs.map((d) => (
           <div key={d.id} className="flex items-center gap-2.5 rounded-xl px-1 py-1.5 text-[13.5px]">
@@ -333,10 +337,12 @@ function CommonPanel({ buildingId, items, intro }: { buildingId: string; items: 
           </div>
         ))}
       </div>
-      <div className="mt-5 grid grid-cols-2 gap-2">
-        <Button size="sm" icon={<Wrench size={14} />} onClick={() => setAdd('incident')}>
-          Incident
-        </Button>
+      <div className={cn('mt-5 grid gap-2', canIncidents ? 'grid-cols-2' : 'grid-cols-1')}>
+        {canIncidents && (
+          <Button size="sm" icon={<Wrench size={14} />} onClick={() => setAdd('incident')}>
+            Incident
+          </Button>
+        )}
         <Button size="sm" icon={<Plus size={14} />} onClick={() => setAdd('document')}>
           Document
         </Button>
