@@ -36,13 +36,13 @@ const SCENARIOS: { plan: PlanId; title: string; steps: Step[] }[] = [
   },
   {
     plan: 'performance',
-    title: 'Gagner un mandat',
+    title: 'Gagner un mandat, organiser l’équipe',
     steps: [
-      { t: 'Les actions du jour', d: 'Objectif du mois, prospects en retard, à relancer, à réactiver.', to: '/growth' },
-      { t: 'Ajouter un prospect', d: 'Saisi par vous, rattaché à un immeuble déjà connu.', to: '/growth?nouveau=1' },
-      { t: 'Faire avancer l’opportunité', d: 'Mme Castellani : relance planifiée, potentiel calculé, message préparé.', to: '/growth?p=pr1' },
-      { t: 'Mandat signé → dossier de gestion', d: 'Mme Benedetti : créez le dossier, le lot rejoint le portefeuille.', to: '/growth?p=pr7' },
-      { t: 'Organiser l’équipe', d: 'Ce que chacun doit faire aujourd’hui, répartition des immeubles, règles automatiques.', to: '/equipe' },
+      { t: 'Vos actions du jour', d: 'Prospects à relancer, propositions sans réponse, mandats à intégrer.', to: '/growth' },
+      { t: 'Une demande arrive', d: 'Le formulaire public de l’agence : la demande crée un prospect dans Growth.', to: '/demande-de-gestion' },
+      { t: 'Proposition en PDF', d: 'Mme Castellani : proposition pré-remplie, statut suivi, relance planifiée.', to: '/growth?p=pr1' },
+      { t: 'Mandat signé → portefeuille', d: 'Mme Benedetti : ajoutez le bien, choisissez le gestionnaire, il apparaît sur la carte.', to: '/growth?p=pr7' },
+      { t: 'Mon espace de travail', d: 'Ce que chacun doit traiter aujourd’hui, la boîte commune, les portefeuilles.', to: '/equipe' },
     ],
   },
 ]

@@ -13,6 +13,7 @@ import { Page } from '../ui/Shell'
 import { LeaseReviewSheet } from './sheets'
 import { ComplianceList, RegimeCard, ToValidate, useChecklist } from '../ui/Legal'
 import { VatPanel } from '../ui/Vat'
+import { TaskDialog } from './Pilotage'
 import { AddDocumentDialog, DocumentsTab, ExchangesTab, HistoryTab, IncidentsTab, NewIncidentDialog, PaymentsTab } from '../ui/LotTabs'
 
 export default function Bien() {
@@ -36,6 +37,12 @@ export default function Bien() {
   const [newIncident, setNewIncident] = useState(false)
   const canIncidents = useCan('incident_management')
   const canMessages = useCan('messaging')
+  const canTeam = useCan('team_management')
+  const team = useStore((s) => s.team)
+  const lotManager = useStore((s) => s.lotManager)
+  const buildingManager = useStore((s) => s.buildingManager)
+  const setLotManager = useStore((s) => s.setLotManager)
+  const [newTask, setNewTask] = useState(false)
   const buildingView = useStore((s) => s.features.immeuble)
   const docCount = useStore((s) => s.documents.filter((d) => d.lotId === id).length)
   const ticketCount = useStore((s) => s.tickets.filter((t) => t.lotId === id && t.stage !== 'termine').length)
@@ -99,6 +106,11 @@ export default function Bien() {
           <Button size="sm" icon={<Plus size={14} />} onClick={() => setAddDoc(true)}>
             Document
           </Button>
+          {canTeam && (
+            <Button size="sm" icon={<Plus size={14} />} onClick={() => setNewTask(true)}>
+              Tâche
+            </Button>
+          )}
           {canIncidents && (
             <Button size="sm" icon={<Wrench size={14} />} onClick={() => setNewIncident(true)}>
               Incident
@@ -113,6 +125,7 @@ export default function Bien() {
       {tab === 'historique' && <HistoryTab lot={lot} />}
       <AddDocumentDialog lot={lot} open={addDoc} onClose={() => setAddDoc(false)} />
       <NewIncidentDialog lot={lot} open={newIncident} onClose={() => setNewIncident(false)} />
+      <TaskDialog open={newTask} onClose={() => setNewTask(false)} link={`/biens/${lot.id}`} linkLabel={`${b.name} · lot ${lot.number}`} defaultAssignee={lotManager[lot.id] ?? buildingManager[b.id]} />
       {tab === 'apercu' && (
       <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
         <div className="space-y-5">
@@ -205,6 +218,19 @@ export default function Bien() {
               <Row k="Surface" v={`${lot.surface} m²`} />
               <Row k="Vue" v={lot.view} />
               <Row k="Annexes" v={lot.annexes.join(', ') || '—'} />
+              {canTeam && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-muted">Gestionnaire</span>
+                  <select value={lotManager[lot.id] ?? ''} onChange={(e) => (setLotManager(lot.id, e.target.value), toast({ title: 'Gestionnaire mis à jour', description: e.target.value ? team.find((m) => m.id === e.target.value)?.name : 'Celui de l’immeuble' }))} className="max-w-[220px] bg-transparent text-right font-medium text-ink outline-none">
+                    <option value="">{buildingManager[b.id] ? `${team.find((m) => m.id === buildingManager[b.id])?.name} (immeuble)` : 'Non attribué'}</option>
+                    {team.filter((m) => m.role !== 'comptable').map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           </section>
 

@@ -134,10 +134,10 @@ export function Shell() {
       <header className={cn('pointer-events-none absolute inset-x-0 top-0 z-40 flex h-[76px] items-center gap-3 px-4 md:px-6', loc.pathname !== '/' && 'bg-gradient-to-b from-mist via-mist/90 to-mist/0')}>
         <button onClick={() => nav('/')} className="glass pointer-events-auto flex h-11 items-center gap-2.5 rounded-full pr-4 pl-1.5">
           <SymbolTile size={32} />
-          <Wordmark className="text-[17px]" />
+          <Wordmark className="hidden text-[17px] sm:inline" />
         </button>
-        <div className="flex flex-1 justify-center">
-          <div className="glass pointer-events-auto flex h-11 items-center gap-1 rounded-full p-1">
+        <div className="no-scrollbar flex min-w-0 flex-1 justify-start overflow-x-auto md:justify-center">
+          <div className="glass pointer-events-auto flex h-11 shrink-0 items-center gap-1 rounded-full p-1">
             {modes.map((m) => {
               const on = m.match(loc.pathname)
               return (

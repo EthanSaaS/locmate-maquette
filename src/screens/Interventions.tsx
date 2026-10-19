@@ -7,6 +7,7 @@ import { TODAY } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { useCan, useStore } from '../store/store'
 import { useNavigate } from 'react-router-dom'
+import { TaskDialog } from './Pilotage'
 import { Button, Input, Sheet, Status, Textarea, cn } from '../ui/kit'
 import { ActivityTabs, Page } from '../ui/Shell'
 
@@ -97,6 +98,10 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
   const [adding, setAdding] = useState(false)
   const logAutomation = useStore((s) => s.logAutomation)
   const canOwnerPortal = useCan('owner_portal')
+  const canTeam = useCan('team_management')
+  const team = useStore((s) => s.team)
+  const assignTicket = useStore((s) => s.assignTicket)
+  const [taskOpen, setTaskOpen] = useState(false)
   const nav = useNavigate()
   const ownerId = useStore((s) => s.lots.find((l) => l.id === t?.lotId)?.ownerId)
   const [q, setQ] = useState<Quote>({ supplier: '', amount: 0, delay: '' })
@@ -147,6 +152,7 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
 
   return (
     <Sheet open={!!t} onClose={onClose} width={580} title={t.title} subtitle={`${t.category} · ${place}`}>
+      <TaskDialog open={taskOpen} onClose={() => setTaskOpen(false)} link={`/interventions?id=${t.id}`} linkLabel={`l’incident « ${t.title} »`} defaultAssignee={t.assigneeId} />
       <div className="space-y-7">
         <div className="flex flex-wrap items-center gap-2">
           <Status tone={t.urgency === 'urgent' ? 'crit' : 'neutral'}>{t.urgency === 'urgent' ? 'Urgent' : 'Normal'}</Status>
@@ -156,6 +162,23 @@ function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose
           </span>
         </div>
         <div className="rounded-2xl bg-mist p-4 text-[14px] leading-relaxed text-body">{t.description}</div>
+
+        {canTeam && (
+          <div className="flex items-center gap-3 rounded-2xl border border-line px-4 py-3">
+            <span className="text-[13px] font-semibold text-body">Responsable</span>
+            <select value={t.assigneeId ?? ''} onChange={(e) => (assignTicket(t.id, e.target.value), toast({ title: 'Incident attribué', description: team.find((m) => m.id === e.target.value)?.name }))} className="flex-1 bg-transparent text-right text-[14px] font-medium outline-none">
+              <option value="">Non attribué</option>
+              {team.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <button onClick={() => setTaskOpen(true)} className="text-[13px] font-semibold text-brand">
+              + Tâche
+            </button>
+          </div>
+        )}
 
         <div>
           <div className="mb-3 text-[13px] font-semibold text-body">Statut</div>

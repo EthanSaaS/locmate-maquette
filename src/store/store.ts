@@ -374,11 +374,13 @@ export const useStore = create<State>((set, get) => ({
   setLotManager: (lotId, memberId) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
     const who = get().team.find((m) => m.id === memberId)?.name ?? 'gestionnaire de l’immeuble'
+    const lot = get().lots.find((l) => l.id === lotId)
+    const where = lot ? `${get().buildings.find((b) => b.id === lot.buildingId)?.name ?? ''} · ${lot.number}` : lotId
     set((s) => {
       const lm = { ...s.lotManager }
       if (memberId) lm[lotId] = memberId
       else delete lm[lotId]
-      return { lotManager: lm, assignmentLog: [{ id: `as${++uid}`, date: seed.TODAY, label: `Lot ${lotId} attribué à ${who}`, by }, ...s.assignmentLog] }
+      return { lotManager: lm, assignmentLog: [{ id: `as${++uid}`, date: seed.TODAY, label: `${where} attribué à ${who}`, by }, ...s.assignmentLog] }
     })
   },
   buildingBackup: { 'b-helios': 'u1', 'b-port': 'u1' } as Record<string, string>,
@@ -457,7 +459,8 @@ export const useStore = create<State>((set, get) => ({
     { id: 'wf5', area: 'gestion', label: 'Nouveau mandat à intégrer', description: 'Crée la check-list d’intégration quand un mandat est signé dans Growth.', enabled: true },
   ] as Workflow[],
   toggleWorkflow: (id) => set((s) => ({ workflows: s.workflows.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w)) })),
-  buildingManager: { 'b-helios': 'u2', 'b-port': 'u2', 'b-charles': 'u2', 'b-cap': 'u1', 'b-mirabel': 'u1', 'b-aurore': 'u2', 'b-millo': 'u1' } as Record<string, string>,
+  // Chaque immeuble a un gestionnaire principal ; deux restent à attribuer pour la démo
+  buildingManager: Object.fromEntries(seed.buildings.filter((b) => !['b-gabian', 'b-estacade'].includes(b.id)).map((b, i) => [b.id, ({ 'b-helios': 'u2', 'b-port': 'u2', 'b-charles': 'u2', 'b-cap': 'u1', 'b-mirabel': 'u1', 'b-aurore': 'u2', 'b-millo': 'u1' } as Record<string, string>)[b.id] ?? (i % 3 === 0 ? 'u1' : 'u2')])) as Record<string, string>,
   setBuildingManager: (b, m) => set((s) => ({ buildingManager: { ...s.buildingManager, [b]: m } })),
   automationLog: [
     { id: 'al1', date: '2026-10-15', label: 'Rappel amiable préparé pour 4 locataires (J+5)', channel: 'Dans LocMate' },

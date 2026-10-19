@@ -143,7 +143,7 @@ function Overview({ onOpen, onTab }: { onOpen: (id: string) => void; onTab: (t: 
   const months = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10']
   const evo = months.map((m) => ({ m, n: prospects.filter((p) => p.createdAt.startsWith(m)).length }))
   const maxEvo = Math.max(1, ...evo.map((e) => e.n))
-  const delta = (a: number, b: number) => (b === 0 ? (a ? 'nouveau' : '—') : `${a - b >= 0 ? '+' : ''}${a - b} vs période préc.`)
+  const delta = (a: number, b: number) => (b === 0 ? '' : `${a - b >= 0 ? '+' : ''}${a - b} vs période préc.`)
   const done = (a: Action) => {
     if (a.p.nextAction) update(a.p.id, { nextAction: undefined }, { kind: a.p.nextAction.kind === 'rdv' ? 'rdv' : 'appel', text: `${a.p.nextAction.label} : fait` })
     toast({ title: 'C’est noté', description: 'Planifiez maintenant la prochaine étape' })
