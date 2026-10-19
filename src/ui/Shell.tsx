@@ -84,7 +84,8 @@ const MODES = [
   { to: '/', label: 'Carte', match: (p: string) => p === '/' || ['/biens', '/immeubles', '/interventions', '/relocation', '/conformite'].some((x) => p.startsWith(x)) },
   { to: '/argent', label: 'Argent', match: (p: string) => p.startsWith('/argent') || p.startsWith('/proprietaires') },
   { to: '/messages', label: 'Messages', match: (p: string) => p.startsWith('/messages') },
-  { to: '/growth', label: 'Growth', match: (p: string) => p.startsWith('/growth') || p.startsWith('/pilotage') },
+  { to: '/growth', label: 'Growth', match: (p: string) => p.startsWith('/growth') },
+  { to: '/equipe', label: 'Équipe', match: (p: string) => p.startsWith('/equipe') },
 ]
 
 export function Shell() {
@@ -103,7 +104,8 @@ export function Shell() {
   const canManage = usePerm('equipe')
   const canMsg = usePerm('messages')
   const canGrowthNav = useCan('growth_crm')
-  const modes = MODES.filter((m) => (m.to !== '/argent' || canMoney) && (m.to !== '/messages' || canMsg) && (m.to !== '/growth' || canGrowthNav))
+  const canTeamNav = useCan('team_management')
+  const modes = MODES.filter((m) => (m.to !== '/argent' || canMoney) && (m.to !== '/messages' || canMsg) && (m.to !== '/growth' || canGrowthNav) && (m.to !== '/equipe' || canTeamNav))
   const plan = useStore((s) => s.agency.plan)
   const setPlan = useStore((s) => s.setPlan)
   const canLease = useCan('lease_generation')
@@ -218,8 +220,6 @@ export function Shell() {
                   ))}
                 </div>
                 <MenuItem icon={<Building2 size={16} />} onClick={() => (close(), nav('/biens'))}>Liste des biens</MenuItem>
-                {canGrowth && <MenuItem icon={<BarChart3 size={16} />} hint="Performance" onClick={() => (close(), nav('/growth'))}>LocMate Growth</MenuItem>}
-                {canTeam && <MenuItem icon={<Users size={16} />} hint="Performance" onClick={() => (close(), nav('/pilotage'))}>Pilotage de l’équipe</MenuItem>}
                 {canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions'))}>Interventions</MenuItem>}
                 <MenuItem icon={<Scale size={16} />} onClick={() => (close(), nav('/conformite'))}>Baux monégasques</MenuItem>
                 <MenuItem icon={<UserPlus size={16} />} onClick={() => (close(), nav('/relocation'))}>Relocation</MenuItem>

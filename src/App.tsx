@@ -64,7 +64,8 @@ export default function App() {
           <Route path="biens/:id" element={<Bien />} />
           <Route path="immeubles/:id" element={<Immeuble />} />
           <Route path="growth" element={<Guard feature="growth_crm"><Growth /></Guard>} />
-          <Route path="pilotage" element={<Guard feature="team_management"><Pilotage /></Guard>} />
+          <Route path="equipe" element={<Guard feature="team_management"><Pilotage /></Guard>} />
+          <Route path="pilotage" element={<Navigate to="/equipe" replace />} />
           <Route path="encaissements" element={<Navigate to="/argent" replace />} />
           <Route path="proprietaires" element={<Guard perm="argent"><Owners /></Guard>} />
           <Route path="proprietaires/:id" element={<Guard perm="argent"><Owner /></Guard>} />

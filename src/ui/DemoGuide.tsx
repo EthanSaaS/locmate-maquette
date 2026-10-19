@@ -38,11 +38,11 @@ const SCENARIOS: { plan: PlanId; title: string; steps: Step[] }[] = [
     plan: 'performance',
     title: 'Gagner un mandat',
     steps: [
-      { t: 'Le pipeline', d: 'Qui contacter, qui relancer, quels mandats risquent d’être perdus.', to: '/growth' },
+      { t: 'Les actions du jour', d: 'Objectif du mois, prospects en retard, à relancer, à réactiver.', to: '/growth' },
       { t: 'Ajouter un prospect', d: 'Saisi par vous, rattaché à un immeuble déjà connu.', to: '/growth?nouveau=1' },
       { t: 'Faire avancer l’opportunité', d: 'Mme Castellani : relance planifiée, potentiel calculé, message préparé.', to: '/growth?p=pr1' },
       { t: 'Mandat signé → dossier de gestion', d: 'Mme Benedetti : créez le dossier, le lot rejoint le portefeuille.', to: '/growth?p=pr7' },
-      { t: 'Piloter l’équipe', d: 'Tâches, retards, répartition des immeubles, workflows.', to: '/pilotage' },
+      { t: 'Organiser l’équipe', d: 'Ce que chacun doit faire aujourd’hui, répartition des immeubles, règles automatiques.', to: '/equipe' },
     ],
   },
 ]

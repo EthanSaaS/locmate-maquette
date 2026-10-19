@@ -165,6 +165,8 @@ export interface Workflow {
   label: string
   description: string
   enabled: boolean
+  /** Gestion (espace Équipe) ou développement commercial (Growth). */
+  area: 'gestion' | 'growth'
 }
 export interface AutomationEvent {
   id: string
@@ -202,6 +204,8 @@ interface State extends Data {
   addProspect: (p: Omit<Prospect, 'id' | 'createdAt' | 'interactions' | 'documents'>) => string
   updateProspect: (id: string, patch: Partial<Prospect>, log?: Omit<Interaction, 'date' | 'by'>) => void
   convertProspect: (id: string, data: { name: string; email: string; phone: string; address: string; kind: 'personne' | 'societe'; rate: number; units: string[]; rent: number }) => { ownerId: string; lots: string[]; existing: boolean }
+  growthGoal: { mandats: number; lots: number }
+  setGrowthGoal: (g: { mandats: number; lots: number }) => void
   tasks: Task[]
   addTask: (t: Omit<Task, 'id' | 'done'>) => void
   toggleTask: (id: string) => void
@@ -334,6 +338,8 @@ export const useStore = create<State>((set, get) => ({
     get().addTask({ title: `Intégrer le nouveau mandat : ${d.name}`, kind: 'mandat', assigneeId: p.assigneeId, due: seed.addDays(seed.TODAY, 3), link: `/proprietaires/${ownerId}`, source: 'workflow' })
     return { ownerId, lots, existing: !!found }
   },
+  growthGoal: { mandats: 2, lots: 6 },
+  setGrowthGoal: (g) => set({ growthGoal: g }),
   tasks: [
     { id: 'tk1', title: 'Relancer Mme Castellani sur la proposition', kind: 'prospect', assigneeId: 'u2', due: '2026-10-17', done: false, link: '/growth?p=pr1', source: 'workflow' },
     { id: 'tk2', title: 'Valider le devis chaudière avec le propriétaire', kind: 'incident', assigneeId: 'u2', due: '2026-10-14', done: false, link: '/interventions?id=i2', source: 'workflow' },
@@ -345,11 +351,11 @@ export const useStore = create<State>((set, get) => ({
   addTask: (t) => set((s) => ({ tasks: [{ ...t, id: `tk${++uid}`, done: false }, ...s.tasks] })),
   toggleTask: (id) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) })),
   workflows: [
-    { id: 'wf1', label: 'Prospect sans nouvelle depuis 14 jours', description: 'Crée une tâche de relance pour le collaborateur responsable.', enabled: true },
-    { id: 'wf2', label: 'Incident en attente de validation', description: 'Crée une tâche si le propriétaire n’a pas répondu sous 48 h.', enabled: true },
-    { id: 'wf3', label: 'Bail arrivant à échéance', description: 'Crée une tâche 90 jours avant la fin du bail.', enabled: true },
-    { id: 'wf4', label: 'Impayé nécessitant une action', description: 'Crée une tâche au comptable 10 jours après l’échéance, relance à valider.', enabled: true },
-    { id: 'wf5', label: 'Nouveau mandat à intégrer', description: 'Crée la check-list d’intégration quand un mandat est signé dans Growth.', enabled: true },
+    { id: 'wf1', area: 'growth', label: 'Prospect sans nouvelle depuis 14 jours', description: 'Crée une tâche de relance pour le collaborateur responsable.', enabled: true },
+    { id: 'wf2', area: 'gestion', label: 'Incident en attente de validation', description: 'Crée une tâche si le propriétaire n’a pas répondu sous 48 h.', enabled: true },
+    { id: 'wf3', area: 'gestion', label: 'Bail arrivant à échéance', description: 'Crée une tâche 90 jours avant la fin du bail.', enabled: true },
+    { id: 'wf4', area: 'gestion', label: 'Impayé nécessitant une action', description: 'Crée une tâche au comptable 10 jours après l’échéance, relance à valider.', enabled: true },
+    { id: 'wf5', area: 'gestion', label: 'Nouveau mandat à intégrer', description: 'Crée la check-list d’intégration quand un mandat est signé dans Growth.', enabled: true },
   ] as Workflow[],
   toggleWorkflow: (id) => set((s) => ({ workflows: s.workflows.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w)) })),
   buildingManager: { 'b-helios': 'u2', 'b-port': 'u2', 'b-charles': 'u2', 'b-cap': 'u1', 'b-mirabel': 'u1', 'b-aurore': 'u2', 'b-millo': 'u1' } as Record<string, string>,

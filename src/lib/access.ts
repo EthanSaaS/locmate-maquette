@@ -31,7 +31,7 @@ export const PLANS: Record<PlanId, { label: string; price: number; promise: stri
     label: 'Performance',
     price: 999,
     promise: 'Développez vos mandats. Pilotez votre croissance.',
-    highlights: ['Tout Automate', 'LocMate Growth : CRM des mandats', 'Pilotage de l’équipe et des tâches', 'Workflows prédéfinis', 'Application mobile agence'],
+    highlights: ['Tout Automate', 'LocMate Growth : CRM des mandats', 'Espace Équipe : portefeuilles, tâches, règles automatiques', 'Application mobile agence'],
   },
 }
 export const ENTERPRISE = { label: 'Enterprise', note: 'Réseaux et groupes : sur devis' }
@@ -66,7 +66,7 @@ export const FEATURES: Record<FeatureKey, { label: string; plan: PlanId; roles: 
   messaging: { label: 'Messagerie intégrée', plan: 'automate', roles: ['admin', 'gestionnaire'] },
   standard_automations: { label: 'Automatisations standards', plan: 'automate', roles: ['admin'] },
   growth_crm: { label: 'LocMate Growth : CRM des mandats', plan: 'performance', roles: ['admin', 'gestionnaire'] },
-  team_management: { label: 'Pilotage de l’équipe et des tâches', plan: 'performance', roles: ['admin'] },
+  team_management: { label: 'Espace Équipe : portefeuilles et tâches', plan: 'performance', roles: ['admin'] },
   advanced_workflows: { label: 'Workflows prédéfinis', plan: 'performance', roles: ['admin'] },
   mobile_agency: { label: 'Application mobile agence', plan: 'performance', roles: ALL },
 }

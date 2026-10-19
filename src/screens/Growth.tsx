@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Building2, CalendarClock, Check, 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { MESSAGE_TEMPLATES, STAGES, potentialFees, stageOf, weightedFees, type GrowthStage, type Origin, type Prospect } from '../data/growth'
-import { TODAY, daysBetween } from '../data/seed'
+import { TODAY, addDays, daysBetween } from '../data/seed'
 import type { Quartier } from '../data/types'
 import { eur, fmtDate } from '../lib/format'
 import { useMe, useStore } from '../store/store'
@@ -23,7 +23,7 @@ const overdue = (p: Prospect) => !!p.nextAction && p.nextAction.date <= TODAY
 export default function Growth() {
   const [params, setParams] = useSearchParams()
   const prospects = useStore((s) => s.prospects)
-  const [tab, setTab] = useState<'apercu' | 'pipeline'>('apercu')
+  const [tab, setTab] = useState<'afaire' | 'pipeline' | 'gagnes'>('afaire')
   const [view, setView] = useState<'kanban' | 'liste'>('kanban')
   const [creating, setCreating] = useState(false)
   const open = params.get('p')
@@ -34,30 +34,35 @@ export default function Growth() {
     }
   }, [params])
   const setOpen = (id: string | null) => setParams(id ? { p: id } : {}, { replace: true })
+  const todo = useTodo()
+  const won = prospects.filter((p) => p.stage === 'signe')
 
   return (
-    <Page width={1240}>
+    <Page width={1200}>
       <PageHead
         eyebrow={
           <>
-            <Sparkles size={15} /> LocMate Growth · offre Performance
+            <Sparkles size={15} /> LocMate Growth · développement des mandats
           </>
         }
-        title="Vos futurs mandats"
-        subtitle="Les propriétaires que vous démarchez, jusqu’au mandat signé et à leur dossier de gestion."
+        title="Gagnez de nouveaux mandats"
+        subtitle="Suivez chaque propriétaire que vous démarchez jusqu’à la signature, puis intégrez-le à votre gestion sans rien ressaisir."
         right={
           <Button variant="brand" icon={<UserPlus size={16} />} onClick={() => setCreating(true)}>
             Nouveau prospect
           </Button>
         }
       />
-      <div className="mb-6 flex items-center justify-between gap-3">
+      <HowItWorks />
+      <Goal />
+      <div className="mt-8 mb-6 flex items-center justify-between gap-3">
         <Pills
           value={tab}
           onChange={setTab}
           items={[
-            { value: 'apercu', label: 'Vue d’ensemble' },
+            { value: 'afaire', label: 'À faire', count: todo.total },
             { value: 'pipeline', label: 'Pipeline', count: prospects.filter(active).length },
+            { value: 'gagnes', label: 'Mandats gagnés', count: won.length },
           ]}
         />
         {tab === 'pipeline' && (
@@ -75,82 +80,286 @@ export default function Growth() {
           </div>
         )}
       </div>
-      {tab === 'apercu' ? <Overview onOpen={setOpen} /> : view === 'kanban' ? <Kanban onOpen={setOpen} /> : <ListView onOpen={setOpen} />}
+      {tab === 'afaire' && <Todo onOpen={setOpen} />}
+      {tab === 'pipeline' && (view === 'kanban' ? <Kanban onOpen={setOpen} /> : <ListView onOpen={setOpen} />)}
+      {tab === 'gagnes' && <Won onOpen={setOpen} />}
       <ProspectSheet id={open} onClose={() => setOpen(null)} />
       <NewProspect open={creating} onClose={() => setCreating(false)} onCreated={(id) => (setCreating(false), setOpen(id))} />
     </Page>
   )
 }
 
-// ── Vue d'ensemble ────────────────────────────────────────────────
-function Overview({ onOpen }: { onOpen: (id: string) => void }) {
+// ── En-tête : le principe en trois étapes, puis l'objectif du mois ─
+function HowItWorks() {
+  const steps: [ReactNode, string, string][] = [
+    [<UserPlus key="a" size={17} />, 'Ajoutez un propriétaire démarché', 'Un contact, une recommandation, un copropriétaire d’un immeuble que vous gérez déjà.'],
+    [<CalendarClock key="b" size={17} />, 'Suivez-le jusqu’à la signature', 'Chaque prospect a toujours une prochaine action : appel, rendez-vous, proposition, relance.'],
+    [<Building2 key="c" size={17} />, 'Intégrez-le à votre gestion', 'Mandat signé : propriétaire, mandat et lots rejoignent votre portefeuille en un clic.'],
+  ]
+  return (
+    <div className="grid gap-3 md:grid-cols-3">
+      {steps.map(([icon, t, d], i) => (
+        <div key={t} className="flex gap-3 rounded-[20px] bg-white p-4 shadow-[var(--shadow-card)]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f3efff] text-[#7c3aed]">{icon}</span>
+          <span>
+            <span className="block text-[14px] font-bold">
+              {i + 1}. {t}
+            </span>
+            <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{d}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Goal() {
   const prospects = useStore((s) => s.prospects)
+  const goal = useStore((s) => s.growthGoal)
+  const setGoal = useStore((s) => s.setGrowthGoal)
+  const [edit, setEdit] = useState(false)
+  const month = TODAY.slice(0, 7)
+  const signed = prospects.filter((p) => p.stage === 'signe' && p.lastContact.startsWith(month))
+  const lots = signed.reduce((a, p) => a + p.lots, 0)
   const act = prospects.filter(active)
-  const inNego = act.filter((p) => p.stage === 'proposition' || p.stage === 'negociation')
-  const signed = prospects.filter((p) => p.stage === 'signe')
-  const lost = prospects.filter((p) => p.stage === 'perdu')
-  // Taux de conversion sur 90 jours : mandats signés / opportunités closes
-  const closed90 = prospects.filter((p) => (p.stage === 'signe' || p.stage === 'perdu') && daysBetween(p.createdAt, TODAY) <= 90)
-  const rate = closed90.length ? Math.round((closed90.filter((p) => p.stage === 'signe').length / closed90.length) * 100) : 0
-  const potential = act.reduce((a, p) => a + potentialFees(p), 0)
   const weighted = act.reduce((a, p) => a + weightedFees(p), 0)
-
-  const toContact = act.filter((p) => p.stage === 'nouveau' || p.nextAction?.kind === 'appel')
-  const toFollow = act.filter((p) => !toContact.includes(p) && (overdue(p) || stale(p) || p.nextAction?.kind === 'relance'))
-  const atRisk = inNego.filter((p) => daysBetween(p.lastContact, TODAY) >= 7 || overdue(p))
-
+  const bar = (v: number, max: number) => <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-gradient-to-r from-[#a78bfa] to-[#c4b5fd]" style={{ width: `${Math.min(100, (v / Math.max(1, max)) * 100)}%` }} /></div>
   return (
-    <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi k="Prospects actifs" v={String(act.length)} sub={`${act.filter((p) => ['rdv', 'proposition', 'negociation'].includes(p.stage)).length} opportunités avancées`} />
-        <Kpi k="Lots en négociation" v={String(inNego.reduce((a, p) => a + p.lots, 0))} sub={`${inNego.length} proposition${inNego.length > 1 ? 's' : ''} en attente`} />
-        <Kpi k="Mandats signés" v={String(signed.length)} sub={`${lost.length} perdu${lost.length > 1 ? 's' : ''} · conversion ${rate} % sur 90 jours`} />
-        <Kpi k="Honoraires annuels potentiels" v={eur(potential)} sub={`${eur(weighted)} pondérés par étape`} strong />
+    <div className="mt-4 grid gap-3 rounded-[24px] bg-navy p-5 text-white md:grid-cols-[1fr_1fr_1.2fr_auto] md:items-center">
+      <div>
+        <div className="text-[12.5px] text-white/60">Mandats signés en octobre</div>
+        <div className="num mt-0.5 text-[24px] font-bold">
+          {signed.length} <span className="text-[15px] font-medium text-white/50">/ {goal.mandats}</span>
+        </div>
+        {bar(signed.length, goal.mandats)}
       </div>
-      <p className="text-[12.5px] text-muted">Potentiel = lots × loyer mensuel estimé × 12 × taux d’honoraires, pondéré par la probabilité de chaque étape réglée par l’agence. Hypothèses, pas un chiffre d’affaires garanti.</p>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Bucket icon={<Phone size={15} />} title="Qui contacter ?" items={toContact} onOpen={onOpen} empty="Personne à appeler aujourd’hui." />
-        <Bucket icon={<CalendarClock size={15} />} title="Qui relancer ?" items={toFollow} onOpen={onOpen} empty="Aucune relance en retard." />
-        <Bucket icon={<AlertTriangle size={15} />} title="Quels mandats risquons-nous de perdre ?" items={atRisk} onOpen={onOpen} empty="Aucune proposition sans nouvelles." tone="warn" />
+      <div>
+        <div className="text-[12.5px] text-white/60">Lots gagnés en octobre</div>
+        <div className="num mt-0.5 text-[24px] font-bold">
+          {lots} <span className="text-[15px] font-medium text-white/50">/ {goal.lots}</span>
+        </div>
+        {bar(lots, goal.lots)}
       </div>
+      <div>
+        <div className="text-[12.5px] text-white/60">Honoraires en jeu, pondérés</div>
+        <div className="num mt-0.5 text-[24px] font-bold">{eur(weighted)} <span className="text-[13px] font-medium text-white/50">/ an</span></div>
+        <div className="mt-1 text-[11.5px] text-white/50">{act.length} prospects actifs · estimation, pas une garantie</div>
+      </div>
+      <button onClick={() => setEdit(true)} className="h-9 rounded-full bg-white/10 px-4 text-[12.5px] font-semibold hover:bg-white/15">
+        Objectif
+      </button>
+      <Dialog open={edit} onClose={() => setEdit(false)} width={400}>
+        <h2 className="text-[20px] font-bold">Objectif mensuel</h2>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Field label="Mandats">
+            <Input type="number" value={goal.mandats} onChange={(e) => setGoal({ ...goal, mandats: Math.max(0, +e.target.value) })} />
+          </Field>
+          <Field label="Lots">
+            <Input type="number" value={goal.lots} onChange={(e) => setGoal({ ...goal, lots: Math.max(0, +e.target.value) })} />
+          </Field>
+        </div>
+        <Button variant="brand" className="mt-5 w-full" onClick={() => setEdit(false)}>
+          Enregistrer
+        </Button>
+      </Dialog>
     </div>
   )
 }
 
-function Kpi({ k, v, sub, strong }: { k: string; v: string; sub: string; strong?: boolean }) {
+// ── À faire : la liste du jour, groupée par urgence ───────────────
+function useTodo() {
+  const prospects = useStore((s) => s.prospects)
+  return useMemo(() => {
+    const act = prospects.filter(active)
+    const late = act.filter((p) => p.nextAction && p.nextAction.date < TODAY)
+    const soon = act.filter((p) => p.nextAction && p.nextAction.date >= TODAY && p.nextAction.date <= addDays(TODAY, 1))
+    const week = act.filter((p) => p.nextAction && p.nextAction.date > addDays(TODAY, 1) && p.nextAction.date <= addDays(TODAY, 7))
+    const asleep = act.filter((p) => !p.nextAction || (stale(p) && !late.includes(p) && !soon.includes(p) && !week.includes(p)))
+    return { late, soon, week, asleep, total: late.length + soon.length + week.length + asleep.length }
+  }, [prospects])
+}
+
+function Todo({ onOpen }: { onOpen: (id: string) => void }) {
+  const { late, soon, week, asleep } = useTodo()
+  const prospects = useStore((s) => s.prospects)
+  const workflows = useStore((s) => s.workflows)
+  const toggleWorkflow = useStore((s) => s.toggleWorkflow)
+  const auto = workflows.find((w) => w.area === 'growth')
+  const act = prospects.filter(active)
+  const rdv = act.filter((p) => p.nextAction?.kind === 'rdv' && p.nextAction.date >= TODAY).sort((a, b) => a.nextAction!.date.localeCompare(b.nextAction!.date))
   return (
-    <div className={cn('rounded-[20px] p-5', strong ? 'bg-navy text-white' : 'card')}>
-      <div className={cn('text-[13px]', strong ? 'text-white/60' : 'text-muted')}>{k}</div>
-      <div className="num mt-1 text-[26px] font-bold tracking-[-0.03em]">{v}</div>
-      <div className={cn('mt-0.5 text-[12.5px]', strong ? 'text-white/60' : 'text-muted')}>{sub}</div>
+    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <div className="space-y-6">
+        <Group title="En retard" tone="crit" items={late} onOpen={onOpen} />
+        <Group title="Aujourd’hui et demain" items={soon} onOpen={onOpen} />
+        <Group title="Cette semaine" items={week} onOpen={onOpen} />
+        <Group title="À réactiver · sans prochaine action ou sans nouvelles depuis 14 jours" tone="warn" items={asleep} onOpen={onOpen} />
+        {late.length + soon.length + week.length + asleep.length === 0 && <div className="card p-8 text-center text-[14px] text-muted">Rien à faire : chaque prospect a une action planifiée.</div>}
+      </div>
+      <aside className="space-y-4">
+        <div className="card p-5">
+          <div className="text-[14px] font-bold">Votre pipeline</div>
+          <div className="mt-3 space-y-2">
+            {STAGES.filter((st) => st.key !== 'perdu' && st.key !== 'signe').map((st) => {
+              const n = act.filter((p) => p.stage === st.key)
+              return (
+                <div key={st.key} className="text-[13px]">
+                  <div className="flex justify-between">
+                    <span>{st.label}</span>
+                    <span className="num text-muted">
+                      {n.length} · {n.reduce((a, p) => a + p.lots, 0)} lots
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-mist">
+                    <div className="h-full rounded-full bg-[#8b5cf6]" style={{ width: `${Math.min(100, n.length * 25)}%` }} />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+        <div className="card p-5">
+          <div className="text-[14px] font-bold">Rendez-vous à venir</div>
+          <div className="mt-2 space-y-1">
+            {rdv.length === 0 && <div className="py-1 text-[13px] text-faint">Aucun rendez-vous planifié.</div>}
+            {rdv.map((p) => (
+              <button key={p.id} onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left hover:bg-mist">
+                <span className="w-14 shrink-0 text-[12.5px] font-semibold text-[#7c3aed]">{fmtDate(p.nextAction!.date).replace(' 2026', '')}</span>
+                <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{p.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        {auto && (
+          <label className="flex cursor-pointer items-start gap-3 rounded-[20px] bg-mist p-4 text-[12.5px] text-body">
+            <input type="checkbox" checked={auto.enabled} onChange={() => toggleWorkflow(auto.id)} className="mt-0.5 h-4 w-4 accent-[#7c3aed]" />
+            <span>
+              <b className="text-ink">Relance automatique</b> : un prospect sans nouvelles depuis 14 jours repasse dans « À réactiver » avec une tâche pour son responsable.
+            </span>
+          </label>
+        )}
+      </aside>
     </div>
   )
 }
 
-function Bucket({ icon, title, items, onOpen, empty, tone }: { icon: ReactNode; title: string; items: Prospect[]; onOpen: (id: string) => void; empty: string; tone?: 'warn' }) {
+const ACTION_LABEL = { appel: 'Appeler', rdv: 'Rendez-vous', relance: 'Relancer', proposition: 'Envoyer la proposition' } as const
+
+function Group({ title, items, onOpen, tone }: { title: string; items: Prospect[]; onOpen: (id: string) => void; tone?: 'crit' | 'warn' }) {
   const team = useStore((s) => s.team)
+  const update = useStore((s) => s.updateProspect)
+  const toast = useStore((s) => s.toast)
+  if (items.length === 0) return null
+  const done = (p: Prospect) => {
+    const k = p.nextAction?.kind
+    update(p.id, { nextAction: undefined }, { kind: k === 'rdv' ? 'rdv' : k === 'proposition' ? 'proposition' : 'appel', text: `${p.nextAction?.label ?? 'Contact'} : fait` })
+    toast({ title: 'C’est noté', description: 'Planifiez maintenant la prochaine étape' })
+    onOpen(p.id)
+  }
   return (
-    <div className="card p-5">
-      <div className={cn('flex items-center gap-2 text-[14.5px] font-bold', tone === 'warn' && 'text-warn')}>
-        {icon} {title}
+    <section>
+      <div className={cn('mb-2 px-1 text-[13px] font-bold', tone === 'crit' ? 'text-crit' : tone === 'warn' ? 'text-warn' : 'text-ink')}>
+        {title} <span className="font-medium text-faint">· {items.length}</span>
       </div>
-      <div className="mt-3 space-y-1.5">
-        {items.length === 0 && <div className="py-2 text-[13px] text-faint">{empty}</div>}
+      <div className="card divide-y divide-line">
         {items.map((p) => {
           const who = team.find((m) => m.id === p.assigneeId)
           return (
-            <button key={p.id} onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left hover:bg-mist">
-              <Avatar name={p.name} hue={(p.id.charCodeAt(2) * 47) % 360} size={34} square={p.kind === 'societe'} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-semibold">{p.name}</span>
-                <span className="block truncate text-[12px] text-muted">{p.nextAction ? `${p.nextAction.label} · ${fmtDate(p.nextAction.date)}` : `Dernier contact ${fmtDate(p.lastContact)}`}</span>
+            <div key={p.id} className="flex items-center gap-4 px-5 py-3.5">
+              <button onClick={() => onOpen(p.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                <Avatar name={p.name} hue={(p.id.charCodeAt(2) * 47) % 360} size={38} square={p.kind === 'societe'} />
+                <span className="min-w-0">
+                  <span className="block truncate text-[14.5px] font-semibold">{p.name}</span>
+                  <span className="block truncate text-[12.5px] text-muted">
+                    {p.nextAction ? `${ACTION_LABEL[p.nextAction.kind]} · ${p.nextAction.label} · ${fmtDate(p.nextAction.date).replace(' 2026', '')}` : `Dernier contact le ${fmtDate(p.lastContact)}`}
+                  </span>
+                </span>
+              </button>
+              <span className="hidden text-right md:block">
+                <span className="block text-[12px] text-faint">{stageOf(p.stage).label}</span>
+                <span className="num block text-[13px] font-semibold text-[#7c3aed]">{eur(potentialFees(p))} / an</span>
               </span>
-              {who && <Avatar name={who.name} hue={who.hue} size={22} />}
-            </button>
+              {who && <Avatar name={who.name} hue={who.hue} size={26} />}
+              {p.nextAction ? (
+                <Button size="sm" icon={<Check size={14} />} onClick={() => done(p)}>
+                  Fait
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => onOpen(p.id)}>
+                  Planifier
+                </Button>
+              )}
+            </div>
           )
         })}
       </div>
+    </section>
+  )
+}
+
+// ── Mandats gagnés : ce que Growth a apporté au portefeuille ──────
+function Won({ onOpen }: { onOpen: (id: string) => void }) {
+  const nav = useNavigate()
+  const prospects = useStore((s) => s.prospects)
+  const won = prospects.filter((p) => p.stage === 'signe')
+  const lost = prospects.filter((p) => p.stage === 'perdu')
+  const lots = won.reduce((a, p) => a + p.lots, 0)
+  const fees = won.reduce((a, p) => a + potentialFees(p), 0)
+  const closed = won.length + lost.length
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="card p-5">
+          <div className="text-[13px] text-muted">Lots ajoutés au portefeuille</div>
+          <div className="num mt-1 text-[26px] font-bold">{lots}</div>
+        </div>
+        <div className="card p-5">
+          <div className="text-[13px] text-muted">Honoraires annuels estimés</div>
+          <div className="num mt-1 text-[26px] font-bold text-[#7c3aed]">{eur(fees)}</div>
+        </div>
+        <div className="card p-5">
+          <div className="text-[13px] text-muted">Taux de transformation</div>
+          <div className="num mt-1 text-[26px] font-bold">{closed ? Math.round((won.length / closed) * 100) : 0} %</div>
+          <div className="text-[12px] text-muted">
+            {won.length} gagné{won.length > 1 ? 's' : ''} · {lost.length} perdu{lost.length > 1 ? 's' : ''}
+          </div>
+        </div>
+      </div>
+      <div className="card divide-y divide-line">
+        {won.length === 0 && <div className="px-5 py-6 text-[14px] text-muted">Aucun mandat signé pour l’instant.</div>}
+        {won.map((p) => (
+          <div key={p.id} className="flex items-center gap-4 px-5 py-4">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14.5px] font-semibold">{p.name}</span>
+              <span className="block text-[12.5px] text-muted">
+                Signé le {fmtDate(p.lastContact)} · {p.lots} lot{p.lots > 1 ? 's' : ''} · {eur(potentialFees(p))} / an
+              </span>
+            </span>
+            {p.convertedOwnerId ? (
+              <Button size="sm" iconRight={<ArrowRight size={14} />} onClick={() => nav(`/proprietaires/${p.convertedOwnerId}`)}>
+                Dans votre gestion
+              </Button>
+            ) : (
+              <Button size="sm" variant="brand" icon={<Building2 size={14} />} onClick={() => onOpen(p.id)}>
+                Créer le dossier de gestion
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+      {lost.length > 0 && (
+        <div>
+          <div className="mb-2 px-1 text-[13px] font-bold text-muted">Perdus</div>
+          <div className="card divide-y divide-line">
+            {lost.map((p) => (
+              <button key={p.id} onClick={() => onOpen(p.id)} className="flex w-full items-center justify-between px-5 py-3 text-left text-[13.5px] hover:bg-mist/50">
+                <span className="font-semibold">{p.name}</span>
+                <span className="text-muted">{p.lostReason ?? 'Raison non renseignée'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
