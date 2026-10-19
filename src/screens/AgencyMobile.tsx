@@ -9,7 +9,7 @@ import { dueOf, paidOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth, pct, todayLong } from '../lib/format'
 import { useMetrics } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
-import { useMe, usePerm, useStore } from '../store/store'
+import { useCan, useMe, usePerm, useStore } from '../store/store'
 import { Avatar, Button, Spinner, Status, Symbol, Wordmark, cn, type Tone } from '../ui/kit'
 import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
@@ -182,6 +182,14 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
   const lots = useStore((s) => s.lots)
   const buildings = useStore((s) => s.buildings)
   const alerts = useAlerts().filter((a) => (a.personId ? canMsg : true))
+  const tasks = useStore((s) => s.tasks)
+  const toggleTask = useStore((s) => s.toggleTask)
+  const prospects = useStore((s) => s.prospects)
+  const updateProspect = useStore((s) => s.updateProspect)
+  const toast = useStore((s) => s.toast)
+  const canGrowth = useCan('growth_crm')
+  const myTasks = tasks.filter((t) => !t.done && t.assigneeId === me.id)
+  const followUps = canGrowth ? prospects.filter((p) => p.assigneeId === me.id && p.stage !== 'signe' && p.stage !== 'perdu' && p.nextAction && p.nextAction.date <= '2026-10-21').slice(0, 3) : []
   const place = (id?: string) => {
     const l = lots.find((x) => x.id === id)
     return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
@@ -239,6 +247,50 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
             </button>
           ))}
       </div>
+
+      {myTasks.length > 0 && (
+        <>
+          <div className="mt-7 mb-2 flex items-center justify-between">
+            <span className="text-[16px] font-bold">Mes tâches</span>
+            <span className="text-[12.5px] text-muted">{myTasks.length}</span>
+          </div>
+          <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
+            {myTasks.slice(0, 4).map((t) => (
+              <button key={t.id} onClick={() => toggleTask(t.id)} className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left last:border-0">
+                <span className="h-5 w-5 shrink-0 rounded-full border-2 border-line-strong" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13.5px] font-semibold">{t.title}</span>
+                  <span className={cn('block text-[11.5px]', t.due < TODAY ? 'font-semibold text-crit' : 'text-muted')}>{t.due < TODAY ? 'En retard · ' : ''}{fmtDate(t.due)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {followUps.length > 0 && (
+        <>
+          <div className="mt-7 mb-2 flex items-center justify-between">
+            <span className="text-[16px] font-bold">Relances commerciales</span>
+            <span className="text-[12.5px] text-[#7c3aed]">Growth</span>
+          </div>
+          <div className="space-y-2">
+            {followUps.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 rounded-[20px] bg-white px-4 py-3 shadow-[var(--shadow-card)]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f3efff] text-[#7c3aed]">
+                  <Phone size={15} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-semibold">{p.name}</span>
+                  <span className="block truncate text-[12px] text-muted">{p.nextAction?.label ?? 'À relancer'} · {p.lots} lot{p.lots > 1 ? 's' : ''}</span>
+                </span>
+                <button onClick={() => (updateProspect(p.id, { nextAction: undefined }, { kind: 'appel', text: 'Relance faite depuis le téléphone' }), toast({ title: 'Relance notée', description: p.name }))} className="text-[12.5px] font-semibold text-brand">
+                  Fait
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="mt-7 mb-2 flex items-center justify-between">
         <span className="text-[16px] font-bold">À traiter</span>

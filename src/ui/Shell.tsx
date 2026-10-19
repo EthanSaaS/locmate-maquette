@@ -84,6 +84,7 @@ const MODES = [
   { to: '/', label: 'Carte', match: (p: string) => p === '/' || ['/biens', '/immeubles', '/interventions', '/relocation', '/conformite'].some((x) => p.startsWith(x)) },
   { to: '/argent', label: 'Argent', match: (p: string) => p.startsWith('/argent') || p.startsWith('/proprietaires') },
   { to: '/messages', label: 'Messages', match: (p: string) => p.startsWith('/messages') },
+  { to: '/growth', label: 'Growth', match: (p: string) => p.startsWith('/growth') || p.startsWith('/pilotage') },
 ]
 
 export function Shell() {
@@ -101,7 +102,8 @@ export function Shell() {
   const canMoney = usePerm('argent')
   const canManage = usePerm('equipe')
   const canMsg = usePerm('messages')
-  const modes = MODES.filter((m) => (m.to !== '/argent' || canMoney) && (m.to !== '/messages' || canMsg))
+  const canGrowthNav = useCan('growth_crm')
+  const modes = MODES.filter((m) => (m.to !== '/argent' || canMoney) && (m.to !== '/messages' || canMsg) && (m.to !== '/growth' || canGrowthNav))
   const plan = useStore((s) => s.agency.plan)
   const setPlan = useStore((s) => s.setPlan)
   const canLease = useCan('lease_generation')
