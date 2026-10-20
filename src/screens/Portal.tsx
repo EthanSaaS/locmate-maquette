@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, Bell, Check, ChevronDown, Download, FileText, Home, PieChart, Wrench } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { NotifBell } from '../ui/PhoneNotifs'
 import { useNavigate, useParams } from 'react-router-dom'
-import { PERIOD } from '../data/seed'
+import { PERIOD, TODAY } from '../data/seed'
 import { ownerStatement, r2 } from '../lib/finance'
 import { capitalize, eur, fmtDate, monthLabel } from '../lib/format'
 import { useStatementInput } from '../lib/selectors'
@@ -44,7 +45,7 @@ export default function Portal() {
           <div className="pointer-events-none absolute -inset-10 hidden rounded-full bg-sky/20 blur-3xl md:block" />
           <div className="relative overflow-hidden bg-mist md:h-[820px] md:rounded-[56px] md:border-[10px] md:border-white md:shadow-[0_40px_100px_-30px_rgba(10,79,224,0.45),0_0_0_1px_rgba(11,21,48,0.06)]">
             <div className="absolute top-3 left-1/2 z-30 hidden h-[28px] w-[104px] -translate-x-1/2 rounded-full bg-navy md:block" />
-            <App ownerId={owner.id} key={owner.id} />
+            <OwnerPhone ownerId={owner.id} key={owner.id} />
           </div>
         </div>
       </div>
@@ -52,8 +53,11 @@ export default function Portal() {
   )
 }
 
-function App({ ownerId }: { ownerId: string }) {
+export function OwnerPhone({ ownerId, go }: { ownerId: string; go?: { tab?: string; k: number } }) {
   const [tab, setTab] = useState<Tab>('accueil')
+  useEffect(() => {
+    if (go?.tab) setTab(go.tab as Tab)
+  }, [go?.k]) // eslint-disable-line react-hooks/exhaustive-deps
   const owner = useStore((s) => s.owners.find((o) => o.id === ownerId))!
   return (
     <div className="flex h-full min-h-[100dvh] flex-col md:min-h-0">
@@ -63,10 +67,7 @@ function App({ ownerId }: { ownerId: string }) {
           <Wordmark className="text-[16px]" />
         </span>
         <span className="flex items-center gap-2">
-          <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm">
-            <Bell size={15} />
-            <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-brand" />
-          </span>
+          <NotifBell role="proprietaire" to={ownerId} onOpen={(n) => n.tab && setTab(n.tab as Tab)} />
           <Avatar name={owner.name} hue={owner.hue} size={36} square={owner.kind === 'societe'} />
         </span>
       </div>
@@ -119,6 +120,7 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
   const first = owner.kind === 'societe' ? owner.representative?.split(' ')[0] : owner.firstName
   const tickets = useStore((s) => s.tickets)
   const updateTicket = useStore((s) => s.updateTicket)
+  const notify = useStore((s) => s.notify)
   const toast = useStore((s) => s.toast)
   const approvals = tickets.filter((t) => t.approval?.status === 'demandee' && ol.some((l) => l.id === t.lotId))
   const pending = tickets.find((t) => t.stage !== 'termine' && !approvals.includes(t) && ol.some((l) => l.id === t.lotId))
@@ -127,7 +129,9 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
   const [comment, setComment] = useState('')
   const answer = (id: string, ok: boolean) => {
     const t = tickets.find((x) => x.id === id)!
-    updateTicket(id, { approval: { ...t.approval!, status: ok ? 'acceptee' : 'refusee', answeredAt: '2026-10-19', comment: ok ? undefined : comment.trim() || undefined }, stage: ok ? 'en_cours' : 'devis' }, ok ? 'Devis validé par le propriétaire depuis son espace' : `Devis refusé par le propriétaire${comment.trim() ? ` : « ${comment.trim()} »` : ''}`)
+    const q = t.quotes?.[t.chosen ?? 0]
+    updateTicket(id, { approval: { ...t.approval!, status: ok ? 'acceptee' : 'refusee', answeredAt: TODAY, comment: ok ? undefined : comment.trim() || undefined }, quotes: t.quotes?.map((x, i) => (i === (t.chosen ?? 0) ? { ...x, status: ok ? 'valide' : 'refuse' } : x)) }, ok ? 'Devis validé par le propriétaire depuis son espace' : `Devis refusé par le propriétaire${comment.trim() ? ` : « ${comment.trim()} »` : ''}`)
+    notify({ role: 'agence', title: ok ? 'Devis validé par le propriétaire' : 'Devis refusé par le propriétaire', body: `${owner.name} · ${q?.supplier ?? ''} ${q ? `${q.amount.toLocaleString('fr-FR')} €` : ''} · ${t.title}`, link: `/interventions?id=${id}`, tab: 'accueil', ticketId: id })
     logAutomation(`Réponse du propriétaire (${ok ? 'devis validé' : 'devis refusé'}) : alerte au gestionnaire`)
     toast({ title: ok ? 'Devis validé' : 'Devis refusé', description: 'Votre agence est prévenue dans LocMate' })
     setRefusing(null)

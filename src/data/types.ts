@@ -17,7 +17,7 @@ export interface RegimeCheck {
   by?: string
   at?: string
 }
-export type LotStatus = 'loue' | 'vacant' | 'preavis' | 'travaux' | 'signature'
+export type LotStatus = 'loue' | 'vacant' | 'preavis' | 'travaux' | 'signature' | 'preparation'
 export type LotType = 'Studio' | '2 pièces' | '3 pièces' | '4 pièces' | '5 pièces' | 'Penthouse' | 'Bureau' | 'Parking'
 
 // ── Fiscalité (TVA monégasque) ─────────────────────────────────────
@@ -50,6 +50,8 @@ export interface Building {
   regime: Regime
   syndic: string
   hue: number
+  /** Consignes d'accès : transmises seulement aux intervenants autorisés, au cas par cas. */
+  access?: { digicode?: string; notes?: string }
 }
 
 export interface Lot {
@@ -74,6 +76,8 @@ export interface Lot {
   vacantSince?: string
   usage?: LotUsage
   vat?: VatConfig
+  /** Caractéristiques collectées pendant une visite (LocMate Visite). */
+  details?: { bathrooms?: number; bedrooms?: number; kitchen?: string; furnished?: boolean; condition?: string; equipments?: string[]; deposit?: number; availability?: string; notes?: string; visitId?: string; photos?: number }
 }
 
 export interface Owner {
@@ -233,6 +237,8 @@ export type DocKind =
   | 'Devis'
   | 'Facture'
   | 'Avis d’échéance'
+  | 'Fiche de visite'
+  | 'Photos'
 
 export interface Doc {
   id: string

@@ -25,13 +25,13 @@ export const PLANS: Record<PlanId, { label: string; price: number; promise: stri
     label: 'Automate',
     price: 599,
     promise: 'Automatisez votre gestion. Libérez votre quotidien.',
-    highlights: ['Tout Essential', 'Génération assistée des baux', 'Portails et application mobile locataires et propriétaires', 'Incidents, messagerie et pièces jointes', 'Relances, notifications et suivi des impayés'],
+    highlights: ['Tout Essential', 'Incidents structurés : prestataires, devis, factures, fiche d’intervention', 'Visites & création de biens depuis le téléphone', 'Génération assistée des baux et propositions', 'Applications agence, locataire et propriétaire avec notifications'],
   },
   performance: {
     label: 'Performance',
     price: 899,
     promise: 'Développez votre portefeuille. Pas votre charge de travail.',
-    highlights: ['Tout Automate', 'LocMate Growth : prospects, propositions, mandats', 'LocMate Visite : la visite sur téléphone, sans ressaisie', 'Équipe : portefeuilles, tâches, responsabilités', 'Application professionnelle Growth et Visite'],
+    highlights: ['Tout Automate', 'LocMate Growth : prospects, propositions, mandats', 'Visites rattachées au CRM et au pipeline', 'Équipe : portefeuilles, tâches, responsabilités', 'Workflows prédéfinis'],
   },
 }
 export const ENTERPRISE = { label: 'Enterprise', note: 'Marque blanche, portail à vos couleurs, accompagnement dédié : sur devis' }
@@ -73,7 +73,7 @@ export const FEATURES: Record<FeatureKey, { label: string; plan: PlanId; roles: 
   // L'agence garde l'usage mobile de ses fonctions dès Automate ; Growth et Visite s'y ajoutent en Performance
   mobile_agency: { label: 'Application mobile agence (incidents, messages, argent)', plan: 'automate', roles: ALL },
   mobile_clients: { label: 'Application mobile locataires et propriétaires', plan: 'automate', roles: ALL },
-  visit: { label: 'LocMate Visite : visite sur téléphone, fiche et proposition', plan: 'performance', roles: ['admin', 'gestionnaire'] },
+  visit: { label: 'Visites & création de biens depuis le téléphone', plan: 'automate', roles: ['admin', 'gestionnaire'] },
 }
 
 export type Denial = null | { reason: 'plan'; needed: PlanId } | { reason: 'role' }

@@ -130,6 +130,8 @@ export const buildings: Building[] = bseeds.map(([slug, name, address, quartier,
   syndic: syndics[i % syndics.length],
   hue: (i * 47) % 360,
 }))
+// Consignes d'accès de démonstration (jamais affichées aux locataires ni aux propriétaires)
+Object.assign(buildings.find((b) => b.id === 'b-helios')!, { access: { digicode: '4821B', notes: 'Gardien présent de 8 h à 12 h · loge au rez-de-chaussée' } })
 
 const pricePerM2: Record<Quartier, number> = {
   'Monte-Carlo': 94,

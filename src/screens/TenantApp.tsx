@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Paperclip, MessageCircle, Send, ArrowLeft, Bell, Camera, Check, ChevronRight, Download, Droplets, FileText, Flame, HelpCircle, Home, KeyRound, ListChecks, Microwave, ShieldCheck, Sparkles, Upload, Wrench, X, Zap } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { NotifBell } from '../ui/PhoneNotifs'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { Ticket } from '../data/extra'
 import { PERIOD, TODAY } from '../data/seed'
@@ -60,7 +61,7 @@ export default function TenantApp() {
           <div className="pointer-events-none absolute -inset-10 hidden rounded-full bg-sky/20 blur-3xl md:block" />
           <div className="relative overflow-hidden bg-mist md:h-[820px] md:rounded-[56px] md:border-[10px] md:border-white md:shadow-[0_40px_100px_-30px_rgba(10,79,224,0.45),0_0_0_1px_rgba(11,21,48,0.06)]">
             <div className="absolute top-3 left-1/2 z-40 hidden h-[28px] w-[104px] -translate-x-1/2 rounded-full bg-navy md:block" />
-            <Phone key={tenant.id} tenantId={tenant.id} lotId={tenant.lotId!} />
+            <TenantPhone key={tenant.id} tenantId={tenant.id} lotId={tenant.lotId!} />
           </div>
         </div>
       </div>
@@ -69,8 +70,11 @@ export default function TenantApp() {
   )
 }
 
-function Phone({ tenantId, lotId }: { tenantId: string; lotId: string }) {
+export function TenantPhone({ tenantId, lotId, go }: { tenantId: string; lotId: string; go?: { tab?: string; k: number } }) {
   const [tab, setTab] = useState<Tab>('accueil')
+  useEffect(() => {
+    if (go?.tab) setTab(go.tab as Tab)
+  }, [go?.k]) // eslint-disable-line react-hooks/exhaustive-deps
   const [report, setReport] = useState(false)
   const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
   return (
@@ -81,9 +85,7 @@ function Phone({ tenantId, lotId }: { tenantId: string; lotId: string }) {
           <Wordmark className="text-[16px]" />
         </span>
         <span className="flex items-center gap-2">
-          <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm">
-            <Bell size={15} />
-          </span>
+          <NotifBell role="locataire" to={tenantId} onOpen={(n) => n.tab && setTab(n.tab as Tab)} />
           <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={36} />
         </span>
       </div>
@@ -204,7 +206,17 @@ function HomeTab({ tenantId, lotId, onReport, onTab }: { tenantId: string; lotId
 function Requests({ lotId, onReport }: { lotId: string; onReport: () => void }) {
   const allTickets = useStore((s) => s.tickets)
   const tickets = allTickets.filter((x) => x.lotId === lotId)
-  const order: Ticket['stage'][] = ['nouveau', 'pris', 'devis', 'en_cours', 'termine']
+  const providers = useStore((s) => s.providers)
+  const updateTicket = useStore((s) => s.updateTicket)
+  const notify = useStore((s) => s.notify)
+  const toast = useStore((s) => s.toast)
+  // Le locataire voit un parcours simplifié, sans montants ni notes internes.
+  const step: Record<Ticket['stage'], number> = { nouveau: 0, qualifier: 1, pris: 1, devis: 2, validation: 2, programme: 3, en_cours: 3, resolu: 4, termine: 4 }
+  const confirm = (x: Ticket, ok: boolean) => {
+    updateTicket(x.id, {}, ok ? 'Le locataire confirme que tout est réglé' : 'Le locataire signale que le problème persiste')
+    notify({ role: 'agence', title: ok ? 'Intervention confirmée par le locataire' : 'Le problème persiste', body: x.title, link: `/interventions?id=${x.id}`, tab: 'accueil', ticketId: x.id })
+    toast({ title: ok ? 'Merci pour votre retour' : 'Votre agence est prévenue' })
+  }
   return (
     <div className="pt-4">
       <div className="mb-5 flex items-center justify-between">
@@ -216,7 +228,10 @@ function Requests({ lotId, onReport }: { lotId: string; onReport: () => void }) 
       {tickets.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[14px] text-muted">Aucune demande pour le moment.</div>}
       <div className="space-y-3">
         {tickets.map((x) => {
-          const idx = order.indexOf(x.stage)
+          const idx = step[x.stage]
+          const iv = x.intervention
+          const pv = providers.find((p) => p.id === iv?.providerId)
+          const answered = x.log.some((l) => l.label.startsWith('Le locataire confirme') || l.label.startsWith('Le locataire signale que'))
           return (
             <div key={x.id} className="rounded-[22px] bg-white p-5 shadow-[var(--shadow-card)]">
               <div className="flex items-start justify-between gap-2">
@@ -224,15 +239,24 @@ function Requests({ lotId, onReport }: { lotId: string; onReport: () => void }) 
                 <span className="text-[11.5px] text-faint">{fmtDayMonth(x.reported)}</span>
               </div>
               <div className="mt-4 flex gap-1">
-                {order.map((st, i) => (
-                  <div key={st} className={cn('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className={cn('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
                 ))}
               </div>
-              <div className="mt-2 text-[13px] font-semibold text-brand">
-                {stageLabel[x.stage]}
-                {x.stage === 'en_cours' && x.slot ? ` · ${fmtDate(x.slot.slice(0, 10))}` : ''}
-              </div>
-              <div className="mt-1 text-[12.5px] text-muted">{x.log[x.log.length - 1]?.label}</div>
+              <div className="mt-2 text-[13px] font-semibold text-brand">{stageLabel[x.stage]}</div>
+              {(x.stage === 'programme' || x.stage === 'en_cours') && iv && (
+                <div className="mt-2 rounded-2xl bg-frost/60 px-3.5 py-2.5 text-[13px] text-ink">
+                  <b>{fmtDate(iv.date, 'long')}</b> à {iv.time.replace(':', ' h ')}
+                  {pv && <div className="text-[12.5px] text-muted">{pv.company}{iv.technician ? ` · ${iv.technician}` : ''}</div>}
+                </div>
+              )}
+              {x.stage === 'resolu' && !answered && (
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button onClick={() => confirm(x, true)} className="h-10 rounded-xl bg-ok-bg text-[13px] font-semibold text-ok">Tout est réglé</button>
+                  <button onClick={() => confirm(x, false)} className="h-10 rounded-xl bg-mist text-[13px] font-semibold">Le problème persiste</button>
+                </div>
+              )}
+              {idx < 3 && <div className="mt-1 text-[12.5px] text-muted">{idx === 0 ? 'Votre agence a bien reçu votre demande.' : 'Votre agence organise l’intervention. Vous serez prévenu du rendez-vous.'}</div>}
             </div>
           )
         })}

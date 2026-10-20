@@ -74,7 +74,7 @@ export default function MapHome() {
   /** Couleur d'un lot selon le calque actif. */
   const lotTone = (l: Lot): { tone: Tone | 'faint'; hint: string } => {
     if (layer === 'occupation') {
-      const t = { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand' } as const
+      const t = { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand', preparation: 'warn' } as const
       return { tone: t[l.status], hint: lotStatusMeta[l.status].label }
     }
     if (layer === 'loyers') {

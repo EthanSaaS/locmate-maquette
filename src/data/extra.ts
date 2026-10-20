@@ -43,21 +43,49 @@ export const candidates: Candidate[] = [
 ]
 
 // ── Interventions ─────────────────────────────────────────────────
-export type TicketStage = 'nouveau' | 'pris' | 'devis' | 'validation' | 'en_cours' | 'termine'
+export type TicketStage = 'nouveau' | 'qualifier' | 'pris' | 'devis' | 'validation' | 'programme' | 'en_cours' | 'resolu' | 'termine'
+/** Parcours de référence ; un incident simple peut sauter des étapes. */
+export const STAGE_ORDER: TicketStage[] = ['nouveau', 'qualifier', 'pris', 'devis', 'validation', 'programme', 'en_cours', 'resolu', 'termine']
 /** Libellés d'un même statut, selon qui le lit : une seule source pour les trois espaces. */
 export const TICKET_STAGE: Record<TicketStage, { agency: string; tenant: string; owner: string }> = {
   nouveau: { agency: 'Signalé', tenant: 'Envoyée à votre agence', owner: 'Signalé par le locataire' },
-  pris: { agency: 'Pris en charge', tenant: 'Prise en charge par votre agence', owner: 'Pris en charge par votre agence' },
-  devis: { agency: 'En attente de devis', tenant: 'Devis en cours', owner: 'Devis demandés par votre agence' },
-  validation: { agency: 'En attente de validation', tenant: 'Devis en cours de validation', owner: 'Votre validation est attendue' },
-  en_cours: { agency: 'Intervention planifiée', tenant: 'Intervention planifiée', owner: 'Intervention planifiée' },
-  termine: { agency: 'Résolu', tenant: 'Résolue', owner: 'Résolu' },
+  qualifier: { agency: 'À qualifier', tenant: 'Prise en charge par votre agence', owner: 'Pris en charge par votre agence' },
+  pris: { agency: 'Intervention à organiser', tenant: 'Prise en charge par votre agence', owner: 'Pris en charge par votre agence' },
+  devis: { agency: 'Devis en attente', tenant: 'Devis en cours', owner: 'Devis demandés par votre agence' },
+  validation: { agency: 'Validation nécessaire', tenant: 'Devis en cours de validation', owner: 'Votre validation est attendue' },
+  programme: { agency: 'Intervention programmée', tenant: 'Intervention programmée', owner: 'Intervention programmée' },
+  en_cours: { agency: 'En cours', tenant: 'Intervention en cours', owner: 'Intervention en cours' },
+  resolu: { agency: 'Résolu', tenant: 'Résolue', owner: 'Résolu' },
+  termine: { agency: 'Clôturé', tenant: 'Clôturée', owner: 'Clôturé' },
+}
+export interface Provider {
+  id: string
+  company: string
+  trade: string
+  contact: string
+  phone: string
+  email: string
 }
 export interface Quote {
   supplier: string
   amount: number
   delay: string
   file?: string
+  providerId?: string
+  date?: string
+  status?: 'recu' | 'valide' | 'refuse'
+  notes?: string
+}
+export interface Intervention {
+  providerId?: string
+  technician?: string
+  date: string
+  time: string
+  onSite?: string
+  instructions?: string
+  /** L'agence choisit explicitement de transmettre le code d'accès. */
+  shareAccess?: boolean
+  postponed?: number
 }
 export interface Approval {
   status: 'demandee' | 'acceptee' | 'refusee'
@@ -69,7 +97,7 @@ export interface Ticket {
   id: string
   lotId: string
   title: string
-  category: 'Plomberie' | 'Chauffage' | 'Électricité' | 'Serrurerie' | 'Menuiserie' | 'Électroménager'
+  category: 'Plomberie' | 'Chauffage' | 'Climatisation' | 'Électricité' | 'Serrurerie' | 'Menuiserie' | 'Électroménager' | 'Autre'
   urgency: 'urgent' | 'normal'
   stage: TicketStage
   reportedBy: string
@@ -86,27 +114,48 @@ export interface Ticket {
   photos?: number
   /** Collaborateur responsable du traitement. */
   assigneeId?: string
+  intervention?: Intervention
+  invoice?: { amount: number; date: string; file?: string; providerId?: string; payer?: 'proprietaire' | 'recuperable' | 'agence' }
+  files?: { name: string; kind: 'photo' | 'devis' | 'facture' | 'autre'; date: string }[]
+  resolution?: string
 }
+
+export const providers: Provider[] = [
+  { id: 'pv1', company: 'Plomberie Démo SARL', trade: 'Plomberie', contact: 'Marco Bellini', phone: '+377 6 40 11 22 33', email: 'interventions@plomberie-demo.mc' },
+  { id: 'pv2', company: 'Chauffage Riviera Démo', trade: 'Chauffage', contact: 'Paul Andreani', phone: '+377 6 40 22 33 44', email: 'sav@chauffage-riviera.demo' },
+  { id: 'pv3', company: 'Élec Monaco Démo', trade: 'Électricité', contact: 'Sami Haddad', phone: '+377 6 40 33 44 55', email: 'contact@elec-monaco.demo' },
+  { id: 'pv4', company: 'Serrurerie Azur Démo', trade: 'Serrurerie', contact: 'Luc Ferraro', phone: '+377 6 40 44 55 66', email: 'atelier@serrurerie-azur.demo' },
+  { id: 'pv5', company: 'Clim Côte d’Azur Démo', trade: 'Climatisation', contact: 'Nina Rossi', phone: '+377 6 40 55 66 77', email: 'rdv@clim-cotedazur.demo' },
+  { id: 'pv6', company: 'Thermique Démo', trade: 'Chauffage', contact: 'Hervé Costa', phone: '+377 6 40 66 77 88', email: 'devis@thermique.demo' },
+]
 
 export const tickets: Ticket[] = [
   {
-    id: 'i1', lotId: 'helios-6B', title: 'Infiltration au plafond de la salle de bains', category: 'Plomberie', urgency: 'urgent', stage: 'en_cours', reportedBy: 'Locataire', reported: '2026-10-09',
-    description: 'Tache d’humidité qui s’étend, provenant probablement de l’appartement du dessus.', slot: '2026-10-16 09:00', quotes: [{ supplier: 'Plomberie Démo SARL', amount: 380, delay: '48 h' }], chosen: 0,
+    id: 'i0', lotId: 'helios-5B', title: 'Fuite sous l’évier de la cuisine', category: 'Plomberie', urgency: 'urgent', stage: 'termine', reportedBy: 'Locataire', reported: '2026-03-11',
+    description: 'Eau sous le meuble de l’évier, joint du siphon abîmé.', cost: 380, quotes: [{ supplier: 'Plomberie Démo SARL', providerId: 'pv1', amount: 380, delay: '48 h', status: 'valide', date: '2026-03-11' }], chosen: 0,
+    invoice: { amount: 380, date: '2026-03-14', file: 'facture_plomberie_demo_0314.pdf', providerId: 'pv1', payer: 'proprietaire' }, resolution: 'Siphon et joints remplacés, raccord du lave-vaisselle resserré.',
+    intervention: { providerId: 'pv1', technician: 'Marco Bellini', date: '2026-03-13', time: '09:00' },
+    files: [{ name: 'photo_evier.jpg', kind: 'photo', date: '2026-03-11' }, { name: 'devis_plomberie_demo.pdf', kind: 'devis', date: '2026-03-11' }, { name: 'facture_plomberie_demo_0314.pdf', kind: 'facture', date: '2026-03-14' }],
+    log: [{ date: '2026-03-11', label: 'Signalé par la locataire depuis son espace' }, { date: '2026-03-11', label: 'Devis Plomberie Démo SARL · 380 €' }, { date: '2026-03-13', label: 'Intervention réalisée par Marco Bellini' }, { date: '2026-03-14', label: 'Facture enregistrée · 380 € au propriétaire' }, { date: '2026-03-15', label: 'Clôturé' }],
+  },
+  {
+    id: 'i1', lotId: 'helios-6B', title: 'Infiltration au plafond de la salle de bains', category: 'Plomberie', urgency: 'urgent', stage: 'programme', reportedBy: 'Locataire', reported: '2026-10-09',
+    description: 'Tache d’humidité qui s’étend, provenant probablement de l’appartement du dessus.', slot: '2026-10-16 09:00', quotes: [{ supplier: 'Plomberie Démo SARL', providerId: 'pv1', amount: 380, delay: '48 h', status: 'valide' }], chosen: 0, intervention: { providerId: 'pv1', technician: 'Marco Bellini', date: '2026-10-16', time: '09:00', onSite: 'Locataire présente' },
     log: [{ date: '2026-10-09', label: 'Signalé par le locataire via son espace' }, { date: '2026-10-09', label: 'Pris en compte, plombier contacté par téléphone' }, { date: '2026-10-10', label: 'Intervention prévue le 16 octobre' }],
   },
   {
     id: 'i2', lotId: 'aurore-1A', title: 'Chaudière en panne', category: 'Chauffage', urgency: 'urgent', stage: 'devis', reportedBy: 'Locataire', reported: '2026-10-06',
     description: 'Plus d’eau chaude ni de chauffage. Chauffage d’appoint fourni en attendant.',
     quotes: [
-      { supplier: 'Thermique Démo', amount: 6200, delay: '5 jours' },
-      { supplier: 'Chauffage Riviera Démo', amount: 5980, delay: '3 jours' },
+      { supplier: 'Thermique Démo', providerId: 'pv6', amount: 6200, delay: '5 jours', status: 'recu', date: '2026-10-08', file: 'devis_thermique.pdf' },
+      { supplier: 'Chauffage Riviera Démo', providerId: 'pv2', amount: 5980, delay: '3 jours', status: 'recu', date: '2026-10-09', file: 'devis_chauffage_riviera.pdf' },
       { supplier: 'Énergie Services Démo', amount: 6850, delay: '7 jours' },
     ],
     chosen: 1,
     log: [{ date: '2026-10-06', label: 'Signalé par le locataire' }, { date: '2026-10-07', label: 'Diagnostic du technicien' }, { date: '2026-10-09', label: '3 devis reçus et saisis par Marco Aliprandi' }, { date: '2026-10-10', label: 'Devis transmis au propriétaire par e-mail' }],
   },
   {
-    id: 'i3', lotId: 'charles-1B', title: 'Volet roulant bloqué', category: 'Menuiserie', urgency: 'normal', stage: 'pris', reportedBy: 'Locataire', reported: '2026-10-12',
+    id: 'i3', lotId: 'charles-1B', title: 'Volet roulant bloqué', category: 'Menuiserie', urgency: 'normal', stage: 'qualifier', reportedBy: 'Locataire', reported: '2026-10-12',
     description: 'Le volet du séjour ne remonte plus.', log: [{ date: '2026-10-12', label: 'Signalé par le locataire' }, { date: '2026-10-13', label: 'Pris en compte par Marco Aliprandi' }],
   },
   {
@@ -182,4 +231,27 @@ export const feesHistory = [
   { m: 'juil.', v: 32890 },
   { m: 'août', v: 33120 },
   { m: 'sept.', v: 33560 },
+]
+
+/** Notification de démonstration, liée à un événement réel de la maquette et destinée à un seul rôle. */
+export interface Notif {
+  id: string
+  role: 'agence' | 'locataire' | 'proprietaire'
+  /** Locataire ou propriétaire destinataire (absent pour l’agence). */
+  to?: string
+  title: string
+  body: string
+  at: string
+  read: boolean
+  /** Route ouverte dans le logiciel agence. */
+  link?: string
+  /** Onglet ouvert dans l’application mobile du rôle. */
+  tab?: string
+  ticketId?: string
+}
+
+export const initialNotifs: Notif[] = [
+  { id: 'n1', role: 'agence', title: 'Devis reçu', body: 'Chauffage Riviera Démo · 5 980 € pour la chaudière collective', at: 'Hier', read: false, link: '/interventions?id=i3', tab: 'accueil', ticketId: 'i3' },
+  { id: 'n2', role: 'proprietaire', to: 'o1', title: 'Relevé de gestion disponible', body: 'Votre relevé de septembre est prêt dans votre espace.', at: '10 oct.', read: true, tab: 'accueil' },
+  { id: 'n3', role: 'locataire', title: 'Quittance disponible', body: 'Votre quittance de septembre est disponible.', at: '2 oct.', read: true, tab: 'documents' },
 ]

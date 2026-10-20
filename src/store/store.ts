@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
-import type { Candidate, Ticket, Message } from '../data/extra'
+import type { Candidate, Ticket, Message, Provider, Notif, TicketStage } from '../data/extra'
+import { TICKET_STAGE } from '../data/extra'
 import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
 import * as legal from '../data/legal'
@@ -79,6 +80,8 @@ const fresh = () => ({
   automations: structuredClone(initialAutomations),
   candidates: structuredClone(extra.candidates) as Candidate[],
   tickets: structuredClone(extra.tickets) as Ticket[],
+  providers: structuredClone(extra.providers) as Provider[],
+  notifications: structuredClone(extra.initialNotifs) as Notif[],
   messages: structuredClone(extra.messages) as Message[],
   bankFeed: [] as BankTx[],
   lastStatement: { date: '2026-10-14', file: 'releve_14-10-2026.xml', ops: 18, matched: 16 } as StatementImport,
@@ -96,7 +99,7 @@ const fresh = () => ({
     bank: 'Banque démo Monaco',
     mandantIban: 'MC58 0000 0000 0000 0000 0000 000',
     guarantee: 'Garantie financière · organisme démo',
-    plan: 'performance',
+    plan: 'automate',
   } as AgencyProfile,
   threads: structuredClone(th.threads) as Thread[],
   relanceRules: structuredClone(th.relanceRules) as RelanceRule[],
@@ -271,6 +274,17 @@ interface State extends Data {
   updateCandidate: (id: string, patch: Partial<Candidate>) => void
   updateTicket: (id: string, patch: Partial<Ticket>, log?: string) => void
   addTicket: (t: Ticket) => void
+  /** Change l'étape d'un incident, journalise et prévient les bonnes personnes. */
+  setTicketStage: (id: string, stage: TicketStage, patch?: Partial<Ticket>, log?: string) => void
+  addProvider: (p: Omit<Provider, 'id'>) => string
+  notify: (n: Omit<Notif, 'id' | 'at' | 'read'>) => void
+  readNotif: (id: string) => void
+  readAllNotifs: (role: Notif['role'], to?: string) => void
+  /** Démonstration : dernière notification à afficher sur l'écran verrouillé. */
+  lockNotif: Notif | null
+  setLockNotif: (n: Notif | null) => void
+  /** Crée le bien depuis une visite terminée (immeuble existant ou nouveau, propriétaire sans doublon). */
+  createPropertyFromVisit: (v: Visit, owner: { name: string; email?: string; phone?: string }) => { lotId: string; buildingId: string; ownerId: string }
   readMessage: (id: string) => void
   postMessage: (personId: string, kind: 'locataire' | 'proprietaire', msg: Omit<ThreadMsg, 'id'>) => void
   readThread: (id: string) => void
@@ -577,6 +591,83 @@ export const useStore = create<State>((set, get) => ({
     const name = (id?: string) => st.team.find((m) => m.id === id)?.name
     const log = r.memberId ? [...t.log, { date: seed.TODAY, label: `Attribué automatiquement à ${name(r.memberId)}${'replacing' in r && r.replacing ? ` (remplace ${name(r.replacing)})` : ''}` }] : t.log
     set((s) => ({ tickets: [{ ...t, assigneeId: r.memberId || undefined, log }, ...s.tickets] }))
+    const lot = st.lots.find((l) => l.id === t.lotId)
+    const b = st.buildings.find((x) => x.id === lot?.buildingId)
+    get().notify({ role: 'agence', title: t.urgency === 'urgent' ? 'Incident urgent signalé' : 'Nouvel incident signalé', body: `${t.title} · ${b?.name ?? ''} ${lot?.number ?? ''}`.trim(), link: `/interventions?id=${t.id}`, tab: 'accueil', ticketId: t.id })
+    if (t.reportedBy === 'Locataire' && lot?.tenantId) get().notify({ role: 'locataire', to: lot.tenantId, title: 'Demande bien reçue', body: `Votre agence a reçu votre signalement « ${t.title} ».`, tab: 'demandes', ticketId: t.id })
+  },
+  setTicketStage: (id, stage, patch, log) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === id)
+    if (!t) return
+    const lot = st.lots.find((l) => l.id === t.lotId)
+    const label = log ?? `Statut : ${TICKET_STAGE[stage].agency}`
+    st.updateTicket(id, { ...patch, stage }, label)
+    const next = { ...t, ...patch }
+    const iv = next.intervention
+    const pv = st.providers.find((p) => p.id === iv?.providerId)
+    const when = iv ? `${new Date(iv.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${iv.time.replace(':', ' h ')}` : ''
+    const tenant = lot?.tenantId ?? undefined
+    const owner = lot?.ownerId
+    const q = next.chosen !== undefined ? next.quotes?.[next.chosen] : undefined
+    const n = get().notify
+    if ((stage === 'qualifier' || stage === 'pris') && t.stage === 'nouveau' && tenant) n({ role: 'locataire', to: tenant, title: 'Demande prise en charge', body: `Votre agence s’occupe de « ${t.title} ».`, tab: 'demandes', ticketId: id })
+    if (stage === 'validation' && owner && q) n({ role: 'proprietaire', to: owner, title: 'Un devis attend votre validation', body: `${q.supplier} · ${q.amount.toLocaleString('fr-FR')} € pour « ${t.title} »`, tab: 'accueil', ticketId: id })
+    if (stage === 'programme' && iv) {
+      if (tenant) n({ role: 'locataire', to: tenant, title: 'Intervention programmée', body: `${pv?.company ?? 'Un prestataire'} passera ${when}.`, tab: 'demandes', ticketId: id })
+      if (owner) n({ role: 'proprietaire', to: owner, title: 'Intervention programmée', body: `« ${t.title} » · ${when}`, tab: 'accueil', ticketId: id })
+    }
+    if (stage === 'resolu') {
+      if (tenant) n({ role: 'locataire', to: tenant, title: 'Intervention terminée', body: `Le problème « ${t.title} » est indiqué comme résolu. Dites-nous si tout va bien.`, tab: 'demandes', ticketId: id })
+      if (owner) n({ role: 'proprietaire', to: owner, title: 'Intervention terminée', body: `« ${t.title} » est résolu.`, tab: 'accueil', ticketId: id })
+    }
+    if (stage === 'termine' && owner && next.invoice && next.invoice.payer !== 'agence') n({ role: 'proprietaire', to: owner, title: 'Facture ajoutée à votre relevé', body: `${next.invoice.amount.toLocaleString('fr-FR')} € · ${t.title}`, tab: 'accueil', ticketId: id })
+  },
+  addProvider: (p) => {
+    const id = `pv${++uid}`
+    set((s) => ({ providers: [...s.providers, { ...p, id }] }))
+    return id
+  },
+  notify: (n) => {
+    const full: Notif = { ...n, id: `n${++uid}`, at: 'À l’instant', read: false }
+    set((s) => ({ notifications: [full, ...s.notifications], lockNotif: full }))
+  },
+  readNotif: (id) => set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
+  readAllNotifs: (role, to) => set((s) => ({ notifications: s.notifications.map((n) => (n.role === role && (!to || !n.to || n.to === to) ? { ...n, read: true } : n)) })),
+  lockNotif: null,
+  setLockNotif: (n) => set({ lockNotif: n }),
+  createPropertyFromVisit: (v, o) => {
+    const st = get()
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9@.]/g, '')
+    // Propriétaire : pas de doublon (même e-mail ou même nom)
+    const found = st.owners.find((x) => (o.email && norm(x.email) === norm(o.email)) || norm(x.name) === norm(o.name))
+    let ownerId = found?.id ?? ''
+    if (!found) {
+      ownerId = `o-new${++uid}`
+      const mandateId = `m-new${uid}`
+      set((s) => ({
+        owners: [...s.owners, { id: ownerId, kind: 'personne', name: o.name, email: o.email ?? '', phone: o.phone ?? '', address: 'À compléter', nationality: '—', iban: 'À compléter', mandateId, since: seed.TODAY, hue: (uid * 53) % 360, portal: false, origin: 'Créé depuis une visite' }],
+        mandates: [...s.mandates, { id: mandateId, ref: `MG-2026-${String(uid).padStart(3, '0')}`, ownerId, signedAt: seed.TODAY, rate: v.rate || 6, base: 'hc_encaisse', fees: [], exceptions: [], reversementDay: 10, vat: 20 }],
+        reversements: [...s.reversements, { ownerId, period: seed.PERIOD, status: 'a_verifier', previousBalance: 0, adjustments: [] }],
+      }))
+    }
+    const P = v.property
+    let buildingId = P.buildingId
+    if (!buildingId) {
+      const same = get().buildings.find((b) => norm(b.name) === norm(P.buildingName))
+      buildingId = same?.id ?? get().addBuilding({ name: P.buildingName, address: P.address, quartier: P.quartier, built: 2000, floors: Math.max((P.floor ?? 0) + 1, 4), perFloor: 3, regime: 'libre', syndic: 'À renseigner' })
+    }
+    const existing = get().lots.find((l) => l.buildingId === buildingId && l.number === P.unit)
+    const details = { bedrooms: P.bedrooms, bathrooms: P.bathrooms, kitchen: P.kitchen, furnished: P.furnished, condition: v.condition, equipments: v.equipments, deposit: v.deposit, availability: v.availability, notes: v.notesPublic, visitId: v.id, photos: v.photos.length }
+    const type = (P.type && /pi[eè]ces|Studio/i.test(P.type) ? P.type : `${P.rooms ?? 3} pièces`) as Lot['type']
+    const lotId = existing?.id ?? get().addLot({ buildingId, number: P.unit, floor: P.floor ?? (parseInt(P.unit) || 0), type, rooms: P.rooms ?? 3, surface: P.surface ?? 80, ownerId, tenantId: null, leaseId: null, rent: v.rent ?? 0, charges: v.charges ?? 0, status: 'preparation', annexes: P.annexes ?? [], view: 'Ville', vacantSince: seed.TODAY, regime: P.regime ?? 'libre', regimeCheck: { status: 'suggere', basis: 'Bien créé depuis une visite : régime à confirmer' }, details })
+    if (existing) get().updateLot(existing.id, { status: existing.tenantId ? existing.status : 'preparation', details, rent: v.rent ?? existing.rent, charges: v.charges ?? existing.charges })
+    get().addEvent({ date: seed.TODAY, lotId, ownerId, kind: 'systeme', label: `Fiche du bien créée depuis la visite du ${new Date(v.date + 'T12:00:00').toLocaleDateString('fr-FR')} · ${v.photos.length} photo(s)`, actor: by })
+    get().addDocument({ lotId, ownerId, kind: 'Fiche de visite', name: `Fiche de visite · ${P.buildingName} ${P.unit}`, date: seed.TODAY, size: '1 Mo', status: 'genere' })
+    set((s) => ({ visits: s.visits.map((x) => (x.id === v.id ? { ...x, lotId } : x)) }))
+    get().notify({ role: 'agence', title: 'Fiche du bien créée', body: `${P.buildingName} ${P.unit} est visible sur la carte · En préparation`, link: `/biens/${lotId}`, tab: 'carte' })
+    return { lotId, buildingId, ownerId }
   },
   postMessage: (personId, kind, msg) =>
     set((s) => {
@@ -635,9 +726,16 @@ export const useStore = create<State>((set, get) => ({
       echeances: s.echeances.map((x) => (x.id === echeanceId ? { ...x, payments: [...x.payments, p] } : x)),
     }))
     get().addEvent({ date: p.date, lotId: e.lotId, tenantId: e.tenantId, kind: 'paiement', label: `Règlement enregistré — ${p.amount.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € (${p.mode.toLowerCase()})`, actor: 'Camille Rinaldi' })
+    get().notify({ role: 'locataire', to: e.tenantId, title: 'Paiement enregistré', body: `Votre règlement de ${p.amount.toLocaleString('fr-FR')} € a bien été pris en compte.`, tab: 'accueil' })
   },
 
   sendRelance: (r) => {
+    // Garde-fou : jamais de relance si le locataire ne doit plus rien (paiement déjà enregistré)
+    const owed = get().echeances.filter((e) => e.tenantId === r.tenantId && e.due <= seed.TODAY).reduce((a, e) => a + Math.max(0, e.rent + e.charges - e.payments.reduce((x, p) => x + p.amount, 0)), 0)
+    if (owed <= 0) {
+      get().toast({ title: 'Relance non envoyée', description: 'Ce locataire est à jour : un paiement couvre déjà son échéance.' })
+      return
+    }
     set((s) => ({
       relances: [...s.relances, { tenantId: r.tenantId, level: r.level, date: r.date, subject: r.subject, amount: r.amount, channel: r.channel, id: `r${++uid}` }],
       echeances: s.echeances.map((e) =>

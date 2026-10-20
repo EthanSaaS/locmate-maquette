@@ -7,6 +7,7 @@ export const lotStatusMeta: Record<LotStatus, { label: string; tone: Tone }> = {
   preavis: { label: 'Départ annoncé', tone: 'warn' },
   travaux: { label: 'Travaux', tone: 'neutral' },
   signature: { label: 'En signature', tone: 'brand' },
+  preparation: { label: 'En préparation', tone: 'warn' },
 }
 
 export const echeanceStatusMeta: Record<EcheanceStatus, { label: string; tone: Tone }> = {

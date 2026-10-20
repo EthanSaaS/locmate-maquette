@@ -38,7 +38,7 @@ export default function Biens() {
       .map((l) => ({ l, b: buildings.find((x) => x.id === l.buildingId)!, t: tenants.find((x) => x.id === l.tenantId) }))
       .filter(({ l, b, t }) => (f === 'tous' || l.status === f) && (quartier === 'tous' || b.quartier === quartier) && (!q || n(`${b.name} ${l.number} ${b.quartier} ${t?.firstName} ${t?.lastName}`).includes(n(q))))
       .sort((a, b) => {
-        const order = { vacant: 0, signature: 1, preavis: 2, travaux: 3, loue: 4 }
+        const order = { preparation: 0, vacant: 1, signature: 2, preavis: 3, travaux: 4, loue: 5 }
         return order[a.l.status] - order[b.l.status] || a.b.name.localeCompare(b.b.name) || a.l.floor - b.l.floor
       })
   }, [lots, buildings, tenants, f, q, quartier])

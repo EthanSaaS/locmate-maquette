@@ -1,6 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { TrendingUp, Plus, ArrowLeft, Bell, Building2, Camera, Check, ChevronRight, FileText, Home, Landmark, Map as MapIcon, MessageCircle, Phone, Receipt, Scale, Send, Sparkles, Upload, User, Users, Wallet, Wrench, X } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { NotifBell } from '../ui/PhoneNotifs'
+import { chosenQuote, interventionText, nextAction } from '../lib/incidents'
+import type { Notif } from '../data/extra'
 import { useNavigate } from 'react-router-dom'
 import { PERIOD, TODAY, addDays, daysBetween } from '../data/seed'
 import { ROLES } from '../data/team'
@@ -22,8 +25,8 @@ import { TICKET_STAGE } from '../data/extra'
  * Application mobile de l'agence : l'essentiel du bureau dans la poche.
  * Carte (la même qu'à l'ordinateur), messages, argent, factures et relevés.
  */
-type Tab = 'accueil' | 'carte' | 'growth' | 'messages' | 'argent' | 'plus'
-type Overlay = { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
+type Tab = 'accueil' | 'carte' | 'growth' | 'visites' | 'messages' | 'argent' | 'plus'
+type Overlay = { kind: 'ticket'; id: string } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
 
 export default function AgencyMobile() {
   const nav = useNavigate()
@@ -61,7 +64,7 @@ export default function AgencyMobile() {
           <div className="pointer-events-none absolute -inset-10 hidden rounded-full bg-sky/20 blur-3xl md:block" />
           <div className="relative overflow-hidden bg-mist md:h-[844px] md:rounded-[56px] md:border-[10px] md:border-white md:shadow-[0_40px_100px_-30px_rgba(10,79,224,0.45),0_0_0_1px_rgba(11,21,48,0.06)]">
             <div className="absolute top-3 left-1/2 z-50 hidden h-[28px] w-[104px] -translate-x-1/2 rounded-full bg-navy md:block" />
-            <PhoneApp key={me.id} />
+            <AgencyPhone key={me.id} />
           </div>
         </div>
       </div>
@@ -69,18 +72,26 @@ export default function AgencyMobile() {
   )
 }
 
-function PhoneApp() {
+export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lotId?: string; k: number } }) {
   const canMoney = usePerm('argent')
   const canMsg = usePerm('messages')
   const canGrowth = useCan('growth_crm')
+  const canVisit = useCan('visit')
   const [tab, setTab] = useState<Tab>('accueil')
   const [ov, setOv] = useState<Overlay>(null)
+  useEffect(() => {
+    if (!go) return
+    if (go.ticketId) setOv({ kind: 'ticket', id: go.ticketId })
+    else if (go.lotId) (setTab('carte'), setOv({ kind: 'lot', id: go.lotId }))
+    else if (go.tab) (setTab(go.tab as Tab), setOv(null))
+  }, [go?.k]) // eslint-disable-line react-hooks/exhaustive-deps
   const unread = useStore((s) => s.threads.filter((t) => t.unread > 0).length)
   const tabs = (
     [
       ['accueil', 'Accueil', Home, true],
       ['carte', 'Carte', MapIcon, true],
       ['growth', 'Growth', TrendingUp, canGrowth],
+      ['visites', 'Visites', Building2, canVisit && !canGrowth],
       ['messages', 'Messages', MessageCircle, canMsg],
       ['argent', 'Argent', Wallet, canMoney],
       ['plus', 'Compte', User, true],
@@ -92,6 +103,7 @@ function PhoneApp() {
         {tab === 'accueil' && <HomeTab open={setOv} goTab={setTab} />}
         {tab === 'carte' && <MapTab open={setOv} />}
         {tab === 'growth' && <GrowthTab />}
+        {tab === 'visites' && <VisitsTab open={setOv} />}
         {tab === 'messages' && <MessagesTab open={setOv} />}
         {tab === 'argent' && <MoneyTab open={setOv} />}
         {tab === 'plus' && <AccountTab />}
@@ -108,6 +120,7 @@ function PhoneApp() {
       <AnimatePresence>
         {ov && (
           <motion.div key={ov.kind} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }} className="absolute inset-0 z-40 flex flex-col bg-mist">
+            {ov.kind === 'ticket' && <TicketView id={ov.id} onBack={() => setOv(null)} />}
             {ov.kind === 'lot' && <LotView id={ov.id} onBack={() => setOv(null)} open={setOv} />}
             {ov.kind === 'thread' && <ThreadView personId={ov.personId} onBack={() => setOv(null)} />}
             {ov.kind === 'scan' && <ScanInvoice onBack={() => setOv(null)} />}
@@ -192,6 +205,10 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
   const updateProspect = useStore((s) => s.updateProspect)
   const toast = useStore((s) => s.toast)
   const canGrowth = useCan('growth_crm')
+  const canVisit = useCan('visit')
+  const canIncidents = useCan('incident_management')
+  const nav = useNavigate()
+  const openTickets = useStore((s) => s.tickets).filter((t) => canIncidents && t.stage !== 'termine' && nextAction(t)?.who === 'Agence')
   const myTasks = tasks.filter((t) => !t.done && t.assigneeId === me.id)
   const followUps = canGrowth ? prospects.filter((p) => p.assigneeId === me.id && p.stage !== 'signe' && p.stage !== 'perdu' && p.nextAction && p.nextAction.date <= '2026-10-21').slice(0, 3) : []
   const place = (id?: string) => {
@@ -203,12 +220,7 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
       <TopBar
         sub={todayLong()}
         title={`Bonjour ${me.name.split(' ')[0]}.`}
-        right={
-          <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm">
-            <Bell size={17} />
-            {alerts.length > 0 && <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full border-2 border-white bg-[#ff6b5b]" />}
-          </span>
-        }
+        right={<NotifBell role="agence" size={40} onOpen={(n: Notif) => (n.ticketId ? open({ kind: 'ticket', id: n.ticketId }) : n.link?.startsWith('/biens/') ? open({ kind: 'lot', id: n.link.slice(7) }) : n.tab && goTab(n.tab as Tab))} />}
       />
       {canMoney ? (
         <div className="relative overflow-hidden rounded-[26px] bg-navy p-5 text-white">
@@ -239,7 +251,8 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
           [
             [<Camera key="c" size={19} />, 'Facture', () => open({ kind: 'scan' }), canMoney],
             [<Upload key="u" size={19} />, 'Relevé', () => open({ kind: 'releve' }), canMoney],
-            [<MessageCircle key="m" size={19} />, 'Messages', () => goTab('messages'), canMsg],
+            [<Plus key="v" size={19} />, 'Visite', () => nav('/visite/nouvelle'), canVisit],
+            [<MessageCircle key="m" size={19} />, 'Messages', () => goTab('messages'), canMsg && !canVisit],
             [<MapIcon key="p" size={19} />, 'Carte', () => goTab('carte'), true],
           ] as const
         )
@@ -296,6 +309,29 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
         </>
       )}
 
+      {openTickets.length > 0 && (
+        <>
+          <div className="mt-7 mb-2 flex items-center justify-between">
+            <span className="text-[16px] font-bold">Incidents à faire avancer</span>
+            <span className="text-[12.5px] text-muted">{openTickets.length}</span>
+          </div>
+          <div className="space-y-2">
+            {openTickets.slice(0, 4).map((t) => (
+              <button key={t.id} onClick={() => open({ kind: 'ticket', id: t.id })} className="flex w-full items-center gap-3 rounded-[20px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]">
+                <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', t.urgency === 'urgent' ? toneBg.crit : toneBg.brand)}>
+                  <Wrench size={15} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-semibold">{t.title}</span>
+                  <span className="block truncate text-[12px] text-muted">{nextAction(t)?.label} · {place(t.lotId)}</span>
+                </span>
+                <ChevronRight size={16} className="text-faint" />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
       <div className="mt-7 mb-2 flex items-center justify-between">
         <span className="text-[16px] font-bold">À traiter</span>
         <span className="text-[12.5px] text-muted">{alerts.length}</span>
@@ -340,7 +376,7 @@ function MapTab({ open }: { open: (o: Overlay) => void }) {
   const ticketOf = (id: string) => tickets.find((t) => t.lotId === id && t.stage !== 'termine')
 
   const lotTone = (l: Lot): string => {
-    if (layer === 'occupation') return { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand' }[l.status]
+    if (layer === 'occupation') return { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand', preparation: 'warn' }[l.status]
     if (layer === 'loyers') {
       const e = cur(l.id)
       if (!e) return 'faint'
@@ -1066,6 +1102,114 @@ function GrowthTab() {
                 </button>
               </div>
             </div>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+// ── Incident (mobile) ─────────────────────────────────────────────
+function TicketView({ id, onBack }: { id: string; onBack: () => void }) {
+  const s = useStore()
+  const t = s.tickets.find((x) => x.id === id)
+  if (!t) return null
+  const lot = s.lots.find((l) => l.id === t.lotId)!
+  const b = s.buildings.find((x) => x.id === lot.buildingId)!
+  const tenant = s.tenants.find((x) => x.id === lot.tenantId)
+  const pv = s.providers.find((p) => p.id === (t.intervention?.providerId ?? chosenQuote(t)?.providerId))
+  const na = nextAction(t)
+  const q = chosenQuote(t)
+  const me = s.team.find((m) => m.id === s.meId)
+  const act = (() => {
+    if (t.stage === 'nouveau') return { label: 'Prendre en charge', run: () => s.setTicketStage(t.id, 'qualifier', undefined, `Pris en charge depuis le téléphone par ${me?.name}`) }
+    if (t.stage === 'qualifier') return { label: 'Qualifié : organiser', run: () => s.setTicketStage(t.id, 'pris') }
+    if (t.stage === 'programme') return { label: 'Intervention commencée', run: () => s.setTicketStage(t.id, 'en_cours') }
+    if (t.stage === 'en_cours') return { label: 'Marquer comme résolu', run: () => s.setTicketStage(t.id, 'resolu') }
+    return null
+  })()
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(interventionText({ t, lot, building: b, tenant, provider: pv, agencyName: s.agency.name, agencyPhone: s.agency.phone, manager: me?.name }))
+      s.toast({ title: 'Informations copiées', description: 'Prêtes à envoyer au prestataire' })
+    } catch {
+      s.toast({ title: 'Copie impossible ici', tone: 'warning' })
+    }
+  }
+  return (
+    <>
+      <Back onBack={onBack} title={t.title} sub={`${b.name} · ${lot.number}`} />
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 pb-10">
+        <div className="rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
+          <div className="flex items-center justify-between">
+            <Status tone={t.stage === 'termine' || t.stage === 'resolu' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{TICKET_STAGE[t.stage].agency}</Status>
+            <span className="text-[12px] text-faint">{t.category} · {fmtDayMonth(t.reported)}</span>
+          </div>
+          <div className="mt-3 text-[13.5px] leading-relaxed text-body">{t.description}</div>
+        </div>
+        {na && (
+          <div className="rounded-[22px] border border-brand/25 bg-frost/50 p-4">
+            <div className="text-[11.5px] font-semibold tracking-[0.08em] text-electric uppercase">Prochaine action · {na.who}</div>
+            <div className="mt-1 text-[15px] font-bold">{na.label}</div>
+            {na.due && <div className={cn('text-[12.5px]', na.due < TODAY ? 'font-semibold text-crit' : 'text-muted')}>{na.due < TODAY ? 'En retard' : `Avant le ${fmtDate(na.due)}`}</div>}
+            {act && (
+              <Button variant="brand" className="mt-3 w-full" onClick={() => (act.run(), s.toast({ title: act.label, description: 'Les personnes concernées sont prévenues' }))}>
+                {act.label}
+              </Button>
+            )}
+          </div>
+        )}
+        <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
+          {pv && <Row icon={<Wrench size={15} />} k="Prestataire" v={pv.company} />}
+          {t.intervention && <Row icon={<Check size={15} />} k="Rendez-vous" v={`${fmtDayMonth(t.intervention.date)} · ${t.intervention.time.replace(':', ' h ')}`} />}
+          {q && <Row icon={<Receipt size={15} />} k="Devis retenu" v={eur(q.amount)} />}
+          {t.invoice && <Row icon={<FileText size={15} />} k="Facture" v={eur(t.invoice.amount)} />}
+          {tenant && <Row icon={<User size={15} />} k="Locataire" v={`${tenant.firstName} ${tenant.lastName}`} />}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {pv && (
+            <a href={`tel:${pv.phone}`} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-white text-[13px] font-semibold shadow-[var(--shadow-card)]">
+              <Phone size={15} /> Prestataire
+            </a>
+          )}
+          <button onClick={copy} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-white text-[13px] font-semibold shadow-[var(--shadow-card)]">
+            <FileText size={15} /> Copier la fiche
+          </button>
+        </div>
+        <div className="px-1 pt-2 text-[11.5px] text-faint">Devis, programmation et facture se gèrent aussi depuis l’ordinateur, dans la même fiche.</div>
+      </div>
+    </>
+  )
+}
+
+// ── Visites (offre Automate) ─────────────────────────────────────
+function VisitsTab({ open }: { open: (o: Overlay) => void }) {
+  const nav = useNavigate()
+  const visits = useStore((s) => s.visits)
+  const lots = useStore((s) => s.lots)
+  return (
+    <>
+      <TopBar title="Visites" sub="Créer un bien depuis le terrain" />
+      <button onClick={() => nav('/visite/nouvelle')} className="btn-brand flex w-full items-center justify-center gap-2 rounded-[20px] py-4 text-[15px] font-semibold text-white">
+        <Plus size={18} /> Nouvelle visite
+      </button>
+      <p className="mt-3 px-1 text-[12.5px] text-muted">Photos par pièce, caractéristiques, conditions de location : la fiche du bien est créée à la fin, sans ressaisie, puis la proposition et le bail.</p>
+      <div className="mt-6 mb-2 flex items-center justify-between">
+        <span className="text-[16px] font-bold">Mes visites</span>
+        <span className="text-[12.5px] text-muted">{visits.length}</span>
+      </div>
+      <div className="space-y-2">
+        {visits.map((v) => {
+          const lot = lots.find((l) => l.id === v.lotId)
+          return (
+            <button key={v.id} onClick={() => (lot ? open({ kind: 'lot', id: lot.id }) : nav(`/visite/${v.id}`))} className="flex w-full items-center gap-3 rounded-[20px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-frost text-brand">{v.photos[0] ? <img src={v.photos[0].src} className="h-full w-full object-cover" /> : <Building2 size={17} />}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-semibold">{v.property.buildingName || v.property.address} {v.property.unit}</span>
+                <span className="block truncate text-[12px] text-muted">{fmtDate(v.date)} · {v.photos.length} photo{v.photos.length > 1 ? 's' : ''}</span>
+              </span>
+              <Status tone={lot ? 'warn' : v.status === 'terminee' ? 'ok' : 'neutral'}>{lot ? lotStatusMeta[lot.status].label : v.status === 'terminee' ? 'Terminée' : 'Brouillon'}</Status>
+            </button>
           )
         })}
       </div>

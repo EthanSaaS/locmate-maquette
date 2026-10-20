@@ -183,6 +183,8 @@ export interface VisitPhoto {
   /** Image réelle (prise ou importée, réduite) ou visuel de démonstration. */
   src: string
   demo?: boolean
+  /** Pièce du logement (Séjour, Cuisine, Chambre 1…). */
+  room?: string
 }
 export interface Visit {
   id: string
@@ -201,7 +203,19 @@ export interface Visit {
     surface?: number
     rooms?: number
     bedrooms?: number
+    bathrooms?: number
+    kitchen?: string
+    furnished?: boolean
+    annexes?: string[]
+    regime?: import('./types').Regime
   }
+  /** Visite « Automate » : propriétaire ou contact saisi directement, sans fiche prospect. */
+  contact?: { name: string; email?: string; phone?: string; existingOwnerId?: string }
+  kind?: 'mise_en_location' | 'estimation' | 'etat_des_lieux' | 'autre'
+  deposit?: number
+  leaseNotes?: string
+  /** Bien créé à partir de cette visite. */
+  lotId?: string
   photos: VisitPhoto[]
   condition?: Condition
   equipments: string[]
