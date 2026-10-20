@@ -19,6 +19,7 @@ export const chosenQuote = (t: Ticket) => (t.chosen !== undefined ? t.quotes?.[t
 /** Prochaine action, qui doit agir et pour quand : déduits de l'état de l'incident. */
 export function nextAction(t: Ticket): NextAction | null {
   const fast = t.urgency === 'urgent'
+  if (t.slotProposal?.status === 'proposee' && !['programme', 'en_cours', 'resolu', 'termine'].includes(t.stage)) return { label: 'Répondre au créneau proposé par l’artisan', who: 'Agence', due: TODAY }
   switch (t.stage) {
     case 'nouveau':
       return { label: 'Prendre en charge le signalement', who: 'Agence', due: fast ? TODAY : addDays(t.reported, 1) }
@@ -40,6 +41,7 @@ export function nextAction(t: Ticket): NextAction | null {
     case 'en_cours':
       return { label: 'Terminer les travaux et confirmer', who: 'Prestataire', due: addDays(TODAY, 1) }
     case 'resolu':
+      if (t.artisanReport) return { label: t.artisanReport.invoice ? 'Valider la clôture : facture de l’artisan reçue' : 'Valider la fin des travaux signalée par l’artisan', who: 'Agence', due: addDays(TODAY, 2) }
       return t.invoice ? { label: 'Clôturer l’incident', who: 'Agence' } : { label: 'Enregistrer la facture finale', who: 'Agence', due: addDays(TODAY, 7) }
     default:
       return null

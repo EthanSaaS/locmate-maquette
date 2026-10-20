@@ -67,6 +67,20 @@ const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[]
     ],
   },
   {
+    plan: 'automate',
+    short: '6 · Artisan',
+    title: 'Le portail artisan, sans compte',
+    steps: [
+      { t: 'L’agence envoie le lien', d: 'Incident « Volet roulant bloqué » → onglet Artisan → Menuiserie Riviera Démo → Générer le lien.', to: '/interventions?id=i3&tab=artisan' },
+      { t: 'L’artisan ouvre le lien', d: 'Sur son téléphone : le problème, l’adresse, ce que l’agence autorise. Aucun compte.', to: '@lastLink' },
+      { t: 'Devis et rendez-vous', d: '« Envoyer mon devis » (PDF, montant), puis « Proposer un rendez-vous ».', to: '@lastLink' },
+      { t: 'Réception dans LocMate', d: 'Le devis et le créneau sont dans le dossier : « Valider le devis et confirmer ».', to: '/interventions?id=i3&tab=artisan' },
+      { t: 'Locataire et propriétaire prévenus', d: 'Écran verrouillé et notifications de chacun.', to: '/demo-mobile?lot=charles-1B' },
+      { t: 'Fin des travaux', d: 'L’artisan signale la fin, joint ses photos et sa facture.', to: '@lastLink' },
+      { t: 'L’agence clôture', d: 'Facture préremplie, imputation, clôture : tout rejoint l’historique du bien et la fiche prestataire.', to: '/interventions?id=i3' },
+    ],
+  },
+  {
     plan: 'performance',
     short: 'Growth',
     title: 'Offre Performance : du prospect au bien géré',
@@ -87,6 +101,7 @@ export function DemoGuide() {
   const setPlan = useStore((s) => s.setPlan)
   const plan = useStore((s) => s.agency.plan)
   const lastLot = useStore((s) => s.visits.find((v) => v.lotId)?.lotId)
+  const lastLink = useStore((s) => s.artisanLinks.find((l) => l.status === 'actif' && l.ticketId === 'i3')?.token)
   const [open, setOpen] = useState(false)
   const [sc, setSc] = useState(0)
   const [done, setDone] = useState<string[]>([])
@@ -95,7 +110,7 @@ export function DemoGuide() {
   const go = (st: Step, i: number) => {
     if (plan !== s.plan) setPlan(s.plan)
     setDone((d) => [...new Set([...d, `${sc}-${i}`])])
-    const to = st.to === '@lastLot' ? (lastLot ? `/biens/${lastLot}` : '/visite/nouvelle') : st.to === '@lastLotMap' ? (lastLot ? `/?focus=${lastLot}` : '/') : st.to === '@lastLease' ? `/bail${lastLot ? `?lot=${lastLot}` : ''}` : st.to
+    const to = st.to === '@lastLink' ? (lastLink ? `/intervention/${lastLink}` : '/interventions?id=i3&tab=artisan') : st.to === '@lastLot' ? (lastLot ? `/biens/${lastLot}` : '/visite/nouvelle') : st.to === '@lastLotMap' ? (lastLot ? `/?focus=${lastLot}` : '/') : st.to === '@lastLease' ? `/bail${lastLot ? `?lot=${lastLot}` : ''}` : st.to
     nav(to)
   }
   return (
@@ -123,6 +138,7 @@ export function DemoGuide() {
               <span className="text-[13px] font-semibold text-brand">{s.title}</span>
               <span className="shrink-0 rounded-full bg-frost px-2 py-0.5 text-[10.5px] font-bold text-electric">{PLANS[s.plan].label}</span>
             </div>
+            {sc === 5 && !lastLink && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Commencez par l’étape 1 : le lien généré sera ouvert aux étapes suivantes.</div>}
             {sc === 2 && !lastLot && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Faites d’abord le scénario 2 : le bien créé pendant la visite sera repris ici.</div>}
             <div className="mt-2 space-y-1.5">
               {s.steps.map((st, i) => {

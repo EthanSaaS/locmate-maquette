@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useStore } from './store/store'
 import { Palette, Shell, Toaster } from './ui/Shell'
 import Login from './screens/Login'
@@ -28,13 +28,23 @@ import Growth from './screens/Growth'
 import { LeadFormPage, SimulatorPage } from './screens/Acquisition'
 import Visite from './screens/Visite'
 import MobileDemo from './screens/MobileDemo'
+import ArtisanPortal from './screens/ArtisanPortal'
 import Pilotage from './screens/Pilotage'
 import { DemoGuide } from './ui/DemoGuide'
 
 export default function App() {
+  const loc = useLocation()
   const loggedIn = useStore((s) => s.loggedIn)
   const authView = useStore((s) => s.authView)
   const onboarded = useStore((s) => s.onboarded)
+  // Portail artisan : lien sécurisé, sans compte ni connexion à LocMate
+  if (loc.pathname.startsWith('/intervention/'))
+    return (
+      <div className="h-full overflow-y-auto">
+        <ArtisanPortal token={loc.pathname.slice('/intervention/'.length)} />
+        <Toaster />
+      </div>
+    )
   if (!loggedIn)
     return (
       <div className="h-full overflow-y-auto">

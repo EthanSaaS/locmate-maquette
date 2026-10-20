@@ -75,6 +75,8 @@ export interface Quote {
   date?: string
   status?: 'recu' | 'valide' | 'refuse'
   notes?: string
+  /** Déposé par l'artisan depuis son lien d'intervention. */
+  source?: 'portail' | 'agence'
 }
 export interface Intervention {
   providerId?: string
@@ -118,6 +120,28 @@ export interface Ticket {
   invoice?: { amount: number; date: string; file?: string; providerId?: string; payer?: 'proprietaire' | 'recuperable' | 'agence' }
   files?: { name: string; kind: 'photo' | 'devis' | 'facture' | 'autre'; date: string }[]
   resolution?: string
+  /** Créneau proposé par l'artisan depuis son lien, à confirmer par l'agence. */
+  slotProposal?: { providerId: string; date: string; time: string; note?: string; status: 'proposee' | 'acceptee' | 'refusee'; at: string }
+  /** Fin des travaux déclarée par l'artisan (photos, facture), clôture validée par l'agence. */
+  artisanReport?: { providerId: string; date: string; note?: string; photos: number; invoice?: { amount: number; file: string } }
+}
+
+/**
+ * Lien d'intervention sécurisé, sans compte : un artisan, un incident, des droits limités.
+ * Conçu pour évoluer plus tard vers un espace artisan multi-agences (le prestataire reste l'entité pivot).
+ */
+export interface ArtisanLink {
+  token: string
+  ticketId: string
+  providerId: string
+  agencyId: string
+  createdAt: string
+  expiresAt: string
+  createdBy: string
+  status: 'actif' | 'revoque'
+  /** Informations confidentielles transmises seulement si l'agence l'autorise. */
+  share: { accessCode: boolean; tenantContact: boolean }
+  openedAt?: string
 }
 
 export const providers: Provider[] = [
@@ -126,6 +150,7 @@ export const providers: Provider[] = [
   { id: 'pv3', company: 'Élec Monaco Démo', trade: 'Électricité', contact: 'Sami Haddad', phone: '+377 6 40 33 44 55', email: 'contact@elec-monaco.demo' },
   { id: 'pv4', company: 'Serrurerie Azur Démo', trade: 'Serrurerie', contact: 'Luc Ferraro', phone: '+377 6 40 44 55 66', email: 'atelier@serrurerie-azur.demo' },
   { id: 'pv5', company: 'Clim Côte d’Azur Démo', trade: 'Climatisation', contact: 'Nina Rossi', phone: '+377 6 40 55 66 77', email: 'rdv@clim-cotedazur.demo' },
+  { id: 'pv7', company: 'Menuiserie Riviera Démo', trade: 'Menuiserie', contact: 'Julien Morel', phone: '+377 6 40 77 88 99', email: 'atelier@menuiserie-riviera.demo' },
   { id: 'pv6', company: 'Thermique Démo', trade: 'Chauffage', contact: 'Hervé Costa', phone: '+377 6 40 66 77 88', email: 'devis@thermique.demo' },
 ]
 

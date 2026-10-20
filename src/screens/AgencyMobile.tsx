@@ -2,6 +2,9 @@ import { AnimatePresence, motion } from 'motion/react'
 import { TrendingUp, Plus, ArrowLeft, Bell, Building2, Camera, Check, ChevronRight, FileText, Home, Landmark, Map as MapIcon, MessageCircle, Phone, Receipt, Scale, Send, Sparkles, Upload, User, Users, Wallet, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NotifBell } from '../ui/PhoneNotifs'
+import { IncidentsTab, MobileTicket, NewIncident } from './MobileIncidents'
+import { PaymentDialog } from './Essentiel'
+import type { Echeance } from '../data/types'
 import { chosenQuote, interventionText, nextAction } from '../lib/incidents'
 import type { Notif } from '../data/extra'
 import { useNavigate } from 'react-router-dom'
@@ -25,8 +28,8 @@ import { TICKET_STAGE } from '../data/extra'
  * Application mobile de l'agence : l'essentiel du bureau dans la poche.
  * Carte (la même qu'à l'ordinateur), messages, argent, factures et relevés.
  */
-type Tab = 'accueil' | 'carte' | 'growth' | 'visites' | 'messages' | 'argent' | 'plus'
-type Overlay = { kind: 'ticket'; id: string } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
+type Tab = 'accueil' | 'carte' | 'incidents' | 'growth' | 'messages' | 'argent' | 'plus'
+type Overlay = { kind: 'ticket'; id: string } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
 
 export default function AgencyMobile() {
   const nav = useNavigate()
@@ -76,7 +79,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
   const canMoney = usePerm('argent')
   const canMsg = usePerm('messages')
   const canGrowth = useCan('growth_crm')
-  const canVisit = useCan('visit')
+  const canIncidents = useCan('incident_management')
   const [tab, setTab] = useState<Tab>('accueil')
   const [ov, setOv] = useState<Overlay>(null)
   useEffect(() => {
@@ -90,11 +93,11 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
     [
       ['accueil', 'Accueil', Home, true],
       ['carte', 'Carte', MapIcon, true],
+      ['incidents', 'Incidents', Wrench, canIncidents],
       ['growth', 'Growth', TrendingUp, canGrowth],
-      ['visites', 'Visites', Building2, canVisit && !canGrowth],
       ['messages', 'Messages', MessageCircle, canMsg],
       ['argent', 'Argent', Wallet, canMoney],
-      ['plus', 'Compte', User, true],
+      ['plus', 'Compte', User, !canIncidents],
     ] as const
   ).filter((x) => x[3])
   return (
@@ -103,7 +106,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
         {tab === 'accueil' && <HomeTab open={setOv} goTab={setTab} />}
         {tab === 'carte' && <MapTab open={setOv} />}
         {tab === 'growth' && <GrowthTab />}
-        {tab === 'visites' && <VisitsTab open={setOv} />}
+        {tab === 'incidents' && <IncidentsTab onOpen={(id) => setOv({ kind: 'ticket', id })} onNew={() => setOv({ kind: 'newTicket' })} />}
         {tab === 'messages' && <MessagesTab open={setOv} />}
         {tab === 'argent' && <MoneyTab open={setOv} />}
         {tab === 'plus' && <AccountTab />}
@@ -120,7 +123,24 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
       <AnimatePresence>
         {ov && (
           <motion.div key={ov.kind} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }} className="absolute inset-0 z-40 flex flex-col bg-mist">
-            {ov.kind === 'ticket' && <TicketView id={ov.id} onBack={() => setOv(null)} />}
+            {ov.kind === 'ticket' && <MobileTicket id={ov.id} onBack={() => setOv(null)} />}
+            {ov.kind === 'newTicket' && <NewIncident lotId={ov.lotId} onBack={() => setOv(null)} onCreated={(id) => setOv({ kind: 'ticket', id })} />}
+            {ov.kind === 'visits' && (
+              <>
+                <Back onBack={() => setOv(null)} title="Visites" sub="Créer un bien depuis le terrain" />
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10">
+                  <VisitsTab open={setOv} />
+                </div>
+              </>
+            )}
+            {ov.kind === 'account' && (
+              <>
+                <Back onBack={() => setOv(null)} title="Compte" />
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10">
+                  <AccountTab />
+                </div>
+              </>
+            )}
             {ov.kind === 'lot' && <LotView id={ov.id} onBack={() => setOv(null)} open={setOv} />}
             {ov.kind === 'thread' && <ThreadView personId={ov.personId} onBack={() => setOv(null)} />}
             {ov.kind === 'scan' && <ScanInvoice onBack={() => setOv(null)} />}
@@ -220,7 +240,14 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
       <TopBar
         sub={todayLong()}
         title={`Bonjour ${me.name.split(' ')[0]}.`}
-        right={<NotifBell role="agence" size={40} onOpen={(n: Notif) => (n.ticketId ? open({ kind: 'ticket', id: n.ticketId }) : n.link?.startsWith('/biens/') ? open({ kind: 'lot', id: n.link.slice(7) }) : n.tab && goTab(n.tab as Tab))} />}
+        right={
+          <span className="flex items-center gap-2">
+            <NotifBell role="agence" size={40} onOpen={(n: Notif) => (n.ticketId ? open({ kind: 'ticket', id: n.ticketId }) : n.link?.startsWith('/biens/') ? open({ kind: 'lot', id: n.link.slice(7) }) : n.tab && goTab(n.tab as Tab))} />
+            <button onClick={() => open({ kind: 'account' })} aria-label="Compte">
+              <Avatar name={me.name} hue={me.hue} size={40} />
+            </button>
+          </span>
+        }
       />
       {canMoney ? (
         <div className="relative overflow-hidden rounded-[26px] bg-navy p-5 text-white">
@@ -250,10 +277,10 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
         {(
           [
             [<Camera key="c" size={19} />, 'Facture', () => open({ kind: 'scan' }), canMoney],
-            [<Upload key="u" size={19} />, 'Relevé', () => open({ kind: 'releve' }), canMoney],
-            [<Plus key="v" size={19} />, 'Visite', () => nav('/visite/nouvelle'), canVisit],
-            [<MessageCircle key="m" size={19} />, 'Messages', () => goTab('messages'), canMsg && !canVisit],
-            [<MapIcon key="p" size={19} />, 'Carte', () => goTab('carte'), true],
+            [<Upload key="u" size={19} />, 'Relevé', () => open({ kind: 'releve' }), canMoney && !(canIncidents && canVisit)],
+            [<Wrench key="i" size={19} />, 'Incident', () => open({ kind: 'newTicket' }), canIncidents],
+            [<Plus key="v" size={19} />, 'Visite', () => (canGrowth ? nav('/visite/nouvelle') : open({ kind: 'visits' })), canVisit],
+            [<MapIcon key="p" size={19} />, 'Carte', () => goTab('carte'), !(canIncidents && canVisit && canMoney)],
           ] as const
         )
           .filter((x) => x[3])
@@ -513,6 +540,7 @@ function LotView({ id, onBack, open }: { id: string; onBack: () => void; open: (
   const owner = useStore((s) => s.owners.find((o) => o.id === lot.ownerId))!
   const lease = useStore((s) => s.leases.find((l) => l.id === lot.leaseId))
   const ticket = useStore((s) => s.tickets.find((t) => t.lotId === lot.id && t.stage !== 'termine'))
+  const canIncidentsLot = useCan('incident_management')
   const echeances = useStore((s) => s.echeances)
   const relances = useStore((s) => s.relances)
   const sendRelance = useStore((s) => s.sendRelance)
@@ -560,13 +588,19 @@ function LotView({ id, onBack, open }: { id: string; onBack: () => void; open: (
 
         {owed > 0 && <div className="rounded-2xl bg-crit-bg px-4 py-3 text-[14px] font-bold text-crit">{eur(owed)} dus par le locataire</div>}
         {ticket && (
-          <div className="flex items-center gap-3 rounded-2xl bg-warn-bg px-4 py-3">
+          <button onClick={() => open({ kind: 'ticket', id: ticket.id })} className="flex w-full items-center gap-3 rounded-2xl bg-warn-bg px-4 py-3 text-left">
             <Wrench size={16} className="text-warn" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-bold text-warn">{ticket.title}</span>
               <span className="block text-[12px] text-body">{TICKET_STAGE[ticket.stage].agency}</span>
             </span>
-          </div>
+            <ChevronRight size={16} className="text-warn" />
+          </button>
+        )}
+        {canIncidentsLot && (
+          <button onClick={() => open({ kind: 'newTicket', lotId: lot.id })} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3 text-[13.5px] font-semibold shadow-[var(--shadow-card)]">
+            <Wrench size={15} className="text-brand" /> Signaler un incident
+          </button>
         )}
 
         {e && (
@@ -724,6 +758,10 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
   const expenses = useStore((s) => s.expenses)
   const sendRelance = useStore((s) => s.sendRelance)
   const toast = useStore((s) => s.toast)
+  const setRev = useStore((s) => s.setReversementStatus)
+  const [pay, setPay] = useState<Echeance | null>(null)
+  const ready = m.statements.filter((x) => x.rev.status === 'pret')
+  const readyTotal = ready.reduce((a, x) => a + Math.max(0, x.st.net), 0)
   const unpaid = useMemo(() => {
     const ids = [...new Set(echeances.filter((e) => e.due <= TODAY && dueOf(e) > 0 && (statusOf(e) === 'retard' || statusOf(e) === 'partiel')).map((e) => e.tenantId))]
     return ids
@@ -773,6 +811,19 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
         </span>
       </button>
 
+      {ready.length > 0 && (
+        <div className="mt-3 rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
+          <div className="flex items-center justify-between">
+            <span className="text-[14.5px] font-bold">Reversements prêts</span>
+            <span className="num text-[14.5px] font-bold">{eur(readyTotal)}</span>
+          </div>
+          <div className="text-[12px] text-muted">{ready.length} propriétaire{ready.length > 1 ? 's' : ''} · relevés vérifiés par LocMate</div>
+          <button onClick={() => (setRev(ready.map((x) => x.owner.id), 'en_cours'), toast({ title: `${ready.length} virements validés`, description: 'Ordre de virement simulé · propriétaires notifiés' }))} className="btn-brand mt-3 h-11 w-full rounded-xl text-[13.5px] font-semibold text-white">
+            Valider les {ready.length} virements
+          </button>
+        </div>
+      )}
+
       <div className="mt-7 mb-2 flex items-center justify-between">
         <span className="text-[16px] font-bold">Impayés</span>
         <span className="text-[12.5px] text-muted">{unpaid.length}</span>
@@ -800,11 +851,16 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
                 >
                   {done ? 'Relancé ✓' : 'Relancer'}
                 </button>
+                <button onClick={() => setPay(echeances.filter((e) => e.tenantId === t.id && e.due <= TODAY && dueOf(e) > 0).sort((a, b) => a.due.localeCompare(b.due))[0] ?? null)} className="mt-0.5 ml-2 text-[12px] font-semibold text-ok">
+                  Réglé
+                </button>
               </span>
             </div>
           )
         })}
       </div>
+
+      <PaymentDialog e={pay} label={pay ? place(pay.lotId) : ''} onClose={() => setPay(null)} />
 
       <div className="mt-7 mb-2 text-[16px] font-bold">Dernières factures</div>
       <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
@@ -1109,79 +1165,6 @@ function GrowthTab() {
   )
 }
 
-// ── Incident (mobile) ─────────────────────────────────────────────
-function TicketView({ id, onBack }: { id: string; onBack: () => void }) {
-  const s = useStore()
-  const t = s.tickets.find((x) => x.id === id)
-  if (!t) return null
-  const lot = s.lots.find((l) => l.id === t.lotId)!
-  const b = s.buildings.find((x) => x.id === lot.buildingId)!
-  const tenant = s.tenants.find((x) => x.id === lot.tenantId)
-  const pv = s.providers.find((p) => p.id === (t.intervention?.providerId ?? chosenQuote(t)?.providerId))
-  const na = nextAction(t)
-  const q = chosenQuote(t)
-  const me = s.team.find((m) => m.id === s.meId)
-  const act = (() => {
-    if (t.stage === 'nouveau') return { label: 'Prendre en charge', run: () => s.setTicketStage(t.id, 'qualifier', undefined, `Pris en charge depuis le téléphone par ${me?.name}`) }
-    if (t.stage === 'qualifier') return { label: 'Qualifié : organiser', run: () => s.setTicketStage(t.id, 'pris') }
-    if (t.stage === 'programme') return { label: 'Intervention commencée', run: () => s.setTicketStage(t.id, 'en_cours') }
-    if (t.stage === 'en_cours') return { label: 'Marquer comme résolu', run: () => s.setTicketStage(t.id, 'resolu') }
-    return null
-  })()
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(interventionText({ t, lot, building: b, tenant, provider: pv, agencyName: s.agency.name, agencyPhone: s.agency.phone, manager: me?.name }))
-      s.toast({ title: 'Informations copiées', description: 'Prêtes à envoyer au prestataire' })
-    } catch {
-      s.toast({ title: 'Copie impossible ici', tone: 'warning' })
-    }
-  }
-  return (
-    <>
-      <Back onBack={onBack} title={t.title} sub={`${b.name} · ${lot.number}`} />
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 pb-10">
-        <div className="rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
-          <div className="flex items-center justify-between">
-            <Status tone={t.stage === 'termine' || t.stage === 'resolu' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{TICKET_STAGE[t.stage].agency}</Status>
-            <span className="text-[12px] text-faint">{t.category} · {fmtDayMonth(t.reported)}</span>
-          </div>
-          <div className="mt-3 text-[13.5px] leading-relaxed text-body">{t.description}</div>
-        </div>
-        {na && (
-          <div className="rounded-[22px] border border-brand/25 bg-frost/50 p-4">
-            <div className="text-[11.5px] font-semibold tracking-[0.08em] text-electric uppercase">Prochaine action · {na.who}</div>
-            <div className="mt-1 text-[15px] font-bold">{na.label}</div>
-            {na.due && <div className={cn('text-[12.5px]', na.due < TODAY ? 'font-semibold text-crit' : 'text-muted')}>{na.due < TODAY ? 'En retard' : `Avant le ${fmtDate(na.due)}`}</div>}
-            {act && (
-              <Button variant="brand" className="mt-3 w-full" onClick={() => (act.run(), s.toast({ title: act.label, description: 'Les personnes concernées sont prévenues' }))}>
-                {act.label}
-              </Button>
-            )}
-          </div>
-        )}
-        <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
-          {pv && <Row icon={<Wrench size={15} />} k="Prestataire" v={pv.company} />}
-          {t.intervention && <Row icon={<Check size={15} />} k="Rendez-vous" v={`${fmtDayMonth(t.intervention.date)} · ${t.intervention.time.replace(':', ' h ')}`} />}
-          {q && <Row icon={<Receipt size={15} />} k="Devis retenu" v={eur(q.amount)} />}
-          {t.invoice && <Row icon={<FileText size={15} />} k="Facture" v={eur(t.invoice.amount)} />}
-          {tenant && <Row icon={<User size={15} />} k="Locataire" v={`${tenant.firstName} ${tenant.lastName}`} />}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {pv && (
-            <a href={`tel:${pv.phone}`} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-white text-[13px] font-semibold shadow-[var(--shadow-card)]">
-              <Phone size={15} /> Prestataire
-            </a>
-          )}
-          <button onClick={copy} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-white text-[13px] font-semibold shadow-[var(--shadow-card)]">
-            <FileText size={15} /> Copier la fiche
-          </button>
-        </div>
-        <div className="px-1 pt-2 text-[11.5px] text-faint">Devis, programmation et facture se gèrent aussi depuis l’ordinateur, dans la même fiche.</div>
-      </div>
-    </>
-  )
-}
-
 // ── Visites (offre Automate) ─────────────────────────────────────
 function VisitsTab({ open }: { open: (o: Overlay) => void }) {
   const nav = useNavigate()
@@ -1189,7 +1172,7 @@ function VisitsTab({ open }: { open: (o: Overlay) => void }) {
   const lots = useStore((s) => s.lots)
   return (
     <>
-      <TopBar title="Visites" sub="Créer un bien depuis le terrain" />
+      <div className="h-4" />
       <button onClick={() => nav('/visite/nouvelle')} className="btn-brand flex w-full items-center justify-center gap-2 rounded-[20px] py-4 text-[15px] font-semibold text-white">
         <Plus size={18} /> Nouvelle visite
       </button>

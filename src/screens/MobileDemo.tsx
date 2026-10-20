@@ -1,7 +1,7 @@
 import { AnimatePresence } from 'motion/react'
 import { ArrowLeft, Building2, Check, Home, Lock, User, Zap } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { Notif, Ticket } from '../data/extra'
 import { TODAY, addDays } from '../data/seed'
 import { useStore } from '../store/store'
@@ -14,8 +14,8 @@ import { TenantPhone } from './TenantApp'
 type Role = Notif['role']
 const ROLES: { id: Role; label: string; sub: string; icon: typeof Home }[] = [
   { id: 'agence', label: 'Agence', sub: 'Gestionnaire sur le terrain', icon: Building2 },
-  { id: 'locataire', label: 'Locataire', sub: 'Anna Lindqvist · Hélios 5B', icon: User },
-  { id: 'proprietaire', label: 'Propriétaire', sub: 'Propriétaire de l’Hélios 5B', icon: Home },
+  { id: 'locataire', label: 'Locataire', sub: '', icon: User },
+  { id: 'proprietaire', label: 'Propriétaire', sub: '', icon: Home },
 ]
 
 /**
@@ -25,8 +25,12 @@ const ROLES: { id: Role; label: string; sub: string; icon: typeof Home }[] = [
 export default function MobileDemo() {
   const nav = useNavigate()
   const s = useStore()
-  const tenant = s.tenants.find((t) => t.lotId === 'helios-5B')!
-  const lot = s.lots.find((l) => l.id === 'helios-5B')!
+  const [sp] = useSearchParams()
+  const lotId = sp.get('lot') && s.lots.some((l) => l.id === sp.get('lot') && l.tenantId) ? sp.get('lot')! : 'helios-5B'
+  const helios = lotId === 'helios-5B'
+  const lot = s.lots.find((l) => l.id === lotId)!
+  const tenant = s.tenants.find((t) => t.id === lot.tenantId)!
+  const place = `${s.buildings.find((b) => b.id === lot.buildingId)?.name} ${lot.number}`
   const ownerId = lot.ownerId
   const owner = s.owners.find((o) => o.id === ownerId)
   const [role, setRole] = useState<Role>('agence')
@@ -137,7 +141,7 @@ export default function MobileDemo() {
               <button key={r.id} onClick={() => (setRole(r.id), setLocked(false))} className={cn('rounded-[18px] border p-3 text-left transition', role === r.id ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body')}>
                 <r.icon size={17} />
                 <div className="mt-2 text-[13.5px] font-bold">{r.label}</div>
-                <div className={cn('truncate text-[11px]', role === r.id ? 'text-white/60' : 'text-faint')}>{r.id === 'proprietaire' ? owner?.name : r.sub}</div>
+                <div className={cn('truncate text-[11px]', role === r.id ? 'text-white/60' : 'text-faint')}>{r.id === 'proprietaire' ? owner?.name : r.id === 'locataire' ? `${tenant.firstName} ${tenant.lastName} · ${place}` : r.sub}</div>
               </button>
             ))}
           </div>
@@ -145,6 +149,8 @@ export default function MobileDemo() {
             <Lock size={14} /> {locked ? 'Déverrouiller le téléphone' : 'Voir l’écran verrouillé'}
           </button>
 
+          {!helios && <div className="mt-6 rounded-[22px] bg-white p-4 text-[13px] text-muted shadow-[var(--shadow-card)]">Vue des notifications pour <b className="text-ink">{place}</b>. Choisissez un rôle, puis « Voir l’écran verrouillé ».</div>}
+          {helios && (
           <div className="mt-6 rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
             <div className="flex items-center gap-2 text-[13px] font-bold">
               <Zap size={15} className="text-brand" /> Scénario : fuite d’eau à l’Hélios 5B
@@ -167,6 +173,7 @@ export default function MobileDemo() {
               ))}
             </div>
           </div>
+          )}
           <p className="mt-4 text-[11.5px] leading-relaxed text-faint">Simulation : aucune notification push réelle n’est envoyée. En production, envoi via les services Apple et Google (APNs / FCM), à développer avec les applications natives.</p>
         </div>
 
@@ -175,8 +182,8 @@ export default function MobileDemo() {
           <div className="relative h-[780px] overflow-hidden rounded-[48px] border-[10px] border-white bg-mist shadow-[0_40px_100px_-30px_rgba(10,79,224,0.45),0_0_0_1px_rgba(11,21,48,0.06)] md:h-[844px] md:rounded-[56px] [&_nav]:!absolute [&_nav]:!rounded-b-[40px]">
             <div className="absolute top-3 left-1/2 z-[90] h-[28px] w-[104px] -translate-x-1/2 rounded-full bg-navy" />
             {role === 'agence' && <AgencyPhone go={go} />}
-            {role === 'locataire' && <TenantPhone tenantId={tenant.id} lotId="helios-5B" go={go} />}
-            {role === 'proprietaire' && <OwnerPhone ownerId={ownerId} go={go} />}
+            {role === 'locataire' && <TenantPhone key={tenant.id} tenantId={tenant.id} lotId={lotId} go={go} />}
+            {role === 'proprietaire' && <OwnerPhone key={ownerId} ownerId={ownerId} go={go} />}
             <AnimatePresence>{locked && <LockScreen key={role} role={role} to={to} onUnlock={unlock} />}</AnimatePresence>
           </div>
         </div>

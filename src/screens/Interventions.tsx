@@ -30,12 +30,15 @@ export default function Interventions() {
   const buildings = useStore((s) => s.buildings)
   const [open, setOpen] = useState<string | null>(params.get('id'))
   const [showClosed, setShowClosed] = useState(false)
+  const [view, setView] = useState<'incidents' | 'prestataires'>(params.get('vue') === 'prestataires' ? 'prestataires' : 'incidents')
+  const providersCount = useStore((s) => s.providers.length)
   const place = (id: string) => {
     const l = lots.find((x) => x.id === id)
     return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
   }
   useEffect(() => {
     if (params.get('id')) setOpen(params.get('id'))
+    if (params.get('vue') === 'prestataires') setView('prestataires')
   }, [params])
   const fresh = tickets.filter((t) => t.stage === 'nouveau')
   const t = tickets.find((x) => x.id === open)
@@ -46,6 +49,11 @@ export default function Interventions() {
       <h1 className="text-[36px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[42px]">Incidents</h1>
       <p className="mt-3 max-w-[680px] text-[16px] text-muted">Du signalement du locataire à la facture : chaque incident indique sa prochaine action, qui doit agir et pour quand. {mine > 0 && <span className="font-semibold text-ink">{mine} attendent une action de l’agence.</span>}</p>
 
+      <div className="mt-6">
+        <Pills value={view} onChange={setView} items={[{ value: 'incidents', label: 'Incidents' }, { value: 'prestataires', label: 'Prestataires', count: providersCount }]} />
+      </div>
+      {view === 'incidents' && (
+      <>
       {fresh.length > 0 && (
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-8 flex flex-wrap items-center gap-4 rounded-[22px] bg-navy p-5 text-white">
           <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white/10">
@@ -112,18 +120,23 @@ export default function Interventions() {
           )
         })}
       </div>
-      <TicketSheet t={t} place={t ? place(t.lotId) : ''} onClose={() => (setOpen(null), params.get('id') && setParams({}, { replace: true }))} />
+      </>
+      )}
+      {view === 'prestataires' && <ProvidersView />}
+      <TicketSheet t={t} place={t ? place(t.lotId) : ''} initialTab={(params.get('tab') as Tab) ?? undefined} onClose={() => (setOpen(null), params.get('id') && setParams({}, { replace: true }))} />
     </Page>
   )
 }
 
-type Tab = 'suivi' | 'devis' | 'intervention' | 'documents' | 'historique'
+type Tab = 'suivi' | 'devis' | 'intervention' | 'artisan' | 'documents' | 'historique'
 
-export function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('suivi')
+export function TicketSheet({ t, place, onClose, initialTab }: { t?: Ticket; place: string; onClose: () => void; initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'suivi')
   useEffect(() => {
-    setTab('suivi')
-  }, [t?.id])
+    setTab(initialTab ?? 'suivi')
+  }, [t?.id, initialTab])
+  const links = useStore((s) => s.artisanLinks).filter((l) => l.ticketId === t?.id && l.status === 'actif')
+  const pending = t ? (t.slotProposal?.status === 'proposee' ? 1 : 0) + (t.quotes ?? []).filter((q) => q.source === 'portail' && q.status === 'recu').length : 0
   const docs = t ? docsOf(t).length : 0
   return (
     <Sheet open={!!t} onClose={onClose} width={640} title={t?.title} subtitle={t ? `${t.category} · ${place}` : undefined}>
@@ -135,8 +148,9 @@ export function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; 
             items={[
               { value: 'suivi', label: 'Suivi' },
               { value: 'devis', label: 'Devis', count: t.quotes?.length || undefined },
-              { value: 'intervention', label: 'Intervention' },
-              { value: 'documents', label: 'Documents', count: docs || undefined },
+              { value: 'artisan', label: 'Artisan', count: pending || links.length || undefined },
+              { value: 'intervention', label: 'Planning' },
+              { value: 'documents', label: 'Pièces', count: docs || undefined },
               { value: 'historique', label: 'Historique' },
             ]}
           />
@@ -144,6 +158,7 @@ export function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; 
           {tab === 'devis' && <Devis t={t} goTo={setTab} />}
           {tab === 'intervention' && <InterventionTab t={t} />}
           {tab === 'documents' && <Documents t={t} />}
+          {tab === 'artisan' && <ArtisanTab t={t} goTo={setTab} />}
           {tab === 'historique' && <Historique t={t} />}
         </div>
       )}
@@ -168,7 +183,7 @@ function Suivi({ t, goTo, onClose }: { t: Ticket; goTo: (t: Tab) => void; onClos
   const [taskOpen, setTaskOpen] = useState(false)
   const [comment, setComment] = useState('')
   const [resolution, setResolution] = useState(t.resolution ?? '')
-  const [inv, setInv] = useState({ amount: t.invoice?.amount ?? chosenQuote(t)?.amount ?? 0, file: '', payer: (t.invoice?.payer ?? 'proprietaire') as keyof typeof PAYER })
+  const [inv, setInv] = useState({ amount: t.invoice?.amount ?? t.artisanReport?.invoice?.amount ?? chosenQuote(t)?.amount ?? 0, file: t.artisanReport?.invoice?.file ?? '', payer: (t.invoice?.payer ?? 'proprietaire') as keyof typeof PAYER })
   const na = nextAction(t)
   const sugg = useMemo(() => suggestions(t, s.tickets, s.providers, s.lots), [t, s.tickets, s.providers, s.lots])
   const informed = s.notifications.filter((n) => n.ticketId === t.id)
@@ -277,6 +292,21 @@ function Suivi({ t, goTo, onClose }: { t: Ticket; goTo: (t: Tab) => void; onClos
         </div>
       )}
 
+      {t.slotProposal?.status === 'proposee' && (
+        <button onClick={() => goTo('artisan')} className="flex w-full items-center gap-3 rounded-2xl border border-warn/30 bg-warn-bg px-4 py-3 text-left text-[13.5px]">
+          <CalendarClock size={17} className="text-warn" />
+          <span className="flex-1">
+            <b>Créneau proposé par l’artisan</b> · {fmtDate(t.slotProposal.date, 'long')} à {t.slotProposal.time.replace(':', ' h ')}
+          </span>
+          <span className="font-semibold text-brand">Répondre</span>
+        </button>
+      )}
+      {t.artisanReport && t.stage === 'resolu' && (
+        <div className="rounded-2xl border border-ok/25 bg-ok-bg px-4 py-3 text-[13.5px] text-body">
+          <b>Fin des travaux signalée par l’artisan</b> le {fmtDate(t.artisanReport.date)} · {t.artisanReport.photos} photo(s){t.artisanReport.invoice ? ` · facture ${eur(t.artisanReport.invoice.amount)} jointe` : ''}
+          {t.artisanReport.note && <div className="text-muted">« {t.artisanReport.note} »</div>}
+        </div>
+      )}
       {sugg.length > 0 && (
         <div className="space-y-2">
           {sugg.map((x) => (
@@ -470,6 +500,7 @@ function Devis({ t, goTo }: { t: Ticket; goTo: (t: Tab) => void }) {
                     {x.supplier}
                     {sel && x.status !== 'refuse' && <Status tone="brand">Retenu</Status>}
                     {x.amount === cheapest && <Status tone="ok">Le moins cher</Status>}
+                    {x.source === 'portail' && <Status tone="neutral">Déposé via son lien</Status>}
                   </span>
                   <span className="mt-0.5 block text-[12.5px] text-muted">
                     {pv ? `${pv.contact} · ${pv.phone}` : 'Prestataire'}
@@ -773,6 +804,293 @@ function Historique({ t }: { t: Ticket }) {
           <div className="text-[12.5px] text-faint">{fmtDate(l.date)}</div>
         </div>
       ))}
+    </div>
+  )
+}
+
+// ── Portail artisan : lien d'intervention, réception, validation ──
+function ArtisanTab({ t, goTo }: { t: Ticket; goTo: (t: Tab) => void }) {
+  const s = useStore()
+  const nav = useNavigate()
+  const lot = s.lots.find((l) => l.id === t.lotId)!
+  const b = s.buildings.find((x) => x.id === lot.buildingId)!
+  const links = s.artisanLinks.filter((l) => l.ticketId === t.id)
+  const suggested = t.intervention?.providerId ?? chosenQuote(t)?.providerId ?? s.providers.find((p) => p.trade === t.category)?.id ?? ''
+  const [pid, setPid] = useState(suggested)
+  const [share, setShare] = useState({ accessCode: false, tenantContact: true })
+  const q = chosenQuote(t)
+  const slot = t.slotProposal
+  const slotPv = s.providers.find((p) => p.id === slot?.providerId)
+  // Le créneau ne peut être confirmé qu'une fois le devis validé (par l'agence sous le seuil, sinon par le propriétaire).
+  const needsOwner = !!q && q.amount > OWNER_THRESHOLD && q.status !== 'valide' && t.approval?.status !== 'acceptee'
+  const selfValidate = !!q && q.amount <= OWNER_THRESHOLD && q.status !== 'valide'
+  const url = (token: string) => `${location.origin}${location.pathname}#/intervention/${token}`
+  const generate = () => {
+    const token = s.createArtisanLink(t.id, pid, share)
+    s.toast({ title: 'Lien d’intervention créé', description: 'Envoyez-le à l’artisan par SMS ou e-mail' })
+    return token
+  }
+  const copy = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(url(token))
+      s.toast({ title: 'Lien copié' })
+    } catch {
+      s.toast({ title: 'Copie impossible ici', tone: 'warning' })
+    }
+  }
+  const confirmSlot = () => {
+    if (selfValidate) s.updateTicket(t.id, { quotes: t.quotes?.map((x, i) => (i === t.chosen ? { ...x, status: 'valide' } : x)) }, `Devis ${q!.supplier} validé par l’agence (sous le seuil de ${eur(OWNER_THRESHOLD)})`)
+    s.answerSlot(t.id, true)
+    s.toast({ title: 'Créneau confirmé', description: 'Artisan, locataire et propriétaire prévenus' })
+  }
+  return (
+    <div className="space-y-5">
+      {slot?.status === 'proposee' && (
+        <div className="rounded-[20px] border border-warn/30 bg-warn-bg/60 p-4">
+          <div className="text-[12px] font-semibold tracking-[0.08em] text-warn uppercase">Créneau proposé</div>
+          <div className="mt-1 text-[16px] font-bold">
+            {slotPv?.company} · {fmtDate(slot.date, 'long')} à {slot.time.replace(':', ' h ')}
+          </div>
+          {slot.note && <div className="text-[13px] text-muted">« {slot.note} »</div>}
+          {needsOwner && <div className="mt-2 text-[12.5px] text-body">Le devis de {eur(q!.amount)} dépasse le seuil du mandat : la validation du propriétaire est nécessaire avant de confirmer.</div>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {needsOwner ? (
+              t.approval?.status === 'demandee' ? (
+                <Button disabled>Validation du propriétaire en attente</Button>
+              ) : (
+                <Button variant="brand" onClick={() => (s.setTicketStage(t.id, 'validation', { approval: { status: 'demandee', requestedAt: TODAY } }, `Validation demandée au propriétaire : ${q!.supplier} · ${eur(q!.amount)}`), s.toast({ title: 'Validation demandée au propriétaire' }))}>
+                  Demander la validation du propriétaire
+                </Button>
+              )
+            ) : (
+              <Button variant="brand" icon={<Check size={15} />} onClick={confirmSlot}>
+                {selfValidate ? 'Valider le devis et confirmer' : 'Confirmer le créneau'}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => (s.answerSlot(t.id, false), s.toast({ title: 'Créneau refusé', description: 'L’artisan peut en proposer un autre depuis son lien' }))}>
+              Demander un autre créneau
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {(t.quotes ?? []).some((x) => x.source === 'portail') && (
+        <div className="rounded-[20px] border border-line p-4">
+          <div className="text-[13px] font-semibold">Devis reçus via le lien</div>
+          {(t.quotes ?? [])
+            .filter((x) => x.source === 'portail')
+            .map((x, i) => (
+              <div key={i} className="mt-2 flex items-center justify-between text-[13.5px]">
+                <span>
+                  {x.supplier} · <span className="text-muted">{x.file}</span>
+                </span>
+                <span className="num font-bold">{eur(x.amount)}</span>
+              </div>
+            ))}
+          <button onClick={() => goTo('devis')} className="mt-2 text-[12.5px] font-semibold text-brand">
+            Comparer et valider dans l’onglet Devis →
+          </button>
+        </div>
+      )}
+
+      {t.artisanReport && (
+        <div className="rounded-[20px] border border-ok/25 bg-ok-bg/60 p-4 text-[13.5px]">
+          <div className="font-semibold text-ok">Fin des travaux signalée le {fmtDate(t.artisanReport.date)}</div>
+          <div className="text-body">
+            {t.artisanReport.photos} photo(s){t.artisanReport.invoice ? ` · facture ${eur(t.artisanReport.invoice.amount)} (${t.artisanReport.invoice.file})` : ' · facture à venir'}
+          </div>
+          {t.stage === 'resolu' && (
+            <Button className="mt-3" variant="brand" onClick={() => goTo('suivi')}>
+              Valider la clôture
+            </Button>
+          )}
+        </div>
+      )}
+
+      {t.stage !== 'termine' && (
+        <div className="rounded-[20px] border border-line p-4">
+          <div className="text-[14px] font-semibold">Envoyer un lien d’intervention</div>
+          <div className="text-[12.5px] text-muted">L’artisan consulte l’intervention, dépose son devis, propose un créneau et signale la fin des travaux. Sans compte, depuis son téléphone.</div>
+          <div className="mt-3">
+            <Select value={pid} onChange={(e) => setPid(e.target.value)}>
+              <option value="">Choisir l’artisan…</option>
+              {[...s.providers]
+                .sort((a, b2) => Number(b2.trade === t.category) - Number(a.trade === t.category))
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.company} · {p.trade}
+                  </option>
+                ))}
+            </Select>
+          </div>
+          <div className="mt-3 space-y-2 text-[13px]">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={share.tenantContact} onChange={(e) => setShare({ ...share, tenantContact: e.target.checked })} className="accent-[#1f6bff]" />
+              Afficher le prénom et le téléphone du locataire
+            </label>
+            {b.access?.digicode && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={share.accessCode} onChange={(e) => setShare({ ...share, accessCode: e.target.checked })} className="accent-[#1f6bff]" />
+                <KeyRound size={13} /> Afficher le code d’accès de l’immeuble
+              </label>
+            )}
+            <div className="text-[11.5px] text-faint">Jamais affichés : nom du propriétaire, loyers, autres devis, notes internes.</div>
+          </div>
+          <Button variant="brand" className="mt-3" disabled={!pid} onClick={generate}>
+            Générer le lien
+          </Button>
+        </div>
+      )}
+
+      {links.length > 0 && (
+        <div className="space-y-2">
+          <div className="text-[13px] font-semibold">Liens envoyés</div>
+          {links.map((l) => {
+            const pv = s.providers.find((p) => p.id === l.providerId)
+            return (
+              <div key={l.token} className={cn('rounded-2xl border p-3.5', l.status === 'actif' ? 'border-line bg-white' : 'border-line bg-mist/50 opacity-60')}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[14px] font-semibold">{pv?.company}</span>
+                  <Status tone={l.status !== 'actif' ? 'neutral' : l.openedAt ? 'ok' : 'brand'}>{l.status !== 'actif' ? 'Désactivé' : l.openedAt ? 'Ouvert' : 'Envoyé'}</Status>
+                </div>
+                <div className="mt-1 truncate rounded-lg bg-mist px-2.5 py-1.5 font-mono text-[11.5px] text-muted">{url(l.token)}</div>
+                <div className="mt-1 text-[11.5px] text-faint">
+                  Créé le {fmtDayMonth(l.createdAt)} par {l.createdBy} · valable jusqu’au {fmtDayMonth(l.expiresAt)}
+                  {l.share.accessCode ? ' · code d’accès visible' : ''}
+                </div>
+                {l.status === 'actif' && (
+                  <div className="mt-2 flex flex-wrap gap-3 text-[12.5px] font-semibold">
+                    <button onClick={() => copy(l.token)} className="text-brand">
+                      Copier
+                    </button>
+                    <button onClick={() => (s.updateTicket(t.id, {}, `Lien envoyé par SMS à ${pv?.company} (${pv?.phone})`), s.toast({ title: 'SMS simulé', description: `${pv?.phone} · aucun envoi réel` }))} className="text-brand">
+                      Envoyer par SMS
+                    </button>
+                    <button onClick={() => nav(`/intervention/${l.token}`)} className="text-brand">
+                      Ouvrir comme l’artisan
+                    </button>
+                    <button onClick={() => s.revokeArtisanLink(l.token)} className="text-muted hover:text-crit">
+                      Désactiver
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Fiches prestataires réutilisables ─────────────────────────────
+function ProvidersView() {
+  const s = useStore()
+  const [open, setOpen] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [nw, setNw] = useState({ company: '', trade: 'Plomberie', contact: '', phone: '', email: '' })
+  const stats = (id: string) => {
+    const ts = s.tickets.filter((t) => t.intervention?.providerId === id || t.quotes?.some((q) => q.providerId === id))
+    const done = ts.filter((t) => t.stage === 'termine' && (t.intervention?.providerId === id || t.invoice?.providerId === id))
+    const invoiced = done.reduce((a, t) => a + (t.invoice?.amount ?? 0), 0)
+    const last = ts.map((t) => t.intervention?.date ?? t.reported).sort().pop()
+    return { ts, done, invoiced, last }
+  }
+  const pv = s.providers.find((p) => p.id === open)
+  const st = pv ? stats(pv.id) : null
+  const place = (lotId: string) => {
+    const l = s.lots.find((x) => x.id === lotId)
+    return l ? `${s.buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
+  }
+  return (
+    <div className="mt-6">
+      <div className="mb-4 flex justify-end">
+        <Button icon={<Plus size={15} />} onClick={() => setAdding(true)}>
+          Nouveau prestataire
+        </Button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {s.providers.map((p) => {
+          const x = stats(p.id)
+          return (
+            <button key={p.id} onClick={() => setOpen(p.id)} className="card card-hover p-5 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[15px] font-semibold">{p.company}</span>
+                <Status tone="neutral">{p.trade}</Status>
+              </div>
+              <div className="mt-1 text-[13px] text-muted">
+                {p.contact} · {p.phone}
+              </div>
+              <div className="mt-3 flex gap-4 text-[12.5px] text-muted">
+                <span>
+                  <b className="text-ink">{x.ts.length}</b> dossier{x.ts.length > 1 ? 's' : ''}
+                </span>
+                <span>
+                  <b className="text-ink">{eur(x.invoiced)}</b> facturés
+                </span>
+                {x.last && <span>dernier : {fmtDayMonth(x.last)}</span>}
+              </div>
+            </button>
+          )
+        })}
+      </div>
+      <Sheet open={!!pv} onClose={() => setOpen(null)} width={520} title={pv?.company} subtitle={pv ? `${pv.trade} · fiche prestataire` : undefined}>
+        {pv && st && (
+          <div className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(['contact', 'phone', 'email'] as const).map((k) => (
+                <label key={k} className={cn('space-y-1', k === 'email' && 'sm:col-span-2')}>
+                  <span className="text-[12px] font-semibold text-body">{{ contact: 'Contact', phone: 'Téléphone', email: 'E-mail' }[k]}</span>
+                  <Input value={pv[k]} onChange={(e) => s.updateProvider(pv.id, { [k]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <Mini label="Dossiers" value={String(st.ts.length)} sub="devis ou interventions" />
+              <Mini label="Terminés" value={String(st.done.length)} sub="interventions clôturées" />
+              <Mini label="Facturé" value={eur(st.invoiced)} sub="total des factures" />
+            </div>
+            <div>
+              <div className="mb-2 text-[13px] font-semibold">Interventions et devis</div>
+              <div className="space-y-2">
+                {st.ts.length === 0 && <div className="text-[13px] text-muted">Aucun dossier pour l’instant.</div>}
+                {st.ts.map((t) => {
+                  const q = t.quotes?.find((x) => x.providerId === pv.id)
+                  return (
+                    <a key={t.id} href={`#/interventions?id=${t.id}`} onClick={() => setOpen(null)} className="block rounded-2xl border border-line px-4 py-3 hover:border-line-strong">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-semibold">{t.title}</span>
+                        <span className="text-[12px] text-muted">{TICKET_STAGE[t.stage].agency}</span>
+                      </div>
+                      <div className="text-[12.5px] text-muted">
+                        {place(t.lotId)} · {fmtDate(t.intervention?.date ?? t.reported)}
+                        {q ? ` · devis ${eur(q.amount)}` : ''}
+                        {t.invoice?.providerId === pv.id ? ` · facture ${eur(t.invoice.amount)}` : ''}
+                      </div>
+                    </a>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </Sheet>
+      <Sheet open={adding} onClose={() => setAdding(false)} width={480} title="Nouveau prestataire">
+        <div className="space-y-3">
+          <Input placeholder="Entreprise" value={nw.company} onChange={(e) => setNw({ ...nw, company: e.target.value })} />
+          <Select value={nw.trade} onChange={(e) => setNw({ ...nw, trade: e.target.value })}>
+            {['Plomberie', 'Chauffage', 'Climatisation', 'Électricité', 'Serrurerie', 'Menuiserie', 'Électroménager', 'Autre'].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </Select>
+          <Input placeholder="Contact" value={nw.contact} onChange={(e) => setNw({ ...nw, contact: e.target.value })} />
+          <Input placeholder="Téléphone" value={nw.phone} onChange={(e) => setNw({ ...nw, phone: e.target.value })} />
+          <Input placeholder="E-mail" value={nw.email} onChange={(e) => setNw({ ...nw, email: e.target.value })} />
+          <Button variant="brand" className="w-full" disabled={nw.company.trim().length < 2} onClick={() => (s.addProvider({ ...nw, company: nw.company.trim() }), setAdding(false), setNw({ company: '', trade: 'Plomberie', contact: '', phone: '', email: '' }), s.toast({ title: 'Prestataire ajouté' }))}>
+            Enregistrer
+          </Button>
+        </div>
+      </Sheet>
     </div>
   )
 }

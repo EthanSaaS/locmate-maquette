@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
-import type { Candidate, Ticket, Message, Provider, Notif, TicketStage } from '../data/extra'
+import type { Candidate, Ticket, Message, Provider, Notif, TicketStage, ArtisanLink } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
 import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
@@ -81,6 +81,7 @@ const fresh = () => ({
   candidates: structuredClone(extra.candidates) as Candidate[],
   tickets: structuredClone(extra.tickets) as Ticket[],
   providers: structuredClone(extra.providers) as Provider[],
+  artisanLinks: [] as ArtisanLink[],
   notifications: structuredClone(extra.initialNotifs) as Notif[],
   messages: structuredClone(extra.messages) as Message[],
   bankFeed: [] as BankTx[],
@@ -277,6 +278,16 @@ interface State extends Data {
   /** Change l'étape d'un incident, journalise et prévient les bonnes personnes. */
   setTicketStage: (id: string, stage: TicketStage, patch?: Partial<Ticket>, log?: string) => void
   addProvider: (p: Omit<Provider, 'id'>) => string
+  updateProvider: (id: string, patch: Partial<Provider>) => void
+  /** Portail artisan : lien sécurisé sans compte, rattaché à un incident et à un prestataire. */
+  createArtisanLink: (ticketId: string, providerId: string, share: ArtisanLink['share']) => string
+  revokeArtisanLink: (token: string) => void
+  artisanOpen: (token: string) => void
+  artisanQuote: (token: string, q: { amount: number; delay: string; file: string; notes?: string }) => void
+  artisanSlot: (token: string, p: { date: string; time: string; note?: string }) => void
+  artisanDone: (token: string, r: { note?: string; photos: number; invoice?: { amount: number; file: string } }) => void
+  /** L'agence confirme le créneau proposé : l'intervention est programmée et les bonnes personnes prévenues. */
+  answerSlot: (ticketId: string, ok: boolean) => void
   notify: (n: Omit<Notif, 'id' | 'at' | 'read'>) => void
   readNotif: (id: string) => void
   readAllNotifs: (role: Notif['role'], to?: string) => void
@@ -623,6 +634,73 @@ export const useStore = create<State>((set, get) => ({
       if (owner) n({ role: 'proprietaire', to: owner, title: 'Intervention terminée', body: `« ${t.title} » est résolu.`, tab: 'accueil', ticketId: id })
     }
     if (stage === 'termine' && owner && next.invoice && next.invoice.payer !== 'agence') n({ role: 'proprietaire', to: owner, title: 'Facture ajoutée à votre relevé', body: `${next.invoice.amount.toLocaleString('fr-FR')} € · ${t.title}`, tab: 'accueil', ticketId: id })
+  },
+  updateProvider: (id, patch) => set((s) => ({ providers: s.providers.map((p) => (p.id === id ? { ...p, ...patch } : p)) })),
+  createArtisanLink: (ticketId, providerId, share) => {
+    const st = get()
+    const token = `${ticketId}-${Math.random().toString(36).slice(2, 8)}`
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Agence'
+    set((s) => ({ artisanLinks: [{ token, ticketId, providerId, agencyId: 'maison-albane', createdAt: seed.TODAY, expiresAt: seed.addDays(seed.TODAY, 30), createdBy: by, status: 'actif', share }, ...s.artisanLinks.map((l) => (l.ticketId === ticketId && l.providerId === providerId && l.status === 'actif' ? { ...l, status: 'revoque' as const } : l))] }))
+    const pv = st.providers.find((p) => p.id === providerId)
+    st.updateTicket(ticketId, {}, `Lien d’intervention envoyé à ${pv?.company}${share.accessCode ? ' · code d’accès autorisé' : ''}${share.tenantContact ? ' · contact du locataire autorisé' : ''}`)
+    return token
+  },
+  revokeArtisanLink: (token) => {
+    const l = get().artisanLinks.find((x) => x.token === token)
+    set((s) => ({ artisanLinks: s.artisanLinks.map((x) => (x.token === token ? { ...x, status: 'revoque' } : x)) }))
+    if (l) get().updateTicket(l.ticketId, {}, 'Lien d’intervention désactivé')
+  },
+  artisanOpen: (token) => {
+    const l = get().artisanLinks.find((x) => x.token === token)
+    if (!l || l.openedAt) return
+    set((s) => ({ artisanLinks: s.artisanLinks.map((x) => (x.token === token ? { ...x, openedAt: seed.TODAY } : x)) }))
+    get().updateTicket(l.ticketId, {}, `Lien ouvert par ${get().providers.find((p) => p.id === l.providerId)?.company}`)
+  },
+  artisanQuote: (token, q) => {
+    const st = get()
+    const l = st.artisanLinks.find((x) => x.token === token)
+    const t = st.tickets.find((x) => x.id === l?.ticketId)
+    if (!l || !t) return
+    const pv = st.providers.find((p) => p.id === l.providerId)!
+    const quotes = [...(t.quotes ?? []), { supplier: pv.company, providerId: pv.id, amount: q.amount, delay: q.delay, file: q.file, notes: q.notes, date: seed.TODAY, status: 'recu' as const, source: 'portail' as const }]
+    const keep = t.stage === 'validation' && t.approval?.status === 'demandee'
+    st.setTicketStage(t.id, keep ? 'validation' : ['programme', 'en_cours', 'resolu', 'termine'].includes(t.stage) ? t.stage : 'devis', { quotes, chosen: t.chosen !== undefined && t.quotes?.[t.chosen]?.status !== 'refuse' ? t.chosen : quotes.length - 1, files: [...(t.files ?? []), { name: q.file, kind: 'devis', date: seed.TODAY }] }, `Devis déposé par ${pv.company} via son lien : ${q.amount.toLocaleString('fr-FR')} €`)
+    st.addEvent({ date: seed.TODAY, lotId: t.lotId, kind: 'travaux', label: `Devis ${pv.company} · ${q.amount.toLocaleString('fr-FR')} € (${t.title})`, actor: pv.company })
+    st.notify({ role: 'agence', title: 'Devis reçu de l’artisan', body: `${pv.company} · ${q.amount.toLocaleString('fr-FR')} € · ${t.title}`, link: `/interventions?id=${t.id}&tab=artisan`, tab: 'accueil', ticketId: t.id })
+  },
+  artisanSlot: (token, p) => {
+    const st = get()
+    const l = st.artisanLinks.find((x) => x.token === token)
+    const t = st.tickets.find((x) => x.id === l?.ticketId)
+    if (!l || !t) return
+    const pv = st.providers.find((x) => x.id === l.providerId)!
+    const when = `${new Date(p.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${p.time.replace(':', ' h ')}`
+    st.updateTicket(t.id, { slotProposal: { providerId: pv.id, date: p.date, time: p.time, note: p.note, status: 'proposee', at: seed.TODAY } }, `Créneau proposé par ${pv.company} : ${when}`)
+    st.notify({ role: 'agence', title: 'Créneau proposé par l’artisan', body: `${pv.company} · ${when} · ${t.title}`, link: `/interventions?id=${t.id}&tab=artisan`, tab: 'accueil', ticketId: t.id })
+  },
+  artisanDone: (token, r) => {
+    const st = get()
+    const l = st.artisanLinks.find((x) => x.token === token)
+    const t = st.tickets.find((x) => x.id === l?.ticketId)
+    if (!l || !t) return
+    const pv = st.providers.find((x) => x.id === l.providerId)!
+    const files = [...(t.files ?? []), ...Array.from({ length: r.photos }, (_, i) => ({ name: `fin_travaux_${i + 1}.jpg`, kind: 'photo' as const, date: seed.TODAY })), ...(r.invoice ? [{ name: r.invoice.file, kind: 'facture' as const, date: seed.TODAY }] : [])]
+    st.setTicketStage(t.id, 'resolu', { artisanReport: { providerId: pv.id, date: seed.TODAY, note: r.note, photos: r.photos, invoice: r.invoice }, resolution: r.note || t.resolution, files }, `Fin des travaux signalée par ${pv.company} via son lien · ${r.photos} photo(s)${r.invoice ? ` · facture ${r.invoice.amount.toLocaleString('fr-FR')} €` : ''}`)
+    st.notify({ role: 'agence', title: 'Travaux terminés · clôture à valider', body: `${pv.company}${r.invoice ? ` · facture ${r.invoice.amount.toLocaleString('fr-FR')} €` : ''} · ${t.title}`, link: `/interventions?id=${t.id}`, tab: 'accueil', ticketId: t.id })
+  },
+  answerSlot: (ticketId, ok) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    const p = t?.slotProposal
+    if (!t || !p) return
+    const pv = st.providers.find((x) => x.id === p.providerId)
+    if (!ok) {
+      st.updateTicket(ticketId, { slotProposal: { ...p, status: 'refusee' } }, `Créneau de ${pv?.company} refusé · un autre créneau est demandé`)
+      return
+    }
+    const tenant = st.tenants.find((x) => x.id === st.lots.find((l) => l.id === t.lotId)?.tenantId)
+    const link = st.artisanLinks.find((l) => l.ticketId === ticketId && l.providerId === p.providerId && l.status === 'actif')
+    st.setTicketStage(ticketId, 'programme', { slotProposal: { ...p, status: 'acceptee' }, intervention: { providerId: p.providerId, technician: pv?.contact, date: p.date, time: p.time, onSite: tenant ? `${tenant.firstName} ${tenant.lastName} (locataire)` : undefined, instructions: p.note, shareAccess: link?.share.accessCode } }, `Créneau confirmé : ${pv?.company} · ${new Date(p.date + 'T12:00:00').toLocaleDateString('fr-FR')} à ${p.time.replace(':', ' h ')} · artisan prévenu sur son lien (SMS simulé)`)
   },
   addProvider: (p) => {
     const id = `pv${++uid}`
