@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, CalendarClock, Camera, Check, ChevronRight, ClipboardCopy, FileText, Image, KeyRound, MessageCircle, Phone, Plus, Search, Send, Wrench, X } from 'lucide-react'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, CalendarClock, Camera, Check, ChevronRight, ClipboardCopy, Droplets, FileText, Flame, HelpCircle, Image, KeyRound, MessageCircle, Microwave, Phone, Plus, Search, Send, Wind, Wrench, X, Zap } from 'lucide-react'
+import { demoPhoto } from '../data/growth'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { STAGE_ORDER, TICKET_STAGE, type Quote, type Ticket } from '../data/extra'
 import { TODAY, addDays } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
@@ -25,8 +26,10 @@ function usePlace() {
 }
 
 // ── Liste ─────────────────────────────────────────────────────────
-export function IncidentsTab({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () => void }) {
+export function IncidentsTab({ onOpen, onNew }: { onOpen: (id: string, tab?: 'artisan') => void; onNew: () => void }) {
   const tickets = useStore((s) => s.tickets)
+  const notifs = useStore((s) => s.notifications)
+  const readNotif = useStore((s) => s.readNotif)
   const place = usePlace()
   const [f, setF] = useState<'moi' | 'attente' | 'programme' | 'clos'>('moi')
   const groups = {
@@ -36,17 +39,36 @@ export function IncidentsTab({ onOpen, onNew }: { onOpen: (id: string) => void; 
     clos: tickets.filter((t) => t.stage === 'termine'),
   }
   const list = groups[f]
+  // Ce qui vient d'arriver : signalements, devis et créneaux des artisans, réponses des propriétaires
+  const fresh = notifs.filter((n) => n.role === 'agence' && !n.read && n.ticketId && tickets.some((t) => t.id === n.ticketId && t.stage !== 'termine')).slice(0, 4)
   return (
     <>
       <div className="flex items-end justify-between gap-3 pt-5 pb-4 md:pt-14">
         <div>
-          <div className="text-[13px] text-muted">{groups.moi.length} à faire avancer</div>
+          <div className="text-[13px] text-muted">Suivi des interventions</div>
           <div className="text-[26px] leading-tight font-bold tracking-[-0.03em]">Incidents</div>
         </div>
-        <button onClick={onNew} className="btn-brand flex h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold text-white">
-          <Plus size={16} /> Nouveau
+        <button onClick={onNew} className="flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-[12.5px] font-semibold text-body shadow-[var(--shadow-card)]">
+          <Camera size={14} className="text-brand" /> Signaler sur place
         </button>
       </div>
+
+      {fresh.length > 0 && (
+        <div className="mb-4 overflow-hidden rounded-[20px] bg-navy text-white">
+          <div className="px-4 pt-3 text-[11.5px] font-semibold tracking-[0.08em] text-white/60 uppercase">Nouveau · {fresh.length}</div>
+          {fresh.map((n) => (
+            <button key={n.id} onClick={() => (readNotif(n.id), onOpen(n.ticketId!, n.link?.includes('tab=artisan') ? 'artisan' : undefined))} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left last:border-0">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#5b9bff]" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-semibold">{n.title}</span>
+                <span className="block truncate text-[12px] text-white/60">{n.body}</span>
+              </span>
+              <ChevronRight size={15} className="text-white/40" />
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
         {(
           [
@@ -65,14 +87,24 @@ export function IncidentsTab({ onOpen, onNew }: { onOpen: (id: string) => void; 
         {list.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[13.5px] text-muted">Rien ici pour l’instant.</div>}
         {list.map((t) => {
           const na = nextAction(t)
+          const idx = STAGE_ORDER.indexOf(t.stage)
+          const news = notifs.some((n) => n.role === 'agence' && !n.read && n.ticketId === t.id)
           return (
             <button key={t.id} onClick={() => onOpen(t.id)} className="w-full rounded-[20px] bg-white p-4 text-left shadow-[var(--shadow-card)]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-semibold text-muted">{TICKET_STAGE[t.stage].agency}</span>
+                <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-muted">
+                  {news && <span className="h-2 w-2 rounded-full bg-brand" />}
+                  {TICKET_STAGE[t.stage].agency}
+                </span>
                 {t.urgency === 'urgent' && t.stage !== 'termine' && t.stage !== 'resolu' && <Status tone="crit">Urgent</Status>}
               </div>
               <div className="mt-1 text-[14.5px] leading-snug font-semibold">{t.title}</div>
               <div className="text-[12px] text-muted">{place(t.lotId)}</div>
+              <div className="mt-2 flex gap-0.5">
+                {STAGE_ORDER.map((st, i) => (
+                  <span key={st} className={cn('h-1 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
+                ))}
+              </div>
               {na && (
                 <div className="mt-2 flex items-center gap-1.5 text-[12px]">
                   <span className={cn('rounded-md px-1.5 py-0.5 text-[10.5px] font-bold', na.who === 'Agence' ? 'bg-frost text-electric' : 'bg-mist text-body')}>{na.who}</span>
@@ -192,66 +224,127 @@ async function shareText(title: string, text: string): Promise<'share' | 'copy' 
   }
 }
 
-// ── Nouvel incident (depuis le terrain) ───────────────────────────
+// ── Signaler sur place (comme le ferait un locataire) ─────────────
+const PROBLEMS: { id: string; label: string; cat: Ticket['category']; icon: ReactNode; hint: string }[] = [
+  { id: 'fuite', label: 'Fuite d’eau', cat: 'Plomberie', icon: <Droplets size={22} />, hint: 'Évier, WC, canalisation, infiltration' },
+  { id: 'chauffage', label: 'Chauffage', cat: 'Chauffage', icon: <Flame size={22} />, hint: 'Chaudière, radiateur, eau chaude' },
+  { id: 'electricite', label: 'Électricité', cat: 'Électricité', icon: <Zap size={22} />, hint: 'Prise, disjoncteur, éclairage' },
+  { id: 'serrure', label: 'Porte, serrure', cat: 'Serrurerie', icon: <KeyRound size={22} />, hint: 'Clé, verrou, porte d’entrée' },
+  { id: 'clim', label: 'Climatisation', cat: 'Climatisation', icon: <Wind size={22} />, hint: 'Ne refroidit plus, bruit, fuite' },
+  { id: 'menuiserie', label: 'Fenêtre, volet', cat: 'Menuiserie', icon: <Wrench size={22} />, hint: 'Volet, fenêtre, placard' },
+  { id: 'electromenager', label: 'Électroménager', cat: 'Électroménager', icon: <Microwave size={22} />, hint: 'Four, plaques, lave-linge' },
+  { id: 'autre', label: 'Autre', cat: 'Autre', icon: <HelpCircle size={22} />, hint: 'Parties communes, autre problème' },
+]
+
 export function NewIncident({ onBack, onCreated, lotId: initialLot }: { onBack: () => void; onCreated: (id: string) => void; lotId?: string }) {
   const s = useStore()
   const place = usePlace()
+  const camera = useRef<HTMLInputElement>(null)
+  const [step, setStep] = useState(initialLot ? 1 : 0)
   const [q, setQ] = useState('')
   const [lotId, setLotId] = useState(initialLot ?? '')
-  const [title, setTitle] = useState('')
+  const [pb, setPb] = useState<(typeof PROBLEMS)[number] | null>(null)
   const [desc, setDesc] = useState('')
-  const [cat, setCat] = useState<Ticket['category'] | undefined>()
   const [urgent, setUrgent] = useState(false)
-  const [photos, setPhotos] = useState(0)
-  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  const [photos, setPhotos] = useState<string[]>([])
+  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   const results = q.length > 1 ? s.lots.filter((l) => norm(place(l.id)).includes(norm(q))).slice(0, 6) : []
-  const guess = guessCategory(`${title} ${desc}`)
-  const create = () => {
+  const addPhotos = (files: FileList | null) => {
+    for (const f of Array.from(files ?? []).slice(0, 6)) {
+      const r = new FileReader()
+      r.onload = () => setPhotos((p) => [...p, String(r.result)])
+      r.readAsDataURL(f)
+    }
+  }
+  const send = () => {
     const id = `i${Date.now() % 100000}`
-    s.addTicket({ id, lotId, title: title.trim(), category: cat ?? guess ?? 'Autre', urgency: urgent ? 'urgent' : 'normal', stage: 'qualifier', reportedBy: 'Agence (application mobile)', reported: TODAY, description: desc.trim() || title.trim(), photos: photos || undefined, files: Array.from({ length: photos }, (_, i) => ({ name: `photo_${i + 1}.jpg`, kind: 'photo' as const, date: TODAY })), log: [{ date: TODAY, label: 'Créé sur le terrain depuis l’application agence' }] })
-    s.toast({ title: 'Incident créé', description: place(lotId) })
+    const title = desc.trim() ? `${pb!.label} · ${desc.trim().split(/[.,\n]/)[0].slice(0, 48)}` : pb!.label
+    s.addTicket({ id, lotId, title, category: pb!.cat, urgency: urgent ? 'urgent' : 'normal', stage: 'pris', reportedBy: 'Agence (constat sur place)', reported: TODAY, description: desc.trim() || `${pb!.label} constaté sur place par l’agence.`, photos: photos.length || undefined, files: photos.map((_, i) => ({ name: `constat_${i + 1}.jpg`, kind: 'photo' as const, date: TODAY })), log: [{ date: TODAY, label: `Constaté sur place par ${s.team.find((m) => m.id === s.meId)?.name}${photos.length ? ` · ${photos.length} photo(s)` : ''}` }] })
+    s.toast({ title: 'Incident enregistré', description: 'Choisissez maintenant l’artisan ou demandez un devis' })
     onCreated(id)
   }
+  const steps = ['Logement', 'Problème', 'Photos et détails']
   return (
     <>
-      <Header onBack={onBack} title="Nouvel incident" sub="Depuis le terrain" />
+      <Header onBack={step > (initialLot ? 1 : 0) ? () => setStep(step - 1) : onBack} title="Signaler sur place" sub={lotId ? place(lotId) : 'Constat de l’agence'} />
+      <div className="flex shrink-0 gap-1.5 bg-white/90 px-5 py-2.5">
+        {steps.map((x, i) => (
+          <span key={x} className="flex-1">
+            <span className={cn('block h-1.5 rounded-full', i <= step ? 'bg-brand' : 'bg-line')} />
+            <span className={cn('mt-1 block text-[10.5px] font-semibold', i === step ? 'text-brand' : 'text-faint')}>{x}</span>
+          </span>
+        ))}
+      </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 pb-10">
-        {!lotId ? (
-          <div>
-            <L>Logement</L>
+        {step === 0 && (
+          <>
+            <div className="text-[22px] font-bold tracking-[-0.02em]">Où êtes-vous ?</div>
             <div className="relative">
               <Search size={16} className="absolute top-1/2 left-4 -translate-y-1/2 text-faint" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Immeuble ou lot" className={cn(inputCls, 'pl-10')} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Immeuble ou numéro de lot" className={cn(inputCls, 'pl-10')} />
             </div>
-            <div className="mt-2 space-y-1.5">
+            <div className="space-y-1.5">
               {results.map((l) => (
-                <button key={l.id} onClick={() => setLotId(l.id)} className="flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3 text-left text-[14px] shadow-[var(--shadow-card)]">
+                <button key={l.id} onClick={() => (setLotId(l.id), setStep(1))} className="flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3 text-left text-[14px] shadow-[var(--shadow-card)]">
                   {place(l.id)} <ChevronRight size={15} className="text-faint" />
                 </button>
               ))}
             </div>
-          </div>
-        ) : (
-          <button onClick={() => setLotId('')} className="flex w-full items-center justify-between rounded-2xl bg-frost/60 px-4 py-3 text-left text-[14px] font-semibold text-electric">
-            {place(lotId)} <span className="text-[12px]">Changer</span>
-          </button>
+          </>
         )}
-        <div>
-          <L>Problème</L>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. fuite sous l’évier" className={inputCls} />
-        </div>
-        <div>
-          <L>Détails</L>
-          <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} className="w-full rounded-2xl border border-line-strong bg-white px-4 py-3 text-[15px] outline-none focus:border-brand" />
-        </div>
-        <Chips label={guess && !cat ? `Catégorie (suggérée : ${guess})` : 'Catégorie'} options={CATS.map((c) => ({ v: c, l: c }))} value={cat ?? guess} onChange={setCat} />
-        <Chips label="Urgence" options={[{ v: 'normal', l: 'Normale' }, { v: 'urgent', l: 'Urgente' }]} value={urgent ? 'urgent' : 'normal'} onChange={(v) => setUrgent(v === 'urgent')} />
-        <button onClick={() => setPhotos(photos + 1)} className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong text-[13.5px] font-semibold text-muted">
-          <Camera size={16} /> {photos ? `${photos} photo${photos > 1 ? 's' : ''} · en ajouter` : 'Prendre une photo'}
-        </button>
-        <Primary disabled={!lotId || title.trim().length < 3} onClick={create}>
-          Créer l’incident
-        </Primary>
+        {step === 1 && (
+          <>
+            <div className="text-[22px] font-bold tracking-[-0.02em]">Quel est le problème ?</div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {PROBLEMS.map((x) => (
+                <button key={x.id} onClick={() => (setPb(x), setStep(2))} className={cn('rounded-[20px] border bg-white p-4 text-left shadow-[var(--shadow-card)]', pb?.id === x.id ? 'border-brand' : 'border-transparent')}>
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-frost text-brand">{x.icon}</span>
+                  <span className="mt-2 block text-[14px] font-semibold">{x.label}</span>
+                  <span className="block text-[11.5px] leading-snug text-muted">{x.hint}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {step === 2 && pb && (
+          <>
+            <div className="text-[22px] font-bold tracking-[-0.02em]">{pb.label}</div>
+            <input ref={camera} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={(e) => addPhotos(e.target.files)} />
+            <button onClick={() => camera.current?.click()} className="btn-brand flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold text-white">
+              <Camera size={18} /> Prendre une photo
+            </button>
+            {photos.length === 0 && (
+              <button onClick={() => setPhotos([demoPhoto(pb.label, 205)])} className="-mt-2 w-full text-center text-[12px] font-semibold text-brand">
+                Ajouter un visuel de démonstration
+              </button>
+            )}
+            {photos.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {photos.map((src, i) => (
+                  <div key={i} className="relative">
+                    <img src={src} className="aspect-square w-full rounded-xl object-cover" />
+                    <button onClick={() => setPhotos(photos.filter((_, j) => j !== i))} className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-white">
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div>
+              <L>Ce que vous constatez</L>
+              <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Ex. trace d’humidité au plafond de la salle de bains, eau qui goutte" className="w-full rounded-2xl border border-line-strong bg-white px-4 py-3 text-[15px] outline-none focus:border-brand" />
+            </div>
+            <button onClick={() => setUrgent(!urgent)} className={cn('flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left', urgent ? 'border-crit bg-crit-bg' : 'border-line bg-white')}>
+              <span className={cn('flex h-5 w-5 items-center justify-center rounded-md border-2', urgent ? 'border-crit bg-crit text-white' : 'border-line-strong')}>{urgent && <Check size={11} strokeWidth={3} />}</span>
+              <span>
+                <span className={cn('block text-[14px] font-semibold', urgent && 'text-crit')}>C’est urgent</span>
+                <span className="block text-[12px] text-muted">Dégâts en cours, sécurité, logement inutilisable</span>
+              </span>
+            </button>
+            <Primary onClick={send}>Enregistrer l’incident</Primary>
+            <div className="text-center text-[11.5px] text-faint">L’incident rejoint le dossier du logement. Le locataire et le propriétaire seront prévenus aux étapes clés.</div>
+          </>
+        )}
       </div>
     </>
   )
@@ -260,13 +353,19 @@ export function NewIncident({ onBack, onCreated, lotId: initialLot }: { onBack: 
 // ── Fiche incident mobile : tout le circuit ───────────────────────
 type SheetKind = null | 'demande' | 'devis' | 'planifier' | 'resolu' | 'facture' | 'note' | 'lien'
 
-export function MobileTicket({ id, onBack }: { id: string; onBack: () => void }) {
+export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: () => void; initialTab?: 'suivi' | 'devis' | 'artisan' | 'planning' | 'historique' }) {
   const s = useStore()
   const place = usePlace()
   const canOwner = useCan('owner_portal')
   const [sheet, setSheet] = useState<SheetKind>(null)
+  const [tab, setTab] = useState<'suivi' | 'devis' | 'artisan' | 'planning' | 'historique'>(initialTab ?? 'suivi')
   const t = s.tickets.find((x) => x.id === id)
   const sugg = useMemo(() => (t ? suggestions(t, s.tickets, s.providers, s.lots) : []), [t, s.tickets, s.providers, s.lots])
+  // Ouvrir l'incident vaut lecture de ses notifications
+  const unreadIds = s.notifications.filter((n) => n.role === 'agence' && !n.read && n.ticketId === id).map((n) => n.id).join(',')
+  useEffect(() => {
+    if (unreadIds) unreadIds.split(',').forEach((x) => s.readNotif(x))
+  }, [unreadIds]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!t) return null
   const lot = s.lots.find((l) => l.id === t.lotId)!
   const b = s.buildings.find((x) => x.id === lot.buildingId)!
@@ -332,175 +431,355 @@ export function MobileTicket({ id, onBack }: { id: string; onBack: () => void })
     }
   })()
 
+  const links = s.artisanLinks.filter((l) => l.ticketId === t.id)
+  const portalNew = (t.quotes ?? []).filter((x) => x.source === 'portail' && x.status === 'recu').length + (t.slotProposal?.status === 'proposee' ? 1 : 0)
+  const live = (t.quotes ?? []).filter((x) => x.status !== 'refuse')
+  const cheapest = live.length > 1 ? Math.min(...live.map((x) => x.amount)) : undefined
+  const linkUrl = (token: string) => `${location.origin}${location.pathname}#/intervention/${token}`
+  const files = [...(t.files ?? [])]
+  for (const x of t.quotes ?? []) if (x.file && !files.some((f) => f.name === x.file)) files.push({ name: x.file, kind: 'devis', date: x.date ?? t.reported })
+  const card = 'rounded-[20px] bg-white p-4 shadow-[var(--shadow-card)]'
+  const cap = 'text-[11.5px] font-semibold tracking-[0.08em] text-muted uppercase'
+
   return (
     <>
       <Header onBack={onBack} title={t.title} sub={place(t.lotId)} />
+      <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-white/90 px-4 py-2.5">
+        {(
+          [
+            ['suivi', 'Suivi', 0],
+            ['devis', 'Devis', t.quotes?.length ?? 0],
+            ['artisan', 'Artisan', portalNew],
+            ['planning', 'Planning', 0],
+            ['historique', 'Historique', 0],
+          ] as const
+        ).map(([k, l, n]) => (
+          <button key={k} onClick={() => setTab(k)} className={cn('h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold', tab === k ? 'bg-navy text-white' : 'bg-mist text-body')}>
+            {l}
+            {n > 0 && <span className={cn('ml-1 text-[11px]', tab === k ? 'text-white/70' : k === 'artisan' ? 'font-bold text-brand' : 'text-faint')}>{n}</span>}
+          </button>
+        ))}
+      </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 pb-10">
-        <div className="rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
-          <div className="flex items-center justify-between">
-            <Status tone={t.stage === 'termine' || t.stage === 'resolu' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{TICKET_STAGE[t.stage].agency}</Status>
-            <span className="text-[12px] text-faint">
-              {t.category} · {fmtDayMonth(t.reported)}
-            </span>
-          </div>
-          <div className="mt-3 flex gap-1">
-            {STAGE_ORDER.map((st, i) => (
-              <span key={st} className={cn('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
-            ))}
-          </div>
-          <div className="mt-3 text-[13.5px] leading-relaxed text-body">{t.description}</div>
-          {!!t.photos && (
-            <div className="mt-3 flex items-center gap-2">
-              {Array.from({ length: Math.min(t.photos, 3) }).map((_, i) => (
-                <span key={i} className="flex h-12 w-12 items-center justify-center rounded-xl bg-mist text-faint">
-                  <Image size={16} />
+        {tab === 'suivi' && (
+          <>
+            <div className={card}>
+              <div className="flex items-center justify-between">
+                <Status tone={t.stage === 'termine' || t.stage === 'resolu' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{TICKET_STAGE[t.stage].agency}</Status>
+                <span className="text-[12px] text-faint">
+                  {t.category} · {fmtDayMonth(t.reported)}
                 </span>
-              ))}
-              <span className="text-[12px] text-muted">{t.photos} photo{t.photos > 1 ? 's' : ''}</span>
-            </div>
-          )}
-        </div>
-
-        {na ? (
-          <div className="rounded-[22px] border border-brand/25 bg-frost/50 p-4">
-            <div className="text-[11.5px] font-semibold tracking-[0.08em] text-electric uppercase">Prochaine action · {na.who === 'Propriétaire' && owner ? owner.name : na.who}</div>
-            <div className="mt-1 text-[15.5px] font-bold">{na.label}</div>
-            {na.due && <div className={cn('text-[12.5px]', na.due < TODAY ? 'font-semibold text-crit' : 'text-muted')}>{na.due < TODAY ? 'En retard' : na.due === TODAY ? 'Aujourd’hui' : `Avant le ${fmtDate(na.due)}`}</div>}
-            {t.stage === 'qualifier' && (
-              <div className="mt-3 space-y-3">
-                <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
-                  {CATS.map((c) => (
-                    <button key={c} onClick={() => s.updateTicket(t.id, { category: c }, `Catégorie : ${c}`)} className={cn('h-9 shrink-0 rounded-full border px-3 text-[12.5px] font-semibold', t.category === c ? 'border-brand bg-white text-electric' : 'border-line bg-white/70')}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['normal', 'urgent'] as const).map((u) => (
-                    <button key={u} onClick={() => s.updateTicket(t.id, { urgency: u }, `Urgence : ${u === 'urgent' ? 'urgent' : 'normal'}`)} className={cn('h-10 rounded-xl border text-[13px] font-semibold', t.urgency === u ? (u === 'urgent' ? 'border-crit bg-crit-bg text-crit' : 'border-brand bg-white text-electric') : 'border-line bg-white/70')}>
-                      {u === 'urgent' ? 'Urgent' : 'Normal'}
-                    </button>
-                  ))}
-                </div>
               </div>
-            )}
-            <div className="mt-3 space-y-2">
-              {actions.map((a) =>
-                a.primary ? (
-                  <Primary key={a.label} onClick={a.run}>
-                    {a.label}
-                  </Primary>
-                ) : (
-                  <Secondary key={a.label} onClick={a.run}>
-                    {a.label}
-                  </Secondary>
-                ),
+              <div className="mt-3 flex gap-1">
+                {STAGE_ORDER.map((st, i) => (
+                  <span key={st} className={cn('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
+                ))}
+              </div>
+              <div className="mt-3 text-[13.5px] leading-relaxed text-body">{t.description}</div>
+              <div className="mt-1 text-[12px] text-faint">Signalé par {tenant && t.reportedBy.startsWith('Locataire') ? `${tenant.firstName} ${tenant.lastName}` : t.reportedBy.toLowerCase()}</div>
+              {!!t.photos && (
+                <div className="mt-3 flex items-center gap-2">
+                  {Array.from({ length: Math.min(t.photos, 3) }).map((_, i) => (
+                    <span key={i} className="flex h-12 w-12 items-center justify-center rounded-xl bg-mist text-faint">
+                      <Image size={16} />
+                    </span>
+                  ))}
+                  <span className="text-[12px] text-muted">{t.photos} photo{t.photos > 1 ? 's' : ''}</span>
+                </div>
               )}
             </div>
-          </div>
-        ) : (
-          <div className="rounded-[20px] bg-ok-bg p-4 text-[13.5px] text-ok">
-            Clôturé{t.invoice ? ` · facture ${eur(t.invoice.amount)} (${PAYER[t.invoice.payer ?? 'proprietaire'].toLowerCase()})` : ''}.
-          </div>
-        )}
 
-        {t.slotProposal?.status === 'proposee' && <SlotCard t={t} />}
-        {t.artisanReport && t.stage === 'resolu' && (
-          <div className="rounded-[20px] bg-ok-bg p-4 text-[13px] text-body">
-            <b className="text-ok">Fin des travaux signalée par l’artisan</b> · {t.artisanReport.photos} photo(s){t.artisanReport.invoice ? ` · facture ${eur(t.artisanReport.invoice.amount)}` : ''}
-          </div>
-        )}
-        {sugg.map((x) => (
-          <div key={x.key} className="rounded-[18px] border border-line bg-white p-3.5">
-            <div className="text-[13px] font-semibold">💡 {x.title}</div>
-            <div className="text-[12px] text-muted">{x.detail}</div>
-            {x.apply && (
-              <button onClick={() => (s.updateTicket(t.id, x.apply!.patch, x.apply!.log), toast('Suggestion appliquée'))} className="mt-2 text-[12.5px] font-semibold text-brand">
-                {x.apply.label}
-              </button>
+            {na ? (
+              <div className="rounded-[22px] border border-brand/25 bg-frost/50 p-4">
+                <div className="text-[11.5px] font-semibold tracking-[0.08em] text-electric uppercase">Prochaine action · {na.who === 'Propriétaire' && owner ? owner.name : na.who}</div>
+                <div className="mt-1 text-[15.5px] font-bold">{na.label}</div>
+                {na.due && <div className={cn('text-[12.5px]', na.due < TODAY ? 'font-semibold text-crit' : 'text-muted')}>{na.due < TODAY ? 'En retard' : na.due === TODAY ? 'Aujourd’hui' : `Avant le ${fmtDate(na.due)}`}</div>}
+                {t.stage === 'qualifier' && (
+                  <div className="mt-3 space-y-3">
+                    <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+                      {CATS.map((c) => (
+                        <button key={c} onClick={() => s.updateTicket(t.id, { category: c }, `Catégorie : ${c}`)} className={cn('h-9 shrink-0 rounded-full border px-3 text-[12.5px] font-semibold', t.category === c ? 'border-brand bg-white text-electric' : 'border-line bg-white/70')}>
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['normal', 'urgent'] as const).map((u) => (
+                        <button key={u} onClick={() => s.updateTicket(t.id, { urgency: u }, `Urgence : ${u === 'urgent' ? 'urgent' : 'normal'}`)} className={cn('h-10 rounded-xl border text-[13px] font-semibold', t.urgency === u ? (u === 'urgent' ? 'border-crit bg-crit-bg text-crit' : 'border-brand bg-white text-electric') : 'border-line bg-white/70')}>
+                          {u === 'urgent' ? 'Urgent' : 'Normal'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="mt-3 space-y-2">
+                  {actions.map((x) =>
+                    x.primary ? (
+                      <Primary key={x.label} onClick={x.run}>
+                        {x.label}
+                      </Primary>
+                    ) : (
+                      <Secondary key={x.label} onClick={x.run}>
+                        {x.label}
+                      </Secondary>
+                    ),
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-[20px] bg-ok-bg p-4 text-[13.5px] text-ok">Clôturé{t.invoice ? ` · facture ${eur(t.invoice.amount)} (${PAYER[t.invoice.payer ?? 'proprietaire'].toLowerCase()})` : ''}.</div>
             )}
-          </div>
-        ))}
 
-        {t.intervention && (
-          <div className="rounded-[20px] bg-white p-4 shadow-[var(--shadow-card)]">
-            <div className="flex items-center gap-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
-              <CalendarClock size={14} /> Rendez-vous
-            </div>
-            <div className="mt-1 text-[15px] font-bold">
-              {fmtDate(t.intervention.date, 'long')} · {t.intervention.time.replace(':', ' h ')}
-            </div>
-            <div className="text-[12.5px] text-muted">
-              {pv?.company}
-              {t.intervention.technician ? ` · ${t.intervention.technician}` : ''}
-              {t.intervention.postponed ? ` · reporté ${t.intervention.postponed} fois` : ''}
-            </div>
-            {t.intervention.instructions && <div className="mt-1 text-[12.5px] text-body">Consignes : {t.intervention.instructions}</div>}
-          </div>
-        )}
-
-        {!!t.quotes?.length && (
-          <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
-            <div className="px-4 pt-3 text-[12px] font-semibold tracking-wide text-muted uppercase">Devis</div>
-            {t.quotes.map((x, i) => (
-              <button key={i} disabled={x.status === 'refuse' || t.stage === 'termine'} onClick={() => s.updateTicket(t.id, { chosen: i }, `Devis retenu : ${x.supplier}`)} className={cn('flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left last:border-0', x.status === 'refuse' && 'opacity-50')}>
-                <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2', i === t.chosen ? 'border-brand bg-brand text-white' : 'border-line-strong')}>{i === t.chosen && <Check size={11} strokeWidth={3} />}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-semibold">{x.supplier}</span>
-                  <span className="block truncate text-[11.5px] text-muted">
-                    {x.delay ? `délai ${x.delay}` : ''}
-                    {x.file ? ` · ${x.file}` : ''}
-                    {x.status === 'refuse' ? ' · refusé' : x.status === 'valide' ? ' · validé' : ''}
-                  </span>
-                </span>
-                <span className="num text-[14.5px] font-bold">{eur(x.amount)}</span>
-              </button>
+            {t.slotProposal?.status === 'proposee' && <SlotCard t={t} />}
+            {t.artisanReport && t.stage === 'resolu' && (
+              <div className="rounded-[20px] bg-ok-bg p-4 text-[13px] text-body">
+                <b className="text-ok">Fin des travaux signalée par l’artisan</b> · {t.artisanReport.photos} photo(s){t.artisanReport.invoice ? ` · facture ${eur(t.artisanReport.invoice.amount)}` : ''}
+              </div>
+            )}
+            {sugg.map((x) => (
+              <div key={x.key} className="rounded-[18px] border border-line bg-white p-3.5">
+                <div className="text-[13px] font-semibold">💡 {x.title}</div>
+                <div className="text-[12px] text-muted">{x.detail}</div>
+                {x.apply && (
+                  <button onClick={() => (s.updateTicket(t.id, x.apply!.patch, x.apply!.log), toast('Suggestion appliquée'))} className="mt-2 text-[12.5px] font-semibold text-brand">
+                    {x.apply.label}
+                  </button>
+                )}
+              </div>
             ))}
-          </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {tenant?.phone && (
+                <a href={`tel:${tenant.phone}`} className="flex flex-col items-center gap-1 rounded-[18px] bg-white py-3 text-[11.5px] font-semibold shadow-[var(--shadow-card)]">
+                  <Phone size={16} className="text-brand" /> Locataire
+                </a>
+              )}
+              {pv && (
+                <a href={`tel:${pv.phone}`} className="flex flex-col items-center gap-1 rounded-[18px] bg-white py-3 text-[11.5px] font-semibold shadow-[var(--shadow-card)]">
+                  <Wrench size={16} className="text-brand" /> Prestataire
+                </a>
+              )}
+              <button onClick={() => setSheet('note')} className="flex flex-col items-center gap-1 rounded-[18px] bg-white py-3 text-[11.5px] font-semibold shadow-[var(--shadow-card)]">
+                <MessageCircle size={16} className="text-brand" /> Note
+              </button>
+            </div>
+
+            <div className={card}>
+              <div className={cap}>Personnes informées</div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(['locataire', 'proprietaire'] as const).map((r) => {
+                  const n = informed.find((x) => x.role === r)
+                  return (
+                    <span key={r} className={cn('rounded-full px-2.5 py-1 text-[11.5px] font-semibold', n ? 'bg-ok-bg text-ok' : 'bg-mist text-faint')}>
+                      {r === 'locataire' ? 'Locataire' : 'Propriétaire'}
+                      {n ? ` · ${n.title.toLowerCase()}` : ''}
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+          </>
         )}
 
-        <div className="grid grid-cols-3 gap-2">
-          {tenant?.phone && (
-            <a href={`tel:${tenant.phone}`} className="flex flex-col items-center gap-1 rounded-[18px] bg-white py-3 text-[11.5px] font-semibold shadow-[var(--shadow-card)]">
-              <Phone size={16} className="text-brand" /> Locataire
-            </a>
-          )}
-          {pv && (
-            <a href={`tel:${pv.phone}`} className="flex flex-col items-center gap-1 rounded-[18px] bg-white py-3 text-[11.5px] font-semibold shadow-[var(--shadow-card)]">
-              <Wrench size={16} className="text-brand" /> Prestataire
-            </a>
-          )}
-          <button onClick={() => setSheet('note')} className="flex flex-col items-center gap-1 rounded-[18px] bg-white py-3 text-[11.5px] font-semibold shadow-[var(--shadow-card)]">
-            <MessageCircle size={16} className="text-brand" /> Note
-          </button>
-        </div>
-
-        <div className="rounded-[20px] bg-white p-4 shadow-[var(--shadow-card)]">
-          <div className="text-[12px] font-semibold tracking-wide text-muted uppercase">Informés</div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {(['locataire', 'proprietaire'] as const).map((r) => {
-              const n = informed.find((x) => x.role === r)
+        {tab === 'devis' && (
+          <>
+            {!t.quotes?.length && <div className="rounded-[20px] bg-white p-6 text-center text-[13.5px] text-muted">Aucun devis pour l’instant.</div>}
+            {live.length > 1 && <div className="px-1 text-[12.5px] text-muted">Comparaison de {live.length} devis · écart {eur(Math.max(...live.map((x) => x.amount)) - Math.min(...live.map((x) => x.amount)))}</div>}
+            {(t.quotes ?? []).map((x, i) => {
+              const sel = i === t.chosen
               return (
-                <span key={r} className={cn('rounded-full px-2.5 py-1 text-[11.5px] font-semibold', n ? 'bg-ok-bg text-ok' : 'bg-mist text-faint')}>
-                  {r === 'locataire' ? 'Locataire' : 'Propriétaire'}
-                  {n ? ` · ${n.title.toLowerCase()}` : ''}
-                </span>
+                <div key={i} className={cn('rounded-[20px] border p-4', x.status === 'refuse' ? 'border-line bg-mist/60 opacity-60' : sel ? 'border-brand bg-frost/50' : 'border-transparent bg-white shadow-[var(--shadow-card)]')}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[14.5px] font-semibold">{x.supplier}</div>
+                      <div className="text-[11.5px] text-muted">
+                        {x.date ? `reçu le ${fmtDayMonth(x.date)}` : ''}
+                        {x.delay ? ` · délai ${x.delay}` : ''}
+                      </div>
+                      {x.file && <div className="mt-0.5 truncate text-[11.5px] text-electric">{x.file}</div>}
+                    </div>
+                    <div className="text-right">
+                      <div className="num text-[16px] font-bold">{eur(x.amount)}</div>
+                      <div className="text-[11px] font-semibold text-faint">{x.status === 'valide' ? 'Validé' : x.status === 'refuse' ? 'Refusé' : 'Reçu'}</div>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {sel && x.status !== 'refuse' && <Status tone="brand">Retenu</Status>}
+                    {x.amount === cheapest && <Status tone="ok">Le moins cher</Status>}
+                    {x.source === 'portail' && <Status tone="neutral">Via son lien</Status>}
+                  </div>
+                  {x.status !== 'refuse' && t.stage !== 'termine' && (
+                    <div className="mt-3 flex gap-4 border-t border-line pt-2.5 text-[13px] font-semibold">
+                      {!sel && (
+                        <button onClick={() => s.updateTicket(t.id, { chosen: i }, `Devis retenu : ${x.supplier}`)} className="text-brand">
+                          Retenir
+                        </button>
+                      )}
+                      <button onClick={() => s.updateTicket(t.id, { quotes: t.quotes!.map((y, j) => (j === i ? { ...y, status: 'refuse' } : y)), ...(sel ? { chosen: t.quotes!.findIndex((y, j) => j !== i && y.status !== 'refuse') >= 0 ? t.quotes!.findIndex((y, j) => j !== i && y.status !== 'refuse') : undefined } : {}) }, `Devis refusé : ${x.supplier}`)} className="text-muted">
+                        Refuser
+                      </button>
+                    </div>
+                  )}
+                </div>
               )
             })}
-          </div>
-          <div className="mt-3 text-[12px] font-semibold tracking-wide text-muted uppercase">Historique</div>
-          <div className="mt-1.5 space-y-1.5">
-            {[...t.log]
-              .reverse()
-              .slice(0, 5)
-              .map((l, i) => (
-                <div key={i} className="text-[12.5px]">
-                  <span className="text-faint">{fmtDayMonth(l.date)} · </span>
-                  {l.label}
+            {t.approval && (
+              <div className={cn('rounded-2xl px-4 py-3 text-[13px]', t.approval.status === 'acceptee' ? 'bg-ok-bg text-ok' : t.approval.status === 'refusee' ? 'bg-crit-bg text-crit' : 'bg-warn-bg text-warn')}>
+                {t.approval.status === 'demandee' ? `Validation demandée au propriétaire le ${fmtDate(t.approval.requestedAt)}` : t.approval.status === 'acceptee' ? 'Devis validé par le propriétaire' : `Devis refusé par le propriétaire${t.approval.comment ? ` : « ${t.approval.comment} »` : ''}`}
+                {t.approval.status === 'demandee' && (
+                  <button onClick={remindOwner} className="mt-1 block text-[12.5px] font-semibold underline">
+                    Relancer le propriétaire
+                  </button>
+                )}
+              </div>
+            )}
+            {q && !t.approval && q.status !== 'valide' && t.stage !== 'termine' && (q.amount > OWNER_THRESHOLD && canOwner ? <Primary onClick={askOwner}>Demander la validation du propriétaire</Primary> : <Primary onClick={approveSelf}>Valider le devis et planifier</Primary>)}
+            {t.stage !== 'termine' && (
+              <div className="grid grid-cols-2 gap-2">
+                <Secondary onClick={() => setSheet('devis')} icon={<Plus size={15} />}>
+                  Ajouter un devis
+                </Secondary>
+                <Secondary onClick={() => setSheet('demande')}>Demander par SMS</Secondary>
+              </div>
+            )}
+            <div className="px-1 text-[11.5px] text-faint">Au-delà de {eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé (seuil de démonstration, à régler par mandat).</div>
+          </>
+        )}
+
+        {tab === 'artisan' && (
+          <>
+            {t.slotProposal?.status === 'proposee' && <SlotCard t={t} />}
+            {(t.quotes ?? []).some((x) => x.source === 'portail') && (
+              <div className={card}>
+                <div className={cap}>Reçu via le lien</div>
+                {(t.quotes ?? [])
+                  .filter((x) => x.source === 'portail')
+                  .map((x, i) => (
+                    <div key={i} className="mt-2 flex items-center justify-between text-[13.5px]">
+                      <span className="min-w-0 truncate">Devis {x.supplier}</span>
+                      <span className="num font-bold">{eur(x.amount)}</span>
+                    </div>
+                  ))}
+                <button onClick={() => setTab('devis')} className="mt-2 text-[12.5px] font-semibold text-brand">
+                  Comparer et valider →
+                </button>
+              </div>
+            )}
+            {t.artisanReport && (
+              <div className="rounded-[20px] bg-ok-bg p-4 text-[13px] text-body">
+                <b className="text-ok">Fin des travaux signalée le {fmtDayMonth(t.artisanReport.date)}</b> · {t.artisanReport.photos} photo(s){t.artisanReport.invoice ? ` · facture ${eur(t.artisanReport.invoice.amount)}` : ''}
+                {t.stage === 'resolu' && (
+                  <button onClick={() => setSheet('facture')} className="mt-2 block font-semibold text-brand">
+                    Valider la clôture →
+                  </button>
+                )}
+              </div>
+            )}
+            {links.map((l) => {
+              const lp = s.providers.find((p) => p.id === l.providerId)
+              return (
+                <div key={l.token} className={cn(card, l.status !== 'actif' && 'opacity-55')}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[14px] font-semibold">{lp?.company}</span>
+                    <Status tone={l.status !== 'actif' ? 'neutral' : l.openedAt ? 'ok' : 'brand'}>{l.status !== 'actif' ? 'Désactivé' : l.openedAt ? 'Ouvert' : 'Envoyé'}</Status>
+                  </div>
+                  <div className="mt-1 text-[11.5px] text-faint">
+                    Envoyé le {fmtDayMonth(l.createdAt)} · valable jusqu’au {fmtDayMonth(l.expiresAt)}
+                    {l.share.accessCode ? ' · code d’accès visible' : ''}
+                  </div>
+                  {l.status === 'actif' && (
+                    <div className="mt-2 flex gap-4 text-[12.5px] font-semibold">
+                      <button onClick={async () => toast((await shareText('Intervention', linkUrl(l.token))) === 'none' ? 'Copie impossible' : 'Lien prêt à renvoyer')} className="text-brand">
+                        Renvoyer
+                      </button>
+                      <button onClick={() => s.revokeArtisanLink(l.token)} className="text-muted">
+                        Désactiver
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ))}
-          </div>
-        </div>
+              )
+            })}
+            {t.stage !== 'termine' && (
+              <Primary onClick={() => setSheet('lien')} icon={<Send size={16} />}>
+                {links.some((l) => l.status === 'actif') ? 'Envoyer un lien à un autre artisan' : 'Envoyer un lien à l’artisan'}
+              </Primary>
+            )}
+            <div className="px-1 text-[11.5px] leading-relaxed text-faint">L’artisan ouvre le lien sans compte : il dépose son devis, propose un créneau et signale la fin des travaux. Tout arrive ici, avec une notification.</div>
+          </>
+        )}
+
+        {tab === 'planning' && (
+          <>
+            {t.intervention ? (
+              <div className={card}>
+                <div className="flex items-center gap-2">
+                  <CalendarClock size={15} className="text-brand" />
+                  <span className={cap}>Rendez-vous</span>
+                </div>
+                <div className="mt-1 text-[16px] font-bold">
+                  {fmtDate(t.intervention.date, 'long')} · {t.intervention.time.replace(':', ' h ')}
+                </div>
+                <div className="text-[12.5px] text-muted">
+                  {pv?.company}
+                  {t.intervention.technician ? ` · ${t.intervention.technician}` : ''}
+                  {t.intervention.postponed ? ` · reporté ${t.intervention.postponed} fois` : ''}
+                </div>
+                {t.intervention.onSite && <div className="mt-1 text-[12.5px]">Sur place : {t.intervention.onSite}</div>}
+                {t.intervention.instructions && <div className="text-[12.5px]">Consignes : {t.intervention.instructions}</div>}
+                <div className="mt-1 flex items-center gap-1 text-[12px] text-muted">
+                  <KeyRound size={12} /> {t.intervention.shareAccess ? 'Code d’accès transmis à l’artisan' : 'Code d’accès non transmis'}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-[20px] bg-white p-6 text-center text-[13.5px] text-muted">Aucun rendez-vous pour l’instant.</div>
+            )}
+            {t.stage !== 'termine' && t.stage !== 'resolu' && (
+              <Primary onClick={() => setSheet('planifier')} icon={<CalendarClock size={16} />}>
+                {t.intervention && (t.stage === 'programme' || t.stage === 'en_cours') ? 'Reporter le rendez-vous' : 'Planifier l’intervention'}
+              </Primary>
+            )}
+            {t.intervention && (
+              <Secondary
+                icon={<ClipboardCopy size={15} />}
+                onClick={async () => {
+                  const how = await shareText('Intervention', interventionText({ t, lot, building: b, tenant, provider: pv, agencyName: s.agency.name, agencyPhone: s.agency.phone, manager: s.team.find((m) => m.id === s.meId)?.name }))
+                  toast(how === 'none' ? 'Copie impossible' : 'Fiche prête à envoyer', 'Partage du téléphone ou texte copié')
+                }}
+              >
+                Renvoyer la fiche à l’artisan
+              </Secondary>
+            )}
+          </>
+        )}
+
+        {tab === 'historique' && (
+          <>
+            <div className={card}>
+              <div className={cap}>Chronologie</div>
+              <div className="mt-2 space-y-2.5">
+                {[...t.log].reverse().map((l, i) => (
+                  <div key={i} className="text-[13px] leading-snug">
+                    <span className="text-faint">{fmtDayMonth(l.date)} · </span>
+                    {l.label}
+                  </div>
+                ))}
+              </div>
+            </div>
+            {files.length > 0 && (
+              <div className={card}>
+                <div className={cap}>Pièces</div>
+                {files.map((f, i) => (
+                  <div key={i} className="mt-2 flex items-center gap-2 text-[13px]">
+                    <FileText size={14} className="text-brand" />
+                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                    <span className="text-[11px] text-faint">{{ photo: 'Photo', devis: 'Devis', facture: 'Facture', autre: 'Autre' }[f.kind]}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       <RequestSheet t={t} open={sheet === 'demande'} onClose={() => setSheet(null)} onAddQuote={() => setSheet('devis')} />
@@ -510,7 +789,6 @@ export function MobileTicket({ id, onBack }: { id: string; onBack: () => void })
       <InvoiceSheet t={t} open={sheet === 'facture'} onClose={() => setSheet(null)} />
       <NoteSheet t={t} open={sheet === 'note'} onClose={() => setSheet(null)} />
       <LinkSheet t={t} open={sheet === 'lien'} onClose={() => setSheet(null)} />
-      {b && null}
     </>
   )
 }

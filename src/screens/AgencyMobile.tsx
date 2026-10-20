@@ -28,8 +28,8 @@ import { TICKET_STAGE } from '../data/extra'
  * Application mobile de l'agence : l'essentiel du bureau dans la poche.
  * Carte (la même qu'à l'ordinateur), messages, argent, factures et relevés.
  */
-type Tab = 'accueil' | 'carte' | 'incidents' | 'growth' | 'messages' | 'argent' | 'plus'
-type Overlay = { kind: 'ticket'; id: string } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
+type Tab = 'accueil' | 'carte' | 'incidents' | 'visites' | 'growth' | 'messages' | 'argent' | 'plus'
+type Overlay = { kind: 'ticket'; id: string; tab?: 'artisan' } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
 
 export default function AgencyMobile() {
   const nav = useNavigate()
@@ -80,6 +80,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
   const canMsg = usePerm('messages')
   const canGrowth = useCan('growth_crm')
   const canIncidents = useCan('incident_management')
+  const canVisit = useCan('visit')
   const [tab, setTab] = useState<Tab>('accueil')
   const [ov, setOv] = useState<Overlay>(null)
   useEffect(() => {
@@ -94,6 +95,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
       ['accueil', 'Accueil', Home, true],
       ['carte', 'Carte', MapIcon, true],
       ['incidents', 'Incidents', Wrench, canIncidents],
+      ['visites', 'Visites', Building2, canVisit && !canGrowth],
       ['growth', 'Growth', TrendingUp, canGrowth],
       ['messages', 'Messages', MessageCircle, canMsg],
       ['argent', 'Argent', Wallet, canMoney],
@@ -106,7 +108,13 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
         {tab === 'accueil' && <HomeTab open={setOv} goTab={setTab} />}
         {tab === 'carte' && <MapTab open={setOv} />}
         {tab === 'growth' && <GrowthTab />}
-        {tab === 'incidents' && <IncidentsTab onOpen={(id) => setOv({ kind: 'ticket', id })} onNew={() => setOv({ kind: 'newTicket' })} />}
+        {tab === 'incidents' && <IncidentsTab onOpen={(id, t) => setOv({ kind: 'ticket', id, tab: t })} onNew={() => setOv({ kind: 'newTicket' })} />}
+        {tab === 'visites' && (
+          <>
+            <TopBar title="Visites" sub="Créer un bien depuis le terrain" />
+            <VisitsTab open={setOv} />
+          </>
+        )}
         {tab === 'messages' && <MessagesTab open={setOv} />}
         {tab === 'argent' && <MoneyTab open={setOv} />}
         {tab === 'plus' && <AccountTab />}
@@ -123,7 +131,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
       <AnimatePresence>
         {ov && (
           <motion.div key={ov.kind} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }} className="absolute inset-0 z-40 flex flex-col bg-mist">
-            {ov.kind === 'ticket' && <MobileTicket id={ov.id} onBack={() => setOv(null)} />}
+            {ov.kind === 'ticket' && <MobileTicket key={ov.id + (ov.tab ?? '')} id={ov.id} initialTab={ov.tab} onBack={() => setOv(null)} />}
             {ov.kind === 'newTicket' && <NewIncident lotId={ov.lotId} onBack={() => setOv(null)} onCreated={(id) => setOv({ kind: 'ticket', id })} />}
             {ov.kind === 'visits' && (
               <>
@@ -242,7 +250,7 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
         title={`Bonjour ${me.name.split(' ')[0]}.`}
         right={
           <span className="flex items-center gap-2">
-            <NotifBell role="agence" size={40} onOpen={(n: Notif) => (n.ticketId ? open({ kind: 'ticket', id: n.ticketId }) : n.link?.startsWith('/biens/') ? open({ kind: 'lot', id: n.link.slice(7) }) : n.tab && goTab(n.tab as Tab))} />
+            <NotifBell role="agence" size={40} onOpen={(n: Notif) => (n.ticketId ? open({ kind: 'ticket', id: n.ticketId, tab: n.link?.includes('tab=artisan') ? 'artisan' : undefined }) : n.link?.startsWith('/biens/') ? open({ kind: 'lot', id: n.link.slice(7) }) : n.tab && goTab(n.tab as Tab))} />
             <button onClick={() => open({ kind: 'account' })} aria-label="Compte">
               <Avatar name={me.name} hue={me.hue} size={40} />
             </button>
@@ -278,8 +286,8 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
           [
             [<Camera key="c" size={19} />, 'Facture', () => open({ kind: 'scan' }), canMoney],
             [<Upload key="u" size={19} />, 'Relevé', () => open({ kind: 'releve' }), canMoney && !(canIncidents && canVisit)],
-            [<Wrench key="i" size={19} />, 'Incident', () => open({ kind: 'newTicket' }), canIncidents],
-            [<Plus key="v" size={19} />, 'Visite', () => (canGrowth ? nav('/visite/nouvelle') : open({ kind: 'visits' })), canVisit],
+            [<Wrench key="i" size={19} />, 'Incidents', () => goTab('incidents'), canIncidents],
+            [<Plus key="v" size={19} />, 'Visite', () => nav('/visite/nouvelle'), canVisit],
             [<MapIcon key="p" size={19} />, 'Carte', () => goTab('carte'), !(canIncidents && canVisit && canMoney)],
           ] as const
         )
@@ -1172,7 +1180,6 @@ function VisitsTab({ open }: { open: (o: Overlay) => void }) {
   const lots = useStore((s) => s.lots)
   return (
     <>
-      <div className="h-4" />
       <button onClick={() => nav('/visite/nouvelle')} className="btn-brand flex w-full items-center justify-center gap-2 rounded-[20px] py-4 text-[15px] font-semibold text-white">
         <Plus size={18} /> Nouvelle visite
       </button>
