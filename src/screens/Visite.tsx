@@ -1,19 +1,20 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Camera, Check, FileText, ImagePlus, Pencil, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, FileText, ImagePlus, Mic, Pencil, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CONDITION, EQUIPMENTS, PROPERTY_TYPES, demoPhoto, type Condition, type Visit, type VisitPhoto } from '../data/growth'
 import { TODAY, addDays } from '../data/seed'
 import type { Quartier } from '../data/types'
 import { eur, fmtDate } from '../lib/format'
-import { visitHtml } from '../lib/growthDocs'
-import { useMe, useStore } from '../store/store'
+import { rentalProposalHtml, visitHtml } from '../lib/growthDocs'
+import { useCan, useMe, useStore } from '../store/store'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { Button, Symbol, cn } from '../ui/kit'
 
 /**
- * LocMate Visite : la visite d'un bien sur téléphone, debout, en quatre étapes courtes.
- * Tout est enregistré au fil de l'eau (brouillon) et rattaché au prospect dans Growth.
+ * Visites & création de biens : la visite sur téléphone, debout, en quatre étapes courtes.
+ * Tout est enregistré au fil de l'eau (brouillon). Offre Automate : la fin de visite crée la fiche du bien.
+ * Offre Performance : la visite est en plus rattachée au prospect dans Growth.
  * Pas de mode hors ligne : une connexion est nécessaire.
  */
 const QUARTIERS: Quartier[] = ['Monte-Carlo', 'La Condamine', 'Fontvieille', 'Larvotto', 'Jardin Exotique', 'Moneghetti', 'Monaco-Ville', 'Saint-Roman']
@@ -42,32 +43,49 @@ function readPhoto(file: File): Promise<string> {
   })
 }
 
+const KINDS: { id: NonNullable<Visit['kind']>; label: string }[] = [
+  { id: 'mise_en_location', label: 'Mise en location' },
+  { id: 'estimation', label: 'Estimation' },
+  { id: 'etat_des_lieux', label: 'Constat avant location' },
+  { id: 'autre', label: 'Autre' },
+]
+const KITCHENS = ['Équipée', 'Américaine', 'Séparée', 'Kitchenette']
+const ANNEXES = ['Balcon', 'Terrasse', 'Parking', 'Cave']
+const ROOMS = ['Séjour', 'Cuisine', 'Chambre 1', 'Chambre 2', 'Salle de bains', 'Terrasse', 'Vue', 'Entrée', 'Autre']
+
 export default function Visite() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const nav = useNavigate()
   const me = useMe()
+  const crm = useCan('growth_crm')
   const visits = useStore((s) => s.visits)
   const prospects = useStore((s) => s.prospects)
   const buildings = useStore((s) => s.buildings)
+  const owners = useStore((s) => s.owners)
+  const allLots = useStore((s) => s.lots)
   const saveVisit = useStore((s) => s.saveVisit)
   const addProspect = useStore((s) => s.addProspect)
   const updateProspect = useStore((s) => s.updateProspect)
+  const createProperty = useStore((s) => s.createPropertyFromVisit)
   const agency = useStore((s) => s.agency)
   const toast = useStore((s) => s.toast)
 
   const existing = visits.find((v) => v.id === id)
+  // Automate : visite et création de bien, sans CRM. Performance : rattachée au prospect.
+  const bienMode = existing ? !existing.prospectId : !crm || params.get('mode') === 'bien'
   const [prospectId, setProspectId] = useState(existing?.prospectId ?? params.get('prospect') ?? '')
   const prospect = prospects.find((p) => p.id === prospectId)
   const [step, setStep] = useState(existing ? 3 : 0)
   const [saved, setSaved] = useState(false)
-  const [pdf, setPdf] = useState<null | 'proprietaire' | 'interne'>(null)
+  const [pdf, setPdf] = useState<null | 'proprietaire' | 'interne' | 'proposition'>(null)
   const [v, setV] = useState<Visit | null>(existing ?? null)
   const [mini, setMini] = useState({ name: '', contact: '' })
+  const [start, setStart] = useState({ kind: 'mise_en_location' as NonNullable<Visit['kind']>, source: 'nouveau' as 'nouveau' | 'portefeuille', lotId: '', ownerId: '', name: '', contact: '' })
 
   // Nouvelle visite depuis un prospect : pré-remplie avec ce que Growth sait déjà
   useEffect(() => {
-    if (v || !prospect) return
+    if (v || !prospect || bienMode) return
     const b = buildings.find((x) => x.id === prospect.buildingId)
     setV({
       id: `vi${Date.now() % 1000000}`,
@@ -104,8 +122,116 @@ export default function Visite() {
     setSaved(true)
   }, [v])
 
-  // Démarrage sans prospect : fiche minimale, rien d'autre
-  if (!prospect) {
+  // ── Automate : démarrage d'une visite de bien (nouveau ou du portefeuille) ──
+  if (bienMode && !v) {
+    const candidates = allLots.filter((l) => !l.tenantId || l.status === 'preavis' || l.status === 'preparation')
+    const pick = allLots.find((l) => l.id === start.lotId)
+    const pickOwner = owners.find((o) => o.id === (pick?.ownerId ?? start.ownerId))
+    const ok = start.source === 'portefeuille' ? !!pick : !!pickOwner || (start.name.trim().length > 1 && start.contact.trim().length > 4)
+    const begin = () => {
+      const b = buildings.find((x) => x.id === pick?.buildingId)
+      const c = start.contact.trim()
+      const contact = pickOwner ? { name: pickOwner.name, email: pickOwner.email, phone: pickOwner.phone, existingOwnerId: pickOwner.id } : { name: start.name.trim(), email: c.includes('@') ? c : undefined, phone: c.includes('@') ? undefined : c }
+      dirty.current = true
+      setV({
+        id: `vi${Date.now() % 1000000}`,
+        prospectId: '',
+        kind: start.kind,
+        contact,
+        date: TODAY,
+        by: me.name,
+        status: 'brouillon',
+        property: pick && b ? { buildingId: b.id, buildingName: b.name, address: b.address, quartier: b.quartier, floor: pick.floor, unit: pick.number, type: pick.type, surface: pick.surface, rooms: pick.rooms, bedrooms: pick.details?.bedrooms, bathrooms: pick.details?.bathrooms, kitchen: pick.details?.kitchen, furnished: pick.details?.furnished, annexes: pick.annexes, regime: pick.regime } : { buildingName: '', address: '', quartier: 'Monte-Carlo', unit: '', type: '3 pièces' },
+        photos: [],
+        equipments: pick?.details?.equipments ?? [],
+        works: '',
+        toCheck: '',
+        notesPublic: '',
+        notesInternal: '',
+        rent: pick?.rent || undefined,
+        charges: pick?.charges || undefined,
+        rate: 6,
+      })
+    }
+    return (
+      <Frame title="Nouvelle visite" onBack={() => nav(-1)}>
+        <div className="space-y-6 px-5 pt-6 pb-6">
+          <div>
+            <div className="text-[24px] leading-tight font-bold tracking-[-0.02em]">Nouvelle visite</div>
+            <p className="mt-1 text-[14px] text-muted">Trois choix, puis la visite. La fiche du bien sera créée à la fin, sans ressaisie.</p>
+          </div>
+          <Chips label="Type de visite" options={KINDS.map((k) => k.label)} value={KINDS.find((k) => k.id === start.kind)!.label} onChange={(x) => setStart({ ...start, kind: KINDS.find((k) => k.label === x)!.id })} />
+          <div>
+            <Label>Le bien</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['nouveau', 'Nouveau bien', 'Pas encore dans LocMate'],
+                  ['portefeuille', 'Bien existant', 'Déjà dans le portefeuille'],
+                ] as const
+              ).map(([k, l, d]) => (
+                <button key={k} onClick={() => setStart({ ...start, source: k, lotId: '' })} className={cn('rounded-2xl border p-3.5 text-left', start.source === k ? 'border-brand bg-frost' : 'border-line bg-white')}>
+                  <span className={cn('block text-[14.5px] font-semibold', start.source === k && 'text-electric')}>{l}</span>
+                  <span className="block text-[12px] text-muted">{d}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {start.source === 'portefeuille' ? (
+            <div className="space-y-1.5">
+              <Label>Logements libres, en préavis ou en préparation</Label>
+              {candidates.slice(0, 8).map((l) => {
+                const b = buildings.find((x) => x.id === l.buildingId)
+                return (
+                  <button key={l.id} onClick={() => setStart({ ...start, lotId: l.id })} className={cn('flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-[14px]', start.lotId === l.id ? 'border-brand bg-frost' : 'border-transparent bg-white shadow-[var(--shadow-card)]')}>
+                    <span>
+                      <span className="font-semibold">{b?.name} · {l.number}</span>
+                      <span className="block text-[12px] text-muted">{l.type} · {l.surface} m² · {owners.find((o) => o.id === l.ownerId)?.name}</span>
+                    </span>
+                    <span className="text-[11.5px] font-semibold text-muted">{l.status === 'preavis' ? 'Préavis' : l.status === 'preparation' ? 'En préparation' : 'Vacant'}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <Label>Propriétaire ou contact</Label>
+                <select value={start.ownerId} onChange={(e) => setStart({ ...start, ownerId: e.target.value })} className="h-13 w-full rounded-2xl border border-line-strong bg-white px-4 text-[16px] outline-none">
+                  <option value="">Nouveau contact</option>
+                  {owners.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {!start.ownerId && (
+                <>
+                  <Big label="Nom" value={start.name} onChange={(x) => setStart({ ...start, name: x })} placeholder="Ex. M. Antoine Rossi" />
+                  <Big label="Téléphone ou e-mail" value={start.contact} onChange={(x) => setStart({ ...start, contact: x })} placeholder="+377 6 …" />
+                </>
+              )}
+            </div>
+          )}
+          {pickOwner && start.source === 'portefeuille' && (
+            <div className="rounded-2xl bg-mist px-4 py-3 text-[13px]">
+              <span className="text-muted">Propriétaire · </span>
+              <b>{pickOwner.name}</b>
+            </div>
+          )}
+        </div>
+        <Bottom>
+          <Button variant="brand" size="lg" className="w-full" disabled={!ok} onClick={begin}>
+            Commencer la visite
+          </Button>
+        </Bottom>
+      </Frame>
+    )
+  }
+
+  // ── Performance : démarrage sans prospect, fiche minimale ──
+  if (!bienMode && !prospect) {
     const ok = mini.name.trim().length > 1 && mini.contact.trim().length > 4
     return (
       <Frame title="Nouvelle visite" onBack={() => nav(-1)}>
@@ -128,6 +254,9 @@ export default function Visite() {
                 </button>
               ))}
           </div>
+          <button onClick={() => nav('/visite/nouvelle?mode=bien', { replace: true })} className="mt-5 w-full text-center text-[13px] font-semibold text-brand">
+            Visite d’un bien sans prospect
+          </button>
         </div>
         <Bottom>
           <Button
@@ -151,21 +280,26 @@ export default function Visite() {
   if (!v) return null
 
   const pr = v.property
+  const who = bienMode ? v.contact ?? { name: 'Contact à préciser' } : prospect!
   const b = buildings.find((x) => x.id === pr.buildingId)
   const sameName = !pr.buildingId && pr.buildingName.trim().length > 2 ? buildings.find((x) => norm(x.name) === norm(pr.buildingName)) : undefined
-  const lots = useStore.getState().lots
+  const ownLot = allLots.find((l) => l.buildingId === b?.id && l.number === pr.unit)
   const freeSlots = b
     ? Array.from({ length: b.floors }, (_, i) => i + 1)
         .flatMap((f) => Array.from({ length: b.perFloor }, (_, k) => `${f}${'ABC'[k]}`))
-        .filter((u) => !lots.some((l) => l.buildingId === b.id && l.number === u) && (!pr.floor || parseInt(u) === pr.floor))
+        .filter((u) => !allLots.some((l) => l.buildingId === b.id && l.number === u) && (!pr.floor || parseInt(u) === pr.floor))
     : []
   const fees = v.rent ? Math.round(v.rent * 12 * (v.rate / 100)) : 0
+  const created = allLots.find((l) => l.id === v.lotId)
+  const createdB = buildings.find((x) => x.id === created?.buildingId)
+  const missing = [!(pr.buildingName || pr.address) && 'Immeuble ou adresse', !pr.unit && 'Numéro du lot', !pr.surface && 'Surface', !v.rent && 'Loyer envisagé', !who.name.trim() && 'Propriétaire'].filter(Boolean) as string[]
 
   const finish = () => {
     // Enregistrement direct : la navigation qui suit démonte l'écran avant l'effet de sauvegarde
     const final = { ...v, status: 'terminee' as const }
     setV(final)
     saveVisit(final)
+    if (!prospect) return final
     updateProspect(
       prospect.id,
       {
@@ -184,10 +318,18 @@ export default function Visite() {
       { kind: 'rdv', text: `Visite réalisée : ${pr.buildingName || pr.address}${pr.unit ? ` ${pr.unit}` : ''} · ${v.photos.length} photo(s)` },
     )
     toast({ title: 'Visite enregistrée', description: 'Retrouvez-la dans la fiche du prospect' })
+    return final
   }
+  const createBien = () => {
+    const final = finish()
+    const r = createProperty(final, v.contact ?? { name: who.name })
+    setV({ ...final, lotId: r.lotId })
+    toast({ title: 'Fiche du bien créée', description: 'Visible sur la carte · statut En préparation', action: { label: 'Voir sur la carte', to: `/?focus=${r.lotId}` } })
+  }
+  const back = () => (prospect ? nav(`/growth?p=${prospect.id}`) : nav(-1))
 
   return (
-    <Frame title={`Visite · ${prospect.name}`} sub={saved ? 'Brouillon enregistré' : v.status === 'terminee' ? 'Visite enregistrée' : 'Brouillon'} onBack={() => nav(`/growth?p=${prospect.id}`)}>
+    <Frame title={`Visite · ${who.name}`} sub={created ? 'Fiche du bien créée' : saved ? 'Brouillon enregistré' : v.status === 'terminee' ? 'Visite enregistrée' : 'Brouillon'} onBack={back}>
       <div className="flex gap-1.5 px-5 pt-4">
         {STEPS.map((s, i) => (
           <button key={s} onClick={() => setStep(i)} className="flex-1">
@@ -201,58 +343,95 @@ export default function Visite() {
           {step === 0 && (
             <div className="space-y-4">
               <H>Le bien</H>
-              <div>
-                <Label>Immeuble</Label>
-                <select value={pr.buildingId ?? ''} onChange={(e) => {
-                  const nb = buildings.find((x) => x.id === e.target.value)
-                  setP(nb ? { buildingId: nb.id, buildingName: nb.name, address: nb.address, quartier: nb.quartier, unit: '' } : { buildingId: undefined, buildingName: '', address: '', unit: '' })
-                }} className="h-13 w-full rounded-2xl border border-line-strong bg-white px-4 text-[16px] outline-none">
-                  <option value="">Autre immeuble (pas encore dans LocMate)</option>
-                  {buildings.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name} · {x.quartier}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {!pr.buildingId && (
+              {ownLot && bienMode ? (
+                <div className="rounded-2xl bg-frost/60 px-4 py-3 text-[13.5px] text-electric">
+                  Bien du portefeuille : <b>{b?.name} · {ownLot.number}</b>. Les informations connues sont reprises, complétez seulement ce qui manque.
+                </div>
+              ) : (
                 <>
-                  <Big label="Nom de l’immeuble" value={pr.buildingName} onChange={(x) => setP({ buildingName: x })} />
-                  {sameName && (
-                    <button onClick={() => setP({ buildingId: sameName.id, buildingName: sameName.name, address: sameName.address, quartier: sameName.quartier })} className="w-full rounded-2xl bg-warn-bg px-4 py-3 text-left text-[13px] text-body">
-                      « {sameName.name} » existe déjà dans LocMate. <b>Utiliser cet immeuble</b> pour éviter un doublon.
-                    </button>
+                  <div>
+                    <Label>Immeuble</Label>
+                    <select value={pr.buildingId ?? ''} onChange={(e) => {
+                      const nb = buildings.find((x) => x.id === e.target.value)
+                      setP(nb ? { buildingId: nb.id, buildingName: nb.name, address: nb.address, quartier: nb.quartier, unit: '' } : { buildingId: undefined, buildingName: '', address: '', unit: '' })
+                    }} className="h-13 w-full rounded-2xl border border-line-strong bg-white px-4 text-[16px] outline-none">
+                      <option value="">Autre immeuble (pas encore dans LocMate)</option>
+                      {buildings.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name} · {x.quartier}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {!pr.buildingId && (
+                    <>
+                      <Big label="Nom de l’immeuble" value={pr.buildingName} onChange={(x) => setP({ buildingName: x })} />
+                      {sameName && (
+                        <button onClick={() => setP({ buildingId: sameName.id, buildingName: sameName.name, address: sameName.address, quartier: sameName.quartier })} className="w-full rounded-2xl bg-warn-bg px-4 py-3 text-left text-[13px] text-body">
+                          « {sameName.name} » existe déjà dans LocMate. <b>Utiliser cet immeuble</b> pour éviter un doublon.
+                        </button>
+                      )}
+                      <Big label="Adresse" value={pr.address} onChange={(x) => setP({ address: x })} placeholder="Numéro et rue" />
+                      <Chips label="Quartier" options={QUARTIERS} value={pr.quartier} onChange={(x) => setP({ quartier: x as Quartier })} />
+                    </>
                   )}
-                  <Big label="Adresse" value={pr.address} onChange={(x) => setP({ address: x })} placeholder="Numéro et rue" />
-                  <Chips label="Quartier" options={QUARTIERS} value={pr.quartier} onChange={(x) => setP({ quartier: x as Quartier })} />
+                  <div className="grid grid-cols-2 gap-3">
+                    <Num label="Étage" value={pr.floor} onChange={(x) => setP({ floor: x, unit: b ? '' : pr.unit })} />
+                    {!b && <Big label="Lot ou n°" value={pr.unit} onChange={(x) => setP({ unit: x.toUpperCase() })} />}
+                  </div>
+                  {b && (
+                    <div>
+                      <Label>Appartement {pr.floor ? `au ${pr.floor}e` : ''} · lots non gérés</Label>
+                      <div className="flex flex-wrap gap-2">
+                        {freeSlots.length === 0 && <span className="text-[13px] text-faint">Aucun lot libre à cet étage.</span>}
+                        {freeSlots.map((u) => (
+                          <button key={u} onClick={() => setP({ unit: u, floor: parseInt(u) })} className={cn('h-11 min-w-14 rounded-2xl border px-3 text-[15px] font-semibold', pr.unit === u ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+                            {u}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
-              <div className="grid grid-cols-2 gap-3">
-                <Num label="Étage" value={pr.floor} onChange={(x) => setP({ floor: x, unit: b ? '' : pr.unit })} />
-                {!b && <Big label="Lot ou n°" value={pr.unit} onChange={(x) => setP({ unit: x.toUpperCase() })} />}
-              </div>
-              {b && (
-                <div>
-                  <Label>Appartement {pr.floor ? `au ${pr.floor}e` : ''} · lots non gérés</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {freeSlots.length === 0 && <span className="text-[13px] text-faint">Aucun lot libre à cet étage.</span>}
-                    {freeSlots.map((u) => (
-                      <button key={u} onClick={() => setP({ unit: u, floor: parseInt(u) })} className={cn('h-11 min-w-14 rounded-2xl border px-3 text-[15px] font-semibold', pr.unit === u ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
-                        {u}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
               <Chips label="Type de bien" options={PROPERTY_TYPES} value={pr.type} onChange={(x) => setP({ type: x })} />
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <Num label="Surface m²" value={pr.surface} onChange={(x) => setP({ surface: x })} />
                 <Num label="Pièces" value={pr.rooms} onChange={(x) => setP({ rooms: x })} />
                 <Num label="Chambres" value={pr.bedrooms} onChange={(x) => setP({ bedrooms: x })} />
+                <Num label="Salles de bains" value={pr.bathrooms} onChange={(x) => setP({ bathrooms: x })} />
+              </div>
+              <Chips label="Cuisine" options={KITCHENS} value={pr.kitchen ?? ''} onChange={(x) => setP({ kitchen: x })} />
+              <div>
+                <Label>Annexes</Label>
+                <div className="flex flex-wrap gap-2">
+                  {ANNEXES.map((a) => {
+                    const on = (pr.annexes ?? []).includes(a)
+                    return (
+                      <button key={a} onClick={() => setP({ annexes: on ? pr.annexes!.filter((x) => x !== a) : [...(pr.annexes ?? []), a] })} className={cn('h-10 rounded-full border px-3.5 text-[13.5px] font-semibold', on ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+                        {a}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div>
+                <Label>Meublé</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    [false, 'Non meublé'],
+                    [true, 'Meublé'],
+                  ].map(([k, l]) => (
+                    <button key={String(k)} onClick={() => setP({ furnished: k as boolean })} className={cn('h-11 rounded-2xl border text-[13.5px] font-semibold', pr.furnished === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+                      {l as string}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="rounded-2xl bg-mist px-4 py-3 text-[13px]">
                 <span className="text-muted">Propriétaire · </span>
-                <b>{prospect.name}</b>
+                <b>{who.name}</b>
+                {bienMode && v.contact && !v.contact.existingOwnerId && <span className="text-muted"> · nouveau, créé avec la fiche du bien</span>}
               </div>
             </div>
           )}
@@ -265,14 +444,25 @@ export default function Visite() {
               <div className="grid grid-cols-2 gap-3">
                 <Num label="Loyer envisagé €" value={v.rent} onChange={(x) => set({ rent: x })} />
                 <Num label="Charges €" value={v.charges} onChange={(x) => set({ charges: x })} />
-                <Num label="Travaux avant location €" value={v.worksBudget} onChange={(x) => set({ worksBudget: x })} />
+                {bienMode ? <Num label="Dépôt de garantie €" value={v.deposit} onChange={(x) => set({ deposit: x })} /> : <Num label="Travaux avant location €" value={v.worksBudget} onChange={(x) => set({ worksBudget: x })} />}
                 <div>
                   <Label>Disponible le</Label>
                   <input type="date" value={v.availability ?? ''} onChange={(e) => set({ availability: e.target.value })} className="h-13 w-full rounded-2xl border border-line-strong bg-white px-3 text-[15px] outline-none" />
                 </div>
               </div>
+              {bienMode && v.rent && !v.deposit && (
+                <button onClick={() => set({ deposit: v.rent! * 3 })} className="text-[12.5px] font-semibold text-brand">
+                  Proposer 3 mois de loyer ({eur(v.rent * 3)}) · usage à confirmer
+                </button>
+              )}
+              {bienMode && (
+                <>
+                  <Chips label="Régime locatif" options={['Secteur libre', 'À confirmer']} value={pr.regime === 'libre' ? 'Secteur libre' : 'À confirmer'} onChange={(x) => setP({ regime: x === 'Secteur libre' ? 'libre' : undefined })} />
+                  <Area label="Notes pour le bail" value={v.leaseNotes ?? ''} onChange={(x) => set({ leaseNotes: x })} rows={2} />
+                </>
+              )}
               <div>
-                <Label>Honoraires de gestion proposés</Label>
+                <Label>Honoraires de gestion {bienMode ? '(mandat)' : 'proposés'}</Label>
                 <div className="flex items-center gap-2">
                   {[5, 6, 7, 8].map((r) => (
                     <button key={r} onClick={() => set({ rate: r })} className={cn('h-11 flex-1 rounded-2xl border text-[15px] font-semibold', v.rate === r ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
@@ -282,7 +472,7 @@ export default function Visite() {
                   <input type="number" step="0.5" value={v.rate} onChange={(e) => set({ rate: Math.max(0, +e.target.value) })} className="h-11 w-20 rounded-2xl border border-line-strong bg-white px-3 text-center text-[15px] outline-none" />
                 </div>
               </div>
-              {fees > 0 && (
+              {fees > 0 && !bienMode && (
                 <div className="rounded-2xl bg-navy p-4 text-white">
                   <div className="text-[12.5px] text-white/60">Honoraires annuels indicatifs</div>
                   <div className="num text-[24px] font-bold">{eur(fees)}</div>
@@ -291,34 +481,51 @@ export default function Visite() {
                   </div>
                 </div>
               )}
-              <div>
-                <Label>Prochaine action</Label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ['proposition', 'Envoyer la proposition', 2],
-                      ['appel', 'Rappeler le propriétaire', 3],
-                      ['rdv', 'Second rendez-vous', 7],
-                      ['relance', 'Relancer', 5],
-                    ] as const
-                  ).map(([k, l, d]) => (
-                    <button key={k} onClick={() => set({ nextAction: { kind: k, date: addDays(TODAY, d), label: l } })} className={cn('rounded-2xl border px-3 py-3 text-left text-[13px] font-semibold', v.nextAction?.kind === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
-                      {l}
-                      <span className="block text-[11.5px] font-medium text-muted">{fmtDate(addDays(TODAY, d)).replace(' 2026', '')}</span>
-                    </button>
-                  ))}
+              {!bienMode && (
+                <div>
+                  <Label>Prochaine action</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['proposition', 'Envoyer la proposition', 2],
+                        ['appel', 'Rappeler le propriétaire', 3],
+                        ['rdv', 'Second rendez-vous', 7],
+                        ['relance', 'Relancer', 5],
+                      ] as const
+                    ).map(([k, l, d]) => (
+                      <button key={k} onClick={() => set({ nextAction: { kind: k, date: addDays(TODAY, d), label: l } })} className={cn('rounded-2xl border px-3 py-3 text-left text-[13px] font-semibold', v.nextAction?.kind === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+                        {l}
+                        <span className="block text-[11.5px] font-medium text-muted">{fmtDate(addDays(TODAY, d)).replace(' 2026', '')}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
           {step === 3 && (
             <div className="space-y-4">
-              <H>Synthèse</H>
+              <H>{created ? 'Bien créé' : 'Synthèse'}</H>
+              {created && createdB && (
+                <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="rounded-[22px] bg-navy p-5 text-white">
+                  <div className="flex items-center gap-2 text-[12.5px] text-white/60">
+                    <Check size={14} className="text-[#7ee2b8]" /> Fiche créée · visible sur la carte
+                  </div>
+                  <div className="mt-1 text-[20px] font-bold">
+                    {createdB.name} · {created.number}
+                  </div>
+                  <div className="mt-1 inline-flex rounded-full bg-[#ffe9c2] px-2.5 py-0.5 text-[12px] font-semibold text-[#b54708]">En préparation</div>
+                  <div className="mt-2 text-[12.5px] text-white/60">Toutes les informations saisies sont reprises dans la proposition et le bail.</div>
+                </motion.div>
+              )}
               {v.photos.length > 0 && (
                 <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
                   {v.photos.map((ph) => (
-                    <img key={ph.id} src={ph.src} alt={ph.label} className="h-28 w-40 shrink-0 rounded-2xl object-cover" />
+                    <figure key={ph.id} className="shrink-0">
+                      <img src={ph.src} alt={ph.label} className="h-28 w-40 rounded-2xl object-cover" />
+                      <figcaption className="mt-1 text-[11px] text-muted">{ph.room ?? ph.label}</figcaption>
+                    </figure>
                   ))}
                 </div>
               )}
@@ -328,9 +535,10 @@ export default function Visite() {
                   {pr.unit ? ` · ${pr.unit}` : ''}
                 </div>
                 <div className="text-[13px] text-muted">
-                  {[pr.address, pr.quartier, pr.floor !== undefined ? `${pr.floor}e étage` : '', pr.type, pr.surface ? `${pr.surface} m²` : '', pr.rooms && !pr.type.startsWith(String(pr.rooms)) ? `${pr.rooms} pièces` : '', pr.bedrooms ? `${pr.bedrooms} ch.` : ''].filter(Boolean).join(' · ')}
+                  {[pr.address, pr.quartier, pr.floor !== undefined ? `${pr.floor}e étage` : '', pr.type, pr.surface ? `${pr.surface} m²` : '', pr.rooms && !pr.type.startsWith(String(pr.rooms)) ? `${pr.rooms} pièces` : '', pr.bedrooms ? `${pr.bedrooms} ch.` : '', pr.bathrooms ? `${pr.bathrooms} sdb` : '', pr.kitchen ? `cuisine ${pr.kitchen.toLowerCase()}` : '', pr.furnished ? 'meublé' : '', ...(pr.annexes ?? [])].filter(Boolean).join(' · ')}
                 </div>
-                {!pr.buildingId && <div className="mt-1 text-[12px] text-warn">Nouvel immeuble : il sera créé à l’ajout au portefeuille, après vérification des doublons.</div>}
+                {!pr.buildingId && <div className="mt-1 text-[12px] text-warn">Nouvel immeuble : il sera créé avec la fiche, après vérification des doublons.</div>}
+                <div className="mt-1 text-[12.5px] text-muted">Propriétaire : {who.name}</div>
               </Section>
               <Section title="État et observations" onEdit={() => setStep(1)}>
                 <div className="text-[14px]">{v.condition ? CONDITION[v.condition] : 'État non renseigné'}</div>
@@ -344,9 +552,16 @@ export default function Visite() {
                   {v.rent ? `${eur(v.rent)} / mois` : 'Loyer à préciser'}
                   {v.charges ? ` + ${eur(v.charges)} de charges` : ''} · honoraires {v.rate} %
                 </div>
-                {fees > 0 && <div className="text-[13px] text-muted">≈ {eur(fees)} d’honoraires par an (indicatif)</div>}
+                {v.deposit ? <div className="text-[13px] text-muted">Dépôt de garantie {eur(v.deposit)}</div> : null}
+                {v.availability && <div className="text-[13px] text-muted">Disponible le {fmtDate(v.availability)}</div>}
+                {!bienMode && fees > 0 && <div className="text-[13px] text-muted">≈ {eur(fees)} d’honoraires par an (indicatif)</div>}
                 {v.nextAction && <div className="mt-1 text-[13px] text-brand">Ensuite : {v.nextAction.label} · {fmtDate(v.nextAction.date).replace(' 2026', '')}</div>}
               </Section>
+              {bienMode && !created && missing.length > 0 && (
+                <div className="rounded-2xl bg-warn-bg px-4 py-3 text-[13px] text-body">
+                  <b>À compléter avant de créer la fiche :</b> {missing.join(', ')}.
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <Button icon={<FileText size={15} />} onClick={() => setPdf('proprietaire')}>
                   Fiche PDF
@@ -371,67 +586,165 @@ export default function Visite() {
               {step === 2 ? 'Voir la synthèse' : 'Suivant'}
             </Button>
           </div>
+        ) : bienMode ? (
+          created ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="brand" size="lg" className="col-span-2" icon={<Sparkles size={16} />} onClick={() => setPdf('proposition')}>
+                Préparer une proposition de location
+              </Button>
+              <Button size="lg" onClick={() => nav(`/bail?lot=${created.id}`)}>
+                Préparer le bail
+              </Button>
+              <Button size="lg" onClick={() => nav(`/?focus=${created.id}`)}>
+                Voir sur la carte
+              </Button>
+              <button onClick={() => nav(`/biens/${created.id}`)} className="col-span-2 pt-1 text-[13px] font-semibold text-brand">
+                Ouvrir la fiche du bien
+              </button>
+            </div>
+          ) : (
+            <Button variant="brand" size="lg" className="w-full" icon={<Check size={16} />} disabled={missing.length > 0} onClick={createBien}>
+              Terminer et créer la fiche du bien
+            </Button>
+          )
         ) : v.status === 'brouillon' ? (
           <div className="flex flex-col-reverse gap-2">
-            <Button size="lg" className="w-full" onClick={() => (finish(), nav(`/growth?p=${prospect.id}`))}>
+            <Button size="lg" className="w-full" onClick={() => (finish(), nav(`/growth?p=${prospect!.id}`))}>
               Enregistrer la visite
             </Button>
-            <Button variant="brand" size="lg" className="w-full" icon={<Sparkles size={16} />} onClick={() => (finish(), nav(`/growth?p=${prospect.id}&preparer=proposition`))}>
+            <Button variant="brand" size="lg" className="w-full" icon={<Sparkles size={16} />} onClick={() => (finish(), nav(`/growth?p=${prospect!.id}&preparer=proposition`))}>
               Préparer la proposition
             </Button>
           </div>
         ) : (
-          <Button variant="brand" size="lg" className="w-full" onClick={() => nav(`/growth?p=${prospect.id}`)}>
+          <Button variant="brand" size="lg" className="w-full" onClick={() => nav(`/growth?p=${prospect!.id}`)}>
             Ouvrir la fiche du prospect
           </Button>
         )}
       </Bottom>
-      <HtmlPrintPreview html={pdf ? visitHtml(v, prospect, agency, pdf === 'interne') : ''} name={`visite-${prospect.name.toLowerCase().replace(/\s+/g, '-')}.html`} title={`Fiche de visite · ${pdf === 'interne' ? 'version interne' : 'version propriétaire'}`} sub={pdf === 'interne' ? 'Contient les notes internes · ne pas transmettre' : 'Sans notes internes · document de démonstration'} open={!!pdf} onClose={() => setPdf(null)} />
+      <HtmlPrintPreview
+        html={pdf === 'proposition' ? (created && createdB ? rentalProposalHtml(created, createdB, agency, v) : '') : pdf ? visitHtml(v, who, agency, pdf === 'interne') : ''}
+        name={pdf === 'proposition' ? `proposition-location-${created?.id}.html` : `visite-${who.name.toLowerCase().replace(/\s+/g, '-')}.html`}
+        title={pdf === 'proposition' ? 'Proposition de location · aperçu' : `Fiche de visite · ${pdf === 'interne' ? 'version interne' : 'version propriétaire'}`}
+        sub={pdf === 'proposition' ? 'Reprise de la fiche du bien · conditions à confirmer' : pdf === 'interne' ? 'Contient les notes internes · ne pas transmettre' : 'Sans notes internes · document de démonstration'}
+        open={!!pdf}
+        onClose={() => setPdf(null)}
+      />
     </Frame>
   )
+}
+
+/** Dictée : reconnaissance vocale du navigateur si disponible, sinon dictée simulée (clairement indiquée). */
+function useDictation(onText: (t: string) => void) {
+  const toast = useStore((s) => s.toast)
+  const [on, setOn] = useState(false)
+  const start = () => {
+    const W = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec }
+    const SR = W.SpeechRecognition ?? W.webkitSpeechRecognition
+    if (!SR) {
+      onText('Appartement lumineux, double exposition, parquet en bon état. Prévoir un rafraîchissement des peintures de la chambre.')
+      toast({ title: 'Dictée simulée', description: 'Micro indisponible ici : texte de démonstration inséré' })
+      return
+    }
+    try {
+      const r = new SR()
+      r.lang = 'fr-FR'
+      r.interimResults = false
+      r.onresult = (e) => onText(Array.from(e.results).map((x) => x[0].transcript).join(' '))
+      r.onend = () => setOn(false)
+      r.onerror = () => setOn(false)
+      setOn(true)
+      r.start()
+    } catch {
+      setOn(false)
+    }
+  }
+  return { on, start }
+}
+interface SpeechRec {
+  lang: string
+  interimResults: boolean
+  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void
+  onend: () => void
+  onerror: () => void
+  start: () => void
 }
 
 function PhotosStep({ v, set }: { v: Visit; set: (p: Partial<Visit>) => void }) {
   const camera = useRef<HTMLInputElement>(null)
   const library = useRef<HTMLInputElement>(null)
   const toast = useStore((s) => s.toast)
+  const [room, setRoom] = useState('Séjour')
+  const dict = useDictation((t) => set({ notesPublic: `${v.notesPublic ? `${v.notesPublic} ` : ''}${t}` }))
   const add = async (files: FileList | null) => {
     if (!files?.length) return
     const out: VisitPhoto[] = []
     for (const f of Array.from(files).slice(0, 12)) {
       if (!f.type.startsWith('image/') || f.size > 15 * 1024 * 1024) continue
-      out.push({ id: `ph${Date.now()}${out.length}`, label: `Photo ${v.photos.length + out.length + 1}`, src: await readPhoto(f) })
+      out.push({ id: `ph${Date.now()}${out.length}`, label: room, room, src: await readPhoto(f) })
     }
     set({ photos: [...v.photos, ...out] })
-    toast({ title: `${out.length} photo${out.length > 1 ? 's' : ''} ajoutée${out.length > 1 ? 's' : ''}` })
+    toast({ title: `${out.length} photo${out.length > 1 ? 's' : ''} · ${room}` })
+  }
+  const move = (i: number, d: -1 | 1) => {
+    const j = i + d
+    if (j < 0 || j >= v.photos.length) return
+    const next = [...v.photos]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    set({ photos: next })
   }
   return (
     <div className="space-y-4">
       <H>Photos et état</H>
       <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => add(e.target.files)} />
       <input ref={library} type="file" accept="image/*" multiple className="hidden" onChange={(e) => add(e.target.files)} />
+      <div>
+        <Label>Pièce photographiée</Label>
+        <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+          {ROOMS.map((r) => (
+            <button key={r} onClick={() => setRoom(r)} className={cn('h-9 shrink-0 rounded-full border px-3 text-[13px] font-semibold', room === r ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+              {r}
+              {v.photos.some((p) => p.room === r) && <span className="ml-1 text-[11px] text-faint">{v.photos.filter((p) => p.room === r).length}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <button onClick={() => camera.current?.click()} className="btn-brand flex h-16 flex-col items-center justify-center rounded-2xl text-[13px] font-semibold text-white">
-          <Camera size={20} /> Prendre une photo
+          <Camera size={20} /> Photo · {room}
         </button>
         <button onClick={() => library.current?.click()} className="flex h-16 flex-col items-center justify-center rounded-2xl border border-line-strong bg-white text-[13px] font-semibold">
           <ImagePlus size={20} className="text-brand" /> Depuis la galerie
         </button>
       </div>
       {v.photos.length === 0 && (
-        <button onClick={() => set({ photos: [{ id: 'd1', label: 'Séjour', src: demoPhoto('Séjour', 210), demo: true }, { id: 'd2', label: 'Vue', src: demoPhoto('Vue mer', 200), demo: true }, { id: 'd3', label: 'Cuisine', src: demoPhoto('Cuisine', 30), demo: true }, { id: 'd4', label: 'Chambre', src: demoPhoto('Chambre', 260), demo: true }] })} className="w-full text-center text-[12.5px] font-semibold text-brand">
+        <button onClick={() => set({ photos: [{ id: 'd1', label: 'Séjour lumineux', room: 'Séjour', src: demoPhoto('Séjour', 210), demo: true }, { id: 'd2', label: 'Vue depuis la terrasse', room: 'Vue', src: demoPhoto('Vue mer', 200), demo: true }, { id: 'd3', label: 'Cuisine équipée', room: 'Cuisine', src: demoPhoto('Cuisine', 30), demo: true }, { id: 'd4', label: 'Chambre principale', room: 'Chambre 1', src: demoPhoto('Chambre', 260), demo: true }] })} className="w-full text-center text-[12.5px] font-semibold text-brand">
           Ajouter des visuels de démonstration
         </button>
       )}
       {v.photos.length > 0 && (
         <div className="grid grid-cols-3 gap-2">
-          {v.photos.map((ph) => (
+          {v.photos.map((ph, i) => (
             <div key={ph.id} className="relative">
               <img src={ph.src} alt={ph.label} className="aspect-square w-full rounded-xl object-cover" />
               <button onClick={() => set({ photos: v.photos.filter((x) => x.id !== ph.id) })} className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-white">
                 <X size={12} />
               </button>
-              <input value={ph.label} onChange={(e) => set({ photos: v.photos.map((x) => (x.id === ph.id ? { ...x, label: e.target.value } : x)) })} className="mt-1 w-full bg-transparent text-[11.5px] text-muted outline-none" />
+              <div className="absolute bottom-7 left-1 flex gap-1">
+                <button aria-label="Avancer" onClick={() => move(i, -1)} className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-white disabled:opacity-30" disabled={i === 0}>
+                  <ChevronLeft size={13} />
+                </button>
+                <button aria-label="Reculer" onClick={() => move(i, 1)} className="flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-white disabled:opacity-30" disabled={i === v.photos.length - 1}>
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+              <select value={ph.room ?? ''} onChange={(e) => set({ photos: v.photos.map((x) => (x.id === ph.id ? { ...x, room: e.target.value } : x)) })} className="mt-1 w-full bg-transparent text-[11px] font-semibold text-body outline-none">
+                <option value="">Pièce ?</option>
+                {ROOMS.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+              <input value={ph.label} onChange={(e) => set({ photos: v.photos.map((x) => (x.id === ph.id ? { ...x, label: e.target.value } : x)) })} placeholder="Légende" className="w-full bg-transparent text-[11px] text-muted outline-none" />
             </div>
           ))}
         </div>
@@ -456,7 +769,12 @@ function PhotosStep({ v, set }: { v: Visit; set: (p: Partial<Visit>) => void }) 
           ))}
         </div>
       </div>
-      <Area label="Observations (communicables au propriétaire)" value={v.notesPublic} onChange={(x) => set({ notesPublic: x })} />
+      <div className="relative">
+        <Area label="Observations (communicables au propriétaire)" value={v.notesPublic} onChange={(x) => set({ notesPublic: x })} />
+        <button onClick={dict.start} className={cn('absolute top-0 right-0 flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold', dict.on ? 'bg-crit-bg text-crit' : 'bg-frost text-electric')}>
+          <Mic size={13} /> {dict.on ? 'J’écoute…' : 'Dicter'}
+        </button>
+      </div>
       <Area label="Travaux éventuels" value={v.works} onChange={(x) => set({ works: x })} rows={2} />
       <Area label="Points à vérifier" value={v.toCheck} onChange={(x) => set({ toCheck: x })} rows={2} />
       <Area label="Note interne (jamais transmise au propriétaire)" value={v.notesInternal} onChange={(x) => set({ notesInternal: x })} rows={2} warn />

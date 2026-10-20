@@ -310,6 +310,7 @@ interface State extends Data {
   signLease: (leaseId: string) => void
   setReversementStatus: (ownerIds: string[], status: Reversement['status']) => void
   updateLot: (id: string, patch: Partial<Lot>) => void
+  updateOwner: (id: string, patch: Partial<Owner>) => void
   addLot: (l: Omit<Lot, 'id' | 'seed'>) => string
   addBuilding: (b: Omit<Building, 'id' | 'hue'>) => string
   updateLease: (id: string, patch: Partial<Lease>) => void
@@ -808,6 +809,7 @@ export const useStore = create<State>((set, get) => ({
     })),
 
   updateLot: (id, patch) => set((s) => ({ lots: s.lots.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
+  updateOwner: (id, patch) => set((s) => ({ owners: s.owners.map((o) => (o.id === id ? { ...o, ...patch } : o)) })),
 
   addLot: (l) => {
     const id = `new-${++uid}`

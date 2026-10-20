@@ -121,7 +121,7 @@ export default function MapHome() {
       return ts.length ? { value: String(ts.length), tone: ts.some((t) => t!.urgency === 'urgent') ? 'crit' : 'warn', pulse: ts.some((t) => t!.urgency === 'urgent') } : null
     }
     if (layer === 'relocation') {
-      const free = bl.filter((l) => l.status === 'vacant' || l.status === 'preavis')
+      const free = bl.filter((l) => l.status === 'vacant' || l.status === 'preavis' || l.status === 'preparation')
       return free.length ? { value: `${free.length} à louer`, tone: 'brand', pulse: true } : null
     }
     const hits = bl.filter((l) => lotTone(l).tone !== 'faint')
@@ -471,7 +471,7 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
   const st = lotStatement(input, lot, PERIOD)
   const s = e ? statusOf(e) : null
   const owed = tenant ? echeances.filter((x) => x.tenantId === tenant.id && x.due <= TODAY).reduce((a, x) => a + dueOf(x), 0) : 0
-  const free = lot.status === 'vacant' || lot.status === 'travaux'
+  const free = lot.status === 'vacant' || lot.status === 'travaux' || lot.status === 'preparation'
   const legalOpen = useChecklist(lot, lease).filter((i) => i.status === 'retard' || i.status === 'auto_ko' || (i.status === 'a_faire' && i.due && daysBetween(TODAY, i.due) <= 60))
 
   return (
@@ -498,7 +498,8 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
         {/* Actions contextuelles */}
         {owed > 0 && tenant && <RelanceCard tenant={tenant} owed={owed} onThread={() => setRelance(tenant.id)} />}
         {ticket && <Act tone={ticket.urgency === 'urgent' ? 'crit' : 'warn'} title={ticket.title} sub={TICKET_STAGE[ticket.stage].agency} cta="Ouvrir" onClick={() => nav(`/interventions?id=${ticket.id}`)} />}
-        {free && <Act tone="brand" title="Prêt à être loué" sub={cands.length ? `${cands.length} candidat${cands.length > 1 ? 's' : ''}, dont ${cands.filter((c) => c.stage === 'valide').length} dossier complet` : 'Aucun candidat pour l’instant'} cta={cands.some((c) => c.stage === 'valide') ? 'Créer le bail' : 'Candidats'} onClick={() => nav(cands.some((c) => c.stage === 'valide') ? `/bail?lot=${lot.id}` : '/relocation')} />}
+        {lot.status === 'preparation' && <Act tone="warn" title="Créé depuis une visite" sub="En préparation · proposition et bail sans ressaisie" cta="Préparer" onClick={() => nav(`/biens/${lot.id}`)} />}
+        {free && lot.status !== 'preparation' && <Act tone="brand" title="Prêt à être loué" sub={cands.length ? `${cands.length} candidat${cands.length > 1 ? 's' : ''}, dont ${cands.filter((c) => c.stage === 'valide').length} dossier complet` : 'Aucun candidat pour l’instant'} cta={cands.some((c) => c.stage === 'valide') ? 'Créer le bail' : 'Candidats'} onClick={() => nav(cands.some((c) => c.stage === 'valide') ? `/bail?lot=${lot.id}` : '/relocation')} />}
         {lease?.status === 'brouillon' && <Act tone="warn" title="Bail préparé à valider" sub={`Entrée le ${fmtDate(lease.start)}`} cta="Relire" onClick={() => nav(`/biens/${lot.id}`)} />}
         {legalOpen.slice(0, 2).map((o) => (
           <Act key={o.key} tone={o.status === 'retard' ? 'crit' : 'warn'} title={o.label} sub={o.due ? `${o.status === 'retard' ? 'Délai dépassé' : 'Échéance'} le ${fmtDate(o.due)} · ${o.rule.sources[0].article}` : o.auto?.detail ?? ''} cta="Tracer" onClick={() => nav(`/biens/${lot.id}`)} />

@@ -8,7 +8,7 @@ import { CONDITION } from '../data/growth'
 import { potentialFees } from '../data/growth'
 import { TODAY } from '../data/seed'
 import type { AgencyProfile } from '../data/team'
-import type { Building } from '../data/types'
+import type { Building, Lot } from '../data/types'
 import { eur, fmtDate } from './format'
 import { CSS, MARK, esc } from '../ui/LeasePrint'
 
@@ -42,15 +42,15 @@ ${art('La suite', '<p>Si cette proposition vous convient, nous préparons le man
 }
 
 /** Fiche de visite : document commercial (ce n'est pas un état des lieux). */
-export function visitHtml(v: Visit, p: Prospect, agency: AgencyProfile, internal: boolean) {
+export function visitHtml(v: Visit, p: { name: string; email?: string; phone?: string }, agency: AgencyProfile, internal: boolean) {
   const pr = v.property
   const row = (k: string, val?: string | number) => (val === undefined || val === '' ? '' : `<tr><td>${esc(k)}</td><td>${esc(val)}</td></tr>`)
-  const photos = v.photos.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px">${v.photos.slice(0, 6).map((ph) => `<figure style="margin:0"><img src="${ph.src}" style="width:100%;height:150px;object-fit:cover;border-radius:8px"/><figcaption style="font-size:8pt;color:#7a8599">${esc(ph.label)}${ph.demo ? ' · visuel de démonstration' : ''}</figcaption></figure>`).join('')}</div>` : '<p>Aucune photo.</p>'
+  const photos = v.photos.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px">${v.photos.slice(0, 6).map((ph) => `<figure style="margin:0"><img src="${ph.src}" style="width:100%;height:150px;object-fit:cover;border-radius:8px"/><figcaption style="font-size:8pt;color:#7a8599">${ph.room ? `<b>${esc(ph.room)}</b> · ` : ''}${esc(ph.label)}${ph.demo ? ' · visuel de démonstration' : ''}</figcaption></figure>`).join('')}</div>` : '<p>Aucune photo.</p>'
   const body = `<div class="head"><div class="agency">${MARK}<div><b>${esc(agency.legal)}</b><br>${esc(agency.address)}<br>${esc(agency.phone)}</div></div><div class="ref">Fiche de visite<br>Le ${esc(fmtDate(v.date, 'long'))}<br>par ${esc(v.by)}</div></div>
 <div class="warn">${internal ? 'Version interne : contient des notes réservées à l’agence. Ne pas transmettre au propriétaire.' : 'Fiche commerciale de visite. Ce document n’est pas un état des lieux.'}</div>
 <div class="title"><div class="k">Fiche de visite</div><h1>${esc(pr.buildingName || pr.address)}${pr.unit ? ` · ${esc(pr.unit)}` : ''}</h1><div class="r">${esc(pr.quartier)}</div></div>
 <section><h2>Propriétaire</h2><p><span class="v">${esc(p.name)}</span>${p.email ? ` · ${esc(p.email)}` : ''}${p.phone ? ` · ${esc(p.phone)}` : ''}</p></section>
-<section><h2>Le bien</h2><table class="money">${row('Adresse', `${pr.address}, 98000 Monaco`)}${row('Étage', pr.floor === undefined ? undefined : pr.floor === 0 ? 'Rez-de-chaussée' : `${pr.floor}e`)}${row('Type', pr.type)}${row('Surface', pr.surface ? `${pr.surface} m²` : undefined)}${row('Pièces', pr.rooms)}${row('Chambres', pr.bedrooms)}${row('État général', v.condition ? CONDITION[v.condition] : undefined)}${row('Équipements', v.equipments.join(', '))}</table></section>
+<section><h2>Le bien</h2><table class="money">${row('Adresse', `${pr.address}, 98000 Monaco`)}${row('Étage', pr.floor === undefined ? undefined : pr.floor === 0 ? 'Rez-de-chaussée' : `${pr.floor}e`)}${row('Type', pr.type)}${row('Surface', pr.surface ? `${pr.surface} m²` : undefined)}${row('Pièces', pr.rooms)}${row('Chambres', pr.bedrooms)}${row('Salles de bains', pr.bathrooms)}${row('Cuisine', pr.kitchen)}${row('Meublé', pr.furnished === undefined ? undefined : pr.furnished ? 'Oui' : 'Non')}${row('Annexes', pr.annexes?.join(', '))}${row('État général', v.condition ? CONDITION[v.condition] : undefined)}${row('Équipements', v.equipments.join(', '))}</table></section>
 <section><h2>Photos</h2>${photos}</section>
 <section><h2>Observations</h2>${v.notesPublic ? `<p>${esc(v.notesPublic)}</p>` : ''}${v.works ? `<p><span class="v">Travaux éventuels :</span> ${esc(v.works)}</p>` : ''}${v.toCheck ? `<p><span class="v">À vérifier :</span> ${esc(v.toCheck)}</p>` : ''}</section>
 <section><h2>Informations locatives</h2><table class="money">${row('Loyer mensuel envisagé', v.rent ? eur(v.rent) : undefined)}${row('Charges estimées', v.charges ? eur(v.charges) : undefined)}${row('Budget travaux avant location', v.worksBudget ? eur(v.worksBudget) : undefined)}${row('Disponibilité', v.availability ? fmtDate(v.availability, 'long') : undefined)}${row('Honoraires de gestion proposés', `${String(v.rate).replace('.', ',')} % TTC des loyers encaissés`)}</table><p style="font-size:8.5pt;color:#7a8599">Loyer envisagé indiqué par le propriétaire ou l’agence : ce n’est pas une estimation de marché.</p></section>
@@ -69,4 +69,20 @@ export function mandateMissing(p: Prospect, building?: Building) {
   if (!p.rentEstimate) m.push('Loyer envisagé')
   if (!p.rate) m.push('Taux d’honoraires')
   return m
+}
+
+/** Proposition de location (annonce et conditions) générée depuis la fiche du bien, sans ressaisie. */
+export function rentalProposalHtml(lot: Lot, building: Building, agency: AgencyProfile, v?: Visit) {
+  const d = lot.details ?? {}
+  const row = (k: string, val?: string | number) => (val === undefined || val === '' ? '' : `<tr><td>${esc(k)}</td><td>${esc(val)}</td></tr>`)
+  const photos = v?.photos.length ? `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:6px 0 10px">${v.photos.slice(0, 6).map((ph) => `<figure style="margin:0"><img src="${ph.src}" style="width:100%;height:110px;object-fit:cover;border-radius:8px"/><figcaption style="font-size:8pt;color:#7a8599">${esc(ph.room ?? ph.label)}${ph.demo ? ' · visuel de démonstration' : ''}</figcaption></figure>`).join('')}</div>` : ''
+  const floor = lot.floor === 0 ? 'Rez-de-chaussée' : `${lot.floor}e étage`
+  const body = `<div class="head"><div class="agency">${MARK}<div><b>${esc(agency.legal)}</b><br>${esc(agency.address)}<br>${esc(agency.phone)}</div></div><div class="ref">Proposition de location<br>Le ${esc(fmtDate(TODAY, 'long'))}</div></div>
+<div class="warn">Document de démonstration : conditions à confirmer par l’agence et le propriétaire avant toute diffusion.</div>
+<div class="title"><div class="k">À louer</div><h1>${esc(lot.type)} · ${lot.surface} m²</h1><div class="r">${esc(building.name)} · ${esc(building.quartier)}</div></div>
+${photos}
+<section><h2>Le logement</h2><table class="money">${row('Adresse', `${building.address}, 98000 Monaco`)}${row('Étage', floor)}${row('Surface', `${lot.surface} m²`)}${row('Pièces', lot.rooms)}${row('Chambres', d.bedrooms)}${row('Salles de bains', d.bathrooms)}${row('Cuisine', d.kitchen)}${row('Meublé', d.furnished === undefined ? undefined : d.furnished ? 'Oui' : 'Non')}${row('Annexes', lot.annexes.join(', '))}${row('Équipements', d.equipments?.join(', '))}</table>${d.notes ? `<p>${esc(d.notes)}</p>` : ''}</section>
+<section><h2>Conditions</h2><table class="money">${row('Loyer mensuel', eur(lot.rent))}${row('Provision sur charges', eur(lot.charges))}<tr class="t"><td>Total mensuel</td><td>${esc(eur(lot.rent + lot.charges))}</td></tr>${row('Dépôt de garantie', d.deposit ? eur(d.deposit) : undefined)}${row('Disponibilité', d.availability ? fmtDate(d.availability, 'long') : 'À convenir')}</table><p style="font-size:8.5pt;color:#7a8599">Régime locatif à confirmer · pièces du dossier locataire listées par l’agence.</p></section>
+<div class="foot">Proposition de location · ${esc(agency.name)} · document de démonstration</div>`
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Proposition de location ${esc(building.name)} ${esc(lot.number)}</title><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body><div class="bar"><button onclick="window.print()">Imprimer</button></div><div class="sheet">${body}</div><script>try{if(window.frameElement)document.querySelector('.bar').remove()}catch(e){}</script></body></html>`
 }

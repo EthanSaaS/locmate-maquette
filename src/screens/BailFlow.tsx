@@ -40,9 +40,10 @@ export default function BailFlow() {
   const owners = useStore((s) => s.owners)
   const mandates = useStore((s) => s.mandates)
   const createLease = useStore((s) => s.createLease)
+  const updateOwner = useStore((s) => s.updateOwner)
   const toast = useStore((s) => s.toast)
 
-  const available = lots.filter((l) => l.status === 'vacant' || l.status === 'preavis' || l.status === 'travaux')
+  const available = lots.filter((l) => l.status === 'vacant' || l.status === 'preavis' || l.status === 'travaux' || l.status === 'preparation')
   const [step, setStep] = useState(0)
   const [dir, setDir] = useState(1)
   const [lotId, setLotId] = useState(params.get('lot') ?? 'cap-7B')
@@ -60,8 +61,12 @@ export default function BailFlow() {
   const [rent, setRent] = useState(lot.rent)
   const [charges, setCharges] = useState(lot.charges)
   const [months, setMonths] = useState(36)
-  const [depositM, setDepositM] = useState(3)
-  const [start, setStart] = useState('2026-11-01')
+  // Repris de la fiche du bien (visite) : rien n'est ressaisi
+  const depositOf = (l: typeof lot) => (l.details?.deposit && l.rent ? Math.min(3, Math.max(1, Math.round(l.details.deposit / l.rent))) : 3)
+  const startOf = (l: typeof lot) => (l.details?.availability && l.details.availability > TODAY ? l.details.availability : '2026-11-01')
+  const [depositM, setDepositM] = useState(depositOf(lot))
+  const [start, setStart] = useState(startOf(lot))
+  const [reviewed, setReviewed] = useState(false)
   const [clauses, setClauses] = useState<string[]>([])
   const [send, setSend] = useState<'idle' | 'run' | 'done'>('idle')
   const [print, setPrint] = useState(false)
@@ -77,10 +82,19 @@ export default function BailFlow() {
   useEffect(() => {
     setRent(lot.rent)
     setCharges(lot.charges)
+    setDepositM(depositOf(lot))
+    setStart(startOf(lot))
     setRegime(null)
   }, [lotId])
 
   const deposit = rent * depositM
+  // Vérification des champs obligatoires avant l'envoi
+  const missing = [
+    !owner.address || owner.address === 'À compléter' ? 'Adresse du propriétaire' : '',
+    !owner.iban || owner.iban === 'À compléter' ? 'IBAN du propriétaire (versement des loyers)' : '',
+    !lot.surface ? 'Surface du logement' : '',
+    !rent ? 'Loyer' : '',
+  ].filter(Boolean)
   const fee = Math.round(((mandate.base === 'cc_encaisse' ? rent + charges : rent) * mandate.rate) / 100)
   const valid = [true, !!regime && (regime === 'libre' || !!cat), ok && /.+@.+\..+/.test(email), rent > 0 && !!start, true]
 
@@ -374,11 +388,22 @@ export default function BailFlow() {
               )}
 
               {step === 4 && (
-                <Q eyebrow="Dernière étape" title="Tout est prêt.">
+                <Q eyebrow="Dernière étape" title={missing.length ? 'Encore quelques informations.' : 'Prêt pour votre relecture.'}>
+                  {missing.length > 0 && (
+                    <div className="mb-5 rounded-2xl bg-warn-bg px-4 py-3 text-[14px] text-body">
+                      <b>À compléter avant l’envoi :</b> {missing.join(' · ')}
+                      {(owner.address === 'À compléter' || owner.iban === 'À compléter') && (
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          {owner.address === 'À compléter' && <OwnerField placeholder="Adresse du propriétaire" onSave={(x) => updateOwner(owner.id, { address: x })} />}
+                          {owner.iban === 'À compléter' && <OwnerField placeholder="IBAN du propriétaire" onSave={(x) => updateOwner(owner.id, { iban: x.toUpperCase() })} />}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="space-y-2.5">
                     {[
                       'Identités vérifiées',
-                      'Contrat complet, aucun champ manquant',
+                      ...(missing.length ? [] : ['Tous les champs obligatoires sont renseignés']),
                       regime === 'libre' ? `Régime : secteur libre` : `Éligibilité tracée : ${cat}`,
                       ...(regime === 'protege' ? ['Formalité créée : déclaration à la Direction de l’Habitat sous 8 jours (AM n° 2000-609, art. 3)'] : []),
                       ...(regime === 'loi887' ? ['Clause de résiliation annuelle par le locataire ajoutée (loi n° 887, art. 3)'] : []),
@@ -415,7 +440,14 @@ export default function BailFlow() {
                     </div>
                   )}
                   <div className="mt-10 flex flex-wrap gap-3">
-                    <Button variant="brand" size="lg" icon={<Send size={17} />} loading={send === 'run'} onClick={sendLease}>
+                    <label className="flex w-full cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white p-4 text-[14px]">
+                      <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} className="mt-1 accent-[#1f6bff]" />
+                      <span>
+                        <b>J’ai relu et validé ce contrat.</b>
+                        <span className="block text-[12.5px] text-muted">Aucun contrat n’est proposé à la signature sans validation de l’agence.</span>
+                      </span>
+                    </label>
+                    <Button variant="brand" size="lg" icon={<Send size={17} />} loading={send === 'run'} disabled={!!missing.length || !reviewed} onClick={sendLease}>
                       Envoyer pour signature
                     </Button>
                     <Button size="lg" icon={<Download size={17} />} disabled={send === 'run'} onClick={() => toast({ title: 'PDF téléchargé', description: 'Simulation' })}>
@@ -558,6 +590,19 @@ function IdCard({ scan, ocr }: { scan: string; ocr: Partial<Record<K, string>> }
           <div className="h-[2px] w-full bg-brand shadow-[0_0_14px_3px_rgba(31,107,255,0.55)]" />
         </div>
       )}
+    </div>
+  )
+}
+
+/** Complète une information manquante sans quitter le contrat : saisie une fois, reprise partout. */
+function OwnerField({ placeholder, onSave }: { placeholder: string; onSave: (x: string) => void }) {
+  const [v, setV] = useState('')
+  return (
+    <div className="flex gap-2">
+      <input value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} className="h-10 min-w-0 flex-1 rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none focus:border-brand" />
+      <button disabled={v.trim().length < 5} onClick={() => onSave(v.trim())} className="h-10 rounded-xl bg-navy px-3 text-[13px] font-semibold text-white disabled:opacity-40">
+        OK
+      </button>
     </div>
   )
 }

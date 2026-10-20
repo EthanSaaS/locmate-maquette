@@ -43,12 +43,16 @@ function Notifications() {
   const canMoney = usePerm('argent')
   const threads = useStore((s) => s.threads)
   const tickets = useTickets()
+  const notifs = useStore((s) => s.notifications)
+  const canIncidents = useCan('incident_management')
+  const readNotif = useStore((s) => s.readNotif)
   const legal = useLegalOverview()
   const nav = useNavigate()
   const items = [
     ...legal.late.slice(0, 2).map((o) => ({ k: o.item.key, t: 'Délai légal dépassé', d: `${o.item.label} · ${o.b?.name} ${o.lot.number}`, time: 'Conformité', to: '/conformite' })),
     ...(canMoney ? feed : []).map((tx) => ({ k: tx.id, t: `Loyer rapproché · ${eur(tx.amount)}`, d: 'Lu dans le relevé bancaire importé', time: tx.time, to: '/argent' })),
-    ...tickets.filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau').map((t) => ({ k: t.id, t: 'Intervention urgente signalée', d: t.title, time: 'Ce matin', to: '/interventions' })),
+    ...notifs.filter((n) => n.role === 'agence' && !n.read && (!n.ticketId || canIncidents)).map((n) => ({ k: n.id, t: n.title, d: n.body, time: n.at, to: n.link ?? '/' })),
+    ...tickets.filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau' && !notifs.some((n) => n.ticketId === t.id)).map((t) => ({ k: t.id, t: 'Incident urgent signalé', d: t.title, time: 'Ce matin', to: `/interventions?id=${t.id}` })),
     ...threads.filter((t) => t.unread).slice(0, 3).map((t) => ({ k: t.id, t: 'Nouveau message', d: t.messages[t.messages.length - 1].text, time: t.messages[t.messages.length - 1].at, to: `/messages?t=${t.personId}` })),
   ]
   return (
@@ -65,7 +69,7 @@ function Notifications() {
         <div>
           <div className="px-3 pt-2 pb-2 text-[14px] font-bold">Notifications</div>
           {items.slice(0, 7).map((n) => (
-            <button key={n.k} onClick={() => (close(), nav(n.to))} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-frost">
+            <button key={n.k} onClick={() => (close(), readNotif(n.k), nav(n.to))} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-frost">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
               <span className="min-w-0 flex-1">
                 <span className="block text-[13.5px] font-semibold">{n.t}</span>
@@ -220,13 +224,14 @@ export function Shell() {
                   ))}
                 </div>
                 <MenuItem icon={<Building2 size={16} />} onClick={() => (close(), nav('/biens'))}>Liste des biens</MenuItem>
-                {canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions'))}>Interventions</MenuItem>}
+                {canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions'))}>Incidents</MenuItem>}
                 <MenuItem icon={<Scale size={16} />} onClick={() => (close(), nav('/conformite'))}>Baux monégasques</MenuItem>
                 <MenuItem icon={<UserPlus size={16} />} onClick={() => (close(), nav('/relocation'))}>Relocation</MenuItem>
                 {canMoney && <MenuItem icon={<KeyRound size={16} />} onClick={() => (close(), nav('/proprietaires'))}>Propriétaires</MenuItem>}
                 {canMoney && <MenuItem icon={<BarChart3 size={16} />} onClick={() => (close(), nav('/rapports'))}>Rapports</MenuItem>}
                 <div className="my-1 h-px bg-line" />
                 {canMobile && <MenuItem icon={<Smartphone size={16} />} hint="Agence" onClick={() => (close(), nav('/mobile'))}>Application mobile</MenuItem>}
+                {canMobile && <MenuItem icon={<Smartphone size={16} />} hint="3 rôles" onClick={() => (close(), nav('/demo-mobile'))}>Démo des notifications</MenuItem>}
                 {canPortals && <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/app-locataire'))}>Portail locataire</MenuItem>}
                 {canPortals && <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/espace/o1'))}>Portail propriétaire</MenuItem>}
                 <MenuItem icon={<Upload size={16} />} onClick={() => (close(), nav('/import'))}>Importer mes données</MenuItem>
@@ -258,7 +263,7 @@ export function ActivityTabs() {
   const legal = useLegalOverview()
   const canIncidents = useCan('incident_management')
   const items = [
-    ...(canIncidents ? [['/interventions', 'Interventions', tickets] as const] : []),
+    ...(canIncidents ? [['/interventions', 'Incidents', tickets] as const] : []),
     ['/relocation', 'Relocation', candidates],
     ['/conformite', 'Baux monégasques', legal.open.length + legal.toConfirm.length],
   ] as const

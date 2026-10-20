@@ -13,15 +13,16 @@ import { Avatar, Count, Pills, Status, cn } from '../ui/kit'
 import { useBalances, Exports, Honoraires, Journal, Tresorerie } from './Compta'
 import { BankConnection, Echeances, Impayes } from './Encaissements'
 import { Reversements } from './Finances'
+import { Essentiel } from './Essentiel'
 import { Moteur } from './Moteur'
 import { AgencyRevenue, useAgencyRevenue } from './Agence'
 import { Cloture, Comptes, Factures, Rapprochement, Regularisation, Revisions } from './ComptaPlus'
 
-type Vue = 'flux' | 'impayes' | 'echeances' | 'reversements' | 'calculs' | 'tva' | 'honoraires' | 'agence' | 'compta'
+type Vue = 'essentiel' | 'flux' | 'impayes' | 'echeances' | 'reversements' | 'calculs' | 'tva' | 'honoraires' | 'agence' | 'compta'
 
 export default function Argent() {
   const [params, setParams] = useSearchParams()
-  const vue = (params.get('vue') as Vue) ?? 'flux'
+  const vue = (params.get('vue') as Vue) ?? 'essentiel'
   const nav = useNavigate()
   const m = useMetrics()
   const bal = useBalances()
@@ -31,7 +32,7 @@ export default function Argent() {
   const [importing, setImporting] = useState(false)
   const today = feed.reduce((a, t) => a + t.amount, 0) + 9120
   const agency = useAgencyRevenue()
-  const set = (v: Vue) => setParams(v === 'flux' ? {} : { vue: v }, { replace: true })
+  const set = (v: Vue) => setParams(v === 'essentiel' ? {} : { vue: v }, { replace: true })
   const history = useMemo(() => {
     const base = bal.total - 420000
     return [0, 0.08, 0.12, 0.31, 0.55, 0.71, 0.78, 0.82, 0.86, 0.88, 0.74, 0.79, 0.83, 0.9, 1].map((k) => base + k * 420000)
@@ -86,6 +87,7 @@ export default function Argent() {
           value={vue}
           onChange={set}
           items={[
+            { value: 'essentiel', label: 'L’essentiel' },
             { value: 'flux', label: 'Flux' },
             { value: 'impayes', label: 'Impayés', count: m.lateTenants.length },
             { value: 'echeances', label: 'Échéances' },
@@ -101,6 +103,7 @@ export default function Argent() {
       </div>
 
       <motion.div key={vue} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+        {vue === 'essentiel' && <Essentiel />}
         {vue === 'flux' && <Flux />}
         {vue === 'impayes' && <Impayes />}
         {vue === 'echeances' && <Echeances />}

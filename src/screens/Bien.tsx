@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown, ChevronRight, FileSignature, FileText, Plus, Wrench } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY, daysBetween } from '../data/seed'
 import { lotStatement } from '../lib/finance'
 import { eur, fmtDate, monthLabel, pct, relDays } from '../lib/format'
@@ -15,6 +15,8 @@ import { ComplianceList, RegimeCard, ToValidate, useChecklist } from '../ui/Lega
 import { VatPanel } from '../ui/Vat'
 import { TaskDialog } from './Pilotage'
 import { AddDocumentDialog, DocumentsTab, ExchangesTab, HistoryTab, IncidentsTab, NewIncidentDialog, PaymentsTab } from '../ui/LotTabs'
+import { HtmlPrintPreview } from '../ui/LeasePrint'
+import { rentalProposalHtml } from '../lib/growthDocs'
 
 export default function Bien() {
   const { id } = useParams()
@@ -32,7 +34,8 @@ export default function Bien() {
   const input = useStatementInput()
   const [why, setWhy] = useState(false)
   const [doc, setDoc] = useState(false)
-  const [tab, setTab] = useState<'apercu' | 'documents' | 'incidents' | 'paiements' | 'echanges' | 'historique'>('apercu')
+  const [sp] = useSearchParams()
+  const [tab, setTab] = useState<'apercu' | 'documents' | 'incidents' | 'paiements' | 'echanges' | 'historique'>((sp.get('tab') as 'incidents') ?? 'apercu')
   const [addDoc, setAddDoc] = useState(false)
   const [newIncident, setNewIncident] = useState(false)
   const canIncidents = useCan('incident_management')
@@ -52,7 +55,7 @@ export default function Bien() {
   if (!lot || !b || !owner) return <Page>Bien introuvable.</Page>
   const st = lotStatement(input, lot, PERIOD)
   const evs = events.filter((e) => e.lotId === lot.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
-  const free = lot.status === 'vacant' || lot.status === 'travaux'
+  const free = lot.status === 'vacant' || lot.status === 'travaux' || lot.status === 'preparation'
   const progress = lease ? Math.min(100, Math.max(0, (daysBetween(lease.start, TODAY) / daysBetween(lease.start, lease.end)) * 100)) : 0
   const month = monthLabel(PERIOD).split(' ')[0]
 
@@ -88,6 +91,8 @@ export default function Bien() {
           </Button>
         ) : null}
       </div>
+
+      {lot.status === 'preparation' && <PreparationCard lotId={lot.id} />}
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Pills
@@ -303,5 +308,42 @@ function Person({ label, name, sub, hue, square, onClick }: { label: string; nam
       </div>
       <ChevronRight size={18} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
     </button>
+  )
+}
+
+/** Bien créé depuis une visite : les étapes suivantes, sans ressaisie. */
+function PreparationCard({ lotId }: { lotId: string }) {
+  const nav = useNavigate()
+  const lot = useStore((s) => s.lots.find((l) => l.id === lotId))!
+  const b = useStore((s) => s.buildings.find((x) => x.id === lot.buildingId))!
+  const visit = useStore((s) => s.visits.find((v) => v.lotId === lotId))
+  const agency = useStore((s) => s.agency)
+  const updateLot = useStore((s) => s.updateLot)
+  const toast = useStore((s) => s.toast)
+  const [pdf, setPdf] = useState(false)
+  const d = lot.details ?? {}
+  return (
+    <section className="mb-8 rounded-[24px] border border-warn/25 bg-warn-bg/50 p-6">
+      <HtmlPrintPreview html={pdf ? rentalProposalHtml(lot, b, agency, visit) : ''} name={`proposition-location-${lot.id}.html`} title="Proposition de location · aperçu" sub="Reprise de la fiche du bien · conditions à confirmer" open={pdf} onClose={() => setPdf(false)} />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-[13px] font-semibold text-warn">En préparation</div>
+          <div className="mt-1 text-[18px] font-bold">{visit ? `Créé depuis la visite du ${fmtDate(visit.date)}` : 'Bien à compléter avant la mise en location'}</div>
+          <div className="mt-1 text-[13.5px] text-muted">
+            {[d.bedrooms ? `${d.bedrooms} ch.` : '', d.bathrooms ? `${d.bathrooms} sdb` : '', d.kitchen ? `cuisine ${d.kitchen.toLowerCase()}` : '', d.furnished ? 'meublé' : '', lot.rent ? `${eur(lot.rent)} + ${eur(lot.charges)} de charges` : '', d.deposit ? `dépôt ${eur(d.deposit)}` : '', d.photos ? `${d.photos} photo${d.photos > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="brand" onClick={() => setPdf(true)}>
+            Préparer une proposition de location
+          </Button>
+          <Button onClick={() => nav(`/bail?lot=${lot.id}`)}>Préparer le bail</Button>
+          {visit && <Button variant="ghost" onClick={() => nav(`/visite/${visit.id}`)}>Fiche de visite</Button>}
+          <Button variant="ghost" onClick={() => (updateLot(lot.id, { status: 'vacant' }), toast({ title: 'Bien prêt à louer', description: 'Statut « Vacant » · visible sur la carte' }))}>
+            Marquer prêt à louer
+          </Button>
+        </div>
+      </div>
+    </section>
   )
 }

@@ -7,42 +7,73 @@ import { useMe, useStore } from '../store/store'
 import { cn } from './kit'
 
 /**
- * Mode démonstration : trois parcours commerciaux réellement cliquables, sur les vraies pages.
+ * Mode démonstration : cinq scénarios Automate reliés entre eux, sur les vraies pages (plus le parcours Growth de l'offre Performance).
  * Réservé à un administrateur ; change l'offre de l'agence le temps de la démo, sans toucher aux données.
  */
 type Step = { t: string; d: string; to: string }
-const SCENARIOS: { plan: PlanId; title: string; steps: Step[] }[] = [
+const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[] = [
   {
-    plan: 'essential',
-    title: 'Gérer son patrimoine',
+    plan: 'automate',
+    short: '1 · Fuite',
+    title: 'Une fuite d’eau, de bout en bout',
     steps: [
-      { t: 'La carte', d: 'Tout le portefeuille, colorié selon ce qui demande une action.', to: '/' },
-      { t: 'Ouvrir un immeuble', d: 'Le Port Lumière, étage par étage, avec ses parties communes.', to: '/immeubles/b-port' },
-      { t: 'Le dossier d’un logement', d: 'Lot 4B : bail, loyer partiel, documents, historique.', to: '/biens/port-4B' },
-      { t: 'La comptabilité', d: 'Relevé propriétaire recalculé, contrôles, corrections tracées.', to: '/argent?vue=calculs' },
-      { t: 'Importer un relevé', d: 'Rapprochement des virements à partir du fichier de la banque.', to: '/argent' },
+      { t: 'La locataire signale', d: 'Anna Lindqvist (Hélios 5B) : « Signaler un problème », fuite, photos.', to: '/app-locataire' },
+      { t: 'L’agence est prévenue', d: 'L’incident arrive dans Incidents, avec sa prochaine action et une suggestion basée sur l’historique.', to: '/interventions' },
+      { t: 'Devis, prestataire, intervention', d: 'Ouvrez l’incident : devis, validation, fiche d’intervention (copier ou PDF).', to: '/interventions' },
+      { t: 'Le propriétaire valide', d: 'Dans son application, le devis attend sa décision.', to: '/espace/o1' },
+      { t: 'Tout est tracé sur le bien', d: 'Historique technique : entreprises, devis, factures, problèmes récurrents.', to: '/biens/helios-5B?tab=incidents' },
     ],
   },
   {
     plan: 'automate',
-    title: 'Un incident, de bout en bout',
+    short: '2 · Visite',
+    title: 'Visiter un bien et le créer',
     steps: [
-      { t: 'Le locataire déclare', d: 'Dans son portail : « Un problème dans le logement ? », catégorie, photo.', to: '/app-locataire' },
-      { t: 'L’agence le reçoit', d: 'L’incident arrive dans Interventions, sur la carte et dans la fiche du logement.', to: '/interventions' },
-      { t: 'Devis et validation', d: 'Ouvrez « Chaudière en panne » : devis reçus, demandez la validation du propriétaire.', to: '/interventions?id=i2' },
-      { t: 'Le propriétaire valide', d: 'Dans son espace, il voit le devis et répond.', to: '/espace/o4' },
-      { t: 'Relance d’un loyer', d: 'Lot 4B : paiement partiel détecté, relance préparée, suivi.', to: '/biens/port-4B' },
+      { t: 'Nouvelle visite', d: 'Depuis le téléphone : nouveau bien, propriétaire, type de visite.', to: '/visite/nouvelle' },
+      { t: 'Photos par pièce, dictée', d: 'Caractéristiques, photos rangées par pièce, observations dictées.', to: '/visite/nouvelle' },
+      { t: 'Le bien sur la carte', d: 'Après « Terminer et créer la fiche du bien » : statut En préparation.', to: '@lastLotMap' },
+    ],
+  },
+  {
+    plan: 'automate',
+    short: '3 · Bail',
+    title: 'Proposition et bail sans ressaisie',
+    steps: [
+      { t: 'La fiche du bien créé', d: 'Tout ce qui a été saisi pendant la visite est déjà là.', to: '@lastLot' },
+      { t: 'Proposition de location', d: '« Préparer une proposition de location » : PDF prêt, conditions à confirmer.', to: '@lastLot' },
+      { t: 'Le contrat de bail', d: 'Régime, pièce d’identité du locataire, champs manquants vérifiés, relecture obligatoire.', to: '@lastLease' },
+    ],
+  },
+  {
+    plan: 'automate',
+    short: '4 · Argent',
+    title: 'Encaissements et propriétaires',
+    steps: [
+      { t: 'L’essentiel', d: 'Encaissé, reste dû, retards, échéances, dû aux propriétaires, honoraires.', to: '/argent' },
+      { t: 'Enregistrer un règlement', d: 'Un locataire en retard paie : « Enregistrer un règlement », la relance disparaît.', to: '/argent' },
+      { t: 'La situation d’un bien', d: 'Port Lumière 4B : paiement partiel, frais, montant dû au propriétaire.', to: '/biens/port-4B?tab=paiements' },
+      { t: 'Le relevé du propriétaire', d: 'Calculs détaillés et vérifiables.', to: '/argent?vue=calculs' },
+    ],
+  },
+  {
+    plan: 'automate',
+    short: '5 · Mobile',
+    title: 'Trois applications, leurs notifications',
+    steps: [
+      { t: 'Démo des notifications', d: 'Agence, locataire, propriétaire : écran verrouillé et centre de notifications.', to: '/demo-mobile' },
+      { t: 'Application agence', d: 'La même carte, les incidents à faire avancer, nouvelle visite.', to: '/mobile' },
+      { t: 'Application locataire', d: 'Signaler, suivre sa demande, ses quittances.', to: '/app-locataire' },
+      { t: 'Application propriétaire', d: 'Loyers, virements, devis à valider.', to: '/espace/o1' },
     ],
   },
   {
     plan: 'performance',
-    title: 'Du prospect au bien géré',
+    short: 'Growth',
+    title: 'Offre Performance : du prospect au bien géré',
     steps: [
-      { t: 'Le prospect', d: 'M. Lindgren, un 4 pièces au Royal Charlotte (Monte-Carlo) : la visite est prévue aujourd’hui.', to: '/growth?p=pr5' },
-      { t: 'La visite sur téléphone', d: 'Lot 9A, photos, état, loyer envisagé : 4 étapes, enregistrées au fil de l’eau.', to: '/visite/nouvelle?prospect=pr5' },
-      { t: 'Fiche PDF et proposition', d: 'En fin de visite : « Préparer la proposition », pré-remplie avec la visite.', to: '/growth?p=pr5' },
-      { t: 'Mandat signé → portefeuille', d: 'Préparez le mandat, importez le scan signé, puis « Ajouter au portefeuille de gestion ».', to: '/growth?p=pr5' },
-      { t: 'Le bien sur la carte', d: 'Le Royal Charlotte, 9e étage : le lot 9A est géré, prêt pour le bail.', to: '/immeubles/b-charlotte' },
+      { t: 'Le prospect', d: 'M. Lindgren, un 4 pièces au Royal Charlotte : visite prévue aujourd’hui.', to: '/growth?p=pr5' },
+      { t: 'La visite rattachée', d: 'Lot 9A : la visite alimente la proposition et le mandat.', to: '/visite/nouvelle?prospect=pr5' },
+      { t: 'Mandat signé → portefeuille', d: 'Préparez le mandat, importez le scan signé, puis ajoutez au portefeuille.', to: '/growth?p=pr5' },
       { t: 'L’équipe', d: 'Mon espace, boîte commune, portefeuilles.', to: '/equipe' },
     ],
   },
@@ -55,7 +86,7 @@ export function DemoGuide() {
   const onboarded = useStore((s) => s.onboarded)
   const setPlan = useStore((s) => s.setPlan)
   const plan = useStore((s) => s.agency.plan)
-  const aurOwner = useStore((s) => s.lots.find((l) => l.id === 'aurore-1A')?.ownerId)
+  const lastLot = useStore((s) => s.visits.find((v) => v.lotId)?.lotId)
   const [open, setOpen] = useState(false)
   const [sc, setSc] = useState(0)
   const [done, setDone] = useState<string[]>([])
@@ -64,7 +95,8 @@ export function DemoGuide() {
   const go = (st: Step, i: number) => {
     if (plan !== s.plan) setPlan(s.plan)
     setDone((d) => [...new Set([...d, `${sc}-${i}`])])
-    nav(st.to === '/espace/o4' && aurOwner ? `/espace/${aurOwner}` : st.to)
+    const to = st.to === '@lastLot' ? (lastLot ? `/biens/${lastLot}` : '/visite/nouvelle') : st.to === '@lastLotMap' ? (lastLot ? `/?focus=${lastLot}` : '/') : st.to === '@lastLease' ? `/bail${lastLot ? `?lot=${lastLot}` : ''}` : st.to
+    nav(to)
   }
   return (
     <>
@@ -80,14 +112,18 @@ export function DemoGuide() {
                 <X size={16} />
               </button>
             </div>
-            <div className="mt-3 flex gap-1 rounded-full bg-mist p-1">
+            <div className="mt-3 grid grid-cols-3 gap-1 rounded-[16px] bg-mist p-1">
               {SCENARIOS.map((x, i) => (
-                <button key={x.plan} onClick={() => setSc(i)} className={cn('flex-1 rounded-full py-1.5 text-[12px] font-semibold', sc === i ? 'bg-navy text-white' : 'text-body')}>
-                  {PLANS[x.plan].label}
+                <button key={x.short} onClick={() => setSc(i)} className={cn('rounded-xl py-1.5 text-[12px] font-semibold', sc === i ? 'bg-navy text-white' : 'text-body')}>
+                  {x.short}
                 </button>
               ))}
             </div>
-            <div className="mt-4 text-[13px] font-semibold text-brand">{s.title}</div>
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-brand">{s.title}</span>
+              <span className="shrink-0 rounded-full bg-frost px-2 py-0.5 text-[10.5px] font-bold text-electric">{PLANS[s.plan].label}</span>
+            </div>
+            {sc === 2 && !lastLot && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Faites d’abord le scénario 2 : le bien créé pendant la visite sera repris ici.</div>}
             <div className="mt-2 space-y-1.5">
               {s.steps.map((st, i) => {
                 const ok = done.includes(`${sc}-${i}`)

@@ -43,43 +43,81 @@ export function DocumentsTab({ lot, onAdd }: { lot: Lot; onAdd: () => void }) {
 
 export function IncidentsTab({ lot, onNew }: { lot: Lot; onNew: () => void }) {
   const nav = useNavigate()
-  const tickets = useStore((s) => s.tickets).filter((t) => t.lotId === lot.id)
+  const all = useStore((s) => s.tickets).filter((t) => t.lotId === lot.id)
+  const providers = useStore((s) => s.providers)
+  const lease = useStore((s) => s.leases.find((l) => l.id === lot.leaseId))
+  const tenant = useStore((s) => s.tenants.find((t) => t.id === lot.tenantId))
+  const [scope, setScope] = useState<'bien' | 'bail'>('bien')
+  // L'historique technique reste attaché au bien ; la vue « bail » se limite au locataire actuel.
+  const tickets = scope === 'bail' && lease ? all.filter((t) => t.reported >= lease.start) : all
   const open = tickets.filter((t) => t.stage !== 'termine')
   const done = tickets.filter((t) => t.stage === 'termine')
+  const spent = tickets.reduce((a, t) => a + (t.invoice?.amount ?? (t.stage === 'termine' ? t.cost ?? 0 : 0)), 0)
+  const pvIds = [...new Set(tickets.map((t) => t.intervention?.providerId ?? t.quotes?.[t.chosen ?? 0]?.providerId).filter(Boolean))] as string[]
+  const byCat = tickets.reduce<Record<string, number>>((m, t) => ((m[t.category] = (m[t.category] ?? 0) + 1), m), {})
+  const recurring = Object.entries(byCat).filter(([, n]) => n >= 2)
   return (
     <section className="card p-6">
       <Head title="Incidents et interventions" count={open.length} action={<Button size="sm" icon={<Wrench size={14} />} onClick={onNew}>Signaler</Button>} />
-      <div className="mt-3 space-y-3">
-        {tickets.length === 0 && <Empty text="Aucun incident sur ce logement." />}
-        {[...open, ...done].map((t) => (
-          <div key={t.id} className={cn('rounded-2xl border p-4', t.stage === 'termine' ? 'border-line bg-mist/40' : t.urgency === 'urgent' ? 'border-crit/25 bg-crit-bg/40' : 'border-line bg-white')}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[14.5px] font-semibold">{t.title}</div>
-                <div className="text-[12.5px] text-muted">
-                  {t.category} · signalé le {fmtDate(t.reported)} par {t.reportedBy.toLowerCase()}
-                </div>
-              </div>
-              <Status tone={t.stage === 'termine' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{stageLabel(t.stage)}</Status>
-            </div>
-            <p className="mt-2 text-[13px] text-body">{t.description}</p>
-            {t.quotes && t.quotes.length > 0 && (
-              <div className="mt-2 text-[12.5px] text-muted">
-                Devis : {t.quotes.map((q, i) => `${q.supplier} ${eur(q.amount)}${t.chosen === i ? ' (retenu)' : ''}`).join(' · ')}
-              </div>
-            )}
-            {t.cost && <div className="mt-1 text-[12.5px] text-muted">Facture finale : {eur(t.cost)}</div>}
-            <div className="mt-3 flex items-center gap-2">
-              <span className="flex h-12 w-14 items-center justify-center rounded-lg bg-mist text-faint">
-                <Camera size={16} />
-              </span>
-              <span className="text-[12px] text-faint">Photo jointe par le locataire</span>
-              <button onClick={() => nav(`/interventions?id=${t.id}`)} className="ml-auto text-[13px] font-semibold text-brand">
-                Suivre →
-              </button>
-            </div>
+      {lease && tenant && (
+        <div className="mt-3">
+          <Pills value={scope} onChange={setScope} items={[{ value: 'bien', label: 'Tout l’historique du bien' }, { value: 'bail', label: `Bail de ${tenant.firstName} ${tenant.lastName}` }]} />
+        </div>
+      )}
+      {tickets.length > 0 && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl bg-mist px-4 py-3">
+            <div className="text-[12px] text-muted">Incidents</div>
+            <div className="num text-[18px] font-bold">{tickets.length}</div>
+            <div className="text-[11.5px] text-faint">{open.length} en cours</div>
           </div>
-        ))}
+          <div className="rounded-2xl bg-mist px-4 py-3">
+            <div className="text-[12px] text-muted">Montant des factures</div>
+            <div className="num text-[18px] font-bold">{eur(spent)}</div>
+            <div className="text-[11.5px] text-faint">{done.length} clôturé{done.length > 1 ? 's' : ''}</div>
+          </div>
+          <div className="rounded-2xl bg-mist px-4 py-3">
+            <div className="text-[12px] text-muted">Entreprises intervenues</div>
+            <div className="truncate text-[14px] font-semibold">{pvIds.map((id) => providers.find((p) => p.id === id)?.company).filter(Boolean).join(', ') || '—'}</div>
+          </div>
+        </div>
+      )}
+      {recurring.length > 0 && (
+        <div className="mt-3 rounded-2xl bg-warn-bg px-4 py-3 text-[13px] text-body">
+          <b>Problème récurrent :</b> {recurring.map(([c, n]) => `${c.toLowerCase()} (${n} incidents)`).join(', ')}. À signaler au propriétaire si une rénovation est à envisager.
+        </div>
+      )}
+      <div className="mt-4 space-y-3">
+        {tickets.length === 0 && <Empty text="Aucun incident sur ce logement." />}
+        {[...open, ...done].map((t) => {
+          const q = t.chosen !== undefined ? t.quotes?.[t.chosen] : undefined
+          const pv = providers.find((p) => p.id === (t.intervention?.providerId ?? q?.providerId))
+          return (
+            <button key={t.id} onClick={() => nav(`/interventions?id=${t.id}`)} className={cn('block w-full rounded-2xl border p-4 text-left transition hover:border-line-strong', t.stage === 'termine' ? 'border-line bg-mist/40' : t.urgency === 'urgent' ? 'border-crit/25 bg-crit-bg/40' : 'border-line bg-white')}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[14.5px] font-semibold">{t.title}</div>
+                  <div className="text-[12.5px] text-muted">
+                    {t.category} · {fmtDate(t.reported)}
+                    {pv ? ` · ${pv.company}` : ''}
+                  </div>
+                </div>
+                <Status tone={t.stage === 'termine' || t.stage === 'resolu' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{stageLabel(t.stage)}</Status>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted">
+                {t.quotes && t.quotes.length > 0 && <span>Devis : {t.quotes.map((x, i) => `${x.supplier} ${eur(x.amount)}${t.chosen === i ? ' (retenu)' : ''}`).join(' · ')}</span>}
+                {t.invoice && <span className="font-semibold text-ink">Facture {eur(t.invoice.amount)}</span>}
+                {!t.invoice && t.cost && t.stage === 'termine' && <span className="font-semibold text-ink">Coût final {eur(t.cost)}</span>}
+                {t.resolution && <span>Solution : {t.resolution}</span>}
+                {!!t.photos && (
+                  <span className="flex items-center gap-1">
+                    <Camera size={12} /> {t.photos} photo{t.photos > 1 ? 's' : ''}
+                  </span>
+                )}
+              </div>
+            </button>
+          )
+        })}
       </div>
     </section>
   )
