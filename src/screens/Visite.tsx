@@ -537,7 +537,7 @@ export default function Visite() {
                 <div className="text-[13px] text-muted">
                   {[pr.address, pr.quartier, pr.floor !== undefined ? `${pr.floor}e étage` : '', pr.type, pr.surface ? `${pr.surface} m²` : '', pr.rooms && !pr.type.startsWith(String(pr.rooms)) ? `${pr.rooms} pièces` : '', pr.bedrooms ? `${pr.bedrooms} ch.` : '', pr.bathrooms ? `${pr.bathrooms} sdb` : '', pr.kitchen ? `cuisine ${pr.kitchen.toLowerCase()}` : '', pr.furnished ? 'meublé' : '', ...(pr.annexes ?? [])].filter(Boolean).join(' · ')}
                 </div>
-                {!pr.buildingId && <div className="mt-1 text-[12px] text-warn">Nouvel immeuble : il sera créé avec la fiche, après vérification des doublons.</div>}
+                {!pr.buildingId && !created && <div className="mt-1 text-[12px] text-warn">Nouvel immeuble : il sera créé avec la fiche, après vérification des doublons.</div>}
                 <div className="mt-1 text-[12.5px] text-muted">Propriétaire : {who.name}</div>
               </Section>
               <Section title="État et observations" onEdit={() => setStep(1)}>

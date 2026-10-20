@@ -52,17 +52,13 @@ export function Essentiel() {
   const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   const rows = perLot.filter((x) => !q || norm(`${place(x.l.id)} ${x.owner?.name} ${tName(x.l.tenantId!)}`).includes(norm(q)))
   const fees = perLot.reduce((a, x) => a + x.st.commission, 0)
-  const toOwners = perLot.reduce((a, x) => a + x.st.net, 0)
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Tile label={`Loyers encaissés · ${monthLabel(PERIOD).split(' ')[0]}`} value={eur(collected)} sub={`sur ${eur(called)} appelés`} bar={called ? collected / called : 0} />
-        <Tile label="Reste à encaisser ce mois-ci" value={eur(stillDue)} sub={`${cur.filter((e) => dueOf(e) > 0).length} locataires`} />
-        <Tile label="En retard" value={eur(late.reduce((a, e) => a + dueOf(e), 0))} sub={`${new Set(late.map((e) => e.tenantId)).size} locataires`} tone="crit" />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Tile label="Reste à encaisser ce mois-ci" value={eur(stillDue)} sub={`${cur.filter((e) => dueOf(e) > 0).length} échéances ouvertes`} bar={called ? collected / called : 0} />
         <Tile label="Prochaines échéances (21 jours)" value={eur(upcoming.reduce((a, e) => a + dueOf(e), 0))} sub={`${upcoming.length} échéances`} />
-        <Tile label="À reverser aux propriétaires" value={eur(toOwners)} sub="sur les loyers encaissés, après frais" />
-        <Tile label="Honoraires de gestion" value={eur(fees)} sub="calculés sur les encaissements du mois" />
+        <Tile label={`Honoraires de gestion · ${monthLabel(PERIOD).split(' ')[0]}`} value={eur(fees)} sub="calculés sur les loyers encaissés" />
       </div>
 
       <section className="card p-6">
@@ -213,7 +209,7 @@ export function PaymentDialog({ e, label, onClose }: { e: Echeance | null; label
             <Input type="number" value={amount || ''} onChange={(x) => setAmount(+x.target.value)} suffix="€" />
             <div className="grid grid-cols-4 gap-2">
               {(['Virement', 'Chèque', 'Espèces', 'Prélèvement'] as const).map((m) => (
-                <button key={m} onClick={() => setMode(m)} className={cn('h-10 rounded-xl border text-[12.5px] font-semibold', mode === m ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                <button key={m} onClick={() => setMode(m)} className={cn('h-10 rounded-xl border px-1 text-[11.5px] font-semibold', mode === m ? 'border-brand bg-frost text-electric' : 'border-line')}>
                   {m}
                 </button>
               ))}

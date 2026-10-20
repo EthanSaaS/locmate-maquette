@@ -79,7 +79,7 @@ export function suggestions(t: Ticket, all: Ticket[], providers: Provider[], lot
   const pv = providers.find((p) => p.id === pvId)
   if (prev && pv && !t.intervention?.providerId && !t.quotes?.length) {
     out.push({ key: 'pv', title: `${pv.company} est déjà intervenu${prev.lotId === t.lotId ? ' dans ce logement' : ' dans l’immeuble'}`, detail: `${prev.title} · ${fmtDate(prev.reported)}${prev.invoice ? ` · ${eur(prev.invoice.amount)}` : ''}${prev.resolution ? ` · ${prev.resolution}` : ''}`, apply: { label: 'Proposer ce prestataire', patch: { intervention: { providerId: pv.id, technician: pv.contact, date: addDays(TODAY, 1), time: '09:00' } }, log: `Prestataire proposé : ${pv.company} (déjà intervenu, suggestion validée)` } })
-  } else if (prev) {
+  } else if (prev && ['nouveau', 'qualifier', 'pris', 'devis'].includes(t.stage)) {
     out.push({ key: 'sim', title: 'Incident similaire déjà traité', detail: `${prev.title} · ${fmtDate(prev.reported)}${prev.resolution ? ` · ${prev.resolution}` : ''}` })
   }
   return out.slice(0, 2)

@@ -1,6 +1,6 @@
 import { motion } from 'motion/react'
 import { ArrowRight, Bell, CalendarClock, Check, ClipboardCopy, FileText, Image, KeyRound, Lightbulb, Paperclip, Plus, Printer, Smartphone, User, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { STAGE_ORDER, TICKET_STAGE, type Quote, type Ticket, type TicketStage } from '../data/extra'
 import { AGENCY, TODAY, addDays } from '../data/seed'
@@ -121,7 +121,9 @@ type Tab = 'suivi' | 'devis' | 'intervention' | 'documents' | 'historique'
 
 export function TicketSheet({ t, place, onClose }: { t?: Ticket; place: string; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('suivi')
-  useEffect(() => setTab('suivi'), [t?.id])
+  useEffect(() => {
+    setTab('suivi')
+  }, [t?.id])
   const docs = t ? docsOf(t).length : 0
   return (
     <Sheet open={!!t} onClose={onClose} width={640} title={t?.title} subtitle={t ? `${t.category} · ${place}` : undefined}>
@@ -388,11 +390,15 @@ function Suivi({ t, goTo, onClose }: { t: Ticket; goTo: (t: Tab) => void; onClos
 function Stepper({ t }: { t: Ticket }) {
   const setStage = useStore((s) => s.setTicketStage)
   const idx = STAGE_ORDER.indexOf(t.stage)
+  const cur = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    cur.current?.scrollIntoView({ inline: 'center', block: 'nearest' })
+  }, [t.stage])
   return (
     <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
       <div className="flex min-w-max items-center gap-1">
         {STAGE_ORDER.map((st, i) => (
-          <button key={st} onClick={() => st !== t.stage && setStage(t.id, st)} title="Changer d’étape (un incident simple peut en sauter)" className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-semibold whitespace-nowrap transition', i === idx ? 'bg-navy text-white' : i < idx ? 'text-electric hover:bg-frost' : 'text-faint hover:bg-mist')}>
+          <button key={st} ref={i === idx ? cur : undefined} onClick={() => st !== t.stage && setStage(t.id, st)} title="Changer d’étape (un incident simple peut en sauter)" className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-semibold whitespace-nowrap transition', i === idx ? 'bg-navy text-white' : i < idx ? 'text-electric hover:bg-frost' : 'text-faint hover:bg-mist')}>
             <span className={cn('flex h-4 w-4 items-center justify-center rounded-full text-[9px]', i === idx ? 'bg-white text-navy' : i < idx ? 'bg-brand text-white' : 'border border-line-strong')}>{i < idx ? <Check size={10} strokeWidth={3} /> : i + 1}</span>
             {TICKET_STAGE[st].agency}
           </button>

@@ -251,7 +251,7 @@ export interface Notif {
 }
 
 export const initialNotifs: Notif[] = [
-  { id: 'n1', role: 'agence', title: 'Devis reçu', body: 'Chauffage Riviera Démo · 5 980 € pour la chaudière collective', at: 'Hier', read: false, link: '/interventions?id=i3', tab: 'accueil', ticketId: 'i3' },
+  { id: 'n1', role: 'agence', title: 'Devis reçu', body: 'Chauffage Riviera Démo · 5 980 € pour la chaudière de la Villa Aurore 1A', at: 'Hier', read: false, link: '/interventions?id=i2', tab: 'accueil', ticketId: 'i2' },
   { id: 'n2', role: 'proprietaire', to: 'o1', title: 'Relevé de gestion disponible', body: 'Votre relevé de septembre est prêt dans votre espace.', at: '10 oct.', read: true, tab: 'accueil' },
   { id: 'n3', role: 'locataire', title: 'Quittance disponible', body: 'Votre quittance de septembre est disponible.', at: '2 oct.', read: true, tab: 'documents' },
 ]
