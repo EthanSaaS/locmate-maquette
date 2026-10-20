@@ -766,7 +766,7 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
   const expenses = useStore((s) => s.expenses)
   const sendRelance = useStore((s) => s.sendRelance)
   const toast = useStore((s) => s.toast)
-  const setRev = useStore((s) => s.setReversementStatus)
+  const transmit = useStore((s) => s.transmitReversements)
   const [pay, setPay] = useState<Echeance | null>(null)
   const ready = m.statements.filter((x) => x.rev.status === 'pret')
   const readyTotal = ready.reduce((a, x) => a + Math.max(0, x.st.net), 0)
@@ -822,12 +822,12 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
       {ready.length > 0 && (
         <div className="mt-3 rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
           <div className="flex items-center justify-between">
-            <span className="text-[14.5px] font-bold">Reversements prêts</span>
+            <span className="text-[14.5px] font-bold">Reversements approuvés</span>
             <span className="num text-[14.5px] font-bold">{eur(readyTotal)}</span>
           </div>
-          <div className="text-[12px] text-muted">{ready.length} propriétaire{ready.length > 1 ? 's' : ''} · relevés vérifiés par LocMate</div>
-          <button onClick={() => (setRev(ready.map((x) => x.owner.id), 'en_cours'), toast({ title: `${ready.length} virements validés`, description: 'Ordre de virement simulé · propriétaires notifiés' }))} className="btn-brand mt-3 h-11 w-full rounded-xl text-[13.5px] font-semibold text-white">
-            Valider les {ready.length} virements
+          <div className="text-[12px] text-muted">{ready.length} propriétaire{ready.length > 1 ? 's' : ''} · à saisir dans votre banque, LocMate n’exécute aucun virement</div>
+          <button onClick={() => (transmit(ready.map((x) => x.owner.id)), toast({ title: `${ready.length} virements transmis`, description: 'Confirmés automatiquement au prochain relevé importé' }))} className="btn-brand mt-3 h-11 w-full rounded-xl text-[13.5px] font-semibold text-white">
+            J’ai saisi les {ready.length} virements
           </button>
         </div>
       )}

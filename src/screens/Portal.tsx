@@ -139,7 +139,7 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
   }
   const leasesAll = useStore((s) => s.leases)
   const notices = leasesAll.filter((l) => l.ownerId === ownerId && l.status === 'preavis')
-  const status = rev?.status === 'vire' ? `Versé le ${mandate.reversementDay} octobre` : rev?.status === 'en_cours' ? 'Virement en route · arrivée sous 24 h' : `Versement prévu le ${mandate.reversementDay} octobre`
+  const status = rev?.status === 'vire' ? `Versé le ${mandate.reversementDay} octobre` : rev?.status === 'en_cours' ? 'Virement transmis par votre agence · confirmation à réception' : `Versement prévu le ${mandate.reversementDay} octobre`
   return (
     <div>
       <div className="pt-4 pb-6">

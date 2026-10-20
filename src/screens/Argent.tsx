@@ -10,13 +10,13 @@ import { useMetrics } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Area } from '../ui/charts'
 import { Avatar, Count, Pills, Status, cn } from '../ui/kit'
-import { useBalances, Exports, Honoraires, Journal, Tresorerie } from './Compta'
+import { useBalances, Honoraires } from './Compta'
+import { ComptaHub } from './ComptaHub'
 import { BankConnection, Echeances, Impayes } from './Encaissements'
 import { Reversements } from './Finances'
 import { Essentiel } from './Essentiel'
 import { Moteur } from './Moteur'
 import { AgencyRevenue, useAgencyRevenue } from './Agence'
-import { Cloture, Comptes, Factures, Rapprochement, Regularisation, Revisions } from './ComptaPlus'
 
 type Vue = 'essentiel' | 'flux' | 'impayes' | 'echeances' | 'reversements' | 'calculs' | 'tva' | 'honoraires' | 'agence' | 'compta'
 
@@ -50,13 +50,13 @@ export default function Argent() {
             </div>
             <Count value={bal.total} format={(n) => eur(n, true)} className="mt-3 block text-[44px] leading-none font-bold tracking-[-0.045em] md:text-[56px]" />
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="num inline-flex items-center gap-1 rounded-full bg-ok-bg px-3 py-1 text-[13px] font-semibold text-ok">
-                <ArrowDownLeft size={14} /> +{eur(today)} au dernier relevé
+              <span className={cn('num inline-flex items-center gap-1 rounded-full px-3 py-1 text-[13px] font-semibold', bal.delta >= 0 ? 'bg-ok-bg text-ok' : 'bg-white text-body')}>
+                {bal.delta >= 0 ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />} {bal.delta >= 0 ? '+' : '−'}{eur(Math.abs(bal.delta))} au dernier relevé
               </span>
               <button onClick={() => setImporting(true)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-semibold text-brand shadow-sm hover:bg-frost">
                 <Upload size={13} /> Importer un relevé
               </button>
-              <span className="text-[13px] text-muted">Solde justifié en comptabilité, écart 0,00 €</span>
+              <span className={cn('text-[13px]', Math.abs(bal.gap) < 0.01 ? 'text-muted' : 'font-semibold text-warn')}>{Math.abs(bal.gap) < 0.01 ? 'Solde justifié en comptabilité, écart 0,00 €' : `Écart de justification : ${eur(bal.gap, true)}`}</span>
             </div>
             <div className="mt-8 flex flex-wrap gap-5">
               <Quick icon={<BellRing size={19} />} label="Relancer" onClick={() => set('impayes')} badge={m.lateTenants.length} />
@@ -112,43 +112,9 @@ export default function Argent() {
         {vue === 'tva' && vatOn && <VatOverview />}
         {vue === 'honoraires' && <Honoraires />}
         {vue === 'agence' && <AgencyRevenue />}
-        {vue === 'compta' && <Compta />}
+        {vue === 'compta' && <ComptaHub />}
       </motion.div>
     </div>
-  )
-}
-
-function Compta() {
-  const [v, setV] = useState('tresorerie')
-  return (
-    <>
-      <div className="mb-6">
-        <Pills
-          value={v}
-          onChange={setV}
-          items={[
-            { value: 'tresorerie', label: 'Justification' },
-            { value: 'comptes', label: 'Comptes' },
-            { value: 'rappro', label: 'Rapprochement' },
-            { value: 'factures', label: 'Factures' },
-            { value: 'charges', label: 'Charges' },
-            { value: 'revisions', label: 'Révisions' },
-            { value: 'cloture', label: 'Clôture' },
-            { value: 'journal', label: 'Journal' },
-            { value: 'exports', label: 'Exports' },
-          ]}
-        />
-      </div>
-      {v === 'tresorerie' && <Tresorerie />}
-      {v === 'comptes' && <Comptes />}
-      {v === 'rappro' && <Rapprochement />}
-      {v === 'factures' && <Factures />}
-      {v === 'charges' && <Regularisation />}
-      {v === 'revisions' && <Revisions />}
-      {v === 'cloture' && <Cloture />}
-      {v === 'journal' && <Journal />}
-      {v === 'exports' && <Exports />}
-    </>
   )
 }
 

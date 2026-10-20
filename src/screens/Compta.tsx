@@ -6,11 +6,13 @@ import { feesHistory } from '../data/extra'
 import { AGENCY, PERIOD } from '../data/seed'
 import { baseLabels, r2 } from '../lib/finance'
 import { eur, fmtDate, monthLabel, pct } from '../lib/format'
-import { useMetrics } from '../lib/selectors'
+import { useMetrics, useStatementInput } from '../lib/selectors'
+import { justify } from '../lib/justify'
 import { useStore } from '../store/store'
 import { Bars } from '../ui/charts'
 import { Avatar, Button, Dialog, Pills, Status, Symbol, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
+import { JOURNALS, useLedger } from '../lib/ledger'
 
 type Vue = 'tresorerie' | 'honoraires' | 'journal' | 'exports'
 
@@ -44,56 +46,47 @@ export default function Compta() {
 }
 
 export function useBalances() {
-  const m = useMetrics()
-  const leases = useStore((s) => s.leases)
-  const feed = useStore((s) => s.bankFeed)
+  const input = useStatementInput()
+  const s = useStore()
+  const feed = s.bankFeed
   return useMemo(() => {
-    const owners = r2(m.statements.filter((s) => s.rev.status !== 'vire' && s.rev.status !== 'en_cours').reduce((a, s) => a + s.st.net, 0))
-    const deposits = r2(leases.filter((l) => l.status === 'actif' || l.status === 'preavis').reduce((a, l) => a + l.deposit, 0))
-    const fees = r2(m.statements.reduce((a, s) => a + s.st.commission + s.st.fees, 0))
-    const charges = r2(m.statements.reduce((a, s) => a + s.st.chargesKept, 0))
-    const total = r2(owners + deposits + fees + charges)
-    const nDeposits = leases.filter((l) => l.status === 'actif' || l.status === 'preavis').length
-    return { owners, deposits, fees, charges, total, live: feed.length, nDeposits }
-  }, [m, leases, feed])
+    const j = justify({ input, owners: s.owners, leases: s.leases, echeances: s.echeances, reversements: s.reversements, invoices: s.invoices, lines: s.bankLines, statements: s.bankStatements })
+    // Solde affiché = solde réel du dernier relevé importé ; la justification explique ce qu'il contient.
+    return { ...j, total: j.bank, live: feed.length, delta: r2((j.last?.closing ?? 0) - (j.last?.opening ?? 0)) }
+  }, [input, s.owners, s.leases, s.echeances, s.reversements, s.invoices, s.bankLines, s.bankStatements, feed])
 }
 
 export function Tresorerie() {
   const b = useBalances()
   const m = useMetrics()
-  const lines = [
-    ['Comptes propriétaires · à reverser', b.owners, `${m.statements.length} comptes`],
-    ['Dépôts de garantie détenus', b.deposits, 'Conservés, jamais reversés'],
-    ['Honoraires d’octobre à prélever', b.fees, 'Facture d’honoraires à émettre'],
-    ['Provisions sur charges', b.charges, 'Pour régularisation annuelle'],
-  ] as const
+  const ok = Math.abs(b.gap) < 0.01
   return (
     <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
       <div className="card p-7">
         <div className="flex items-center justify-between">
           <h2 className="text-[17px] font-bold">Justification du compte mandant</h2>
-          <Status tone="ok">Équilibré</Status>
+          <Status tone={ok ? 'ok' : 'warn'}>{ok ? 'Justifié' : 'Écart à expliquer'}</Status>
         </div>
         <div className="mt-6 space-y-4">
-          {lines.map(([k, v, sub]) => (
-            <div key={k} className="flex items-baseline justify-between gap-4 border-b border-line pb-4">
+          {b.lines.map((l) => (
+            <div key={l.k} className="flex items-baseline justify-between gap-4 border-b border-line pb-4">
               <span>
-                <span className="block text-[15px] text-ink">{k}</span>
-                <span className="block text-[12.5px] text-faint">{sub}</span>
+                <span className="block text-[15px] text-ink">{l.k}</span>
+                <span className="block text-[12.5px] text-faint">{l.sub}</span>
               </span>
-              <span className="num text-[16px] font-semibold">{eur(v, true)}</span>
+              <span className="num text-[16px] font-semibold">{eur(l.v, true)}</span>
             </div>
           ))}
           <div className="flex items-baseline justify-between gap-4">
             <span className="text-[15px] font-bold">Solde attendu</span>
-            <span className="num text-[20px] font-bold">{eur(b.total, true)}</span>
+            <span className="num text-[20px] font-bold">{eur(b.expected, true)}</span>
           </div>
         </div>
-        <div className="mt-6 flex items-center gap-3 rounded-2xl bg-ok-bg px-5 py-4 text-ok">
+        <div className={cn('mt-6 flex items-center gap-3 rounded-2xl px-5 py-4', ok ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>
           <Scale size={19} />
           <div className="text-[14px]">
-            <b className="font-semibold">Relevé bancaire : {eur(b.total, true)}</b> · écart 0,00 €
-            <div className="text-[12.5px] text-ok/80">Contrôle quotidien après lecture du relevé</div>
+            <b className="font-semibold">Relevé du {b.last ? fmtDate(b.last.periodEnd) : '—'} : {eur(b.bank, true)}</b> · écart {eur(b.gap, true)}
+            <div className="text-[12.5px] opacity-80">Recalculé à chaque import de relevé, facture ou paiement</div>
           </div>
         </div>
       </div>
@@ -101,20 +94,15 @@ export function Tresorerie() {
         <div className="card p-6">
           <div className="text-[13.5px] text-muted">Locataires débiteurs</div>
           <div className="num mt-1 text-[28px] font-bold tracking-[-0.03em] text-crit">{eur(m.unpaid)}</div>
-          <div className="text-[13px] text-muted">{m.lateTenants.length + m.partialCount} comptes · suivis dans Encaissements</div>
-        </div>
-        <div className="card p-6">
-          <div className="text-[13.5px] text-muted">Dépôts de garantie</div>
-          <div className="num mt-1 text-[28px] font-bold tracking-[-0.03em]">{eur(b.deposits)}</div>
-          <div className="text-[13px] text-muted">{b.nDeposits} dépôts rattachés à leur bail</div>
+          <div className="text-[13px] text-muted">{m.lateTenants.length + m.partialCount} comptes</div>
         </div>
         <div className="card p-6">
           <div className="text-[13.5px] text-muted">Garantie financière</div>
           <div className="num mt-1 text-[24px] font-bold tracking-[-0.02em]">{eur(3_500_000)}</div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
-            <div className="h-full rounded-full bg-gradient-to-r from-electric to-sky" style={{ width: `${Math.min(100, (b.total / 3_500_000) * 100)}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-electric to-sky" style={{ width: `${Math.min(100, (b.bank / 3_500_000) * 100)}%` }} />
           </div>
-          <div className="mt-1.5 text-[12.5px] text-muted">Fonds détenus pour compte de tiers : {Math.round((b.total / 3_500_000) * 100)} % du plafond garanti</div>
+          <div className="mt-1.5 text-[12.5px] text-muted">Fonds détenus pour compte de tiers : {Math.round((b.bank / 3_500_000) * 100)} % du plafond garanti (montant d’exemple)</div>
         </div>
         <div className="card p-6 text-[13px] leading-relaxed text-muted">Plan de comptes et schémas d’écritures d’exemple. La comptabilité mandant de production sera définie et validée avec un expert-comptable.</div>
       </div>
@@ -249,42 +237,7 @@ export function Honoraires() {
   )
 }
 
-interface Entry {
-  date: string
-  j: 'BQ' | 'HO' | 'AC' | 'VI' | 'AG'
-  piece: string
-  label: string
-  account: string
-  debit: number
-  credit: number
-}
-
-function useEntries() {
-  const m = useMetrics()
-  const echeances = useStore((s) => s.echeances)
-  const tenants = useStore((s) => s.tenants)
-  const lots = useStore((s) => s.lots)
-  const expenses = useStore((s) => s.expenses)
-  return useMemo(() => {
-    const out: Entry[] = []
-    echeances
-      .filter((e) => e.period === PERIOD)
-      .forEach((e) => {
-        const t = tenants.find((x) => x.id === e.tenantId)!
-        e.payments.forEach((p, i) => out.push({ date: p.date, j: 'BQ', piece: `BQ-${e.lotId}-${i}`, label: `Loyer octobre · ${t.lastName}`, account: `411 ${t.lastName.toUpperCase()}`, debit: 0, credit: p.amount }))
-      })
-    m.statements.forEach(({ owner, st }) => st.commission && out.push({ date: '2026-10-15', j: 'HO', piece: `HO-${owner.id}`, label: `Honoraires octobre · ${owner.name}`, account: `467 ${owner.id.toUpperCase()}`, debit: st.commission, credit: 0 }))
-    // Chaque facture est passée au compte de celui qui la supporte
-    expenses.forEach((x) => {
-      const lot = lots.find((l) => l.id === x.lotId)
-      const tn = tenants.find((t) => t.id === lot?.tenantId)
-      const account = x.nature === 'agence' ? '615 FRAIS PROPRES AGENCE' : x.nature === 'recuperable' ? `411 ${tn?.lastName.toUpperCase() ?? 'LOCATAIRE'} (à refacturer)` : `467 ${x.ownerId.toUpperCase()}`
-      out.push({ date: x.date, j: x.nature === 'agence' ? 'AG' : 'AC', piece: `AC-${x.id}`, label: `${x.label} · ${x.supplier}${x.ticketId ? ' · intervention' : ''}`, account, debit: x.amount, credit: 0 })
-    })
-    m.statements.filter((s) => s.rev.status === 'vire' || s.rev.status === 'en_cours').forEach(({ owner, st }) => out.push({ date: '2026-10-10', j: 'VI', piece: `VIR-${owner.id}`, label: `Reversement octobre · ${owner.name}`, account: `467 ${owner.id.toUpperCase()}`, debit: st.net, credit: 0 }))
-    return out.sort((a, b) => b.date.localeCompare(a.date))
-  }, [m, echeances, tenants, expenses, lots])
-}
+const useEntries = () => useLedger().entries
 
 export function Journal() {
   const entries = useEntries()
@@ -294,7 +247,7 @@ export function Journal() {
   return (
     <>
       <div className="mb-5">
-        <Pills value={j} onChange={setJ} items={[{ value: 'tous', label: 'Tous', count: entries.length }, { value: 'BQ', label: 'Banque' }, { value: 'HO', label: 'Honoraires' }, { value: 'AC', label: 'Factures' }, { value: 'AG', label: 'Frais agence' }, { value: 'VI', label: 'Reversements' }]} />
+        <Pills value={j} onChange={setJ} items={[{ value: 'tous', label: 'Tous', count: entries.length }, ...(Object.keys(JOURNALS) as (keyof typeof JOURNALS)[]).map((k) => ({ value: k, label: JOURNALS[k], count: entries.filter((e) => e.j === k).length }))]} />
       </div>
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[820px] text-[13.5px]">
@@ -314,7 +267,7 @@ export function Journal() {
                 <td className="num px-6 py-3 text-muted">{fmtDate(e.date, 'numeric')}</td>
                 <td><span className="rounded-md bg-frost px-2 py-0.5 font-mono text-[11px] font-semibold text-electric">{e.j}</span></td>
                 <td className="max-w-[320px] truncate">{e.label}</td>
-                <td className="font-mono text-[12px] text-muted">{e.account}</td>
+                <td className="text-[12px] text-muted"><span className="font-mono">{e.account}</span> <span className="text-faint">{e.accountName}</span></td>
                 <td className="num text-right">{e.debit ? eur(e.debit, true) : ''}</td>
                 <td className="num px-6 text-right">{e.credit ? eur(e.credit, true) : ''}</td>
               </tr>
@@ -335,7 +288,7 @@ export function Exports() {
   const entries = useEntries()
   const toast = useStore((s) => s.toast)
   const csv = () => {
-    const rows = ['Date;Journal;Pièce;Libellé;Compte;Débit;Crédit', ...entries.map((e) => [e.date, e.j, e.piece, e.label, e.account, e.debit.toFixed(2).replace('.', ','), e.credit.toFixed(2).replace('.', ',')].join(';'))]
+    const rows = ['JournalCode;JournalLib;EcritureNum;EcritureDate;CompteNum;CompteLib;PieceRef;EcritureLib;Debit;Credit;IdEvenement', ...entries.map((e) => [e.j, JOURNALS[e.j], e.id, e.date.replace(/-/g, ''), e.account, e.accountName, e.piece, e.label, e.debit.toFixed(2).replace('.', ','), e.credit.toFixed(2).replace('.', ','), e.eventId].join(';'))]
     try {
       const a = document.createElement('a')
       a.href = URL.createObjectURL(new Blob(['﻿' + rows.join('\n')], { type: 'text/csv;charset=utf-8' }))
@@ -348,7 +301,7 @@ export function Exports() {
     { t: 'Écritures pour l’expert-comptable', d: 'CSV ou format FEC, période au choix', icon: <FileSpreadsheet size={20} />, act: csv },
     { t: 'Balance des comptes mandants', d: 'Propriétaires, locataires, dépôts', icon: <Scale size={20} />, act: () => toast({ title: 'Balance générée', description: 'Simulation' }) },
     { t: 'Grand livre par propriétaire', d: 'Un PDF par mandant, prêt à transmettre', icon: <FileText size={20} />, act: () => toast({ title: '22 grands livres générés', description: 'Simulation' }) },
-    { t: 'Fichier de virements SEPA', d: 'Format pain.001, à déposer en banque ou via EBICS', icon: <Send size={20} />, act: () => toast({ title: 'Fichier SEPA généré', description: 'virements-2026-10-20.xml · simulation' }) },
+    { t: 'Liste des virements à saisir', d: 'Reversements approuvés : bénéficiaire, IBAN, montant. Fichier SEPA : évolution prévue', icon: <Send size={20} />, act: () => toast({ title: 'Liste des virements prête', description: 'À saisir dans votre banque · aucun virement exécuté par LocMate' }) },
   ]
   return (
     <div className="grid gap-4 md:grid-cols-2">

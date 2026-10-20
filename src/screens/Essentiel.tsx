@@ -40,6 +40,8 @@ export function Essentiel() {
   const collected = cur.reduce((a, e) => a + paidOf(e), 0)
   const called = cur.reduce((a, e) => a + totalOf(e), 0)
   const stillDue = cur.reduce((a, e) => a + dueOf(e), 0)
+  const declared = cur.reduce((a, e) => a + e.payments.filter((p) => p.confirmed === false).reduce((x, p) => x + p.amount, 0), 0)
+  const lastStatement = useStore((s) => s.lastStatement)
 
   const perLot = useMemo(
     () =>
@@ -56,7 +58,7 @@ export function Essentiel() {
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-3">
-        <Tile label="Reste à encaisser ce mois-ci" value={eur(stillDue)} sub={`${cur.filter((e) => dueOf(e) > 0).length} échéances ouvertes`} bar={called ? collected / called : 0} />
+        <Tile label="Reste à encaisser ce mois-ci" value={eur(stillDue)} sub={`${cur.filter((e) => dueOf(e) > 0).length} échéances ouvertes${declared ? ` · ${eur(declared)} déclarés, en attente de relevé` : ''}`} bar={called ? collected / called : 0} />
         <Tile label="Prochaines échéances (21 jours)" value={eur(upcoming.reduce((a, e) => a + dueOf(e), 0))} sub={`${upcoming.length} échéances`} />
         <Tile label={`Honoraires de gestion · ${monthLabel(PERIOD).split(' ')[0]}`} value={eur(fees)} sub="calculés sur les loyers encaissés" />
       </div>
@@ -65,7 +67,7 @@ export function Essentiel() {
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[17px] font-bold">Locataires en retard</div>
-            <div className="text-[13px] text-muted">Un paiement reçu hors relevé ? Enregistrez-le : la relance disparaît d’elle-même.</div>
+            <div className="text-[13px] text-muted">D’après le dernier relevé rapproché ({fmtDayMonth(lastStatement.date)}). Un paiement reçu entre deux relevés ? Déclarez-le : la relance disparaît, le relevé suivant le confirmera.</div>
           </div>
           <Button size="sm" variant="ghost" onClick={() => nav('/argent?vue=impayes')}>
             Relances
@@ -194,14 +196,15 @@ export function PaymentDialog({ e, label, onClose }: { e: Echeance | null; label
   const save = () => {
     if (!e) return
     record(e.id, { amount, date, mode })
-    toast({ title: 'Règlement enregistré', description: amount >= remaining ? 'Échéance soldée · quittance générée, aucune relance ne partira' : `Reste ${eur(remaining - amount)} à encaisser`, tone: 'success' })
+    toast({ title: 'Paiement déclaré', description: `${amount >= remaining ? 'Plus aucune relance' : `Reste ${eur(remaining - amount)}`} · sera confirmé au prochain relevé importé`, tone: 'success' })
     onClose()
   }
   return (
     <Dialog open={!!e} onClose={onClose} width={440}>
       {e && (
         <div className="p-6">
-          <div className="text-[19px] font-bold">Enregistrer un règlement</div>
+          <div className="text-[19px] font-bold">Déclarer un paiement reçu</div>
+          <div className="mt-0.5 text-[12px] text-faint">Le paiement reste « déclaré » jusqu’à sa confirmation par un relevé bancaire importé.</div>
           <div className="mt-1 text-[13.5px] text-muted">
             {label} · échéance du {fmtDate(e.due)} · reste {eur(remaining)}
           </div>

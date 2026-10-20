@@ -32,11 +32,13 @@ export const regimeMeta: Record<Regime, { label: string; short: string }> = {
 }
 
 export const revStatusMeta: Record<Reversement['status'], { label: string; tone: Tone }> = {
-  a_verifier: { label: 'À vérifier', tone: 'warn' },
-  pret: { label: 'Prêt', tone: 'brand' },
-  en_cours: { label: 'Envoyé', tone: 'ok' },
-  vire: { label: 'Versé', tone: 'ok' },
+  a_verifier: { label: 'À préparer', tone: 'warn' },
+  pret: { label: 'Approuvé', tone: 'brand' },
+  en_cours: { label: 'Transmis à la banque', tone: 'brand' },
+  vire: { label: 'Confirmé par relevé', tone: 'ok' },
   bloque: { label: 'Bloqué', tone: 'crit' },
+  rejete: { label: 'Rejeté', tone: 'crit' },
+  annule: { label: 'Annulé', tone: 'neutral' },
 }
 
 export const relanceLevels = [

@@ -1,0 +1,233 @@
+/**
+ * Données financières et comptables : relevés importés, lignes bancaires, factures fournisseurs,
+ * règles de correspondance et contrôles de révision.
+ * Aucune connexion bancaire : tout part des relevés déposés par l'agence (PDF, CSV, Excel, PDF scanné).
+ * Toutes les données ci-dessous sont fictives (démonstration).
+ */
+import type { Echeance, Expense, Owner, Reversement, Tenant } from './types'
+import { ownerStatement, type StatementInput } from '../lib/finance'
+import { PERIOD } from './seed'
+
+export type StatementFormat = 'pdf' | 'csv' | 'excel' | 'pdf_scan'
+export const FORMAT_LABEL: Record<StatementFormat, string> = { pdf: 'PDF bancaire', csv: 'CSV', excel: 'Excel', pdf_scan: 'PDF scanné (lecture OCR)' }
+
+export interface BankAccount {
+  id: string
+  name: string
+  bank: string
+  iban: string
+  /** Compte mandant (fonds de tiers) ou compte propre de l'agence : jamais mélangés. */
+  kind: 'mandant' | 'agence'
+}
+
+export interface BankStatement {
+  id: string
+  accountId: string
+  file: string
+  format: StatementFormat
+  periodStart: string
+  periodEnd: string
+  opening: number
+  closing: number
+  importedAt: string
+  importedBy: string
+  lines: number
+  duplicates: number
+}
+
+export type MatchKind = 'loyer' | 'facture' | 'reversement' | 'frais_bancaires' | 'honoraires' | 'depot' | 'remboursement' | 'attente'
+export const MATCH_LABEL: Record<MatchKind, string> = {
+  loyer: 'Loyer et charges',
+  facture: 'Règlement de facture',
+  reversement: 'Reversement propriétaire',
+  frais_bancaires: 'Frais bancaires',
+  honoraires: 'Honoraires transférés à l’agence',
+  depot: 'Dépôt de garantie',
+  remboursement: 'Remboursement',
+  attente: 'En attente d’affectation',
+}
+
+export interface Match {
+  kind: MatchKind
+  echeanceId?: string
+  tenantId?: string
+  invoiceId?: string
+  ownerId?: string
+  note?: string
+}
+
+export type LineStatus = 'identifie' | 'a_verifier' | 'non_identifie'
+export const LINE_STATUS: Record<LineStatus, { label: string; tone: 'ok' | 'warn' | 'crit' }> = {
+  identifie: { label: 'Identifié', tone: 'ok' },
+  a_verifier: { label: 'À vérifier', tone: 'warn' },
+  non_identifie: { label: 'Non identifié', tone: 'crit' },
+}
+
+export interface BankLine {
+  id: string
+  statementId: string
+  accountId: string
+  date: string
+  label: string
+  amount: number
+  ref?: string
+  status: LineStatus
+  match?: Match
+  /** Proposition de LocMate, jamais appliquée sans confirmation quand elle est incertaine. */
+  suggestion?: Match & { reason?: string }
+  /** Empreinte pour refuser les doublons d'un relevé à l'autre. */
+  fingerprint: string
+  history: { date: string; by: string; label: string }[]
+}
+
+export type InvoiceStatus = 'a_verifier' | 'a_payer' | 'partiel' | 'payee' | 'anomalie'
+export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: 'ok' | 'warn' | 'crit' | 'brand' | 'neutral' }> = {
+  a_verifier: { label: 'À vérifier', tone: 'warn' },
+  a_payer: { label: 'À payer', tone: 'brand' },
+  partiel: { label: 'Partiellement payée', tone: 'warn' },
+  payee: { label: 'Payée', tone: 'ok' },
+  anomalie: { label: 'En anomalie', tone: 'crit' },
+}
+
+export interface SupplierInvoice {
+  id: string
+  supplier: string
+  providerId?: string
+  number: string
+  date: string
+  due?: string
+  ht: number
+  vat: number
+  ttc: number
+  category: string
+  lotId?: string
+  ownerId?: string
+  /** Qui supporte la dépense. */
+  payer: 'proprietaire' | 'recuperable' | 'agence'
+  /** Avec quels fonds elle est réglée : compte mandant, ou avance de l'agence remboursée ensuite. */
+  funds: 'mandant' | 'agence'
+  status: InvoiceStatus
+  paid: number
+  file?: string
+  source: 'import' | 'incident' | 'reprise'
+  ticketId?: string
+  expenseId?: string
+  createdAt: string
+  history: { date: string; by: string; label: string }[]
+}
+
+/** Règle mémorisée après une correction : appliquée aux imports suivants, toujours modifiable. */
+export interface MatchRule {
+  id: string
+  pattern: string
+  match: Match
+  label: string
+  createdAt: string
+  by: string
+  uses: number
+}
+
+export interface ReviewValidation {
+  key: string
+  period: string
+  by: string
+  at: string
+  note?: string
+}
+
+export interface Closure {
+  period: string
+  at: string
+  by: string
+  entries: number
+}
+
+/** Catégories de dépenses. Le traitement « récupérable » est un paramètre de l'agence, à valider : jamais déduit automatiquement. */
+export const CATEGORIES = ['Plomberie', 'Chauffage et climatisation', 'Électricité', 'Serrurerie', 'Menuiserie', 'Entretien courant', 'Ascenseur', 'Énergie (parties communes)', 'Travaux', 'Frais de copropriété', 'Autre']
+export const CATEGORY_DEFAULT_PAYER: Record<string, SupplierInvoice['payer']> = {
+  'Entretien courant': 'recuperable',
+  'Énergie (parties communes)': 'recuperable',
+  Ascenseur: 'recuperable',
+}
+
+export const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+export const fingerprint = (date: string, amount: number, label: string) => `${date}|${amount.toFixed(2)}|${norm(label)}`
+
+export const bankAccounts: BankAccount[] = [
+  { id: 'ba-mandant', name: 'Compte mandant', bank: 'Banque démo Monaco', iban: 'MC58 •••• 0000', kind: 'mandant' },
+  { id: 'ba-agence', name: 'Compte de l’agence', bank: 'Banque démo Monaco', iban: 'MC58 •••• 1111', kind: 'agence' },
+]
+
+/**
+ * Reprise de l'existant : le relevé du 1er au 13 octobre a déjà été importé et rapproché.
+ * On reconstitue ses lignes à partir des paiements, factures et reversements de la démonstration.
+ */
+export function seedAccounting(d: { echeances: Echeance[]; tenants: Tenant[]; expenses: Expense[]; owners: Owner[]; reversements: Reversement[]; input: StatementInput }) {
+  const lines: BankLine[] = []
+  const st = 'st-2026-10a'
+  let n = 0
+  const add = (l: Omit<BankLine, 'id' | 'statementId' | 'accountId' | 'fingerprint' | 'history'> & { history?: BankLine['history'] }) => {
+    const line: BankLine = { ...l, id: `bl${++n}`, statementId: st, accountId: 'ba-mandant', fingerprint: fingerprint(l.date, l.amount, l.label), history: l.history ?? [{ date: '2026-10-14', by: 'LocMate', label: l.status === 'identifie' ? 'Rapproché automatiquement à l’import' : 'Proposition à confirmer' }] }
+    lines.push(line)
+    return line
+  }
+  for (const e of d.echeances) {
+    if (e.period !== PERIOD) continue
+    e.payments.forEach((p) => {
+      if (p.date > '2026-10-13') return
+      const t = d.tenants.find((x) => x.id === e.tenantId)
+      const prefix = p.mode === 'Prélèvement' ? 'PRLV SEPA' : p.mode === 'Chèque' ? 'REMISE CHQ' : 'VIR SEPA'
+      const line = add({ date: p.date, label: `${prefix} ${t?.lastName.toUpperCase()} ${t?.firstName.charAt(0)}. LOYER OCT`, amount: p.amount, status: 'identifie', match: { kind: 'loyer', echeanceId: e.id, tenantId: e.tenantId } })
+      p.bankLineId = line.id
+      p.confirmed = true
+    })
+  }
+  const invoices: SupplierInvoice[] = d.expenses.map((x, i) => {
+    const paid = i % 2 === 0
+    const inv: SupplierInvoice = {
+      id: `fa-${x.id}`,
+      supplier: x.supplier,
+      number: `F-2026-${String(410 + i).padStart(4, '0')}`,
+      date: x.date,
+      due: x.date.slice(0, 8) + '30',
+      ht: Math.round((x.amount / 1.2) * 100) / 100,
+      vat: Math.round((x.amount - x.amount / 1.2) * 100) / 100,
+      ttc: x.amount,
+      category: /plomb|canalis|mitigeur/i.test(x.label) ? 'Plomberie' : /chaudi|ballon|thermo/i.test(x.label) ? 'Chauffage et climatisation' : /électri|hotte/i.test(x.label) ? 'Électricité' : /serrure/i.test(x.label) ? 'Serrurerie' : /volet|parquet|peinture/i.test(x.label) ? 'Travaux' : 'Autre',
+      lotId: x.lotId,
+      ownerId: x.ownerId,
+      payer: x.nature,
+      funds: 'mandant',
+      status: paid ? 'payee' : 'a_payer',
+      paid: paid ? x.amount : 0,
+      file: i === 3 ? undefined : `facture_${x.supplier.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${x.id}.pdf`,
+      source: 'reprise',
+      expenseId: x.id,
+      createdAt: x.date,
+      history: [{ date: x.date, by: 'Camille Rinaldi', label: 'Facture enregistrée' }],
+    }
+    if (paid && x.date <= '2026-10-12') add({ date: x.date.slice(0, 8) + String(Math.min(13, +x.date.slice(8) + 1)).padStart(2, '0'), label: `VIR SEPA ${x.supplier.toUpperCase()} ${inv.number}`, amount: -x.amount, status: 'identifie', match: { kind: 'facture', invoiceId: inv.id } })
+    else if (paid) inv.status = 'a_payer', (inv.paid = 0)
+    return inv
+  })
+  d.reversements.forEach((r) => {
+    if (r.status !== 'vire') return
+    const o = d.owners.find((x) => x.id === r.ownerId)!
+    const net = ownerStatement(d.input, r.ownerId, PERIOD).net
+    r.amountSent = net
+    r.confirmedAt = '2026-10-10'
+    add({ date: '2026-10-10', label: `VIR SEPA ${o.name.toUpperCase()} REVERSEMENT SEPT`, amount: -net, status: 'identifie', match: { kind: 'reversement', ownerId: r.ownerId } })
+  })
+  // Restes à traiter du dernier import : jamais forcés
+  add({ date: '2026-10-09', label: 'VIR INST M ROSSI', amount: 850, status: 'a_verifier', suggestion: { kind: 'depot', note: 'Complément de dépôt de garantie ?', reason: 'Montant rond, payeur déjà connu comme candidat' }, history: [{ date: '2026-10-14', by: 'LocMate', label: 'Proposition faite, à confirmer' }] })
+  add({ date: '2026-10-11', label: 'VIR SEPA SCI LES PINS REF 7781', amount: 2400, status: 'non_identifie', history: [{ date: '2026-10-14', by: 'LocMate', label: 'Aucune correspondance fiable' }] })
+  add({ date: '2026-10-13', label: 'FRAIS TENUE DE COMPTE OCT', amount: -24.6, status: 'a_verifier', suggestion: { kind: 'frais_bancaires', reason: 'Libellé « frais » de la banque' }, history: [{ date: '2026-10-14', by: 'LocMate', label: 'Proposition faite, à confirmer' }] })
+  lines.sort((a, b) => a.date.localeCompare(b.date))
+  const sum = lines.reduce((a, l) => a + l.amount, 0)
+  const opening = 2_640_000
+  const statements: BankStatement[] = [
+    { id: 'st-2026-09', accountId: 'ba-mandant', file: 'releve_mandant_septembre.pdf', format: 'pdf', periodStart: '2026-09-01', periodEnd: '2026-09-30', opening: 2_512_300, closing: opening, importedAt: '2026-10-02', importedBy: 'Camille Rinaldi', lines: 141, duplicates: 0 },
+    { id: st, accountId: 'ba-mandant', file: 'releve_mandant_01-13oct.csv', format: 'csv', periodStart: '2026-10-01', periodEnd: '2026-10-13', opening, closing: Math.round((opening + sum) * 100) / 100, importedAt: '2026-10-14', importedBy: 'Camille Rinaldi', lines: lines.length, duplicates: 0 },
+  ]
+  return { lines, invoices, statements }
+}

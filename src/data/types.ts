@@ -166,6 +166,9 @@ export interface Payment {
   date: string
   amount: number
   mode: 'Virement' | 'Prélèvement' | 'Chèque' | 'Espèces'
+  /** Confirmé par une ligne de relevé bancaire importé. Un paiement saisi à la main reste « déclaré » jusque-là. */
+  confirmed?: boolean
+  bankLineId?: string
 }
 
 export type EcheanceStatus = 'paye' | 'partiel' | 'retard' | 'a_venir'
@@ -276,7 +279,12 @@ export interface Relance {
 export interface Reversement {
   ownerId: string
   period: string
-  status: 'a_verifier' | 'pret' | 'en_cours' | 'vire' | 'bloque'
+  /** à préparer → approuvé → transmis à la banque (par l'agence, hors LocMate) → confirmé par relevé. */
+  status: 'a_verifier' | 'pret' | 'en_cours' | 'vire' | 'bloque' | 'rejete' | 'annule'
+  amountSent?: number
+  approvedAt?: string
+  transmittedAt?: string
+  confirmedAt?: string
   previousBalance: number
   adjustments: { label: string; amount: number }[]
 }

@@ -1,0 +1,1111 @@
+import { motion } from 'motion/react'
+import { AlertTriangle, ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, Clock, FileText, Landmark, Lock, Paperclip, Receipt, Scale, Search, ShieldCheck, Upload, UploadCloud } from 'lucide-react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { CATEGORIES, CATEGORY_DEFAULT_PAYER, INVOICE_STATUS, LINE_STATUS, MATCH_LABEL, FORMAT_LABEL, norm, type BankLine, type Match, type MatchKind, type SupplierInvoice } from '../data/accounting'
+import { PERIOD, TODAY, addDays } from '../data/seed'
+import { dueOf, r2 } from '../lib/finance'
+import { eur, fmtDate, fmtDayMonth, monthLabel } from '../lib/format'
+import { JOURNALS, useLedger } from '../lib/ledger'
+import { useMetrics } from '../lib/selectors'
+import { revStatusMeta } from '../lib/status'
+import { useStore } from '../store/store'
+import { BankImportDialog } from '../ui/BankImport'
+import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn } from '../ui/kit'
+import { VatOverview } from '../ui/Vat'
+import { Exports, Journal, Tresorerie, useBalances } from './Compta'
+import { Comptes, Regularisation, Revisions } from './ComptaPlus'
+
+/**
+ * Comptabilité LocMate en trois espaces, pensée pour un gestionnaire non comptable :
+ * on suit des opérations et des documents ; les écritures se font seules, en arrière-plan,
+ * et restent consultables pour qui en a besoin.
+ */
+type Space = 'flux' | 'controles' | 'comptes'
+type Ref = { type: 'line'; id: string } | { type: 'invoice'; id: string } | { type: 'declared'; echeanceId: string; idx: number } | { type: 'transfer'; ownerId: string }
+interface Op {
+  key: string
+  date: string
+  dir: 'in' | 'out' | 'doc'
+  title: string
+  sub: string
+  amount: number
+  status: { label: string; tone: 'ok' | 'warn' | 'crit' | 'brand' | 'neutral' }
+  todo: boolean
+  file?: boolean
+  ref: Ref
+  group: 'encaissement' | 'decaissement' | 'facture'
+}
+
+export function ComptaHub() {
+  const [space, setSpace] = useState<Space>('flux')
+  const [open, setOpen] = useState<Ref | null>(null)
+  const c = useControls()
+  const SPACES: { k: Space; t: string; d: string; badge?: number }[] = [
+    { k: 'flux', t: 'Flux & opérations', d: 'Mouvements, factures et règlements' },
+    { k: 'controles', t: 'Contrôles & révision', d: 'Ce qui demande votre attention', badge: c.todo },
+    { k: 'comptes', t: 'Comptes & clôture', d: 'Comptes, TVA, clôture et exports' },
+  ]
+  return (
+    <div>
+      <div className="mb-6 grid gap-2 sm:grid-cols-3">
+        {SPACES.map((x) => (
+          <button key={x.k} onClick={() => setSpace(x.k)} className={cn('rounded-[20px] border p-4 text-left transition', space === x.k ? 'border-navy bg-navy text-white' : 'border-line bg-white hover:border-line-strong')}>
+            <div className="flex items-center justify-between">
+              <span className="text-[15px] font-bold">{x.t}</span>
+              {!!x.badge && <span className={cn('flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[12px] font-bold', space === x.k ? 'bg-white text-navy' : 'bg-warn-bg text-warn')}>{x.badge}</span>}
+            </div>
+            <div className={cn('text-[12.5px]', space === x.k ? 'text-white/60' : 'text-muted')}>{x.d}</div>
+          </button>
+        ))}
+      </div>
+      <motion.div key={space} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+        {space === 'flux' && <Flux onOpen={setOpen} />}
+        {space === 'controles' && <Controles onOpen={setOpen} goComptes={() => setSpace('comptes')} />}
+        {space === 'comptes' && <ComptesCloture />}
+      </motion.div>
+      <OpSheet r={open} onClose={() => setOpen(null)} />
+    </div>
+  )
+}
+
+// ── Données : une seule liste d'opérations, dérivée des mêmes sources que tout le logiciel ──
+function useOps(): Op[] {
+  const lines = useStore((s) => s.bankLines)
+  const invoices = useStore((s) => s.invoices)
+  const echeances = useStore((s) => s.echeances)
+  const tenants = useStore((s) => s.tenants)
+  const owners = useStore((s) => s.owners)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const reversements = useStore((s) => s.reversements)
+  return useMemo(() => {
+    const place = (id?: string) => {
+      const l = lots.find((x) => x.id === id)
+      return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} ${l.number}` : ''
+    }
+    const T = (id?: string) => tenants.find((t) => t.id === id)
+    const out: Op[] = []
+    lines.forEach((l) => {
+      const m = l.match
+      const inv = invoices.find((i) => i.id === m?.invoiceId)
+      const t = T(m?.tenantId)
+      const title =
+        l.status === 'identifie' && m
+          ? m.kind === 'loyer'
+            ? `Loyer · ${t?.firstName} ${t?.lastName}`
+            : m.kind === 'facture'
+              ? `Règlement · ${inv?.supplier}`
+              : m.kind === 'reversement'
+                ? `Reversement · ${owners.find((o) => o.id === m.ownerId)?.name}`
+                : MATCH_LABEL[m.kind]
+          : l.label
+      const e = echeances.find((x) => x.id === m?.echeanceId)
+      out.push({ key: l.id, date: l.date, dir: l.amount > 0 ? 'in' : 'out', title, sub: l.status === 'identifie' ? `${place(e?.lotId ?? inv?.lotId)}${m?.note === 'confirme-declare' ? ' · paiement déclaré confirmé' : ''}` || l.label : 'Mouvement bancaire importé', amount: l.amount, status: LINE_STATUS[l.status], todo: l.status !== 'identifie', ref: { type: 'line', id: l.id }, group: l.amount > 0 ? 'encaissement' : 'decaissement' })
+    })
+    invoices.forEach((i) => out.push({ key: i.id, date: i.date, dir: 'doc', title: `Facture · ${i.supplier}`, sub: `${i.category}${i.lotId ? ` · ${place(i.lotId)}` : ''}`, amount: -i.ttc, status: INVOICE_STATUS[i.status], todo: i.status === 'a_verifier' || i.status === 'anomalie' || !i.file || !i.ownerId, file: !!i.file, ref: { type: 'invoice', id: i.id }, group: 'facture' }))
+    echeances.forEach((e) =>
+      e.payments.forEach((p, idx) => {
+        if (p.confirmed !== false) return
+        const t = T(e.tenantId)
+        out.push({ key: `${e.id}-${idx}`, date: p.date, dir: 'in', title: `Paiement déclaré · ${t?.firstName} ${t?.lastName}`, sub: `${place(e.lotId)} · ${p.mode.toLowerCase()} · en attente du relevé`, amount: p.amount, status: { label: 'À confirmer par relevé', tone: 'warn' }, todo: false, ref: { type: 'declared', echeanceId: e.id, idx }, group: 'encaissement' })
+      }),
+    )
+    reversements.filter((r) => r.status === 'en_cours').forEach((r) => out.push({ key: `rv-${r.ownerId}`, date: r.transmittedAt ?? TODAY, dir: 'out', title: `Virement transmis · ${owners.find((o) => o.id === r.ownerId)?.name}`, sub: 'Saisi dans votre banque · en attente de débit sur relevé', amount: -(r.amountSent ?? 0), status: { label: 'En attente de relevé', tone: 'brand' }, todo: false, ref: { type: 'transfer', ownerId: r.ownerId }, group: 'decaissement' }))
+    return out.sort((a, b) => b.date.localeCompare(a.date))
+  }, [lines, invoices, echeances, tenants, owners, lots, buildings, reversements])
+}
+
+// ── 1. Flux & opérations ──────────────────────────────────────────
+function Flux({ onOpen }: { onOpen: (r: Ref) => void }) {
+  const ops = useOps()
+  const last = useStore((s) => s.lastStatement)
+  const [f, setF] = useState<'tout' | 'encaissement' | 'decaissement' | 'facture' | 'atraiter'>('tout')
+  const [q, setQ] = useState('')
+  const [limit, setLimit] = useState(30)
+  const [inv, setInv] = useState(false)
+  const [bank, setBank] = useState(false)
+  const list = ops.filter((o) => (f === 'tout' || (f === 'atraiter' ? o.todo : o.group === f)) && (!q || norm(`${o.title} ${o.sub}`).includes(norm(q))))
+  const month = ops.filter((o) => o.date.startsWith(PERIOD))
+  const inConfirmed = month.filter((o) => o.ref.type === 'line' && o.amount > 0 && o.status.label === 'Identifié').reduce((a, o) => a + o.amount, 0)
+  const toPay = useStore((s) => s.invoices).filter((i) => i.status === 'a_payer' || i.status === 'partiel')
+  return (
+    <>
+      <div className="grid gap-3 md:grid-cols-[1fr_1fr_1.2fr]">
+        <button onClick={() => setInv(true)} className="flex items-center gap-4 rounded-[22px] border-2 border-dashed border-ice bg-white p-5 text-left transition hover:border-brand">
+          <span className="btn-brand flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
+            <Receipt size={20} />
+          </span>
+          <span>
+            <span className="block text-[15.5px] font-bold">Importer une facture</span>
+            <span className="block text-[12.5px] text-muted">PDF ou photo · lue, associée au bien, comptabilisée</span>
+          </span>
+        </button>
+        <button onClick={() => setBank(true)} className="flex items-center gap-4 rounded-[22px] border border-line bg-white p-5 text-left transition hover:border-line-strong">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-frost text-brand">
+            <Upload size={20} />
+          </span>
+          <span>
+            <span className="block text-[15.5px] font-bold">Importer un relevé</span>
+            <span className="block text-[12.5px] text-muted">Dernier relevé rapproché : {fmtDayMonth(last.date)}</span>
+          </span>
+        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <Kpi label="Encaissé (confirmé)" value={eur(inConfirmed)} sub="ce mois, d’après les relevés" />
+          <Kpi label="Factures à payer" value={eur(toPay.reduce((a, i) => a + i.ttc - i.paid, 0))} sub={`${toPay.length} facture${toPay.length > 1 ? 's' : ''}`} />
+        </div>
+      </div>
+
+      <div className="mt-6 mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Pills
+          value={f}
+          onChange={setF}
+          items={[
+            { value: 'tout', label: 'Tout' },
+            { value: 'encaissement', label: 'Encaissements' },
+            { value: 'decaissement', label: 'Décaissements' },
+            { value: 'facture', label: 'Factures' },
+            { value: 'atraiter', label: 'À traiter', count: ops.filter((o) => o.todo).length },
+          ]}
+        />
+        <div className="relative w-full sm:w-64">
+          <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Locataire, fournisseur, bien…" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[13.5px] outline-none focus:border-brand" />
+        </div>
+      </div>
+
+      <div className="card overflow-hidden">
+        {list.length === 0 && <div className="p-8 text-center text-[14px] text-muted">Aucune opération.</div>}
+        {list.slice(0, limit).map((o) => (
+          <button key={o.key} onClick={() => onOpen(o.ref)} className="group flex w-full items-center gap-3 border-b border-line px-5 py-3 text-left last:border-0 hover:bg-mist/60">
+            <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', o.dir === 'in' ? 'bg-ok-bg text-ok' : o.dir === 'out' ? 'bg-mist text-body' : 'bg-frost text-brand')}>{o.dir === 'in' ? <ArrowDownLeft size={16} /> : o.dir === 'out' ? <ArrowUpRight size={16} /> : <FileText size={16} />}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold">{o.title}</span>
+              <span className="block truncate text-[12px] text-muted">
+                {fmtDayMonth(o.date)} · {o.sub}
+              </span>
+            </span>
+            {o.dir === 'doc' && <Paperclip size={14} className={o.file ? 'text-brand' : 'text-crit'} />}
+            <span className={cn('num w-28 text-right text-[14.5px] font-bold', o.amount > 0 && 'text-ok')}>
+              {o.amount > 0 ? '+' : '−'}
+              {eur(Math.abs(o.amount), true)}
+            </span>
+            <span className="hidden w-40 justify-end md:flex">
+              <Status tone={o.status.tone}>{o.status.label}</Status>
+            </span>
+            <ChevronRight size={16} className="text-faint group-hover:text-brand" />
+          </button>
+        ))}
+        {list.length > limit && (
+          <button onClick={() => setLimit(limit + 50)} className="w-full py-3.5 text-[13.5px] font-semibold text-brand hover:bg-mist">
+            Afficher plus · {list.length - limit} opérations
+          </button>
+        )}
+      </div>
+      <InvoiceImport open={inv} onClose={() => setInv(false)} />
+      <BankImportDialog open={bank} onClose={() => setBank(false)} />
+    </>
+  )
+}
+
+function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-[18px] border border-line bg-white px-4 py-3">
+      <div className="text-[12px] text-muted">{label}</div>
+      <div className="num text-[17px] font-bold">{value}</div>
+      <div className="truncate text-[11.5px] text-faint">{sub}</div>
+    </div>
+  )
+}
+
+// ── Parcours de l'argent : rend la contrepartie évidente ─────────
+function FlowPath({ steps }: { steps: { label: string; state: 'done' | 'wait' | 'todo'; sub?: string }[] }) {
+  return (
+    <div className="no-scrollbar -mx-1 overflow-x-auto px-1 pb-1">
+      <div className="flex min-w-max items-start gap-1">
+        {steps.map((s, i) => (
+          <div key={s.label} className="flex items-start gap-1">
+            <div className="w-[104px] text-center">
+              <span className={cn('mx-auto flex h-8 w-8 items-center justify-center rounded-full', s.state === 'done' ? 'bg-ok text-white' : s.state === 'wait' ? 'bg-warn-bg text-warn' : 'border-2 border-dashed border-line-strong text-faint')}>{s.state === 'done' ? <Check size={15} strokeWidth={3} /> : s.state === 'wait' ? <Clock size={14} /> : i + 1}</span>
+              <div className="mt-1.5 text-[11.5px] leading-tight font-semibold">{s.label}</div>
+              {s.sub && <div className="mt-0.5 text-[10.5px] leading-tight text-muted">{s.sub}</div>}
+            </div>
+            {i < steps.length - 1 && <ArrowRight size={14} className="mt-2.5 shrink-0 text-faint" />}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Entries({ ids }: { ids: string[] }) {
+  const ledger = useLedger()
+  const [open, setOpen] = useState(false)
+  const rows = ledger.entries.filter((e) => ids.includes(e.eventId))
+  if (!rows.length) return null
+  return (
+    <div className="rounded-2xl border border-line">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-3 text-[13px] font-semibold">
+        <span className="flex items-center gap-2">
+          <BookOpen size={14} className="text-brand" /> Écritures comptables générées ({rows.length})
+        </span>
+        <ChevronDown size={15} className={cn('transition', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="border-t border-line px-4 py-2">
+          {rows.map((e) => (
+            <div key={e.id} className="grid grid-cols-[34px_1fr_80px_80px] gap-2 py-1.5 text-[12px]">
+              <span className="rounded bg-frost px-1 text-center font-mono text-[10.5px] text-electric">{e.j}</span>
+              <span className="truncate">
+                <span className="font-mono">{e.account}</span> <span className="text-muted">{e.accountName}</span>
+              </span>
+              <span className="num text-right">{e.debit ? eur(e.debit, true) : ''}</span>
+              <span className="num text-right">{e.credit ? eur(e.credit, true) : ''}</span>
+            </div>
+          ))}
+          <div className="pt-1 text-[11px] text-faint">Débit = crédit · écritures reliées à l’opération d’origine · plan de comptes d’exemple</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function History({ items }: { items: { date: string; by: string; label: string }[] }) {
+  return (
+    <div>
+      <div className="mb-2 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">Historique</div>
+      <div className="space-y-1.5">
+        {[...items].reverse().map((h, i) => (
+          <div key={i} className="text-[12.5px]">
+            <span className="text-faint">
+              {fmtDayMonth(h.date)} · {h.by} ·{' '}
+            </span>
+            {h.label}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ── Détail d'une opération ────────────────────────────────────────
+function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) {
+  const s = useStore()
+  if (!r) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
+  const place = (id?: string) => {
+    const l = s.lots.find((x) => x.id === id)
+    return l ? `${s.buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : '—'
+  }
+  if (r.type === 'line') {
+    const l = s.bankLines.find((x) => x.id === r.id)!
+    const st = s.bankStatements.find((x) => x.id === l.statementId)
+    const m = l.match
+    const e = s.echeances.find((x) => x.id === m?.echeanceId)
+    const inv = s.invoices.find((x) => x.id === m?.invoiceId)
+    const rev = s.reversements.find((x) => x.ownerId === m?.ownerId)
+    const owner = s.owners.find((o) => o.id === (e ? s.lots.find((x) => x.id === e.lotId)?.ownerId : m?.ownerId))
+    const steps =
+      l.status === 'identifie' && m?.kind === 'loyer'
+        ? [
+            { label: 'Appel de loyer', state: 'done' as const, sub: e ? fmtDayMonth(e.due) : '' },
+            { label: 'Créance locataire', state: 'done' as const, sub: e ? (dueOf(e) > 0 ? `reste ${eur(dueOf(e))}` : 'soldée') : '' },
+            { label: 'Encaissement bancaire', state: 'done' as const, sub: `relevé du ${fmtDayMonth(l.date)}` },
+            { label: 'Compte propriétaire', state: 'done' as const, sub: owner?.name },
+            { label: 'Reversement', state: rev?.status === 'vire' ? ('done' as const) : rev?.status === 'en_cours' ? ('wait' as const) : ('todo' as const), sub: rev ? revStatusMeta[rev.status].label : '' },
+          ]
+        : l.status === 'identifie' && m?.kind === 'facture'
+          ? [
+              { label: 'Facture fournisseur', state: 'done' as const, sub: inv?.number },
+              { label: 'Dette à payer', state: 'done' as const, sub: inv?.supplier },
+              { label: 'Paiement bancaire', state: 'done' as const, sub: fmtDayMonth(l.date) },
+              { label: `Imputée ${inv?.payer === 'agence' ? 'à l’agence' : inv?.payer === 'recuperable' ? 'au locataire' : 'au propriétaire'}`, state: 'done' as const },
+            ]
+          : l.status === 'identifie' && m?.kind === 'reversement'
+            ? [
+                { label: 'Compte propriétaire', state: 'done' as const, sub: owner?.name },
+                { label: 'Approuvé', state: 'done' as const },
+                { label: 'Transmis à la banque', state: 'done' as const },
+                { label: 'Débit confirmé', state: 'done' as const, sub: `relevé du ${fmtDayMonth(l.date)}` },
+              ]
+            : [
+                { label: 'Mouvement bancaire', state: 'done' as const, sub: `relevé du ${fmtDayMonth(l.date)}` },
+                { label: l.status === 'identifie' ? MATCH_LABEL[m!.kind] : 'Affectation', state: l.status === 'identifie' ? ('done' as const) : ('wait' as const) },
+                { label: 'Comptabilisé', state: l.status === 'identifie' ? ('done' as const) : ('todo' as const), sub: l.status === 'identifie' ? '' : 'en attente d’affectation' },
+              ]
+    return (
+      <Sheet open onClose={onClose} width={600} title={`${l.amount > 0 ? '+' : '−'}${eur(Math.abs(l.amount), true)}`} subtitle={l.label}>
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Status tone={LINE_STATUS[l.status].tone}>{LINE_STATUS[l.status].label}</Status>
+            <span className="text-[12.5px] text-muted">
+              {fmtDate(l.date, 'long')} · {st?.file ?? 'relevé'}
+            </span>
+          </div>
+          <FlowPath steps={steps} />
+          <LineResolver line={l} />
+          <Entries ids={[`ligne-${l.id}`]} />
+          <History items={l.history} />
+        </div>
+      </Sheet>
+    )
+  }
+  if (r.type === 'invoice') return <InvoiceSheet id={r.id} onClose={onClose} place={place} />
+  if (r.type === 'declared') {
+    const e = s.echeances.find((x) => x.id === r.echeanceId)!
+    const p = e.payments[r.idx]
+    const t = s.tenants.find((x) => x.id === e.tenantId)
+    return (
+      <Sheet open onClose={onClose} width={560} title={`+${eur(p?.amount ?? 0, true)}`} subtitle={`Paiement déclaré · ${t?.firstName} ${t?.lastName}`}>
+        <div className="space-y-5">
+          <FlowPath steps={[{ label: 'Appel de loyer', state: 'done', sub: fmtDayMonth(e.due) }, { label: 'Paiement déclaré', state: 'done', sub: p ? `${p.mode} · ${fmtDayMonth(p.date)}` : '' }, { label: 'Confirmation par relevé', state: 'wait', sub: 'au prochain import' }, { label: 'Compte propriétaire', state: 'todo' }]} />
+          <div className="rounded-2xl bg-warn-bg px-4 py-3 text-[13.5px] text-body">Ce paiement a été saisi à la main. Il réduit la dette du locataire, mais reste <b>en attente de confirmation</b> : il sera rapproché automatiquement dès qu’il apparaîtra sur un relevé importé.</div>
+          <Entries ids={[`paiement-${e.id}-${r.idx}`]} />
+        </div>
+      </Sheet>
+    )
+  }
+  const rev = s.reversements.find((x) => x.ownerId === r.ownerId)!
+  const o = s.owners.find((x) => x.id === r.ownerId)
+  return (
+    <Sheet open onClose={onClose} width={560} title={`−${eur(rev.amountSent ?? 0, true)}`} subtitle={`Reversement · ${o?.name}`}>
+      <div className="space-y-5">
+        <FlowPath steps={[{ label: 'Compte propriétaire', state: 'done' }, { label: 'Approuvé', state: 'done', sub: rev.approvedAt ? fmtDayMonth(rev.approvedAt) : '' }, { label: 'Transmis à la banque', state: 'done', sub: rev.transmittedAt ? fmtDayMonth(rev.transmittedAt) : '' }, { label: 'Débit confirmé', state: 'wait', sub: 'au prochain relevé' }]} />
+        <div className="rounded-2xl bg-frost/60 px-4 py-3 text-[13.5px] text-body">Le virement a été saisi par l’agence dans sa banque. LocMate ne l’exécute pas : il le considérera comme réalisé lorsqu’il apparaîtra au débit d’un relevé importé.</div>
+        <Button variant="ghost" onClick={() => (s.setReversementStatus([rev.ownerId], 'annule'), s.toast({ title: 'Virement annulé', description: 'Le montant redevient à reverser' }), onClose())}>
+          Annuler ce virement (rejeté ou non exécuté)
+        </Button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Associer un mouvement bancaire : en vocabulaire métier, jamais en comptes. */
+function LineResolver({ line }: { line: BankLine }) {
+  const s = useStore()
+  const [edit, setEdit] = useState(line.status !== 'identifie' && !line.suggestion)
+  const [kind, setKind] = useState<MatchKind>(line.amount > 0 ? 'loyer' : 'facture')
+  const [target, setTarget] = useState('')
+  const [remember, setRemember] = useState(false)
+  const pattern = line.label.split(/\s+/).filter((w) => w.length > 2 && !/^\d+$/.test(w)).slice(0, 3).join(' ')
+  const describe = (m: Match) => {
+    if (m.tenantId) {
+      const t = s.tenants.find((x) => x.id === m.tenantId)
+      return `${MATCH_LABEL[m.kind]} · ${t?.firstName} ${t?.lastName}${m.note ? ` (${m.note})` : ''}`
+    }
+    if (m.invoiceId) {
+      const i = s.invoices.find((x) => x.id === m.invoiceId)
+      return `${MATCH_LABEL[m.kind]} · ${i?.supplier} ${i?.number}`
+    }
+    if (m.ownerId) return `${MATCH_LABEL[m.kind]} · ${s.owners.find((o) => o.id === m.ownerId)?.name}`
+    return `${MATCH_LABEL[m.kind]}${m.note ? ` · ${m.note}` : ''}`
+  }
+  const openEch = s.echeances.filter((e) => dueOf(e) > 0).sort((a, b) => Math.abs(dueOf(a) - line.amount) - Math.abs(dueOf(b) - line.amount)).slice(0, 25)
+  const openInv = s.invoices.filter((i) => i.status === 'a_payer' || i.status === 'partiel')
+  const transfers = s.reversements.filter((r) => r.status === 'en_cours' || r.status === 'pret')
+  const kinds: MatchKind[] = line.amount > 0 ? ['loyer', 'depot', 'remboursement', 'attente'] : ['facture', 'reversement', 'frais_bancaires', 'honoraires', 'remboursement', 'attente']
+  const build = (): Match | null => {
+    if (kind === 'loyer') {
+      const e = s.echeances.find((x) => x.id === target)
+      return e ? { kind, echeanceId: e.id, tenantId: e.tenantId } : null
+    }
+    if (kind === 'facture') return target ? { kind, invoiceId: target } : null
+    if (kind === 'reversement') return target ? { kind, ownerId: target } : null
+    return { kind }
+  }
+  const save = (m: Match | null) => {
+    s.resolveLine(line.id, m, { remember: remember && pattern ? pattern : undefined })
+    s.toast({ title: m ? 'Opération associée' : 'Affectation retirée', description: m ? 'Locataire, propriétaire et comptabilité mis à jour' : undefined })
+    setEdit(false)
+  }
+  if (!edit)
+    return (
+      <div className={cn('rounded-[18px] border p-4', line.status === 'identifie' ? 'border-ok/25 bg-ok-bg/40' : 'border-warn/30 bg-warn-bg/50')}>
+        {line.status === 'identifie' && line.match ? (
+          <>
+            <div className="text-[12px] font-semibold text-ok">Associé</div>
+            <div className="text-[14.5px] font-semibold">{describe(line.match)}</div>
+          </>
+        ) : line.suggestion ? (
+          <>
+            <div className="text-[12px] font-semibold text-warn">Proposition de LocMate</div>
+            <div className="text-[14.5px] font-semibold">{describe(line.suggestion)}</div>
+            {line.suggestion.reason && <div className="text-[12.5px] text-muted">{line.suggestion.reason}</div>}
+            <label className="mt-2 flex items-center gap-2 text-[12.5px]">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
+            </label>
+            <div className="mt-3 flex gap-2">
+              <Button size="sm" variant="brand" icon={<Check size={14} />} onClick={() => save({ kind: line.suggestion!.kind, echeanceId: line.suggestion!.echeanceId, tenantId: line.suggestion!.tenantId, invoiceId: line.suggestion!.invoiceId, ownerId: line.suggestion!.ownerId, note: line.suggestion!.note })}>
+                Confirmer
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setEdit(true)}>
+                Associer autrement
+              </Button>
+            </div>
+          </>
+        ) : null}
+        {line.status === 'identifie' && (
+          <button onClick={() => setEdit(true)} className="mt-2 text-[12.5px] font-semibold text-brand">
+            Corriger l’affectation
+          </button>
+        )}
+      </div>
+    )
+  return (
+    <div className="space-y-3 rounded-[18px] border border-line p-4">
+      <div className="text-[13.5px] font-semibold">Associer ce mouvement</div>
+      <div className="flex flex-wrap gap-1.5">
+        {kinds.map((k) => (
+          <button key={k} onClick={() => (setKind(k), setTarget(''))} className={cn('h-8 rounded-full border px-3 text-[12.5px] font-semibold', kind === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+            {MATCH_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      {kind === 'loyer' && (
+        <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">Choisir le locataire et l’échéance…</option>
+          {openEch.map((e) => {
+            const t = s.tenants.find((x) => x.id === e.tenantId)
+            return (
+              <option key={e.id} value={e.id}>
+                {t?.firstName} {t?.lastName} · {monthLabel(e.period)} · reste {eur(dueOf(e))}
+              </option>
+            )
+          })}
+        </Select>
+      )}
+      {kind === 'facture' && (
+        <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">Choisir la facture à payer…</option>
+          {openInv.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.supplier} · {i.number} · {eur(i.ttc - i.paid)}
+            </option>
+          ))}
+        </Select>
+      )}
+      {kind === 'reversement' && (
+        <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">Choisir le propriétaire…</option>
+          {transfers.map((r) => (
+            <option key={r.ownerId} value={r.ownerId}>
+              {s.owners.find((o) => o.id === r.ownerId)?.name} · {revStatusMeta[r.status].label}
+            </option>
+          ))}
+        </Select>
+      )}
+      {kind === 'attente' && <div className="text-[12.5px] text-muted">Le montant reste sur un compte d’attente, visible dans les contrôles, jusqu’à son affectation définitive.</div>}
+      <label className="flex items-center gap-2 text-[12.5px]">
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
+      </label>
+      <div className="flex gap-2">
+        <Button size="sm" variant="brand" disabled={!build()} onClick={() => save(build())}>
+          Associer
+        </Button>
+        {line.status === 'identifie' && (
+          <Button size="sm" variant="ghost" onClick={() => save(null)}>
+            Retirer l’affectation
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onClick={() => setEdit(false)}>
+          Annuler
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function InvoiceSheet({ id, onClose, place }: { id: string; onClose: () => void; place: (id?: string) => string }) {
+  const s = useStore()
+  const i = s.invoices.find((x) => x.id === id)
+  if (!i) return null
+  const lines = s.bankLines.filter((l) => l.match?.invoiceId === i.id)
+  const payerLabel = i.payer === 'agence' ? 'l’agence' : i.payer === 'recuperable' ? 'au locataire (récupérable)' : 'au propriétaire'
+  return (
+    <Sheet open onClose={onClose} width={600} title={`${i.supplier} · ${eur(i.ttc, true)}`} subtitle={`Facture ${i.number} du ${fmtDate(i.date)}`}>
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Status tone={INVOICE_STATUS[i.status].tone}>{INVOICE_STATUS[i.status].label}</Status>
+          {!i.file && <Status tone="crit">Justificatif manquant</Status>}
+          {i.funds === 'agence' && <Status tone="neutral">Avancée par l’agence</Status>}
+        </div>
+        <FlowPath
+          steps={[
+            { label: 'Facture fournisseur', state: i.status === 'a_verifier' ? 'wait' : 'done', sub: i.number },
+            { label: 'Dette à payer', state: i.status === 'a_verifier' ? 'todo' : 'done', sub: eur(i.ttc - i.paid) + (i.paid ? ' restants' : '') },
+            { label: i.funds === 'agence' ? 'Payée par l’agence' : 'Paiement bancaire', state: i.status === 'payee' ? 'done' : i.status === 'partiel' ? 'wait' : 'todo', sub: lines[0] ? `relevé du ${fmtDayMonth(lines[0].date)}` : 'en attente du relevé' },
+            { label: `Imputée ${payerLabel.replace('l’agence', 'à l’agence')}`, state: i.ownerId || i.payer === 'agence' ? 'done' : 'todo', sub: i.lotId ? place(i.lotId) : '' },
+          ]}
+        />
+        <div className="grid gap-x-6 gap-y-2 rounded-2xl bg-mist p-4 text-[13px] sm:grid-cols-2">
+          <Row k="Montant HT" v={eur(i.ht, true)} />
+          <Row k="TVA" v={i.vat ? eur(i.vat, true) : 'à vérifier sur la facture'} />
+          <Row k="Montant TTC" v={eur(i.ttc, true)} />
+          <Row k="Échéance" v={i.due ? fmtDate(i.due) : '—'} />
+          <Row k="Nature" v={i.category} />
+          <Row k="Bien" v={place(i.lotId)} />
+          <Row k="Supportée par" v={payerLabel} />
+          <Row k="Réglée avec" v={i.funds === 'agence' ? 'fonds propres de l’agence' : 'le compte mandant'} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {i.status === 'a_verifier' && (
+            <Button variant="brand" icon={<Check size={14} />} onClick={() => s.updateInvoice(i.id, { status: 'a_payer' }, 'Facture vérifiée et comptabilisée')}>
+              Valider la facture
+            </Button>
+          )}
+          {!i.file && (
+            <Button icon={<Paperclip size={14} />} onClick={() => s.updateInvoice(i.id, { file: `facture_${i.id}.pdf` }, 'Justificatif ajouté')}>
+              Joindre le justificatif
+            </Button>
+          )}
+          {i.funds === 'agence' && i.status !== 'payee' && (
+            <Button onClick={() => s.updateInvoice(i.id, { status: 'payee', paid: i.ttc }, 'Payée par l’agence sur ses fonds propres · à rembourser par le propriétaire')}>
+              Marquer payée par l’agence
+            </Button>
+          )}
+          {i.status !== 'anomalie' && i.status !== 'payee' && (
+            <Button variant="ghost" icon={<AlertTriangle size={14} />} onClick={() => s.updateInvoice(i.id, { status: 'anomalie' }, 'Signalée en anomalie')}>
+              Signaler une anomalie
+            </Button>
+          )}
+          {i.status === 'anomalie' && (
+            <Button variant="ghost" onClick={() => s.updateInvoice(i.id, { status: i.paid ? 'partiel' : 'a_payer' }, 'Anomalie levée')}>
+              Lever l’anomalie
+            </Button>
+          )}
+        </div>
+        {i.status !== 'payee' && i.funds === 'mandant' && <div className="text-[12px] text-faint">Importer une facture ne la rend pas payée : le règlement sera reconnu automatiquement sur un prochain relevé.</div>}
+        <Entries ids={[`facture-${i.id}`, ...lines.map((l) => `ligne-${l.id}`)]} />
+        <History items={i.history} />
+      </div>
+    </Sheet>
+  )
+}
+const Row = ({ k, v }: { k: string; v: ReactNode }) => (
+  <div className="flex justify-between gap-3">
+    <span className="text-muted">{k}</span>
+    <span className="text-right font-semibold">{v}</span>
+  </div>
+)
+
+// ── Importer une facture ──────────────────────────────────────────
+const SAMPLES = [
+  { file: 'facture_plomberie_demo_F2026-1187.pdf', supplier: 'Plomberie Démo SARL', number: 'F2026-1187', ht: 200, vat: 40, ttc: 240, category: 'Plomberie', text: 'Remplacement flexible et joint sous évier' },
+  { file: 'clim_cote_azur_FA-0932.pdf', supplier: 'Clim Côte d’Azur Démo', number: 'FA-0932', ht: 375, vat: 75, ttc: 450, category: 'Chauffage et climatisation', text: 'Recharge et entretien climatisation' },
+  { file: 'entretien_parties_communes_oct.jpg', supplier: 'Nettoyage Riviera Démo', number: 'NR-10-26', ht: 520, vat: 104, ttc: 624, category: 'Entretien courant', text: 'Entretien mensuel des parties communes' },
+]
+
+function InvoiceImport({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const s = useStore()
+  const ref = useRef<HTMLInputElement>(null)
+  const [step, setStep] = useState<'drop' | 'read' | 'form'>('drop')
+  const [f, setF] = useState({ file: '', supplier: '', number: '', date: TODAY, due: addDays(TODAY, 30), ht: 0, vat: 0, ttc: 0, category: 'Autre', lotId: '', payer: 'proprietaire' as SupplierInvoice['payer'], funds: 'mandant' as SupplierInvoice['funds'], reason: '' })
+  const reset = () => (setStep('drop'), setF({ ...f, file: '', supplier: '', number: '', ht: 0, vat: 0, ttc: 0, lotId: '', reason: '' }))
+  const close = () => (reset(), onClose())
+  const read = (sample: (typeof SAMPLES)[number], realName?: string) => {
+    setStep('read')
+    setTimeout(() => {
+      // Proposition du bien : dernier logement où ce fournisseur est intervenu (historique), sinon à choisir
+      const pv = s.providers.find((p) => norm(p.company) === norm(sample.supplier))
+      const past = s.tickets.find((t) => t.intervention?.providerId === pv?.id || t.quotes?.some((q) => q.providerId === pv?.id))
+      const prevInv = s.invoices.find((i) => norm(i.supplier) === norm(sample.supplier) && i.lotId)
+      const lotId = prevInv?.lotId ?? past?.lotId ?? ''
+      const payer = CATEGORY_DEFAULT_PAYER[sample.category] ?? 'proprietaire'
+      setF((x) => ({ ...x, file: realName ?? sample.file, supplier: sample.supplier, number: sample.number, ht: sample.ht, vat: sample.vat, ttc: sample.ttc, category: sample.category, lotId, payer, reason: lotId ? (prevInv ? `Bien proposé : dernière facture de ${sample.supplier}` : `Bien proposé : ${sample.supplier} est intervenu sur un incident de ce logement`) : 'Bien à choisir : fournisseur sans historique' }))
+      setStep('form')
+    }, 1300)
+  }
+  const lot = s.lots.find((l) => l.id === f.lotId)
+  const owner = s.owners.find((o) => o.id === lot?.ownerId)
+  const tenant = s.tenants.find((t) => t.id === lot?.tenantId)
+  const dup = s.invoices.find((i) => norm(i.supplier) === norm(f.supplier) && i.number === f.number)
+  const vatOk = Math.abs(f.ht + f.vat - f.ttc) < 0.02
+  const save = () => {
+    s.addInvoice({ supplier: f.supplier, providerId: s.providers.find((p) => norm(p.company) === norm(f.supplier))?.id, number: f.number, date: f.date, due: f.due, ht: f.ht, vat: f.vat, ttc: f.ttc, category: f.category, lotId: f.lotId || undefined, ownerId: owner?.id, payer: f.payer, funds: f.funds, file: f.file, source: 'import', status: vatOk ? 'a_payer' : 'a_verifier' })
+    s.toast({ title: 'Facture comptabilisée', description: `${f.supplier} · ${eur(f.ttc)} · dépense du bien, dette fournisseur et compte propriétaire à jour` })
+    close()
+  }
+  return (
+    <Dialog open={open} onClose={close} width={620}>
+      <h2 className="text-[22px] font-bold tracking-[-0.02em]">Importer une facture</h2>
+      {step === 'drop' && (
+        <>
+          <p className="mt-1.5 text-[14px] text-muted">Déposez la facture (PDF ou photo). LocMate lit le fournisseur, les montants et propose le bien concerné. Vous vérifiez, c’est tout.</p>
+          <input ref={ref} type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => e.target.files?.[0] && read(SAMPLES[0], e.target.files[0].name)} />
+          <button onClick={() => ref.current?.click()} className="mt-5 flex w-full flex-col items-center rounded-[20px] border-2 border-dashed border-ice bg-mist py-9 hover:border-brand">
+            <UploadCloud size={24} className="text-brand" />
+            <span className="mt-2 text-[15px] font-semibold">Déposer une facture</span>
+            <span className="text-[12.5px] text-muted">PDF, JPG ou PNG</span>
+          </button>
+          <div className="mt-4 text-[12.5px] font-semibold text-body">Ou essayer avec une facture de démonstration :</div>
+          <div className="mt-2 space-y-1.5">
+            {SAMPLES.map((x) => (
+              <button key={x.file} onClick={() => read(x)} className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-2.5 text-left hover:border-line-strong">
+                <FileText size={16} className="text-brand" />
+                <span className="min-w-0 flex-1 truncate text-[13.5px]">{x.file}</span>
+                <span className="num text-[13px] font-semibold">{eur(x.ttc)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {step === 'read' && (
+        <div className="mt-6 flex items-center gap-3 rounded-[20px] bg-mist p-6 text-[14px] text-muted">
+          <Spinner className="text-brand" /> Lecture de la facture : fournisseur, numéro, montants, TVA…
+        </div>
+      )}
+      {step === 'form' && (
+        <div className="mt-4 space-y-4">
+          <div className="flex items-center gap-2 rounded-2xl bg-frost/60 px-4 py-2.5 text-[12.5px] text-electric">
+            <FileText size={14} /> {f.file} · informations lues, à vérifier (lecture simulée dans la maquette)
+          </div>
+          {dup && <div className="rounded-2xl bg-crit-bg px-4 py-2.5 text-[13px] text-crit">Cette facture ({f.supplier} {f.number}) est déjà enregistrée. Vérifiez avant de continuer.</div>}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Lab l="Fournisseur" c="sm:col-span-2">
+              <Input value={f.supplier} onChange={(e) => setF({ ...f, supplier: e.target.value })} />
+            </Lab>
+            <Lab l="N° de facture">
+              <Input value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} />
+            </Lab>
+            <Lab l="Montant HT">
+              <Input type="number" value={f.ht || ''} onChange={(e) => setF({ ...f, ht: +e.target.value })} suffix="€" />
+            </Lab>
+            <Lab l="TVA (lue sur la facture)">
+              <Input type="number" value={f.vat || ''} onChange={(e) => setF({ ...f, vat: +e.target.value })} suffix="€" />
+            </Lab>
+            <Lab l="Montant TTC">
+              <Input type="number" value={f.ttc || ''} onChange={(e) => setF({ ...f, ttc: +e.target.value })} suffix="€" />
+            </Lab>
+            <Lab l="Date">
+              <Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+            </Lab>
+            <Lab l="Échéance">
+              <Input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />
+            </Lab>
+            <Lab l="Nature">
+              <Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value, payer: CATEGORY_DEFAULT_PAYER[e.target.value] ?? f.payer })}>
+                {CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </Select>
+            </Lab>
+          </div>
+          {!vatOk && <div className="text-[12.5px] text-warn">HT + TVA ne correspond pas au TTC : la facture sera enregistrée « à vérifier ».</div>}
+          <div className="rounded-[18px] border border-line p-4">
+            <div className="text-[13px] font-semibold">À quoi correspond cette dépense ?</div>
+            <div className="mt-2">
+              <Select value={f.lotId} onChange={(e) => setF({ ...f, lotId: e.target.value, reason: '' })}>
+                <option value="">Choisir le bien…</option>
+                {s.lots.slice(0, 200).map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {s.buildings.find((b) => b.id === l.buildingId)?.name} · {l.number}
+                  </option>
+                ))}
+              </Select>
+              {f.reason && <div className="mt-1 text-[12px] text-brand">{f.reason}</div>}
+              {lot && (
+                <div className="mt-2 text-[12.5px] text-muted">
+                  Propriétaire : <b className="text-ink">{owner?.name}</b>
+                  {tenant ? ` · locataire : ${tenant.firstName} ${tenant.lastName}` : ' · logement vacant'}
+                </div>
+              )}
+            </div>
+            <div className="mt-3 text-[12.5px] font-semibold">Qui supporte la dépense ?</div>
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
+              {(
+                [
+                  ['proprietaire', 'Propriétaire'],
+                  ['recuperable', 'Locataire (récupérable)'],
+                  ['agence', 'Agence'],
+                ] as const
+              ).map(([k, l]) => (
+                <button key={k} disabled={k === 'recuperable' && !tenant} onClick={() => setF({ ...f, payer: k })} className={cn('rounded-xl border px-2 py-2 text-[12.5px] font-semibold disabled:opacity-40', f.payer === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            {CATEGORY_DEFAULT_PAYER[f.category] && <div className="mt-1 text-[11.5px] text-faint">Proposé d’après votre paramétrage « {f.category} → récupérable » (paramètre de l’agence, à valider).</div>}
+            <div className="mt-3 text-[12.5px] font-semibold">Réglée avec</div>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['mandant', 'Le compte mandant'],
+                  ['agence', 'Les fonds de l’agence (avance)'],
+                ] as const
+              ).map(([k, l]) => (
+                <button key={k} onClick={() => setF({ ...f, funds: k })} className={cn('rounded-xl border px-2 py-2 text-[12.5px] font-semibold', f.funds === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-mist px-4 py-3 text-[12.5px] text-body">
+            À la validation : dépense ajoutée au dossier du bien, facture « à payer », {f.payer === 'agence' ? 'charge de l’agence' : f.payer === 'recuperable' ? 'refacturation au locataire' : 'imputation au compte du propriétaire'}, écritures générées. Le paiement sera reconnu sur un prochain relevé.
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={reset}>
+              Recommencer
+            </Button>
+            <Button variant="brand" icon={<Check size={15} />} disabled={!f.supplier || !f.ttc || (!f.lotId && f.payer !== 'agence')} onClick={save}>
+              Valider et comptabiliser
+            </Button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  )
+}
+const Lab = ({ l, c, children }: { l: string; c?: string; children: ReactNode }) => (
+  <label className={cn('space-y-1', c)}>
+    <span className="text-[12px] font-semibold text-body">{l}</span>
+    {children}
+  </label>
+)
+
+// ── 2. Contrôles & révision ───────────────────────────────────────
+type CheckStatus = 'a_faire' | 'a_verifier' | 'valide' | 'bloquant'
+const CHECK: Record<CheckStatus, { label: string; tone: 'neutral' | 'warn' | 'ok' | 'crit' }> = { a_faire: { label: 'À faire', tone: 'neutral' }, a_verifier: { label: 'À vérifier', tone: 'warn' }, valide: { label: 'Validé', tone: 'ok' }, bloquant: { label: 'Bloquant', tone: 'crit' } }
+
+function useControls() {
+  const s = useStore()
+  const m = useMetrics()
+  const ledger = useLedger()
+  const ops = useOps()
+  const bal = useBalances()
+  return useMemo(() => {
+    const lines = s.bankLines
+    const unidentified = lines.filter((l) => l.status === 'non_identifie')
+    const toCheck = lines.filter((l) => l.status === 'a_verifier')
+    const noFile = s.invoices.filter((i) => !i.file)
+    const invCheck = s.invoices.filter((i) => i.status === 'a_verifier' || i.status === 'anomalie' || i.number === 'À compléter')
+    const noOwner = s.invoices.filter((i) => i.payer !== 'agence' && !i.ownerId)
+    const overdue = s.invoices.filter((i) => (i.status === 'a_payer' || i.status === 'partiel') && i.due && i.due < TODAY)
+    const declared = ops.filter((o) => o.ref.type === 'declared')
+    const transit = s.reversements.filter((r) => r.status === 'en_cours')
+    const ownersToCheck = m.statements.filter((x) => x.st.net < 0 || x.rev.status === 'bloque' || x.rev.status === 'rejete')
+    const unusual = lines.filter((l) => Math.abs(l.amount) >= 10000 && (l.status !== 'identifie' || (l.match?.kind !== 'loyer' && l.match?.kind !== 'reversement')))
+    const stmts = [...s.bankStatements].filter((x) => x.accountId === 'ba-mandant').sort((a, b) => a.periodStart.localeCompare(b.periodStart))
+    const gaps = stmts.slice(1).filter((x, i) => x.periodStart > addDays(stmts[i].periodEnd, 1))
+    const last = stmts[stmts.length - 1]
+    const book = r2((stmts[0]?.closing ?? 0) + lines.filter((l) => l.accountId === 'ba-mandant' && l.date > (stmts[0]?.periodEnd ?? '')).reduce((a, l) => a + l.amount, 0))
+    const gap = r2((last?.closing ?? 0) - book)
+    const actions = [
+      { key: 'mouvements', n: unidentified.length + toCheck.length, text: `${unidentified.length + toCheck.length} mouvement${unidentified.length + toCheck.length > 1 ? 's' : ''} bancaire${unidentified.length + toCheck.length > 1 ? 's' : ''} à identifier`, refs: [...unidentified, ...toCheck].map((l) => ({ type: 'line' as const, id: l.id })) },
+      { key: 'justif', n: noFile.length, text: `${noFile.length} facture${noFile.length > 1 ? 's' : ''} sans justificatif`, refs: noFile.map((i) => ({ type: 'invoice' as const, id: i.id })) },
+      { key: 'factures', n: invCheck.length, text: `${invCheck.length} facture${invCheck.length > 1 ? 's' : ''} à vérifier (numéro, TVA ou anomalie)`, refs: invCheck.map((i) => ({ type: 'invoice' as const, id: i.id })) },
+      { key: 'proprio', n: noOwner.length, text: `${noOwner.length} dépense${noOwner.length > 1 ? 's' : ''} sans propriétaire associé`, refs: noOwner.map((i) => ({ type: 'invoice' as const, id: i.id })) },
+      { key: 'echues', n: overdue.length, text: `${overdue.length} facture${overdue.length > 1 ? 's' : ''} échue${overdue.length > 1 ? 's' : ''} non payée${overdue.length > 1 ? 's' : ''}`, refs: overdue.map((i) => ({ type: 'invoice' as const, id: i.id })) },
+      { key: 'declares', n: declared.length, text: `${declared.length} paiement${declared.length > 1 ? 's' : ''} déclaré${declared.length > 1 ? 's' : ''}, en attente de relevé`, refs: declared.map((o) => o.ref) },
+      { key: 'ecart', n: Math.abs(gap) > 0.01 ? 1 : 0, text: `Écart bancaire de ${eur(gap, true)} à vérifier`, refs: [] },
+      { key: 'comptes', n: ownersToCheck.length, text: `${ownersToCheck.length} compte${ownersToCheck.length > 1 ? 's' : ''} propriétaire${ownersToCheck.length > 1 ? 's' : ''} à contrôler`, refs: [] },
+    ].filter((a) => a.n > 0)
+    const val = (k: string) => s.reviewValidations.find((v) => v.key === k && v.period === PERIOD)
+    const checks: { key: string; label: string; status: CheckStatus; detail: string; auto?: boolean; manual?: boolean; fix?: string }[] = [
+      { key: 'releves', label: 'Relevés bancaires de la période importés', status: gaps.length ? 'bloquant' : 'valide', auto: !gaps.length, detail: gaps.length ? `Période manquante après le ${fmtDayMonth(gaps[0].periodStart)}` : `${stmts.filter((x) => x.periodEnd >= `${PERIOD}-01`).length} relevés · couverture jusqu’au ${last ? fmtDayMonth(last.periodEnd) : '—'}` },
+      { key: 'mouvements', label: 'Tous les mouvements bancaires identifiés', status: unidentified.length ? 'bloquant' : toCheck.length ? 'a_verifier' : 'valide', auto: !unidentified.length && !toCheck.length, detail: unidentified.length || toCheck.length ? `${unidentified.length} non identifié(s), ${toCheck.length} à vérifier` : `${lines.length} mouvements, tous associés`, fix: 'mouvements' },
+      { key: 'solde', label: 'Solde bancaire rapproché', status: Math.abs(gap) > 0.01 ? 'bloquant' : 'valide', auto: Math.abs(gap) <= 0.01, detail: `Relevé ${eur(last?.closing ?? 0, true)} · comptabilité ${eur(book, true)} · écart ${eur(gap, true)}${transit.length ? ` · ${transit.length} virement(s) transmis non encore débités` : ''}` },
+      { key: 'mandant', label: 'Compte mandant justifié', status: Math.abs(bal.gap) > 0.01 ? 'a_verifier' : 'valide', auto: Math.abs(bal.gap) <= 0.01, manual: Math.abs(bal.gap) > 0.01, detail: `Fonds détenus pour compte de tiers ${eur(bal.expected, true)} · relevé ${eur(bal.bank, true)} · écart ${eur(bal.gap, true)}` },
+      { key: 'factures', label: 'Factures comptabilisées', status: invCheck.length ? 'a_verifier' : 'valide', auto: !invCheck.length, detail: invCheck.length ? `${invCheck.length} à compléter ou vérifier` : `${s.invoices.length} factures` , fix: 'factures' },
+      { key: 'impayees', label: 'Factures sans règlement vérifiées', status: overdue.length ? 'a_verifier' : 'valide', auto: !overdue.length, manual: overdue.length > 0, detail: overdue.length ? `${overdue.length} échue(s) : à payer ou à expliquer` : 'Aucune facture échue', fix: 'echues' },
+      { key: 'proprietaires', label: 'Soldes propriétaires justifiés', status: ownersToCheck.length ? 'a_verifier' : 'valide', auto: !ownersToCheck.length, manual: ownersToCheck.length > 0, detail: ownersToCheck.length ? `${ownersToCheck.length} compte(s) débiteur(s) ou bloqué(s)` : `${m.statements.length} comptes cohérents` },
+      { key: 'locataires', label: 'Comptes locataires contrôlés', status: declared.length ? 'a_verifier' : 'valide', auto: !declared.length, manual: declared.length > 0, detail: declared.length ? `${declared.length} paiement(s) déclaré(s) non confirmé(s) par relevé` : 'Paiements confirmés par les relevés', fix: 'declares' },
+      { key: 'tva', label: 'TVA contrôlée selon les règles applicables', status: 'a_faire', manual: true, detail: 'Locaux soumis et honoraires : règles paramétrées dans LocMate, à valider avec l’expert-comptable' },
+      { key: 'inhabituel', label: 'Opérations inhabituelles examinées', status: unusual.length ? 'a_verifier' : 'valide', auto: !unusual.length, manual: unusual.length > 0, detail: unusual.length ? `${unusual.length} mouvement(s) supérieur(s) à 10 000 € hors loyers et reversements` : 'Aucune opération inhabituelle' },
+      { key: 'journal', label: 'Écritures équilibrées', status: ledger.balanced ? 'valide' : 'bloquant', auto: ledger.balanced, detail: `${ledger.entries.length} écritures · débit ${eur(ledger.debit, true)} = crédit ${eur(ledger.credit, true)}` },
+    ]
+    const resolved = checks.map((c) => {
+      const v = val(c.key)
+      if (v && c.status !== 'bloquant') return { ...c, status: 'valide' as CheckStatus, validation: v }
+      return { ...c, validation: undefined }
+    })
+    const ready = resolved.every((c) => c.status === 'valide')
+    return { actions, checks: resolved, ready, todo: actions.reduce((a, x) => a + (x.key === 'declares' ? 0 : x.n), 0), gap, book, last, transit, entries: ledger.entries.length }
+  }, [s.bankLines, s.invoices, s.bankStatements, s.reversements, s.reviewValidations, m, ledger, ops, bal])
+}
+
+function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes: () => void }) {
+  const c = useControls()
+  const s = useStore()
+  const [focus, setFocus] = useState<string | null>(null)
+  const [noteFor, setNoteFor] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  const [tech, setTech] = useState(false)
+  const opsMap = useOps()
+  const label = (r: Ref) => opsMap.find((o) => JSON.stringify(o.ref) === JSON.stringify(r))
+  const done = c.checks.filter((x) => x.status === 'valide').length
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
+      <div>
+        <div className="mb-3 text-[17px] font-bold">À traiter</div>
+        {c.actions.length === 0 && (
+          <div className="card flex items-center gap-3 p-6 text-[14px] text-ok">
+            <ShieldCheck size={20} /> Rien à traiter : tout est identifié, justifié et cohérent.
+          </div>
+        )}
+        <div className="space-y-2">
+          {c.actions.map((a) => (
+            <div key={a.key} className="card overflow-hidden">
+              <button onClick={() => (a.key === 'comptes' ? goComptes() : setFocus(focus === a.key ? null : a.key))} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-mist/60">
+                <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', a.key === 'declares' ? 'bg-frost text-brand' : 'bg-warn-bg text-warn')}>{a.key === 'declares' ? <Clock size={16} /> : <AlertTriangle size={16} />}</span>
+                <span className="flex-1 text-[14.5px] font-semibold">{a.text}</span>
+                <ChevronDown size={16} className={cn('text-faint transition', focus === a.key && 'rotate-180')} />
+              </button>
+              {focus === a.key && a.refs.length > 0 && (
+                <div className="border-t border-line">
+                  {a.refs.map((r) => {
+                    const o = label(r)
+                    return (
+                      <button key={JSON.stringify(r)} onClick={() => onOpen(r)} className="flex w-full items-center gap-3 border-b border-line px-5 py-2.5 text-left text-[13px] last:border-0 hover:bg-frost/40">
+                        <span className="min-w-0 flex-1 truncate">
+                          {o?.title} <span className="text-muted">· {o ? fmtDayMonth(o.date) : ''}</span>
+                        </span>
+                        <span className="num font-semibold">{o ? eur(Math.abs(o.amount), true) : ''}</span>
+                        <ChevronRight size={14} className="text-faint" />
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <button onClick={() => setTech(!tech)} className="mt-5 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
+          <Scale size={14} /> {tech ? 'Masquer' : 'Afficher'} les détails techniques (rapprochement, justification du compte mandant)
+        </button>
+        {tech && (
+          <div className="mt-3 space-y-4">
+            <div className="card p-6">
+              <div className="text-[15px] font-bold">État de rapprochement</div>
+              <div className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
+                <div className="rounded-2xl bg-mist p-3">
+                  <div className="text-muted">Solde du dernier relevé</div>
+                  <div className="num text-[17px] font-bold">{eur(c.last?.closing ?? 0, true)}</div>
+                  <div className="text-[11.5px] text-faint">au {c.last ? fmtDayMonth(c.last.periodEnd) : '—'}</div>
+                </div>
+                <div className="rounded-2xl bg-mist p-3">
+                  <div className="text-muted">Solde comptable (512100)</div>
+                  <div className="num text-[17px] font-bold">{eur(c.book, true)}</div>
+                  <div className="text-[11.5px] text-faint">écart {eur(c.gap, true)}</div>
+                </div>
+              </div>
+              {c.transit.length > 0 && <div className="mt-3 text-[12.5px] text-muted">En transit : {c.transit.length} virement(s) transmis à la banque, pas encore débités ({eur(c.transit.reduce((a, r) => a + (r.amountSent ?? 0), 0), true)}).</div>}
+            </div>
+            <Tresorerie />
+          </div>
+        )}
+      </div>
+
+      <div>
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-[17px] font-bold">Révision d’{monthLabel(PERIOD).split(' ')[0]} {PERIOD.slice(0, 4)}</span>
+          <span className="text-[13px] text-muted">
+            {done}/{c.checks.length} validés
+          </span>
+        </div>
+        <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-line">
+          <div className="h-full rounded-full bg-ok transition-all" style={{ width: `${(done / c.checks.length) * 100}%` }} />
+        </div>
+        <div className="card overflow-hidden">
+          {c.checks.map((x) => (
+            <div key={x.key} className="border-b border-line px-5 py-3.5 last:border-0">
+              <div className="flex items-start gap-3">
+                <span className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full', x.status === 'valide' ? 'bg-ok-bg text-ok' : x.status === 'bloquant' ? 'bg-crit-bg text-crit' : x.status === 'a_verifier' ? 'bg-warn-bg text-warn' : 'bg-mist text-faint')}>{x.status === 'valide' ? <Check size={13} strokeWidth={3} /> : x.status === 'bloquant' ? <Lock size={12} /> : <Clock size={12} />}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[14px] font-semibold">{x.label}</span>
+                    <Status tone={CHECK[x.status].tone}>{CHECK[x.status].label}</Status>
+                  </div>
+                  <div className="text-[12.5px] text-muted">{x.detail}</div>
+                  {x.validation ? (
+                    <div className="mt-1 text-[11.5px] text-ok">
+                      Validé par {x.validation.by} le {fmtDayMonth(x.validation.at)}
+                      {x.validation.note ? ` · « ${x.validation.note} »` : ''}
+                    </div>
+                  ) : x.status === 'valide' && x.auto ? (
+                    <div className="mt-1 text-[11.5px] text-faint">Validé automatiquement · déjà contrôlé dans le parcours métier</div>
+                  ) : null}
+                  {x.status !== 'valide' && (
+                    <div className="mt-2 flex flex-wrap gap-3 text-[12.5px] font-semibold">
+                      {x.fix && (
+                        <button onClick={() => setFocus(x.fix!)} className="text-brand">
+                          Voir les opérations
+                        </button>
+                      )}
+                      {x.status !== 'bloquant' && (x.manual || x.status === 'a_faire') && (
+                        <button onClick={() => (setNoteFor(x.key), setNote(''))} className="text-brand">
+                          Valider ce contrôle
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {noteFor === x.key && (
+                    <div className="mt-2 flex gap-2">
+                      <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Justification (facultatif)" />
+                      <Button size="sm" variant="brand" onClick={() => (s.validateCheck(x.key, PERIOD, note.trim() || undefined), setNoteFor(null), s.toast({ title: 'Contrôle validé', description: 'Justification conservée dans l’historique' }))}>
+                        Valider
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className={cn('mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-[13.5px] font-semibold', c.ready ? 'bg-ok-bg text-ok' : 'bg-mist text-muted')}>
+          {c.ready ? <Check size={16} /> : <Lock size={15} />}
+          {c.ready ? 'Tous les contrôles sont validés : la période peut être clôturée.' : 'La clôture sera possible quand tous les contrôles seront validés.'}
+          {c.ready && (
+            <button onClick={goComptes} className="ml-auto text-brand underline">
+              Clôturer
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── 3. Comptes & clôture ──────────────────────────────────────────
+function ComptesCloture() {
+  const vatOn = useStore((s) => s.features.tva)
+  const [v, setV] = useState('comptes')
+  return (
+    <>
+      <div className="mb-5">
+        <Pills
+          value={v}
+          onChange={setV}
+          items={[
+            { value: 'comptes', label: 'Comptes' },
+            { value: 'releves', label: 'Banques et relevés' },
+            { value: 'journal', label: 'Journal' },
+            ...(vatOn ? [{ value: 'tva', label: 'TVA' }] : []),
+            { value: 'charges', label: 'Régularisation des charges' },
+            { value: 'loyers', label: 'Indexation des loyers' },
+            { value: 'cloture', label: 'Clôture' },
+            { value: 'exports', label: 'Exports' },
+          ]}
+        />
+      </div>
+      {v === 'comptes' && <Comptes />}
+      {v === 'releves' && <Releves />}
+      {v === 'journal' && <Journal />}
+      {v === 'tva' && vatOn && <VatOverview />}
+      {v === 'charges' && <Regularisation />}
+      {v === 'loyers' && <Revisions />}
+      {v === 'cloture' && <Cloture />}
+      {v === 'exports' && <Exports />}
+    </>
+  )
+}
+
+function Releves() {
+  const s = useStore()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <div className="card overflow-hidden">
+        <div className="flex items-center justify-between px-6 pt-5 pb-3">
+          <span className="text-[15px] font-bold">Relevés importés</span>
+          <Button size="sm" icon={<Upload size={14} />} onClick={() => setOpen(true)}>
+            Importer un relevé
+          </Button>
+        </div>
+        {[...s.bankStatements].reverse().map((x) => (
+          <div key={x.id} className="flex items-center gap-3 border-t border-line px-6 py-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-frost text-brand">
+              <Landmark size={15} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold">{x.file}</span>
+              <span className="block text-[12px] text-muted">
+                Du {fmtDayMonth(x.periodStart)} au {fmtDayMonth(x.periodEnd)} · {FORMAT_LABEL[x.format]} · {x.lines} opérations{x.duplicates ? ` · ${x.duplicates} doublon(s) ignoré(s)` : ''}
+              </span>
+            </span>
+            <span className="text-right text-[12px] text-muted">
+              <span className="num block font-semibold text-ink">{eur(x.closing, true)}</span>
+              importé le {fmtDayMonth(x.importedAt)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="space-y-5">
+        <div className="card p-6">
+          <div className="text-[15px] font-bold">Comptes bancaires</div>
+          {s.bankAccounts.map((a) => (
+            <div key={a.id} className="mt-3 flex items-center justify-between text-[13.5px]">
+              <span>
+                <span className="block font-semibold">{a.name}</span>
+                <span className="text-[12px] text-muted">
+                  {a.bank} · {a.iban}
+                </span>
+              </span>
+              <Status tone={a.kind === 'mandant' ? 'brand' : 'neutral'}>{a.kind === 'mandant' ? 'Fonds de tiers' : 'Fonds propres'}</Status>
+            </div>
+          ))}
+          <div className="mt-4 text-[12px] text-faint">Aucune connexion bancaire : les relevés sont importés par l’agence, au rythme qu’elle choisit.</div>
+        </div>
+        <div className="card p-6">
+          <div className="text-[15px] font-bold">Règles mémorisées</div>
+          {s.matchRules.length === 0 && <div className="mt-2 text-[13px] text-muted">Aucune règle pour l’instant. Cochez « Mémoriser » en associant un mouvement.</div>}
+          {s.matchRules.map((r) => (
+            <div key={r.id} className="mt-3 flex items-start justify-between gap-3 text-[13px]">
+              <span>
+                <span className="block font-semibold">{r.label}</span>
+                <span className="text-[11.5px] text-muted">
+                  Créée par {r.by} le {fmtDayMonth(r.createdAt)} · utilisée {r.uses} fois
+                </span>
+              </span>
+              <button onClick={() => s.deleteRule(r.id)} className="text-[12px] font-semibold text-muted hover:text-crit">
+                Supprimer
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+      <BankImportDialog open={open} onClose={() => setOpen(false)} />
+    </div>
+  )
+}
+
+function Cloture() {
+  const s = useStore()
+  const c = useControls()
+  const closed = s.closedPeriods.includes(PERIOD)
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+      <div className="card p-7">
+        <h2 className="text-[17px] font-bold">Clôture d’{monthLabel(PERIOD)}</h2>
+        <p className="mt-1 text-[13.5px] text-muted">La clôture est l’aboutissement de la révision : elle verrouille les écritures de la période.</p>
+        <div className="mt-5 space-y-2">
+          {c.checks.map((x) => (
+            <div key={x.key} className="flex items-center gap-3 text-[14px]">
+              <span className={cn('flex h-5 w-5 items-center justify-center rounded-full', x.status === 'valide' ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>{x.status === 'valide' ? <Check size={11} strokeWidth={3} /> : '!'}</span>
+              <span className={x.status === 'valide' ? 'text-body' : 'font-semibold'}>{x.label}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-6">
+          {closed ? (
+            <div className="flex items-center gap-2 rounded-2xl bg-ok-bg px-5 py-4 text-[14.5px] font-semibold text-ok">
+              <Lock size={17} /> Période clôturée · écritures verrouillées
+            </div>
+          ) : (
+            <Button variant="brand" size="lg" icon={<Lock size={16} />} disabled={!c.ready} onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `${monthLabel(PERIOD)} clôturé`, description: 'Écritures verrouillées · export prêt pour le cabinet comptable' }))}>
+              Finaliser la période
+            </Button>
+          )}
+          {!c.ready && !closed && <p className="mt-3 text-[13px] text-warn">Terminez d’abord les contrôles de la révision (espace Contrôles & révision).</p>}
+        </div>
+      </div>
+      <div className="card p-6">
+        <div className="text-[15px] font-bold">Historique des clôtures</div>
+        {s.closures.length === 0 && <div className="mt-2 text-[13px] text-muted">Septembre 2026 · clôturé le 5 octobre (reprise)</div>}
+        {s.closures.map((x) => (
+          <div key={x.period} className="mt-3 text-[13px]">
+            <b>{monthLabel(x.period)}</b> · clôturé le {fmtDayMonth(x.at)} par {x.by} · {x.entries} écritures
+          </div>
+        ))}
+        <div className="mt-4 text-[12px] text-faint">{JOURNALS.BQ}, {JOURNALS.AC.toLowerCase()} et autres journaux : verrouillés après clôture, corrections uniquement par écriture d’extourne tracée.</div>
+      </div>
+    </div>
+  )
+}

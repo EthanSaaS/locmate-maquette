@@ -1,6 +1,11 @@
 import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
+import * as acc_ from '../data/accounting'
+import { seedAccounting, fingerprint, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice } from '../data/accounting'
+import { propose, demoStatement } from '../lib/reconcile'
+import { ownerStatement } from '../lib/finance'
+import { justify } from '../lib/justify'
 import type { Candidate, Ticket, Message, Provider, Notif, TicketStage, ArtisanLink } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
 import type { Quartier } from '../data/types'
@@ -63,7 +68,7 @@ const initialAutomations: Automation[] = [
   { id: 'a9', label: 'Comptes-rendus de gestion', description: 'Produit les comptes-rendus trimestriels des propriétaires, prêts à relire et envoyer.', enabled: false, schedule: 'Le 5 du mois suivant le trimestre', lastRun: '5 oct. · 5 comptes-rendus', mode: 'validation' },
 ]
 
-const fresh = () => ({
+const freshBase = () => ({
   buildings: structuredClone(seed.buildings) as Building[],
   lots: structuredClone(seed.lots) as Lot[],
   owners: structuredClone(seed.owners) as Owner[],
@@ -113,6 +118,34 @@ const fresh = () => ({
     { id: 'lg1', date: '2026-09-28', actor: 'Camille Rinaldi', label: 'Déclaration de vacance tracée · La Mirabelle 2C', ref: 'mirabel-2C' },
   ] as LegalLogEntry[],
 })
+
+const fresh = () => {
+  const base = freshBase()
+  const input = { lots: base.lots, echeances: base.echeances, expenses: base.expenses, mandates: base.mandates, leases: base.leases, reversements: base.reversements, corrections: base.corrections }
+  const acc = seedAccounting({ echeances: base.echeances, tenants: base.tenants, expenses: base.expenses, owners: base.owners, reversements: base.reversements, input })
+  base.reversements.forEach((r) => {
+    if (r.status === 'en_cours') Object.assign(r, { amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net, approvedAt: '2026-10-12', transmittedAt: '2026-10-13' })
+  })
+  // Reprise : le solde du relevé du 13 octobre est celui que la comptabilité justifie (écart nul au départ)
+  const j = justify({ input, owners: base.owners, leases: base.leases, echeances: base.echeances, reversements: base.reversements, invoices: acc.invoices, lines: acc.lines, statements: acc.statements })
+  const oct = acc.statements[1]
+  const sumOct = acc.lines.reduce((a, l) => a + l.amount, 0)
+  oct.closing = j.expected
+  oct.opening = Math.round((j.expected - sumOct) * 100) / 100
+  acc.statements[0].closing = oct.opening
+  acc.statements[0].opening = Math.round((oct.opening - 126_480) * 100) / 100
+  return {
+    ...base,
+    lastStatement: { date: '2026-10-13', file: 'releve_mandant_01-13oct.csv', ops: acc.lines.length, matched: acc.lines.filter((l) => l.status === 'identifie').length } as StatementImport,
+    bankAccounts: structuredClone(acc_.bankAccounts) as BankAccount[],
+    bankStatements: acc.statements,
+    bankLines: acc.lines,
+    invoices: acc.invoices,
+    matchRules: [] as MatchRule[],
+    reviewValidations: [] as ReviewValidation[],
+    closures: [] as Closure[],
+  }
+}
 
 export interface LegalLogEntry {
   id: string
@@ -269,6 +302,28 @@ interface State extends Data {
   setMemberRole: (id: string, role: Role) => void
   removeMember: (id: string) => void
   importStatement: () => { ops: number; matched: number; duplicates: number; manual: number }
+  // ── Finances et comptabilité : une seule source de vérité ──
+  bankAccounts: BankAccount[]
+  bankStatements: BankStatement[]
+  bankLines: BankLine[]
+  invoices: SupplierInvoice[]
+  matchRules: MatchRule[]
+  reviewValidations: ReviewValidation[]
+  closures: Closure[]
+  /** Lit un relevé déposé (lecture simulée dans la maquette) et prépare l'aperçu, sans rien enregistrer. */
+  previewStatement: (accountId: string, format: StatementFormat, file: string) => StatementPreview
+  /** Enregistre le relevé confirmé et lance le rapprochement. */
+  commitStatement: (p: StatementPreview) => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number }
+  /** Associe (ou dissocie) une ligne bancaire ; la correction est tracée, l'effet précédent annulé. */
+  resolveLine: (lineId: string, match: Match | null, opts?: { remember?: string }) => void
+  deleteRule: (id: string) => void
+  /** Facture fournisseur : un événement unique qui alimente le bien, la dette, le compte propriétaire et les écritures. */
+  addInvoice: (i: Omit<SupplierInvoice, 'id' | 'createdAt' | 'history' | 'paid' | 'status' | 'expenseId'> & { status?: SupplierInvoice['status'] }) => string
+  updateInvoice: (id: string, patch: Partial<SupplierInvoice>, log?: string) => void
+  approveReversements: (ownerIds: string[]) => void
+  /** L'agence a saisi le virement dans sa banque : en attente de confirmation par le prochain relevé. */
+  transmitReversements: (ownerIds: string[]) => void
+  validateCheck: (key: string, period: string, note?: string) => void
   addExpense: (e: Omit<Expense, 'id'>) => void
   liveStep: number
   receiveNext: () => BankTx | null
@@ -326,7 +381,7 @@ interface State extends Data {
   addBuilding: (b: Omit<Building, 'id' | 'hue'>) => string
   updateLease: (id: string, patch: Partial<Lease>) => void
   closedPeriods: string[]
-  closePeriod: (p: string) => void
+  closePeriod: (p: string, entries?: number) => void
   addLease: (l: Omit<Lease, 'id' | 'ref'>) => string
   newLotId: string | null
   addTenant: (t: Omit<Tenant, 'id' | 'hue'>) => string
@@ -348,6 +403,82 @@ interface State extends Data {
 
 let toastId = 0
 let uid = 1000
+const demoFiles = new Map<string, ReturnType<typeof demoStatement>>()
+
+export interface StatementPreview {
+  accountId: string
+  format: StatementFormat
+  file: string
+  periodStart: string
+  periodEnd: string
+  opening: number
+  closing: number
+  lines: { date: string; label: string; amount: number; fingerprint: string; duplicate: boolean; proposal?: ReturnType<typeof propose> }[]
+  overlapWith?: string
+  gapAfter?: string
+  balanceOk: boolean
+  alreadyImported: boolean
+}
+const describe = (m: Match) => {
+  const st = useStore.getState()
+  if (m.tenantId) {
+    const t = st.tenants.find((x) => x.id === m.tenantId)
+    return t ? ` · ${t.firstName} ${t.lastName}` : ''
+  }
+  if (m.ownerId) return ` · ${st.owners.find((o) => o.id === m.ownerId)?.name ?? ''}`
+  if (m.invoiceId) {
+    const i = st.invoices.find((x) => x.id === m.invoiceId)
+    return i ? ` · ${i.supplier} ${i.number}` : ''
+  }
+  return ''
+}
+/** Effets métier d'une ligne bancaire validée : une seule saisie, tout se met à jour. */
+function applyMatch(lineId: string) {
+  const st = useStore.getState()
+  const l = st.bankLines.find((x) => x.id === lineId)
+  const m = l?.match
+  if (!l || !m) return
+  if (m.kind === 'loyer') {
+    let e = st.echeances.find((x) => x.id === m.echeanceId)
+    if (!e && m.tenantId) e = st.echeances.filter((x) => x.tenantId === m.tenantId && x.payments.reduce((a, p) => a + p.amount, 0) < x.rent + x.charges + (x.vat ?? 0)).sort((a, b) => a.due.localeCompare(b.due))[0]
+    if (!e) return
+    const decl = e.payments.find((p) => p.confirmed === false && Math.abs(p.amount - l.amount) < 0.01)
+    if (decl) {
+      useStore.setState((s) => ({ echeances: s.echeances.map((x) => (x.id === e!.id ? { ...x, payments: x.payments.map((p) => (p === decl ? { ...p, confirmed: true, bankLineId: l.id } : p)) } : x)), bankLines: s.bankLines.map((x) => (x.id === l.id ? { ...x, match: { ...m, echeanceId: e!.id, tenantId: e!.tenantId, note: 'confirme-declare' } } : x)) }))
+      st.addEvent({ date: l.date, lotId: e.lotId, tenantId: e.tenantId, kind: 'paiement', label: `Paiement déclaré confirmé par le relevé — ${l.amount.toLocaleString('fr-FR')} €`, actor: 'LocMate' })
+    } else {
+      useStore.setState((s) => ({ bankLines: s.bankLines.map((x) => (x.id === l.id ? { ...x, match: { ...m, echeanceId: e!.id, tenantId: e!.tenantId } } : x)) }))
+      st.recordPayment(e.id, { amount: l.amount, date: l.date, mode: 'Virement', confirmed: true, bankLineId: l.id })
+    }
+  }
+  if (m.kind === 'facture' && m.invoiceId) {
+    const i = st.invoices.find((x) => x.id === m.invoiceId)
+    if (!i) return
+    const paid = Math.round((i.paid - l.amount) * 100) / 100
+    st.updateInvoice(i.id, { paid, status: paid >= i.ttc - 0.01 ? 'payee' : 'partiel' }, `Règlement rapproché du relevé · ${(-l.amount).toLocaleString('fr-FR')} €`)
+  }
+  if (m.kind === 'reversement' && m.ownerId) useStore.setState((s) => ({ reversements: s.reversements.map((r) => (r.ownerId === m.ownerId ? { ...r, status: 'vire', confirmedAt: l.date } : r)) }))
+}
+function revertMatch(l: BankLine) {
+  const m = l.match!
+  if (m.kind === 'loyer')
+    useStore.setState((s) => ({
+      echeances: s.echeances.map((e) => ({ ...e, payments: m.note === 'confirme-declare' ? e.payments.map((p) => (p.bankLineId === l.id ? { ...p, confirmed: false, bankLineId: undefined } : p)) : e.payments.filter((p) => p.bankLineId !== l.id) })),
+    }))
+  if (m.kind === 'facture' && m.invoiceId) {
+    const i = useStore.getState().invoices.find((x) => x.id === m.invoiceId)
+    if (i) {
+      const paid = Math.max(0, Math.round((i.paid + l.amount) * 100) / 100)
+      useStore.getState().updateInvoice(i.id, { paid, status: paid <= 0 ? 'a_payer' : 'partiel' }, 'Rapprochement annulé')
+    }
+  }
+  if (m.kind === 'reversement' && m.ownerId) useStore.setState((s) => ({ reversements: s.reversements.map((r) => (r.ownerId === m.ownerId ? { ...r, status: 'en_cours', confirmedAt: undefined } : r)) }))
+}
+function rememberUse(lines: BankLine[]) {
+  const rules = useStore.getState().matchRules
+  if (!rules.length) return
+  useStore.setState({ matchRules: rules.map((r) => ({ ...r, uses: r.uses + lines.filter((l) => acc_.norm(l.label).includes(acc_.norm(r.pattern))).length })) })
+}
 
 export const useStore = create<State>((set, get) => ({
   ...fresh(),
@@ -559,25 +690,105 @@ export const useStore = create<State>((set, get) => ({
   setMemberRole: (id, role) => set((s) => ({ team: s.team.map((m) => (m.id === id ? { ...m, role } : m)) })),
   removeMember: (id) => set((s) => ({ team: s.team.filter((m) => m.id !== id) })),
   importStatement: () => {
-    // Relevé déposé par l'agence (CAMT.053 / MT940 / CSV) : rapprochement des virements avec les échéances ouvertes
-    let matched = 0
-    for (const item of extra.importBatch) {
-      const st = get()
-      const e = st.echeances.find((x) => x.lotId === item.lotId && x.period === seed.PERIOD)
-      if (!e) continue
-      const amount = e.rent + e.charges - e.payments.reduce((a, p) => a + p.amount, 0)
-      if (amount <= 0) continue
-      const t = st.tenants.find((x) => x.id === e.tenantId)!
-      const tx: BankTx = { id: `tx${++uid}`, time: 'Relevé du 15/10', label: item.label, amount, tenantId: t.id, lotId: e.lotId, status: 'matched' }
-      set((s) => ({ bankFeed: [tx, ...s.bankFeed] }))
-      get().recordPayment(e.id, { amount, date: seed.TODAY, mode: 'Virement' })
-      matched++
-    }
-    const res = { ops: matched ? 18 : 18, matched, duplicates: matched ? 15 : 17, manual: 1 }
-    set({ lastStatement: { date: seed.TODAY, file: 'releve_15-10-2026.xml', ops: res.ops, matched } })
-    return res
+    const p = get().previewStatement('ba-mandant', 'csv', 'releve_mandant_14-15oct.csv')
+    const res = get().commitStatement(p)
+    return { ops: p.lines.length, matched: res.identified, duplicates: res.duplicates, manual: res.toCheck + res.unidentified }
   },
-  addExpense: (e) => set((s) => ({ expenses: [...s.expenses, { ...e, id: `x${++uid}` }] })),
+  previewStatement: (accountId, format, file) => {
+    const st = get()
+    const rs = { echeances: st.echeances, tenants: st.tenants, owners: st.owners, invoices: st.invoices, reversements: st.reversements, rules: st.matchRules }
+    const prev = [...st.bankStatements].filter((x) => x.accountId === accountId).sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]
+    const known = new Set(st.bankLines.map((l) => l.fingerprint))
+    // Un même fichier a toujours le même contenu : le relire ne peut rien créer de plus (démo : contenu mémorisé par fichier)
+    const key = `${accountId}|${file}`
+    const raw = demoFiles.get(key) ?? demoStatement({ ...rs, lastLines: st.bankLines.filter((l) => l.statementId === prev?.id) })
+    demoFiles.set(key, raw)
+    const lines = raw.map((l) => ({ ...l, duplicate: known.has(l.fingerprint), proposal: known.has(l.fingerprint) ? undefined : propose(l, rs, { ocr: format === 'pdf_scan' }) }))
+    const dates = lines.map((l) => l.date).sort()
+    const periodStart = dates[0] ?? seed.TODAY
+    const periodEnd = dates[dates.length - 1] ?? seed.TODAY
+    const prevClosing = prev?.closing ?? 0
+    const before = st.bankLines.filter((l) => l.accountId === accountId && l.date >= periodStart).reduce((a, l) => a + l.amount, 0)
+    const opening = Math.round((prevClosing - before) * 100) / 100
+    const closing = Math.round((opening + lines.reduce((a, l) => a + l.amount, 0)) * 100) / 100
+    const gap = prev && periodStart > seed.addDays(prev.periodEnd, 1) ? prev.periodEnd : undefined
+    return { accountId, format, file, periodStart, periodEnd, opening, closing, lines, overlapWith: prev && periodStart <= prev.periodEnd ? prev.file : undefined, gapAfter: gap, balanceOk: Math.abs(closing - (prevClosing + lines.filter((l) => !l.duplicate).reduce((a, l) => a + l.amount, 0))) < 0.01, alreadyImported: lines.length > 0 && lines.every((l) => l.duplicate) }
+  },
+  commitStatement: (p) => {
+    const st = get()
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const id = `st-${++uid}`
+    const fresh = p.lines.filter((l) => !l.duplicate)
+    const lines: BankLine[] = fresh.map((l) => ({
+      id: `bl${++uid}`,
+      statementId: id,
+      accountId: p.accountId,
+      date: l.date,
+      label: l.label,
+      amount: l.amount,
+      status: l.proposal!.status,
+      match: l.proposal!.match,
+      suggestion: l.proposal!.suggestion ? { ...l.proposal!.suggestion, reason: l.proposal!.reason } : undefined,
+      fingerprint: l.fingerprint,
+      history: [{ date: seed.TODAY, by: 'LocMate', label: l.proposal!.status === 'identifie' ? `Rapproché automatiquement · ${l.proposal!.reason}` : l.proposal!.status === 'a_verifier' ? `Proposition à confirmer · ${l.proposal!.reason}` : 'Aucune correspondance fiable' }],
+    }))
+    const statement: BankStatement = { id, accountId: p.accountId, file: p.file, format: p.format, periodStart: p.periodStart, periodEnd: p.periodEnd, opening: p.opening, closing: p.closing, importedAt: seed.TODAY, importedBy: by, lines: lines.length, duplicates: p.lines.length - fresh.length }
+    set((s) => ({ bankStatements: [...s.bankStatements, statement], bankLines: [...s.bankLines, ...lines], lastStatement: { date: p.periodEnd, file: p.file, ops: p.lines.length, matched: lines.filter((l) => l.status === 'identifie').length } }))
+    let confirmed = 0
+    lines.filter((l) => l.status === 'identifie').forEach((l) => {
+      if (l.match?.note === 'confirme-declare') confirmed++
+      applyMatch(l.id)
+    })
+    rememberUse(lines)
+    return { identified: lines.filter((l) => l.status === 'identifie').length, toCheck: lines.filter((l) => l.status === 'a_verifier').length, unidentified: lines.filter((l) => l.status === 'non_identifie').length, duplicates: statement.duplicates, confirmed }
+  },
+  resolveLine: (lineId, match, opts) => {
+    const st = get()
+    const l = st.bankLines.find((x) => x.id === lineId)
+    if (!l) return
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    if (l.status === 'identifie' && l.match) revertMatch(l)
+    const label = match ? `${l.status === 'identifie' ? 'Affectation corrigée' : 'Associé'} : ${acc_.MATCH_LABEL[match.kind]}${describe(match)}` : 'Affectation retirée'
+    set((s) => ({ bankLines: s.bankLines.map((x) => (x.id === lineId ? { ...x, status: match ? 'identifie' : 'non_identifie', match: match ?? undefined, suggestion: match ? undefined : x.suggestion, history: [...x.history, { date: seed.TODAY, by, label }] } : x)) }))
+    if (match) applyMatch(lineId)
+    if (match && opts?.remember) set((s) => ({ matchRules: [...s.matchRules, { id: `rg${++uid}`, pattern: opts.remember!, match: match.kind === 'loyer' ? { kind: 'loyer', tenantId: match.tenantId } : match.kind === 'facture' ? { kind: 'attente' } : { kind: match.kind, ownerId: match.ownerId, note: match.note }, label: `${opts.remember} → ${acc_.MATCH_LABEL[match.kind]}${describe(match)}`, createdAt: seed.TODAY, by, uses: 0 }] }))
+  },
+  deleteRule: (id) => set((s) => ({ matchRules: s.matchRules.filter((r) => r.id !== id) })),
+  addInvoice: (i) => {
+    const st = get()
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const xid = `x${++uid}`
+    const id = `fa-${xid}`
+    const lot = st.lots.find((l) => l.id === i.lotId)
+    const ownerId = i.ownerId ?? lot?.ownerId ?? ''
+    if (i.lotId) set((s) => ({ expenses: [...s.expenses, { id: xid, lotId: i.lotId!, ownerId, label: `${i.category} · ${i.supplier}`, supplier: i.supplier, amount: i.ttc, date: i.date, nature: i.payer, ticketId: i.ticketId }] }))
+    set((s) => ({ invoices: [{ ...i, ownerId, id, expenseId: i.lotId ? xid : undefined, status: i.status ?? 'a_payer', paid: 0, createdAt: seed.TODAY, history: [{ date: seed.TODAY, by, label: `Facture importée et comptabilisée${i.funds === 'agence' ? ' · avancée par l’agence' : ''}` }] }, ...s.invoices] }))
+    if (i.lotId) get().addEvent({ date: seed.TODAY, lotId: i.lotId, ownerId, kind: 'travaux', label: `Facture ${i.supplier} · ${i.ttc.toLocaleString('fr-FR')} € (${i.category})`, actor: by })
+    return id
+  },
+  updateInvoice: (id, patch, log) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ invoices: s.invoices.map((x) => (x.id === id ? { ...x, ...patch, history: log ? [...x.history, { date: seed.TODAY, by, label: log }] : x.history } : x)) }))
+  },
+  approveReversements: (ownerIds) => set((s) => ({ reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'pret', approvedAt: seed.TODAY } : r)) })),
+  transmitReversements: (ownerIds) => {
+    const st = get()
+    const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
+    set((s) => ({ reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'en_cours', transmittedAt: seed.TODAY, amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net } : r)) }))
+  },
+  validateCheck: (key, period, note) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ reviewValidations: [...s.reviewValidations.filter((v) => !(v.key === key && v.period === period)), { key, period, by, at: seed.TODAY, note }] }))
+  },
+  addExpense: (e) => {
+    // Une dépense saisie ailleurs (incident, photo de facture) devient aussi une facture fournisseur à payer
+    const id = `x${++uid}`
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({
+      expenses: [...s.expenses, { ...e, id }],
+      invoices: [{ id: `fa-${id}`, supplier: e.supplier, number: 'À compléter', date: e.date, ht: e.amount, vat: 0, ttc: e.amount, category: e.ticketId ? 'Intervention' : 'Autre', lotId: e.lotId, ownerId: e.ownerId, payer: e.nature, funds: 'mandant', status: 'a_payer', paid: 0, source: e.ticketId ? 'incident' : 'import', ticketId: e.ticketId, expenseId: id, createdAt: seed.TODAY, history: [{ date: seed.TODAY, by, label: e.ticketId ? 'Créée à la clôture de l’incident · numéro et TVA à reprendre de la facture' : 'Créée depuis une photo de facture' }] }, ...s.invoices],
+    }))
+  },
   liveStep: 0,
   receiveNext: () => {
     const st = get()
@@ -802,9 +1013,9 @@ export const useStore = create<State>((set, get) => ({
     const e = get().echeances.find((x) => x.id === echeanceId)
     if (!e) return
     set((s) => ({
-      echeances: s.echeances.map((x) => (x.id === echeanceId ? { ...x, payments: [...x.payments, p] } : x)),
+      echeances: s.echeances.map((x) => (x.id === echeanceId ? { ...x, payments: [...x.payments, { ...p, confirmed: p.confirmed ?? false }] } : x)),
     }))
-    get().addEvent({ date: p.date, lotId: e.lotId, tenantId: e.tenantId, kind: 'paiement', label: `Règlement enregistré — ${p.amount.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € (${p.mode.toLowerCase()})`, actor: 'Camille Rinaldi' })
+    get().addEvent({ date: p.date, lotId: e.lotId, tenantId: e.tenantId, kind: 'paiement', label: p.confirmed ? `Encaissement confirmé par relevé — ${p.amount.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €` : `Règlement déclaré — ${p.amount.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € (${p.mode.toLowerCase()}) · à confirmer au prochain relevé`, actor: p.confirmed ? 'LocMate' : 'Camille Rinaldi' })
     get().notify({ role: 'locataire', to: e.tenantId, title: 'Paiement enregistré', body: `Votre règlement de ${p.amount.toLocaleString('fr-FR')} € a bien été pris en compte.`, tab: 'accueil' })
   },
 
@@ -908,7 +1119,7 @@ export const useStore = create<State>((set, get) => ({
   newLotId: null,
   updateLease: (id, patch) => set((s) => ({ leases: s.leases.map((l) => (l.id === id ? { ...l, ...patch } : l)), lots: patch.rent ? s.lots.map((x) => (x.leaseId === id ? { ...x, rent: patch.rent! } : x)) : s.lots })),
   closedPeriods: [],
-  closePeriod: (p) => set((s) => ({ closedPeriods: [...s.closedPeriods, p] })),
+  closePeriod: (p, entries) => set((s) => ({ closedPeriods: [...s.closedPeriods, p], closures: [...s.closures, { period: p, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', entries: entries ?? 0 }] })),
 
   addTenant: (t) => {
     const id = `t${++uid}`

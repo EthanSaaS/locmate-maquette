@@ -191,26 +191,27 @@ function PayDialog({ echeanceId, onClose }: { echeanceId: string | null; onClose
 // ── Reversements ──────────────────────────────────────────────────
 export function Reversements() {
   const m = useMetrics()
-  const setStatus = useStore((s) => s.setReversementStatus)
+  const approve = useStore((s) => s.approveReversements)
+  const transmit = useStore((s) => s.transmitReversements)
   const toast = useStore((s) => s.toast)
   const [open, setOpen] = useState<string | null>(null)
   const [batch, setBatch] = useState(false)
   const ready = m.statements.filter((s) => s.rev.status === 'pret')
   const total = ready.reduce((a, s) => a + s.st.net, 0)
   const row = m.statements.find((s) => s.owner.id === open)
-  const order = { a_verifier: 0, bloque: 1, pret: 2, en_cours: 3, vire: 4 }
+  const order = { a_verifier: 0, bloque: 1, rejete: 2, pret: 3, en_cours: 4, vire: 5, annule: 6 }
   const list = [...m.statements].sort((a, b) => order[a.rev.status] - order[b.rev.status] || b.st.net - a.st.net)
 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[40px]">{ready.length ? `${ready.length} virements prêts · ${eur(total)}.` : 'Tous les virements sont partis.'}</h1>
-          <p className="mt-3 max-w-[620px] text-[16px] text-muted">Chaque montant est calculé à partir du mandat du propriétaire et expliqué ligne par ligne. Aucun calcul à refaire dans Excel.</p>
+          <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[40px]">{ready.length ? `${ready.length} reversements approuvés · ${eur(total)}.` : 'Aucun reversement en attente.'}</h1>
+          <p className="mt-3 max-w-[620px] text-[16px] text-muted">Chaque montant est calculé à partir du mandat et expliqué ligne par ligne. Vous saisissez les virements dans votre banque ; LocMate les confirme au relevé suivant.</p>
         </div>
         {ready.length > 0 && (
           <Button variant="brand" size="lg" icon={<Send size={17} />} onClick={() => setBatch(true)}>
-            Vérifier et envoyer
+            Préparer les virements
           </Button>
         )}
       </div>
@@ -239,11 +240,11 @@ export function Reversements() {
         onClose={() => setOpen(null)}
         onValidate={() => {
           if (!row) return
-          setStatus([row.owner.id], 'pret')
-          toast({ title: 'Reversement validé', description: 'Ajouté aux virements prêts' })
+          approve([row.owner.id])
+          toast({ title: 'Reversement approuvé', description: 'Prêt à être saisi dans votre banque' })
         }}
       />
-      <BatchDialog open={batch} onClose={() => setBatch(false)} ids={ready.map((s) => s.owner.id)} total={total} onDone={() => setStatus(ready.map((s) => s.owner.id), 'en_cours')} />
+      <BatchDialog open={batch} onClose={() => setBatch(false)} rows={ready.map((x) => ({ id: x.owner.id, name: x.owner.name, iban: x.owner.iban, amount: x.st.net }))} total={total} onDone={() => transmit(ready.map((x) => x.owner.id))} />
     </>
   )
 }
@@ -266,7 +267,7 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
               <AlertTriangle size={17} className="mt-0.5 shrink-0" />
               <div className="flex-1">Un solde débiteur de {eur(Math.abs(st.previousBalance), true)} est reporté du mois dernier. Vérifiez-le avant d’envoyer.</div>
               <Button size="sm" variant="brand" onClick={onValidate}>
-                C’est correct
+                Approuver
               </Button>
             </div>
           )}
@@ -345,69 +346,66 @@ function L({ k, v, small }: { k: string; v: string; small?: boolean }) {
   )
 }
 
-function BatchDialog({ open, onClose, ids, total, onDone }: { open: boolean; onClose: () => void; ids: string[]; total: number; onDone: () => void }) {
+function BatchDialog({ open, onClose, rows, total, onDone }: { open: boolean; onClose: () => void; rows: { id: string; name: string; iban: string; amount: number }[]; total: number; onDone: () => void }) {
   const toast = useStore((s) => s.toast)
-  const [phase, setPhase] = useState<'review' | 'run' | 'done'>('review')
-  const [step, setStep] = useState(0)
-  const [sent, setSent] = useState({ n: 0, total: 0 })
+  const [phase, setPhase] = useState<'review' | 'done'>('review')
+  const [n, setN] = useState(0)
   useEffect(() => {
-    if (open) {
-      setPhase('review')
-      setStep(0)
-    }
+    if (open) setPhase('review')
   }, [open])
-  const steps = ['Contrôle des montants et des IBAN', 'Préparation du fichier de virements', 'Envoi à la banque', 'Relevés envoyés aux propriétaires']
-  const run = () => {
-    setSent({ n: ids.length, total })
-    setPhase('run')
-    steps.forEach((_, i) => setTimeout(() => setStep(i + 1), 650 * (i + 1)))
-    setTimeout(() => {
-      setPhase('done')
-      onDone()
-      toast({ title: `${ids.length} virements envoyés`, description: `${eur(total)} · simulation` })
-    }, 650 * (steps.length + 1))
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(rows.map((r) => `${r.name};${r.iban};${r.amount.toFixed(2).replace('.', ',')};Reversement octobre 2026`).join('\n'))
+      toast({ title: 'Liste copiée', description: 'Bénéficiaire, IBAN, montant, libellé' })
+    } catch {
+      toast({ title: 'Copie impossible ici', tone: 'warning' })
+    }
   }
   return (
-    <Dialog open={open} onClose={() => phase !== 'run' && onClose()} width={500}>
+    <Dialog open={open} onClose={onClose} width={560}>
       {phase === 'review' ? (
         <>
-          <h2 className="text-[22px] font-bold tracking-[-0.02em]">Envoyer {ids.length} virements ?</h2>
-          <p className="mt-1.5 text-[14px] text-muted">Depuis le compte mandant · exécution le 20 octobre</p>
-          <div className="luminous mt-6 rounded-2xl border border-line p-5">
+          <h2 className="text-[22px] font-bold tracking-[-0.02em]">Préparer {rows.length} virements</h2>
+          <p className="mt-1.5 text-[14px] text-muted">LocMate n’exécute aucun virement. Saisissez-les depuis votre banque habituelle (compte mandant), puis indiquez-le ici.</p>
+          <div className="luminous mt-5 rounded-2xl border border-line p-5">
             <div className="text-[13px] text-muted">Montant total</div>
-            <div className="num mt-1 text-[32px] font-bold tracking-[-0.03em]">{eur(total, true)}</div>
+            <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">{eur(total, true)}</div>
           </div>
-          <p className="mt-4 text-[13px] text-faint">Démo : aucune connexion bancaire, l’envoi est simulé.</p>
-          <div className="mt-6 flex justify-end gap-3">
-            <Button variant="ghost" onClick={onClose}>
-              Annuler
-            </Button>
-            <Button variant="brand" icon={<Send size={16} />} onClick={run}>
-              Envoyer
-            </Button>
-          </div>
-        </>
-      ) : (
-        <>
-          <h2 className="text-[22px] font-bold tracking-[-0.02em]">{phase === 'done' ? 'Virements envoyés' : 'Envoi en cours…'}</h2>
-          <div className="mt-6 space-y-3">
-            {steps.map((s, i) => (
-              <div key={s} className={cn('flex items-center gap-3 text-[14.5px] transition-opacity', step >= i ? 'opacity-100' : 'opacity-35')}>
-                {step > i ? <CheckCircle2 size={18} className="text-brand" /> : step === i ? <Spinner className="text-brand" /> : <Circle size={18} className="text-faint" />}
-                {s}
+          <div className="mt-4 max-h-[220px] overflow-y-auto rounded-2xl border border-line">
+            {rows.map((r) => (
+              <div key={r.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{r.name}</span>
+                  <span className="block font-mono text-[11px] text-faint">{r.iban}</span>
+                </span>
+                <span className="num font-semibold">{eur(r.amount, true)}</span>
               </div>
             ))}
           </div>
-          {phase === 'done' && (
-            <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-6 flex items-center justify-between rounded-2xl bg-ok-bg px-5 py-4">
-              <span className="flex items-center gap-2 text-[14.5px] font-semibold text-ok">
-                <Check size={17} /> {sent.n} virements · {eur(sent.total)}
-              </span>
-              <Button size="sm" onClick={onClose}>
-                Fermer
-              </Button>
-            </motion.div>
-          )}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={copy}>
+              Copier la liste
+            </Button>
+            <Button variant="brand" icon={<Check size={16} />} onClick={() => (setN(rows.length), onDone(), setPhase('done'))}>
+              J’ai saisi ces virements dans ma banque
+            </Button>
+          </div>
+          <p className="mt-3 text-[12px] text-faint">Fichier SEPA à déposer en banque : évolution prévue, non disponible dans cette version.</p>
+        </>
+      ) : (
+        <>
+          <h2 className="text-[22px] font-bold tracking-[-0.02em]">Virements transmis à la banque</h2>
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-5 space-y-3 text-[14px] text-body">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 size={18} className="text-brand" /> {n} reversements au statut « Transmis à la banque »
+            </div>
+            <div className="flex items-center gap-2">
+              <Circle size={18} className="text-faint" /> Confirmation automatique quand les débits apparaîtront sur votre prochain relevé importé
+            </div>
+          </motion.div>
+          <div className="mt-6 flex justify-end">
+            <Button onClick={onClose}>Fermer</Button>
+          </div>
         </>
       )}
     </Dialog>

@@ -47,12 +47,13 @@ const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[]
   {
     plan: 'automate',
     short: '4 · Argent',
-    title: 'Encaissements et propriétaires',
+    title: 'Relevés, factures, comptabilité automatique',
     steps: [
-      { t: 'L’essentiel', d: 'Encaissé, reste dû, retards, échéances, dû aux propriétaires, honoraires.', to: '/argent' },
-      { t: 'Enregistrer un règlement', d: 'Un locataire en retard paie : « Enregistrer un règlement », la relance disparaît.', to: '/argent' },
-      { t: 'La situation d’un bien', d: 'Port Lumière 4B : paiement partiel, frais, montant dû au propriétaire.', to: '/biens/port-4B?tab=paiements' },
-      { t: 'Le relevé du propriétaire', d: 'Calculs détaillés et vérifiables.', to: '/argent?vue=calculs' },
+      { t: 'L’essentiel', d: 'Encaissé, reste dû, retards, échéances, honoraires. Un paiement reçu ? « Déclarer » : confirmé au prochain relevé.', to: '/argent' },
+      { t: 'Importer une facture', d: 'Comptabilité → Flux & opérations → « Importer une facture » : lue, associée au bien, comptabilisée.', to: '/argent?vue=compta' },
+      { t: 'Importer un relevé', d: 'Aperçu, doublons écartés, soldes contrôlés, paiements reconnus. Le règlement de la facture est rapproché.', to: '/argent?vue=compta' },
+      { t: 'Contrôles & révision', d: 'Seulement les exceptions : mouvements à identifier, pièces manquantes. Révision guidée du mois.', to: '/argent?vue=compta' },
+      { t: 'Reversements', d: 'Approuver, saisir dans sa banque, confirmation automatique par le relevé suivant. Aucun virement exécuté par LocMate.', to: '/argent?vue=reversements' },
     ],
   },
   {

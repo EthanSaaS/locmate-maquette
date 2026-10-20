@@ -15,7 +15,6 @@ export function Comptes() {
   const leases = useStore((s) => s.leases)
   const tenants = useStore((s) => s.tenants)
   const echeances = useStore((s) => s.echeances)
-  const expenses = useStore((s) => s.expenses)
   const [kind, setKind] = useState('proprietaires')
   const [open, setOpen] = useState<string | null>(null)
   const debtors = useMemo(
@@ -28,11 +27,12 @@ export function Comptes() {
     [tenants, echeances],
   )
   const deposits = leases.filter((l) => l.status === 'actif' || l.status === 'preavis')
+  const invoices = useStore((s) => s.invoices)
   const suppliers = useMemo(() => {
     const map = new Map<string, number>()
-    expenses.forEach((x) => map.set(x.supplier, (map.get(x.supplier) ?? 0) + x.amount))
-    return [...map.entries()].sort((a, b) => b[1] - a[1])
-  }, [expenses])
+    invoices.filter((i) => i.funds === 'mandant' && i.status !== 'payee').forEach((i) => map.set(i.supplier, (map.get(i.supplier) ?? 0) + i.ttc - i.paid))
+    return [...map.entries()].filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1])
+  }, [invoices])
   const totals = {
     proprietaires: m.statements.reduce((a, s) => a + (s.rev.status === 'vire' || s.rev.status === 'en_cours' ? 0 : s.st.net), 0),
     locataires: debtors.reduce((a, d) => a + d.bal, 0),
@@ -166,130 +166,6 @@ function Ledger({ ownerId }: { ownerId: string }) {
   )
 }
 
-// ── Rapprochement bancaire ────────────────────────────────────────
-export function Rapprochement() {
-  const b = useBalances()
-  const toast = useStore((s) => s.toast)
-  const [fees, setFees] = useState(false)
-  const [cheque, setCheque] = useState(false)
-  const bankFees = 24.6
-  const pendingCheque = 850
-  const bookBalance = r2(b.total - (fees ? bankFees : 0))
-  const bankBalance = r2(b.total - bankFees - (cheque ? 0 : pendingCheque) + (cheque ? 0 : 0))
-  const ecart = r2(bookBalance - bankBalance - (cheque ? 0 : pendingCheque) * -1 * 0)
-  const items = [
-    { k: 'fees', label: 'Frais bancaires d’octobre', sub: 'Présents sur le relevé, absents de la comptabilité', amount: -bankFees, done: fees, action: 'Comptabiliser', on: () => (setFees(true), toast({ title: 'Frais bancaires comptabilisés', description: '24,60 € · compte 627' })) },
-    { k: 'cheque', label: 'Chèque de M. Rossi, remis le 14 octobre', sub: 'En comptabilité, pas encore crédité par la banque', amount: pendingCheque, done: cheque, action: 'Marquer en attente', on: () => (setCheque(true), toast({ title: 'Chèque suivi en attente d’encaissement' })) },
-  ]
-  const remaining = items.filter((i) => !i.done)
-  return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-      <div className="card p-7">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[17px] font-bold">État de rapprochement · 15 octobre</h2>
-          {remaining.length ? <Status tone="warn">{remaining.length} écart{remaining.length > 1 ? 's' : ''} à traiter</Status> : <Status tone="ok">Rapproché</Status>}
-        </div>
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-mist p-4">
-            <div className="text-[12.5px] text-muted">Solde du relevé bancaire</div>
-            <div className="num mt-1 text-[22px] font-bold">{eur(r2(b.total - bankFees - pendingCheque), true)}</div>
-          </div>
-          <div className="rounded-2xl bg-mist p-4">
-            <div className="text-[12.5px] text-muted">Solde comptable</div>
-            <div className="num mt-1 text-[22px] font-bold">{eur(bookBalance, true)}</div>
-          </div>
-        </div>
-        <div className="mt-6 space-y-2.5">
-          {items.map((i) => (
-            <motion.div layout key={i.k} className={cn('flex flex-wrap items-center gap-4 rounded-[18px] border px-5 py-4', i.done ? 'border-ok/25 bg-ok-bg/50' : 'border-line')}>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[14.5px] font-semibold">{i.label}</span>
-                <span className="block text-[12.5px] text-muted">{i.sub}</span>
-              </span>
-              <span className="num text-[15px] font-bold">{i.amount > 0 ? '+' : '−'}{eur(Math.abs(i.amount), true)}</span>
-              {i.done ? <Check size={18} className="text-ok" strokeWidth={3} /> : <Button size="sm" onClick={i.on}>{i.action}</Button>}
-            </motion.div>
-          ))}
-        </div>
-        <div className={cn('mt-6 flex items-center gap-3 rounded-2xl px-5 py-4 text-[14.5px] font-semibold', remaining.length ? 'bg-warn-bg text-warn' : 'bg-ok-bg text-ok')}>
-          <Scale size={18} />
-          {remaining.length ? 'Écart expliqué par les éléments ci-dessus' : 'Soldes concordants · écart 0,00 €'}
-        </div>
-        {ecart && bankBalance && null}
-      </div>
-      <div className="space-y-5">
-        <div className="card p-6">
-          <div className="text-[13.5px] text-muted">Opérations rapprochées en octobre</div>
-          <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">128</div>
-          <div className="text-[13px] text-muted">dont 124 automatiquement (97 %)</div>
-        </div>
-        <div className="card p-6 text-[13px] leading-relaxed text-muted">Le relevé est importé (CAMT.053, MT940 ou CSV). Chaque ligne est associée à une écriture ; les écarts restants sont listés ici jusqu’à leur justification.</div>
-      </div>
-    </div>
-  )
-}
-
-// ── Factures fournisseurs ─────────────────────────────────────────
-export function Factures() {
-  const expenses = useStore((s) => s.expenses)
-  const lots = useStore((s) => s.lots)
-  const buildings = useStore((s) => s.buildings)
-  const toast = useStore((s) => s.toast)
-  const [paid, setPaid] = useState<string[]>(['x1'])
-  const [scan, setScan] = useState<'idle' | 'read' | 'done'>('idle')
-  const [extra, setExtra] = useState<{ id: string; label: string; supplier: string; amount: number; lotId: string; date: string }[]>([])
-  const list = [...extra, ...expenses]
-  const place = (id: string) => {
-    const l = lots.find((x) => x.id === id)
-    return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
-  }
-  const unpaid = list.filter((x) => !paid.includes(x.id))
-  const read = () => {
-    setScan('read')
-    setTimeout(() => {
-      setExtra([{ id: 'fx1', label: 'Remplacement thermostat', supplier: 'Électricité Démo', amount: 285, lotId: 'cap-2A', date: TODAY }])
-      setScan('done')
-      toast({ title: 'Facture lue et imputée', description: 'Électricité Démo · 285 € · Le Cap Fleuri 2A' })
-    }, 1600)
-  }
-  return (
-    <>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <button onClick={read} disabled={scan === 'read'} className="flex flex-1 items-center gap-3 rounded-[20px] border-2 border-dashed border-ice bg-white px-5 py-4 text-left hover:border-brand">
-          {scan === 'read' ? <Spinner className="text-brand" /> : <UploadCloud size={20} className="text-brand" />}
-          <span>
-            <span className="block text-[14.5px] font-semibold">{scan === 'read' ? 'Lecture de la facture…' : 'Importer une facture fournisseur'}</span>
-            <span className="block text-[12.5px] text-muted">PDF ou photo · fournisseur, montant et bien reconnus, à vérifier</span>
-          </span>
-        </button>
-        {unpaid.length > 0 && (
-          <Button variant="brand" size="lg" icon={<Send size={16} />} onClick={() => (setPaid(list.map((x) => x.id)), toast({ title: `${unpaid.length} factures ajoutées au virement`, description: `${eur(unpaid.reduce((a, x) => a + x.amount, 0))} · fichier SEPA généré · simulation` }))}>
-            Régler {unpaid.length} factures
-          </Button>
-        )}
-      </div>
-      <div className="card overflow-hidden">
-        <AnimatePresence initial={false}>
-          {list.map((x) => (
-            <motion.div layout key={x.id} initial={{ opacity: 0, backgroundColor: 'rgba(31,107,255,0.1)' }} animate={{ opacity: 1, backgroundColor: 'rgba(255,255,255,0)' }} className="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3.5 last:border-0">
-              <span className="flex h-9 w-8 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand">PDF</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14.5px] font-semibold">{x.label}</span>
-                <span className="block truncate text-[12.5px] text-muted">
-                  {x.supplier} · {place(x.lotId)} · {fmtDate(x.date)}
-                </span>
-              </span>
-              <span className="hidden text-[12.5px] text-muted md:block">Imputée au propriétaire</span>
-              <span className="num w-24 text-right text-[15px] font-bold">{eur(x.amount, true)}</span>
-              <Status tone={paid.includes(x.id) ? 'ok' : 'warn'}>{paid.includes(x.id) ? 'Réglée' : 'À régler'}</Status>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
-    </>
-  )
-}
-
 // ── Régularisation annuelle des charges ───────────────────────────
 export function Regularisation() {
   const lots = useStore((s) => s.lots)
@@ -366,7 +242,7 @@ export function Regularisation() {
   )
 }
 
-// ── Révision annuelle des loyers ──────────────────────────────────
+// ── Indexation annuelle des loyers (révision des loyers, distincte de la révision comptable) ──────────────────────────────────
 export function Revisions() {
   const leases = useStore((s) => s.leases)
   const lots = useStore((s) => s.lots)
@@ -428,55 +304,6 @@ export function Revisions() {
       </div>
       <p className="mt-4 text-[12.5px] text-faint">Seuls les baux du secteur libre avec clause de révision sont concernés. L’indice et la formule de révision sont paramétrés par bail et à valider.</p>
     </>
-  )
-}
-
-// ── Clôture du mois ───────────────────────────────────────────────
-export function Cloture() {
-  const m = useMetrics()
-  const closed = useStore((s) => s.closedPeriods.includes(PERIOD))
-  const close = useStore((s) => s.closePeriod)
-  const toast = useStore((s) => s.toast)
-  const steps = [
-    { label: 'Relevé bancaire importé et rapproché', ok: true },
-    { label: 'Factures fournisseurs saisies', ok: true },
-    { label: `Honoraires calculés · ${eur(m.commissions)}`, ok: true },
-    { label: `Reversements émis (${m.statements.filter((s) => s.rev.status === 'vire' || s.rev.status === 'en_cours').length}/${m.statements.length})`, ok: m.readyVirements === 0 },
-    { label: 'Relevés de gestion envoyés aux propriétaires', ok: m.readyVirements === 0 },
-  ]
-  const ready = steps.every((s) => s.ok)
-  return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-      <div className="card p-7">
-        <h2 className="text-[17px] font-bold">Clôture d’octobre 2026</h2>
-        <div className="mt-5 space-y-3">
-          {steps.map((s) => (
-            <div key={s.label} className="flex items-center gap-3 text-[14.5px]">
-              <span className={cn('flex h-6 w-6 items-center justify-center rounded-full', s.ok ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>{s.ok ? <Check size={13} strokeWidth={3} /> : <CircleAlert size={13} />}</span>
-              <span className={s.ok ? 'text-body' : 'font-semibold text-ink'}>{s.label}</span>
-            </div>
-          ))}
-        </div>
-        <div className="mt-7">
-          {closed ? (
-            <div className="flex items-center gap-2 rounded-2xl bg-ok-bg px-5 py-4 text-[14.5px] font-semibold text-ok">
-              <Lock size={17} /> Octobre est clôturé · les écritures sont verrouillées
-            </div>
-          ) : (
-            <Button variant="brand" size="lg" icon={<Lock size={16} />} disabled={!ready} onClick={() => (close(PERIOD), toast({ title: 'Octobre clôturé', description: 'Écritures verrouillées, export comptable prêt' }))}>
-              Clôturer le mois
-            </Button>
-          )}
-          {!ready && !closed && <p className="mt-3 text-[13px] text-warn">Émettez d’abord les reversements prêts (vue Reversements).</p>}
-        </div>
-      </div>
-      <div className="card p-6 text-[13px] leading-relaxed text-muted">
-        <div className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink">
-          <Sparkles size={15} className="text-brand" /> Pourquoi clôturer
-        </div>
-        Une période clôturée ne peut plus être modifiée : les soldes de vos propriétaires et de la garantie financière restent justifiables à tout moment, comme l’exige la tenue d’une comptabilité mandant.
-      </div>
-    </div>
   )
 }
 
