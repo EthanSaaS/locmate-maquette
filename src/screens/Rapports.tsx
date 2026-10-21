@@ -47,7 +47,7 @@ export default function Rapports() {
           ['Honoraires sur 12 mois', eur(yearFees), '+11,2 % sur un an'],
           ['Loyers gérés par mois', eur(m.called), `${lots.length} biens`],
           ['Impayés du mois', pct((m.unpaid / m.called) * 100), `${m.lateTenants.length} locataires en relance`],
-          ['Délai moyen de relocation', '23 jours', '−6 jours sur un an'],
+          ['Délai moyen de remise en location', '23 jours', '−6 jours sur un an'],
         ].map(([k, v, s]) => (
           <div key={k} className="card p-6">
             <div className="text-[13.5px] text-muted">{k}</div>
@@ -116,7 +116,7 @@ export default function Rapports() {
             <div key={mo} className="rounded-2xl bg-mist p-5">
               <div className="text-[13.5px] text-muted">{mo}</div>
               <div className="num mt-1 text-[24px] font-bold tracking-[-0.02em]">{eur(forecast[i])}</div>
-              <div className="text-[12.5px] text-muted">{['1 entrée, 1 sortie', '1 entrée, 1 sortie', '1 sortie · 1 relocation prévue'][i]}</div>
+              <div className="text-[12.5px] text-muted">{['1 entrée, 1 sortie', '1 entrée, 1 sortie', '1 sortie · 1 remise en location prévue'][i]}</div>
             </div>
           ))}
         </div>

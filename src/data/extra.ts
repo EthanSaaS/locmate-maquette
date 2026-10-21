@@ -1,46 +1,7 @@
 /**
- * Données fictives complémentaires : relocation, interventions, messagerie,
+ * Données fictives complémentaires : interventions, messagerie,
  * flux bancaire en direct et historique des honoraires de l'agence.
  */
-
-// ── Relocation ────────────────────────────────────────────────────
-export type CandidateStage = 'candidature' | 'visite' | 'dossier' | 'valide'
-export interface Candidate {
-  id: string
-  lotId: string
-  name: string
-  hue: number
-  profession: string
-  employer: string
-  income: number // revenus nets mensuels
-  guarantor: boolean
-  household: string
-  moveIn: string
-  stage: CandidateStage
-  docs: { label: string; ok: boolean }[]
-  source: string
-  received: string
-  visit?: string
-}
-
-const docs = (n: number) =>
-  [
-    'Pièce d’identité',
-    '3 derniers bulletins de salaire',
-    'Contrat de travail',
-    'Avis d’imposition ou équivalent',
-    'Justificatif de domicile actuel',
-  ].map((label, i) => ({ label, ok: i < n }))
-
-export const candidates: Candidate[] = [
-  { id: 'c1', lotId: 'cap-7B', name: 'Giulia Marchesi', hue: 330, profession: 'Directrice financière', employer: 'Groupe hôtelier (fictif)', income: 38500, guarantor: false, household: 'Seule', moveIn: '2026-11-01', stage: 'valide', docs: docs(5), source: 'Site de l’agence', received: '2026-09-22', visit: '2026-09-26' },
-  { id: 'c2', lotId: 'cap-7B', name: 'Thomas Weissmann', hue: 210, profession: 'Gérant de fonds', employer: 'Family office (fictif)', income: 52000, guarantor: false, household: 'Couple, 1 enfant', moveIn: '2026-12-01', stage: 'dossier', docs: docs(3), source: 'Recommandation', received: '2026-09-29', visit: '2026-10-08' },
-  { id: 'c3', lotId: 'cap-7B', name: 'Elena Rossetti', hue: 20, profession: 'Avocate', employer: 'Cabinet (fictif)', income: 24000, guarantor: true, household: 'Couple', moveIn: '2026-11-15', stage: 'visite', docs: docs(2), source: 'Portail immobilier', received: '2026-10-06', visit: '2026-10-17' },
-  { id: 'c4', lotId: 'cap-7B', name: 'Lars Holm', hue: 160, profession: 'Ingénieur', employer: 'Yachting (fictif)', income: 14500, guarantor: false, household: 'Seul', moveIn: '2026-11-01', stage: 'candidature', docs: docs(1), source: 'Portail immobilier', received: '2026-10-13' },
-  { id: 'c5', lotId: 'mirabel-2C', name: 'Sofia Bertolini', hue: 280, profession: 'Infirmière', employer: 'Centre hospitalier (fictif)', income: 4200, guarantor: false, household: 'Seule', moveIn: '2026-11-01', stage: 'dossier', docs: docs(4), source: 'Site de l’agence', received: '2026-10-02', visit: '2026-10-09' },
-  { id: 'c6', lotId: 'mirabel-2C', name: 'Marc Ferrero', hue: 40, profession: 'Commerçant', employer: 'Indépendant', income: 5100, guarantor: true, household: 'Couple', moveIn: '2026-12-01', stage: 'candidature', docs: docs(2), source: 'Bouche-à-oreille', received: '2026-10-12' },
-  { id: 'c7', lotId: 'port-6B', name: 'Hannah Clarke', hue: 190, profession: 'Chef de projet', employer: 'Éditeur logiciel (fictif)', income: 11800, guarantor: false, household: 'Seule', moveIn: '2027-01-15', stage: 'visite', docs: docs(3), source: 'Site de l’agence', received: '2026-10-10', visit: '2026-10-20' },
-]
 
 // ── Interventions ─────────────────────────────────────────────────
 export type TicketStage = 'nouveau' | 'qualifier' | 'pris' | 'devis' | 'validation' | 'programme' | 'en_cours' | 'resolu' | 'termine'

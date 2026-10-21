@@ -6,9 +6,7 @@ import MapHome from './screens/MapHome'
 import Argent from './screens/Argent'
 import Biens from './screens/Biens'
 import Bien from './screens/Bien'
-import Relocation from './screens/Relocation'
 import Interventions from './screens/Interventions'
-import Conformite from './screens/Conformite'
 import Messages from './screens/Messages'
 import Rapports from './screens/Rapports'
 import { Owner, Owners } from './screens/Owners'
@@ -104,9 +102,9 @@ export default function App() {
           <Route path="proprietaires" element={<Guard perm="argent"><Owners /></Guard>} />
           <Route path="proprietaires/:id" element={<Guard perm="argent"><Owner /></Guard>} />
           <Route path="comptabilite" element={<Navigate to="/argent?vue=compta" replace />} />
-          <Route path="relocation" element={<Relocation />} />
+          <Route path="relocation" element={<Navigate to="/" replace />} />
           <Route path="interventions" element={<Guard feature="incident_management"><Interventions /></Guard>} />
-          <Route path="conformite" element={<Conformite />} />
+          <Route path="conformite" element={<Navigate to="/" replace />} />
           <Route path="messages" element={<Guard feature="messaging"><Messages /></Guard>} />
           <Route path="parametres" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />

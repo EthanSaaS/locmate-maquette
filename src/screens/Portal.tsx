@@ -244,7 +244,7 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
           <News key={t.id} icon={<Wrench size={15} />} title={`Intervention · ${t.title}`} sub={TICKET_STAGE[t.stage].owner} />
         ))}
         {notices.map((l) => (
-          <News key={l.id} icon={<Home size={15} />} title="Départ annoncé" sub={`Fin de bail le ${fmtDate(l.end)} · relocation préparée par l’agence`} />
+          <News key={l.id} icon={<Home size={15} />} title="Départ annoncé" sub={`Fin de bail le ${fmtDate(l.end)} · remise en location préparée par l’agence`} />
         ))}
         {st.expenses > 0 && <News icon={<Wrench size={15} />} title="Intervention réalisée" sub={`${st.lines.flatMap((l) => l.expenses).map((x) => x.label)[0]} · ${eur(st.expenses)}`} />}
         <News icon={<FileText size={15} />} title="Compte-rendu du 3e trimestre" sub="Disponible dans vos documents" />

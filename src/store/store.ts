@@ -6,12 +6,10 @@ import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQues
 import { propose, demoStatement } from '../lib/reconcile'
 import { ownerStatement } from '../lib/finance'
 import { justify } from '../lib/justify'
-import type { Candidate, Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim } from '../data/extra'
+import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
 import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
-import * as legal from '../data/legal'
-import type { ItemState } from '../data/legal'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
 import { DEMO_MODE, check, planHas, type FeatureKey, type PlanId } from '../lib/access'
@@ -83,7 +81,6 @@ const freshBase = () => ({
   relances: structuredClone(seed.relances) as Relance[],
   reversements: structuredClone(seed.reversements) as Reversement[],
   automations: structuredClone(initialAutomations),
-  candidates: structuredClone(extra.candidates) as Candidate[],
   tickets: structuredClone(extra.tickets) as Ticket[],
   providers: structuredClone(extra.providers) as Provider[],
   artisanLinks: [] as ArtisanLink[],
@@ -111,12 +108,6 @@ const freshBase = () => ({
   relanceRules: structuredClone(th.relanceRules) as RelanceRule[],
   corrections: structuredClone(seed.corrections) as Correction[],
   openingBalances: structuredClone(seed.openingBalances) as OpeningBalance[],
-  compliance: { ...legal.seedStates(seed.leases, seed.lots), ...legal.DEMO_STATES } as Record<string, ItemState>,
-  ruleParams: {} as Record<string, number>,
-  legalLog: [
-    { id: 'lg0', date: '2026-05-04', actor: 'Camille Rinaldi', label: 'Régimes confirmés pour 113 lots après la reprise LOCKimmo', ref: 'Import' },
-    { id: 'lg1', date: '2026-09-28', actor: 'Camille Rinaldi', label: 'Déclaration de vacance tracée · La Mirabelle 2C', ref: 'mirabel-2C' },
-  ] as LegalLogEntry[],
 })
 
 const fresh = () => {
@@ -151,14 +142,6 @@ const fresh = () => {
   }
 }
 
-export interface LegalLogEntry {
-  id: string
-  date: string
-  actor: string
-  label: string
-  ref?: string
-  detail?: string
-}
 
 export interface StatementImport {
   date: string
@@ -350,7 +333,6 @@ interface State extends Data {
   addExpense: (e: Omit<Expense, 'id'>) => void
   liveStep: number
   receiveNext: () => BankTx | null
-  updateCandidate: (id: string, patch: Partial<Candidate>) => void
   updateTicket: (id: string, patch: Partial<Ticket>, log?: string) => void
   addTicket: (t: Ticket) => void
   /** Change l'étape d'un incident, journalise et prévient les bonnes personnes. */
@@ -425,10 +407,6 @@ interface State extends Data {
   toggleAutomation: (id: string) => void
   addEvent: (e: Omit<HistoryEvent, 'id'>) => void
   addDocument: (d: Omit<Doc, 'id'>) => void
-  confirmRegime: (lotId: string, regime: Regime, basis: string) => void
-  logLegal: (label: string, ref?: string, detail?: string) => void
-  setCompliance: (key: string, state: ItemState, label: string, ref?: string) => void
-  setRuleParam: (key: string, value: number, reason: string, label: string) => void
   addCorrection: (c: Omit<Correction, 'id' | 'date' | 'author'>) => void
   reverseCorrection: (id: string, reason: string) => void
   checkOpening: (id: string) => void
@@ -869,7 +847,6 @@ export const useStore = create<State>((set, get) => ({
     get().recordPayment(e.id, { amount, date: seed.TODAY, mode: 'Virement' })
     return tx
   },
-  updateCandidate: (id, patch) => set((s) => ({ candidates: s.candidates.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
   updateTicket: (id, patch, log) =>
     set((s) => ({ tickets: s.tickets.map((t) => (t.id === id ? { ...t, ...patch, log: log ? [...t.log, { date: seed.TODAY, label: log }] : t.log } : t)) })),
   addTicket: (t) => {
@@ -1266,25 +1243,6 @@ export const useStore = create<State>((set, get) => ({
   addEvent: (e) => set((s) => ({ events: [...s.events, { ...e, id: `ev${++uid}` }] })),
   addDocument: (d) => set((s) => ({ documents: [{ ...d, id: `d${++uid}` }, ...s.documents] })),
 
-  confirmRegime: (lotId, regime, basis) => {
-    const lot = get().lots.find((l) => l.id === lotId)!
-    const before = lot.regime
-    set((s) => ({
-      lots: s.lots.map((l) => (l.id === lotId ? { ...l, regime, regimeCheck: { status: 'confirme', basis, by: 'Camille Rinaldi', at: seed.TODAY } } : l)),
-      leases: s.leases.map((l) => (l.lotId === lotId && (l.status === 'brouillon' || l.status === 'signature') ? { ...l, regime } : l)),
-    }))
-    const label = before && before !== regime ? `Régime modifié : ${before} → ${regime}` : `Régime confirmé : ${regime}`
-    get().logLegal(label, lotId, basis)
-    get().addEvent({ date: seed.TODAY, lotId, kind: 'systeme', label, actor: 'Camille Rinaldi' })
-  },
-  setCompliance: (key, state, label, ref) => {
-    set((s) => ({ compliance: { ...s.compliance, [key]: state } }))
-    get().logLegal(label, ref, state.proof)
-  },
-  setRuleParam: (key, value, reason, label) => {
-    set((s) => ({ ruleParams: { ...s.ruleParams, [key]: value } }))
-    get().logLegal(label, key, reason)
-  },
   addCorrection: (c) => {
     const full: Correction = { ...c, id: `c${++uid}`, date: seed.TODAY, author: 'Camille Rinaldi' }
     set((s) => ({ corrections: [...s.corrections, full] }))
@@ -1295,7 +1253,6 @@ export const useStore = create<State>((set, get) => ({
     get().addCorrection({ period: c.period, ownerId: c.ownerId, lotId: c.lotId, label: `Annulation de « ${c.label} »`, amount: -c.amount, reason, kind: 'annulation', reversesId: id })
   },
   checkOpening: (id) => set((s) => ({ openingBalances: s.openingBalances.map((o) => (o.id === id ? { ...o, checked: true } : o)) })),
-  logLegal: (label, ref, detail) => set((s) => ({ legalLog: [{ id: `lg${++uid}`, date: seed.TODAY, actor: 'Camille Rinaldi', label, ref, detail }, ...s.legalLog] })),
 
   resetDemo: () => set({ ...fresh(), done: [], liveStep: 0, onboarded: true }),
 }))

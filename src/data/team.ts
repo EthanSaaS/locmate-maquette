@@ -14,7 +14,7 @@ export const ROLES: Record<Role, { label: string; short: string; description: st
   gestionnaire: {
     label: 'Gestionnaire',
     short: 'Gestionnaire',
-    description: 'Biens, baux, interventions, relocation et échanges. N’a pas accès à l’onglet Argent.',
+    description: 'Biens, baux, interventions et échanges. N’a pas accès à l’onglet Argent.',
     perms: { argent: false, gestion: true, messages: true, equipe: false },
   },
   comptable: {

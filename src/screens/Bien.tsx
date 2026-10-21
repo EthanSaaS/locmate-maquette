@@ -11,7 +11,6 @@ import { useStore, useCan } from '../store/store'
 import { Avatar, Bar, Button, Pills, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
 import { LeaseReviewSheet } from './sheets'
-import { ComplianceList, RegimeCard, ToValidate, useChecklist } from '../ui/Legal'
 import { VatPanel } from '../ui/Vat'
 import { TaskDialog } from './Pilotage'
 import { AddDocumentDialog, DocumentsTab, ExchangesTab, HistoryTab, IncidentsTab, NewIncidentDialog, PaymentsTab } from '../ui/LotTabs'
@@ -53,7 +52,6 @@ export default function Bien() {
   const docCount = useStore((s) => s.documents.filter((d) => d.lotId === id).length)
   const ticketCount = useStore((s) => s.tickets.filter((t) => t.lotId === id && t.stage !== 'termine').length)
   const counts = { docs: docCount, tickets: ticketCount }
-  const compliance = useChecklist(lot, lease)
 
   if (!lot || !b || !owner) return <Page>Bien introuvable.</Page>
   const st = lotStatement(input, lot, PERIOD)
@@ -242,17 +240,7 @@ export default function Bien() {
             </div>
           </section>
 
-          <RegimeCard lot={lot} />
           <VatPanel lot={lot} />
-          {(compliance.length > 0 || (lot.regime ?? b.regime) !== 'libre') && (
-            <section className="card p-7">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-[17px] font-bold">Formalités</h2>
-                <ToValidate />
-              </div>
-              <ComplianceList items={compliance} refLabel={`${b.name} · ${lot.number}`} />
-            </section>
-          )}
 
           {evs.length > 0 && (
             <section className="card p-7">

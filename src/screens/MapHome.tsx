@@ -19,8 +19,6 @@ import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
 import { RelanceSheet } from './sheets'
 import { copyText, relanceText } from './Messages'
-import { useLegalOverview } from './Conformite'
-import { useChecklist } from '../ui/Legal'
 import { TICKET_STAGE } from '../data/extra'
 import { stageOf, type Prospect } from '../data/growth'
 
@@ -51,7 +49,6 @@ export default function MapHome() {
   const leases = useStore((s) => s.leases)
   const tickets = useTickets()
   const canIncidents = useCan('incident_management')
-  const candidates = useStore((s) => s.candidates)
   const tenants = useStore((s) => s.tenants)
   const feed = useStore((s) => s.bankFeed)
   const relances = useStore((s) => s.relances)
@@ -60,7 +57,6 @@ export default function MapHome() {
   const me = useMe()
   const [importing, setImporting] = useState(false)
   const relancedToday = (tenantId: string) => relances.some((r) => r.tenantId === tenantId && r.date === TODAY)
-  const legal = useLegalOverview()
   const [layer, setLayer] = useState<LayerKey>('occupation')
   const canGrowth = useCan('growth_crm')
   const prospects = useStore((s) => s.prospects)
@@ -96,11 +92,8 @@ export default function MapHome() {
     }
     if (layer === 'relocation') {
       if (l.status !== 'vacant' && l.status !== 'preavis') return { tone: 'faint', hint: 'Loué' }
-      const n = candidates.filter((c) => c.lotId === l.id).length
-      return { tone: 'brand', hint: `${n} candidat${n > 1 ? 's' : ''}` }
+      return { tone: 'brand', hint: l.status === 'preavis' ? 'Préavis en cours' : 'Vacant' }
     }
-    const lg = legal.open.find((o) => o.lot.id === l.id && (o.item.status === 'retard' || (o.item.due && daysBetween(TODAY, o.item.due) <= 60)))
-    if (lg) return { tone: lg.item.status === 'retard' ? 'crit' : 'warn', hint: `${lg.item.label} · ${fmtDate(lg.item.due!)}` }
     const lease = leases.find((x) => x.id === l.leaseId)
     if (!lease) return { tone: 'faint', hint: '—' }
     if (lease.status === 'preavis') return { tone: 'warn', hint: `Départ le ${fmtDate(lease.end)}` }
@@ -172,15 +165,10 @@ export default function MapHome() {
       .sort((a, b) => dueOf(b) - dueOf(a))
       .slice(0, 2)
       .forEach((e) => out.push({ id: 'p' + e.id, lotId: e.lotId, layer: 'loyers', tone: 'warn', icon: <Wallet size={15} />, title: `Paiement partiel · reste ${eur(dueOf(e))}` }))
-    candidates.filter((c) => c.stage === 'valide').forEach((c) => out.push({ id: c.id, lotId: c.lotId, layer: 'relocation', tone: 'brand', icon: <UserPlus size={15} />, title: `Dossier complet : ${c.name}` }))
     leases.filter((l) => l.status === 'brouillon').slice(0, 1).forEach((l) => out.push({ id: l.id, lotId: l.lotId, layer: 'echeances', tone: 'warn', icon: <FileSignature size={15} />, title: 'Bail préparé à valider' }))
     m.ending.slice(0, 1).forEach((l) => out.push({ id: 'e' + l.id, lotId: l.lotId, layer: 'echeances', tone: 'brand', icon: <CalendarClock size={15} />, title: `Fin de bail ${relDays(l.end)}` }))
-    legal.open
-      .filter((o) => o.item.due && daysBetween(TODAY, o.item.due) <= 30)
-      .slice(0, 2)
-      .forEach((o) => out.splice(o.item.status === 'retard' ? 1 : out.length, 0, { id: o.item.key, lotId: o.lot.id, layer: 'echeances', tone: o.item.status === 'retard' ? 'crit' : 'warn', icon: <Scale size={15} />, title: `${o.item.label} · ${o.item.status === 'retard' ? 'délai dépassé' : relDays(o.item.due!)}` }))
     return out
-  }, [tickets, tenants, echeances, candidates, leases, m.ending, legal, relances])
+  }, [tickets, tenants, echeances, leases, m.ending, relances])
 
   const focus = (lotId: string, l: LayerKey) => {
     const lot = lots.find((x) => x.id === lotId)!
@@ -260,8 +248,8 @@ export default function MapHome() {
                   {(
                     [
                       ...(canIncidents ? [[tickets.filter((t) => t.stage !== 'termine').length, 'interventions'] as const] : [[m.ending.length, 'fins de bail'] as const]),
-                      [candidates.filter((c) => c.stage === 'valide').length, 'dossiers prêts'],
-                      [legal.open.filter((o) => o.item.status === 'retard' || (o.item.due && daysBetween(TODAY, o.item.due) <= 30)).length, 'formalités'],
+                      [lots.filter((l) => l.status === 'vacant' || l.status === 'preavis').length, 'à louer'],
+                      [leases.filter((l) => l.status === 'brouillon' || l.status === 'signature').length, 'baux en cours'],
                     ] as const
                   ).map(([n, l]) => (
                     <div key={l} className="rounded-xl bg-white/10 px-3 py-2.5">
@@ -466,8 +454,6 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
   const owner = useStore((s) => s.owners.find((o) => o.id === lot.ownerId))
   const lease = useStore((s) => s.leases.find((l) => l.id === lot.leaseId))
   const ticket = useTickets().find((t) => t.lotId === lot.id && t.stage !== 'termine')
-  const allCands = useStore((s) => s.candidates)
-  const cands = allCands.filter((c) => c.lotId === lot.id)
   const echeances = useStore((s) => s.echeances)
   const openTenant = useStore((s) => s.openTenant)
   const input = useStatementInput()
@@ -478,7 +464,6 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
   const s = e ? statusOf(e) : null
   const owed = tenant ? echeances.filter((x) => x.tenantId === tenant.id && x.due <= TODAY).reduce((a, x) => a + dueOf(x), 0) : 0
   const free = lot.status === 'vacant' || lot.status === 'travaux' || lot.status === 'preparation'
-  const legalOpen = useChecklist(lot, lease).filter((i) => i.status === 'retard' || i.status === 'auto_ko' || (i.status === 'a_faire' && i.due && daysBetween(TODAY, i.due) <= 60))
 
   return (
     <>
@@ -505,12 +490,8 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
         {owed > 0 && tenant && <RelanceCard tenant={tenant} owed={owed} onThread={() => setRelance(tenant.id)} />}
         {ticket && <Act tone={ticket.urgency === 'urgent' ? 'crit' : 'warn'} title={ticket.title} sub={TICKET_STAGE[ticket.stage].agency} cta="Ouvrir" onClick={() => nav(`/interventions?id=${ticket.id}`)} />}
         {lot.status === 'preparation' && <Act tone="warn" title="Créé depuis une visite" sub="En préparation · proposition et bail sans ressaisie" cta="Préparer" onClick={() => nav(`/biens/${lot.id}`)} />}
-        {free && lot.status !== 'preparation' && <Act tone="brand" title="Prêt à être loué" sub={cands.length ? `${cands.length} candidat${cands.length > 1 ? 's' : ''}, dont ${cands.filter((c) => c.stage === 'valide').length} dossier complet` : 'Aucun candidat pour l’instant'} cta={cands.some((c) => c.stage === 'valide') ? 'Créer le bail' : 'Candidats'} onClick={() => nav(cands.some((c) => c.stage === 'valide') ? `/bail?lot=${lot.id}` : '/relocation')} />}
+        {free && lot.status !== 'preparation' && <Act tone="brand" title="Prêt à être loué" sub="Fiche du bien, documents et bail" cta="Ouvrir" onClick={() => nav(`/biens/${lot.id}`)} />}
         {lease?.status === 'brouillon' && <Act tone="warn" title="Bail préparé à valider" sub={`Entrée le ${fmtDate(lease.start)}`} cta="Relire" onClick={() => nav(`/biens/${lot.id}`)} />}
-        {legalOpen.slice(0, 2).map((o) => (
-          <Act key={o.key} tone={o.status === 'retard' ? 'crit' : 'warn'} title={o.label} sub={o.due ? `${o.status === 'retard' ? 'Délai dépassé' : 'Échéance'} le ${fmtDate(o.due)} · ${o.rule.sources[0].article}` : o.auto?.detail ?? ''} cta="Tracer" onClick={() => nav(`/biens/${lot.id}`)} />
-        ))}
-        {lot.regimeCheck?.status === 'suggere' && <Act tone="warn" title="Régime à confirmer" sub={`Suggestion : ${regimeMeta[lot.regime ?? building.regime].short} · immeuble de ${building.built}`} cta="Vérifier" onClick={() => nav(`/biens/${lot.id}`)} />}
 
         {tenant && (
           <button onClick={() => openTenant(tenant.id)} className="flex w-full items-center gap-3 rounded-2xl bg-white/85 p-4 text-left hover:bg-white">

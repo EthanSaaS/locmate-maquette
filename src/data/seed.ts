@@ -353,7 +353,7 @@ export const mandates: Mandate[] = owners.map((o, i) => {
   if (i % 5 === 2) fees.push({ label: 'Garantie loyers impayés (option)', amount: 2.5, unit: 'pct' })
   const exceptions: string[] = []
   if (i === 4) exceptions.push('Commission plafonnée à 450 € par lot et par mois')
-  if (i === 1) exceptions.push('Lot 7B — Cap Fleuri : honoraires de gestion offerts 3 mois après relocation (accord commercial)')
+  if (i === 1) exceptions.push('Lot 7B — Cap Fleuri : honoraires de gestion offerts 3 mois après remise en location (accord commercial)')
   if (i === 11) exceptions.push('Reversement trimestriel à la demande du mandant')
   return {
     id: `m${i + 1}`,
@@ -542,7 +542,7 @@ for (const lease of leases) {
   e.payments = [{ date: '2026-10-02', amount: 3680, mode: 'Virement' }]
 }
 
-// Bail récent en loi n° 1.235 : formalités administratives en cours (démo conformité)
+// Bail récent en loi n° 1.235
 export const recentProtected = (() => {
   const l = leases.find((x) => x.lotId.startsWith('millo-') && x.regime === 'protege' && x.status === 'actif')!
   l.start = '2026-10-01'
@@ -712,7 +712,7 @@ export const events: HistoryEvent[] = []
   add({ date: '2026-10-06', lotId: 'mirabel-3B', tenantId: bell.id, kind: 'systeme', label: 'Second retard détecté — échéance d’octobre', actor: 'Moteur LocMate' })
   add({ date: '2026-09-15', lotId: 'cap-7B', tenantId: formerTenant.id, kind: 'bail', label: 'Fin de bail — départ de M. Oliver Whitfield', actor: 'Hugo Fabre' })
   add({ date: '2026-09-15', lotId: 'cap-7B', kind: 'document', label: 'État des lieux de sortie signé', actor: 'Hugo Fabre' })
-  add({ date: '2026-09-28', lotId: 'cap-7B', kind: 'note', label: 'Photos et annonce de relocation préparées', actor: 'Camille Rinaldi' })
+  add({ date: '2026-09-28', lotId: 'cap-7B', kind: 'note', label: 'Photos et annonce de remise en location préparées', actor: 'Camille Rinaldi' })
 }
 
 export const relances: Relance[] = [

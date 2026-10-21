@@ -20,7 +20,6 @@ import { stageOf, potentialFees } from '../data/growth'
 import { Avatar, Button, Spinner, Status, Symbol, Wordmark, cn, type Tone } from '../ui/kit'
 import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
-import { useLegalOverview } from './Conformite'
 import { relanceText } from './Messages'
 import { TICKET_STAGE } from '../data/extra'
 
@@ -195,11 +194,9 @@ function useAlerts() {
   const threads = useStore((s) => s.threads)
   const tenants = useStore((s) => s.tenants)
   const owners = useStore((s) => s.owners)
-  const legal = useLegalOverview()
   return useMemo(() => {
     const out: { id: string; tone: Tone; icon: ReactNode; title: string; lotId?: string; personId?: string }[] = []
     tickets.filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau').forEach((t) => out.push({ id: t.id, tone: 'crit', icon: <Wrench size={15} />, title: t.title, lotId: t.lotId }))
-    legal.late.slice(0, 1).forEach((o) => out.push({ id: o.item.key, tone: 'crit', icon: <Scale size={15} />, title: `${o.item.label} · délai dépassé`, lotId: o.lot.id }))
     echeances
       .filter((e) => e.period === PERIOD && (statusOf(e) === 'partiel' || statusOf(e) === 'retard') && !relances.some((r) => r.tenantId === e.tenantId && r.date === TODAY))
       .sort((a, b) => dueOf(b) - dueOf(a))
@@ -214,7 +211,7 @@ function useAlerts() {
         out.push({ id: t.id, tone: 'brand', icon: <MessageCircle size={15} />, title: `Message de ${p ? `${p.firstName} ${p.lastName}` : o?.name}`, personId: t.personId })
       })
     return out
-  }, [tickets, echeances, relances, threads, legal])
+  }, [tickets, echeances, relances, threads])
 }
 
 function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) => void }) {

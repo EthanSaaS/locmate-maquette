@@ -24,7 +24,6 @@ const ROUTES = {
   bail: '/bail?lot=cap-7B',
   contrat: '/biens/millo-4A',
   moteur: '/argent?vue=calculs',
-  conf: '/conformite',
 }
 
 // ── Temps du film ─────────────────────────────────────────────────
@@ -106,7 +105,6 @@ at(40.2, () => clickEl(find('contrat', 'Imprimer le contrat', 'button'), 'imprim
 at(44.2, () => clickEl(find('bail', 'Déposer la pièce', 'button'), 'scan'))
 at(44.2, (t) => cue(t + 0.8, 'scan', 'Lecture de la pièce d’identité'))
 spot('moteur', { a: 49.3, b: 50.4, get: () => rect(find('moteur', 'Calcul déterministe', 'span, div'), 6), r: 99 })
-tap('conf', 51.15, 'Déclaration de location et copie', { sel: 'button', dur: 0.55, label: 'Ouvrir une formalité' })
 
 // Défilements doux dans les plans du montage
 const tweens: { a: number; b: number; run: (p: number) => void }[] = []
@@ -151,14 +149,13 @@ const mainCam = (t: number): Cam =>
 const SHOTS: { k: string; a: number; b: number }[] = [
   { k: 'bail', a: 45.0, b: 47.6 },
   { k: 'contrat', a: 47.4, b: 49.2 },
-  { k: 'moteur', a: 49.0, b: 50.7 },
-  { k: 'conf', a: 50.5, b: 52.3 },
+  { k: 'moteur', a: 49.0, b: 52.3 },
 ]
 const shotCam = (k: string) => (t: number): Cam => {
   const s = SHOTS.find((x) => x.k === k)!
   const enter = prog(t, s.a, s.a + 0.5, easeSoft)
   const exit = prog(t, s.b - 0.45, s.b, easeIn)
-  const last = k === 'conf'
+  const last = k === 'moteur'
   return {
     ...BASE,
     s: lerp(0.86, 0.93, prog(t, s.a, s.b, (x) => x)),

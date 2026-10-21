@@ -405,7 +405,7 @@ export default function BailFlow() {
                       'Identités vérifiées',
                       ...(missing.length ? [] : ['Tous les champs obligatoires sont renseignés']),
                       regime === 'libre' ? `Régime : secteur libre` : `Éligibilité tracée : ${cat}`,
-                      ...(regime === 'protege' ? ['Formalité créée : déclaration à la Direction de l’Habitat sous 8 jours (AM n° 2000-609, art. 3)'] : []),
+                      ...(regime === 'protege' ? ['Rappel : déclaration à la Direction de l’Habitat sous 8 jours (AM n° 2000-609, art. 3, à valider), à effectuer par l’agence'] : []),
                       ...(regime === 'loi887' ? ['Clause de résiliation annuelle par le locataire ajoutée (loi n° 887, art. 3)'] : []),
                       'Pièce d’identité valide à la date d’entrée',
                     ].map((c) => (
