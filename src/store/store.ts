@@ -2,11 +2,11 @@ import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
 import * as acc_ from '../data/accounting'
-import { seedAccounting, fingerprint, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice } from '../data/accounting'
+import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
 import { ownerStatement } from '../lib/finance'
 import { justify } from '../lib/justify'
-import type { Candidate, Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote } from '../data/extra'
+import type { Candidate, Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
 import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
@@ -145,6 +145,8 @@ const fresh = () => {
     reviewValidations: [] as ReviewValidation[],
     closures: [] as Closure[],
     feeTransfers: [] as FeeTransfer[],
+    accountants: [{ token: 'cab-demo-7f3k', cabinet: 'Cabinet Comptable Démo Monaco', name: 'Sophie Marchetti', email: 'contact@cabinet-demo.mc', software: 'acd', createdAt: '2026-09-01', createdBy: 'Camille Rinaldi', status: 'actif', lastAccess: '2026-10-05', downloads: [{ date: '2026-10-05', label: 'Pack septembre 2026 (ACD)' }] }] as AccountantAccess[],
+    accountantQuestions: [{ id: 'aq1', text: 'Pouvez-vous me transmettre la facture du diagnostic humidité (Expertise Bâtiment Démo) ? Elle n’apparaît pas dans les pièces.', ref: 'Expertise Bâtiment Démo', date: '2026-10-06', by: 'Sophie Marchetti', status: 'ouverte' }] as AccountantQuestion[],
     vatReturns: [] as VatReturn[],
   }
 }
@@ -329,6 +331,13 @@ interface State extends Data {
   /** Barème de l'agence (honoraires de location, forfaits, travaux, commissions) : une seule source pour revenus et TVA. */
   agencyScale: { locationRate: number; tenantShare: number; forfait: number; worksRate: number; worksThreshold: number; negotiatorRate: number; technicalRate: number }
   setAgencyScale: (patch: Partial<State['agencyScale']>) => void
+  accountants: AccountantAccess[]
+  accountantQuestions: AccountantQuestion[]
+  inviteAccountant: (a: { cabinet: string; name: string; email: string; software: string }) => string
+  revokeAccountant: (token: string) => void
+  accountantSeen: (token: string, download?: string) => void
+  askAgency: (q: { text: string; ref?: string; by: string }) => void
+  answerAccountant: (id: string, answer: string) => void
   feeTransfers: FeeTransfer[]
   /** L'agence a saisi dans sa banque le virement de ses honoraires (compte mandant → compte agence). */
   transmitFees: (period: string, amount: number) => void
@@ -355,6 +364,10 @@ interface State extends Data {
   setTenantSlots: (ticketId: string, slots: { date: string; part: DayPart }[]) => void
   /** Envoie l'incident à un artisan : lien sécurisé, message, étape « devis », locataire prévenu. */
   sendToArtisan: (ticketId: string, providerId: string, share: ArtisanLink['share'], message?: string) => string
+  /** Déclare l'incident à l'assurance : dossier sinistre et lien sécurisé pour l'assureur. */
+  declareInsurance: (ticketId: string, insurerId: string, holder: InsuranceClaim['holder'], policy?: string) => string
+  /** Mise à jour du dossier sinistre (par l'agence ou par l'assureur depuis son portail). */
+  updateClaim: (ticketId: string, patch: Partial<InsuranceClaim>, log: string, by: 'agence' | 'assurance') => void
   /** L'agence fixe elle-même le rendez-vous, parmi les disponibilités du locataire. */
   bookSlot: (ticketId: string, providerId: string, date: string, time: string, instructions?: string) => void
   artisanSlot: (token: string, p: { date: string; time: string; note?: string }) => void
@@ -795,6 +808,22 @@ export const useStore = create<State>((set, get) => ({
     const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
     set((s) => ({ reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'en_cours', transmittedAt: seed.TODAY, amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net } : r)) }))
   },
+  inviteAccountant: (a) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    const token = `cab-${Math.random().toString(36).slice(2, 8)}`
+    set((s) => ({ accountants: [{ ...a, token, createdAt: seed.TODAY, createdBy: by, status: 'actif', downloads: [] }, ...s.accountants] }))
+    return token
+  },
+  revokeAccountant: (token) => set((s) => ({ accountants: s.accountants.map((a) => (a.token === token ? { ...a, status: 'revoque' } : a)) })),
+  accountantSeen: (token, download) => set((s) => ({ accountants: s.accountants.map((a) => (a.token === token ? { ...a, lastAccess: seed.TODAY, downloads: download ? [{ date: seed.TODAY, label: download }, ...a.downloads] : a.downloads } : a)) })),
+  askAgency: (q) => {
+    set((s) => ({ accountantQuestions: [{ id: `aq${++uid}`, ...q, date: seed.TODAY, status: 'ouverte' }, ...s.accountantQuestions] }))
+    get().notify({ role: 'agence', title: 'Question du cabinet comptable', body: q.text.slice(0, 90), link: '/argent?vue=compta&espace=controles', tab: 'argent' })
+  },
+  answerAccountant: (id, answer) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ accountantQuestions: s.accountantQuestions.map((q) => (q.id === id ? { ...q, status: 'repondue', answer, answeredBy: by } : q)) }))
+  },
   agencyScale: { locationRate: 10, tenantShare: 50, forfait: 450, worksRate: 3, worksThreshold: 1500, negotiatorRate: 30, technicalRate: 10 },
   setAgencyScale: (patch) => set((s) => ({ agencyScale: { ...s.agencyScale, ...patch } })),
   transmitFees: (period, amount) => {
@@ -939,6 +968,25 @@ export const useStore = create<State>((set, get) => ({
     const lot = st.lots.find((l) => l.id === t.lotId)
     if (lot?.tenantId) get().notify({ role: 'locataire', to: lot.tenantId, title: 'Un artisan a été contacté', body: `${pv?.company} va vous proposer un rendez-vous parmi vos disponibilités.`, tab: 'demandes', ticketId })
     return token
+  },
+  declareInsurance: (ticketId, insurerId, holder, policy) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)!
+    const ins = extra.insurers.find((i) => i.id === insurerId)
+    const token = `sin-${ticketId}-${Math.random().toString(36).slice(2, 7)}`
+    const docs: InsuranceClaim['docs'] = [{ name: `declaration_sinistre_${ticketId}.pdf`, kind: 'constat', date: seed.TODAY, from: 'agence' }, ...Array.from({ length: t.photos ?? 0 }, (_, i) => ({ name: `photo_${i + 1}.jpg`, kind: 'photo' as const, date: t.reported, from: 'agence' as const })), ...(t.quotes ?? []).filter((q) => q.status !== 'refuse').map((q) => ({ name: q.file ?? `devis_${q.supplier}.pdf`, kind: 'devis' as const, date: q.date ?? seed.TODAY, from: 'agence' as const }))]
+    st.updateTicket(ticketId, { insurance: { token, insurerId, holder, policy, status: 'declare', createdAt: seed.TODAY, docs } }, `Sinistre déclaré à ${ins?.name} (assurance ${holder === 'locataire' ? 'du locataire' : holder === 'proprietaire' ? 'du propriétaire' : 'de l’immeuble'}) · lien sécurisé envoyé (simulé)`)
+    get().postIncidentMessage(ticketId, 'agence', 'assurance', `Bonjour, nous vous déclarons ce sinistre pour le compte de notre ${holder === 'locataire' ? 'locataire' : 'mandant'}. Vous trouverez le descriptif, les photos et les devis dans ce dossier.`)
+    const lot = st.lots.find((l) => l.id === t.lotId)
+    if (holder === 'locataire' && lot?.tenantId) get().notify({ role: 'locataire', to: lot.tenantId, title: 'Votre assurance a été prévenue', body: `${ins?.name} a reçu le dossier « ${t.title} ».`, tab: 'demandes', ticketId })
+    return token
+  },
+  updateClaim: (ticketId, patch, log, by) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    if (!t?.insurance) return
+    st.updateTicket(ticketId, { insurance: { ...t.insurance, ...patch } }, log)
+    if (by === 'assurance') st.notify({ role: 'agence', title: 'Mise à jour de l’assurance', body: `${t.title} · ${log}`, link: `/interventions?id=${ticketId}`, tab: 'accueil', ticketId })
   },
   bookSlot: (ticketId, providerId, date, time, instructions) => {
     const st = get()

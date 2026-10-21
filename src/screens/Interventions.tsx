@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { AlertTriangle, ArrowRight, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardCopy, Clock, ExternalLink, FileText, Image, KeyRound, Paperclip, Phone, Plus, Printer, Send, Smartphone, Sparkles, User, Wrench, X } from 'lucide-react'
+import { ShieldCheck, AlertTriangle, ArrowRight, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardCopy, Clock, ExternalLink, FileText, Image, KeyRound, Paperclip, Phone, Plus, Printer, Send, Smartphone, Sparkles, User, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { STAGE_ORDER, TICKET_STAGE, type Quote, type Ticket, type TicketStage } from '../data/extra'
+import { CLAIM_STATUS, STAGE_ORDER, TICKET_STAGE, insurers, type InsuranceClaim, type Quote, type Ticket, type TicketStage } from '../data/extra'
 import { AGENCY, TODAY, addDays, daysBetween } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, interventionHtml, interventionText, suggestions } from '../lib/incidents'
@@ -272,12 +272,19 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
                 {panel === 'compare' && <ComparePanel t={t} onAccept={() => run('accept')} />}
                 {panel === 'done' && <DonePanel t={t} onDone={() => setPanel(null)} />}
                 {panel === 'close' && <ClosePanel t={t} onDone={() => (setPanel(null), onClose())} />}
+                {panel === 'insure' && <InsurePanel t={t} onDone={() => setPanel(null)} />}
               </div>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
+      {t.insurance && <ClaimCard t={t} onOpen={() => nav(`/assurance/${t.insurance!.token}`)} />}
+      {!t.insurance && t.stage !== 'termine' && phaseOf(t) >= 1 && phaseOf(t) < 3 && (
+        <button onClick={() => setPanel('insure')} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-line-strong px-4 py-3 text-left text-[13px] text-muted hover:border-[#7c3aed]">
+          <ShieldCheck size={16} className="text-[#7c3aed]" /> Sinistre couvert par une assurance (dégât des eaux, bris…) ? <span className="font-semibold text-[#7c3aed]">Déclarer à l’assurance</span>
+        </button>
+      )}
       {sugg.length > 0 && phaseOf(t) < 2 && (
         <div className="flex items-start gap-3 rounded-2xl border border-line bg-white p-3.5">
           <Sparkles size={16} className="mt-0.5 shrink-0 text-brand" />
@@ -306,10 +313,10 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
       {/* Échanges */}
       <div>
         <div className="mb-3 text-[14px] font-bold">Échanges</div>
-        <Thread t={t} viewer="agence" names={{ locataire: tenant ? tenant.firstName : undefined, artisan: pv?.company, agence: AGENCY.name }} />
+        <Thread t={t} viewer="agence" names={{ locataire: tenant ? tenant.firstName : undefined, artisan: pv?.company, agence: AGENCY.name, assurance: insurers.find((i) => i.id === t.insurance?.insurerId)?.name }} />
         {t.stage !== 'termine' && (
           <div className="mt-3">
-            <Composer t={t} from="agence" targets={link ? ['locataire', 'artisan', 'tous'] : ['locataire']} />
+            <Composer t={t} from="agence" targets={[...(['locataire'] as const), ...(link ? (['artisan', 'tous'] as const) : []), ...(t.insurance ? (['assurance'] as const) : [])]} />
             <div className="mt-1.5 px-1 text-[11.5px] text-faint">Le locataire ne voit jamais vos échanges avec l’artisan, ni les montants.</div>
           </div>
         )}
@@ -382,6 +389,7 @@ const PANEL_TITLE: Partial<Record<ActionKey, string>> = {
   compare: 'Devis',
   done: 'Intervention terminée',
   close: 'Clôturer l’incident',
+  insure: 'Déclarer à l’assurance',
 }
 
 function Section({ id, open, setOpen, title, count, children }: { id: string; open: string | null; setOpen: (v: string | null) => void; title: string; count?: number; children: ReactNode }) {
@@ -1007,6 +1015,106 @@ function ProvidersView() {
           </Button>
         </div>
       </Sheet>
+    </div>
+  )
+}
+
+// ── Assurance : déclaration et suivi du sinistre ─────────────────
+function InsurePanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
+  const s = useStore()
+  const nav = useNavigate()
+  const [insurerId, setInsurer] = useState(insurers[0].id)
+  const [holder, setHolder] = useState<InsuranceClaim['holder']>('locataire')
+  const [policy, setPolicy] = useState('')
+  const [token, setToken] = useState<string | null>(null)
+  if (token)
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center gap-2 text-[14px] font-semibold text-ok">
+          <Check size={16} /> Dossier transmis à {insurers.find((i) => i.id === insurerId)?.name} (e-mail simulé)
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" icon={<ExternalLink size={14} />} onClick={() => nav(`/assurance/${token}`)}>
+            Voir ce que voit l’assureur
+          </Button>
+          <Button size="sm" variant="brand" onClick={onDone}>
+            Terminé
+          </Button>
+        </div>
+      </div>
+    )
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-2">
+        {(
+          [
+            ['locataire', 'Assurance du locataire'],
+            ['proprietaire', 'Assurance du propriétaire'],
+            ['immeuble', 'Assurance de l’immeuble'],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} onClick={() => setHolder(k)} className={cn('rounded-xl border px-2 py-2.5 text-[12.5px] font-semibold', holder === k ? 'border-[#7c3aed] bg-[#f3efff] text-[#7c3aed]' : 'border-line')}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <Select value={insurerId} onChange={(e) => setInsurer(e.target.value)}>
+        {insurers.map((i) => (
+          <option key={i.id} value={i.id}>
+            {i.name} · {i.service}
+          </option>
+        ))}
+      </Select>
+      <Input value={policy} onChange={(e) => setPolicy(e.target.value)} placeholder="N° de contrat (facultatif)" />
+      <div className="rounded-xl bg-mist px-3 py-2 text-[12px] text-muted">L’assureur reçoit un lien sécurisé : descriptif, photos, devis, disponibilités de l’occupant. Il ouvre le sinistre, missionne un expert, transmet son estimation et sa décision : tout revient ici.</div>
+      <Button className="w-full" variant="brand" icon={<ShieldCheck size={15} />} onClick={() => setToken(s.declareInsurance(t.id, insurerId, holder, policy.trim() || undefined))}>
+        Transmettre le dossier à l’assureur
+      </Button>
+    </div>
+  )
+}
+
+function ClaimCard({ t, onOpen }: { t: Ticket; onOpen: () => void }) {
+  const s = useStore()
+  const c = t.insurance!
+  const ins = insurers.find((i) => i.id === c.insurerId)!
+  const st = CLAIM_STATUS[c.status]
+  const useEstimate = () => {
+    const quotes: Quote[] = [...(t.quotes ?? []), { supplier: `${ins.name} (estimation)`, amount: c.estimate!.amount, delay: '', file: c.estimate!.file, lines: c.estimate!.lines, date: TODAY, status: 'recu', source: 'agence' }]
+    s.setTicketStage(t.id, t.stage === 'pris' ? 'devis' : t.stage, { quotes, chosen: t.chosen ?? quotes.length - 1 }, `Estimation de l’assureur reprise comme devis : ${eur(c.estimate!.amount)}`)
+    s.toast({ title: 'Estimation ajoutée aux devis' })
+  }
+  return (
+    <div className="rounded-[20px] border border-[#7c3aed]/25 bg-[#faf8ff] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[14px] font-bold">
+          <ShieldCheck size={16} className="text-[#7c3aed]" /> Assurance · {ins.name}
+        </span>
+        <span className={cn('rounded-full px-2.5 py-0.5 text-[12px] font-semibold', st.tone === 'ok' ? 'bg-ok-bg text-ok' : st.tone === 'crit' ? 'bg-crit-bg text-crit' : st.tone === 'warn' ? 'bg-warn-bg text-warn' : 'bg-[#f3efff] text-[#7c3aed]')}>{st.label}</span>
+      </div>
+      <div className="mt-2 grid gap-1 text-[12.5px] text-body sm:grid-cols-2">
+        <span>{c.claimNumber ? `N° de sinistre ${c.claimNumber}` : 'Numéro de sinistre en attente'}</span>
+        <span>{c.openedAt ? `Dossier consulté le ${fmtDayMonth(c.openedAt)}` : 'Pas encore consulté'}</span>
+        {c.expert && <span>Expertise : {c.expert.name}, {fmtDayMonth(c.expert.date)} à {c.expert.time.replace(':', ' h ')}</span>}
+        {c.estimate && <span>Estimation : {eur(c.estimate.amount, true)}</span>}
+        {c.decision && <span>{c.decision.accepted ? `Accepté${c.decision.franchise ? ` · franchise ${eur(c.decision.franchise)}` : ''}` : `Refusé : ${c.decision.reason}`}</span>}
+        {c.indemnity && <span>Indemnité : {eur(c.indemnity.amount, true)} ({c.indemnity.payee === 'artisan' ? 'à l’artisan' : c.indemnity.payee === 'proprietaire' ? 'au propriétaire' : 'à l’assuré'})</span>}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-3 text-[12.5px] font-semibold">
+        <button onClick={onOpen} className="text-[#7c3aed]">
+          Voir le dossier côté assureur
+        </button>
+        {c.estimate && !(t.quotes ?? []).some((q) => q.supplier.startsWith(ins.name)) && (
+          <button onClick={useEstimate} className="text-[#7c3aed]">
+            Utiliser l’estimation comme devis
+          </button>
+        )}
+        {!c.decision && (
+          <button onClick={() => (s.postIncidentMessage(t.id, 'agence', 'assurance', 'Bonjour, pouvez-vous nous indiquer où en est l’instruction de ce sinistre ? Merci.'), s.toast({ title: 'Assureur relancé' }))} className="text-muted">
+            Relancer l’assureur
+          </button>
+        )}
+      </div>
     </div>
   )
 }

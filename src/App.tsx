@@ -29,6 +29,8 @@ import { LeadFormPage, SimulatorPage } from './screens/Acquisition'
 import Visite from './screens/Visite'
 import MobileDemo from './screens/MobileDemo'
 import ArtisanPortal from './screens/ArtisanPortal'
+import InsurancePortal from './screens/InsurancePortal'
+import AccountantPortal from './screens/AccountantPortal'
 import Pilotage from './screens/Pilotage'
 import { DemoGuide } from './ui/DemoGuide'
 
@@ -38,6 +40,20 @@ export default function App() {
   const authView = useStore((s) => s.authView)
   const onboarded = useStore((s) => s.onboarded)
   // Portail artisan : lien sécurisé, sans compte ni connexion à LocMate
+  if (loc.pathname.startsWith('/assurance/'))
+    return (
+      <div className="h-full overflow-y-auto">
+        <InsurancePortal token={loc.pathname.slice('/assurance/'.length)} />
+        <Toaster />
+      </div>
+    )
+  if (loc.pathname.startsWith('/comptable/'))
+    return (
+      <div className="h-full overflow-y-auto">
+        <AccountantPortal token={loc.pathname.slice('/comptable/'.length)} />
+        <Toaster />
+      </div>
+    )
   if (loc.pathname.startsWith('/intervention/'))
     return (
       <div className="h-full overflow-y-auto">

@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { Building2, Camera, Check, FileText, Send, User, Wrench } from 'lucide-react'
+import { Building2, Camera, Check, FileText, Send, ShieldCheck, User, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { DAY_PART, type DayPart, type Party, type Ticket } from '../data/extra'
 import { PHASES, phaseOf } from '../lib/incidentFlow'
@@ -137,6 +137,7 @@ const PARTY: Record<Party, { label: string; icon: typeof User; tone: string }> =
   locataire: { label: 'Locataire', icon: User, tone: 'bg-ok-bg text-ok' },
   agence: { label: 'Agence', icon: Building2, tone: 'bg-frost text-electric' },
   artisan: { label: 'Artisan', icon: Wrench, tone: 'bg-warn-bg text-warn' },
+  assurance: { label: 'Assurance', icon: ShieldCheck, tone: 'bg-[#f3efff] text-[#7c3aed]' },
 }
 
 type Item = { key: string; date: string; seq?: number; at?: string; from: Party; to?: Party | 'tous'; text?: string; card?: 'photos' | 'quote' | 'slot' | 'rdv' | 'done'; amount?: number; sub?: string }
@@ -197,7 +198,7 @@ export function Composer({ t, from, targets }: { t: Ticket; from: Party; targets
   const post = useStore((s) => s.postIncidentMessage)
   const [to, setTo] = useState<Party | 'tous'>(targets[0])
   const [text, setText] = useState('')
-  const label = (x: Party | 'tous') => (x === 'tous' ? 'Locataire et artisan' : x === 'locataire' ? 'Locataire' : x === 'artisan' ? 'Artisan' : 'Agence')
+  const label = (x: Party | 'tous') => (x === 'tous' ? 'Locataire et artisan' : x === 'locataire' ? 'Locataire' : x === 'artisan' ? 'Artisan' : x === 'assurance' ? 'Assurance' : 'Agence')
   return (
     <div className="rounded-2xl border border-line bg-white p-2">
       {targets.length > 1 && (

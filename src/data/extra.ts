@@ -87,7 +87,7 @@ export const DAY_PART: Record<DayPart, { label: string; hours: string; times: st
   apresmidi: { label: 'Après-midi', hours: '14 h – 18 h', times: ['14:00', '15:30', '16:30'] },
   soir: { label: 'Fin de journée', hours: '18 h – 20 h', times: ['18:00', '19:00'] },
 }
-export type Party = 'locataire' | 'agence' | 'artisan'
+export type Party = 'locataire' | 'agence' | 'artisan' | 'assurance'
 export interface IncidentMessage {
   id: string
   from: Party
@@ -98,6 +98,42 @@ export interface IncidentMessage {
   at: string
   /** Position dans l'historique au moment de l'envoi : ordonne messages et étapes clés. */
   seq?: number
+}
+export interface Insurer {
+  id: string
+  name: string
+  service: string
+  phone: string
+  email: string
+}
+export const insurers: Insurer[] = [
+  { id: 'as1', name: 'Assurances Riviera Démo', service: 'Service sinistres habitation', phone: '+377 93 10 20 30', email: 'sinistres@riviera-assurances.demo' },
+  { id: 'as2', name: 'Monaco Habitat Assurance (démo)', service: 'Gestion des sinistres', phone: '+377 93 40 50 60', email: 'claims@monaco-habitat.demo' },
+  { id: 'as3', name: 'Mutuelle Méditerranée Démo', service: 'Indemnisation', phone: '+33 4 93 00 00 00', email: 'indemnisation@mutuelle-med.demo' },
+]
+export type ClaimStatus = 'declare' | 'ouvert' | 'expertise' | 'accepte' | 'refuse' | 'indemnise'
+export const CLAIM_STATUS: Record<ClaimStatus, { label: string; tone: 'neutral' | 'brand' | 'warn' | 'ok' | 'crit' }> = {
+  declare: { label: 'Déclaré, en attente de l’assureur', tone: 'neutral' },
+  ouvert: { label: 'Sinistre ouvert', tone: 'brand' },
+  expertise: { label: 'Expertise prévue', tone: 'warn' },
+  accepte: { label: 'Prise en charge acceptée', tone: 'ok' },
+  refuse: { label: 'Prise en charge refusée', tone: 'crit' },
+  indemnise: { label: 'Indemnisé', tone: 'ok' },
+}
+export interface InsuranceClaim {
+  token: string
+  insurerId: string
+  holder: 'locataire' | 'proprietaire' | 'immeuble'
+  policy?: string
+  claimNumber?: string
+  status: ClaimStatus
+  createdAt: string
+  openedAt?: string
+  expert?: { name: string; date: string; time: string }
+  estimate?: { amount: number; lines?: Quote['lines']; file?: string; date: string }
+  decision?: { accepted: boolean; franchise?: number; reason?: string; date: string }
+  indemnity?: { amount: number; payee: 'locataire' | 'proprietaire' | 'artisan'; date: string }
+  docs: { name: string; kind: 'constat' | 'photo' | 'devis' | 'rapport' | 'accord' | 'autre'; date: string; from: 'agence' | 'assurance' }[]
 }
 export interface Intervention {
   providerId?: string
@@ -143,6 +179,8 @@ export interface Ticket {
   resolution?: string
   /** Créneau proposé par l'artisan depuis son lien, à confirmer par l'agence. */
   slotProposal?: { providerId: string; date: string; time: string; note?: string; status: 'proposee' | 'acceptee' | 'refusee'; at: string }
+  /** Dossier sinistre, quand l'assurance (du locataire le plus souvent) prend l'incident en charge. */
+  insurance?: InsuranceClaim
   /** Disponibilités données par le locataire : l'artisan choisit parmi elles. */
   tenantSlots?: { date: string; part: DayPart }[]
   /** Fil d'échanges à trois (locataire, agence, artisan). */

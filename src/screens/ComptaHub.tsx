@@ -1,7 +1,7 @@
 import { motion } from 'motion/react'
 import { AlertTriangle, ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, Clock, FileText, Landmark, Lock, Paperclip, Receipt, Scale, Search, ShieldCheck, Upload, UploadCloud } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CATEGORIES, CATEGORY_DEFAULT_PAYER, INVOICE_STATUS, LINE_STATUS, MATCH_LABEL, FORMAT_LABEL, norm, type BankLine, type Match, type MatchKind, type SupplierInvoice } from '../data/accounting'
 import { PERIOD, TODAY, addDays } from '../data/seed'
 import { dueOf, r2 } from '../lib/finance'
@@ -803,6 +803,7 @@ function useControls() {
       { key: 'echues', n: overdue.length, text: `${overdue.length} facture${overdue.length > 1 ? 's' : ''} échue${overdue.length > 1 ? 's' : ''} non payée${overdue.length > 1 ? 's' : ''}`, refs: overdue.map((i) => ({ type: 'invoice' as const, id: i.id })) },
       { key: 'declares', n: declared.length, text: `${declared.length} paiement${declared.length > 1 ? 's' : ''} déclaré${declared.length > 1 ? 's' : ''}, en attente de relevé`, refs: declared.map((o) => o.ref) },
       { key: 'ecart', n: Math.abs(gap) > 0.01 ? 1 : 0, text: `Écart bancaire de ${eur(gap, true)} à vérifier`, refs: [] },
+      { key: 'cabinet', n: s.accountantQuestions.filter((x) => x.status === 'ouverte').length, text: `${s.accountantQuestions.filter((x) => x.status === 'ouverte').length} question(s) du cabinet comptable`, refs: [] },
       { key: 'comptes', n: ownersToCheck.length, text: `${ownersToCheck.length} compte${ownersToCheck.length > 1 ? 's' : ''} propriétaire${ownersToCheck.length > 1 ? 's' : ''} à contrôler`, refs: [] },
     ].filter((a) => a.n > 0)
     const val = (k: string) => s.reviewValidations.find((v) => v.key === k && v.period === PERIOD)
@@ -828,7 +829,7 @@ function useControls() {
     })
     const ready = resolved.every((c) => c.status === 'valide')
     return { actions, checks: resolved, ready, todo: actions.reduce((a, x) => a + (x.key === 'declares' ? 0 : x.n), 0), gap, book, last, transit, entries: ledger.entries.length }
-  }, [s.bankLines, s.invoices, s.bankStatements, s.reversements, s.reviewValidations, s.vatReturns, m, ledger, ops, bal, vatRet])
+  }, [s.bankLines, s.invoices, s.bankStatements, s.reversements, s.reviewValidations, s.vatReturns, s.accountantQuestions, m, ledger, ops, bal, vatRet])
 }
 
 function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes: (tab?: string) => void }) {
@@ -853,7 +854,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
         <div className="space-y-2">
           {c.actions.map((a) => (
             <div key={a.key} className="card overflow-hidden">
-              <button onClick={() => (a.key === 'comptes' ? goComptes('comptes') : setFocus(focus === a.key ? null : a.key))} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-mist/60">
+              <button onClick={() => (a.key === 'comptes' ? goComptes('comptes') : a.key === 'cabinet' ? goComptes('exports') : setFocus(focus === a.key ? null : a.key))} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-mist/60">
                 <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', a.key === 'declares' ? 'bg-frost text-brand' : 'bg-warn-bg text-warn')}>{a.key === 'declares' ? <Clock size={16} /> : <AlertTriangle size={16} />}</span>
                 <span className="flex-1 text-[14.5px] font-semibold">{a.text}</span>
                 <ChevronDown size={16} className={cn('text-faint transition', focus === a.key && 'rotate-180')} />
@@ -1001,7 +1002,14 @@ function ComptesCloture({ v, setV }: { v: string; setV: (v: string) => void }) {
       {v === 'charges' && <Regularisation />}
       {v === 'loyers' && <Revisions />}
       {v === 'cloture' && <Cloture />}
-      {v === 'exports' && <Exports />}
+      {v === 'exports' && (
+        <>
+          <CabinetSection />
+          <div className="mt-6">
+            <Exports />
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -1114,6 +1122,103 @@ function Cloture() {
           </div>
         ))}
         <div className="mt-4 text-[12px] text-faint">{JOURNALS.BQ}, {JOURNALS.AC.toLowerCase()} et autres journaux : verrouillés après clôture, corrections uniquement par écriture d’extourne tracée.</div>
+      </div>
+    </div>
+  )
+}
+
+// ── Cabinet comptable : accès sécurisé, formats, questions ───────
+function CabinetSection() {
+  const s = useStore()
+  const nav = useNavigate()
+  const [f, setF] = useState({ cabinet: '', name: '', email: '', software: 'acd' })
+  const [adding, setAdding] = useState(false)
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const SW: Record<string, string> = { fec: 'FEC', acd: 'ACD · ComptaExpert', quadra: 'Quadra · Cegid', sage: 'Sage 100', pennylane: 'Pennylane', dext: 'Dext', excel: 'Excel' }
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+      <div className="card p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-[16px] font-bold">Cabinet comptable</div>
+            <div className="text-[12.5px] text-muted">Un lien sécurisé : votre comptable récupère tout, seul, au format de son logiciel.</div>
+          </div>
+          {!adding && (
+            <Button size="sm" onClick={() => setAdding(true)}>
+              Inviter un cabinet
+            </Button>
+          )}
+        </div>
+        {adding && (
+          <div className="mt-4 grid gap-2 rounded-2xl bg-mist p-4 sm:grid-cols-2">
+            <Input placeholder="Cabinet" value={f.cabinet} onChange={(e) => setF({ ...f, cabinet: e.target.value })} />
+            <Input placeholder="Nom du comptable" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <Input placeholder="E-mail" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+            <Select value={f.software} onChange={(e) => setF({ ...f, software: e.target.value })}>
+              {Object.entries(SW).map(([k, l]) => (
+                <option key={k} value={k}>
+                  Logiciel : {l}
+                </option>
+              ))}
+            </Select>
+            <Button variant="brand" className="sm:col-span-2" disabled={f.cabinet.trim().length < 2 || !f.email.includes('@')} onClick={() => (s.inviteAccountant(f), setAdding(false), setF({ cabinet: '', name: '', email: '', software: 'acd' }), s.toast({ title: 'Invitation envoyée', description: 'Lien sécurisé transmis par e-mail (simulé)' }))}>
+              Envoyer l’invitation
+            </Button>
+          </div>
+        )}
+        <div className="mt-4 space-y-2">
+          {s.accountants.map((a) => (
+            <div key={a.token} className={cn('rounded-2xl border border-line p-4', a.status !== 'actif' && 'opacity-50')}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[14px] font-semibold">{a.cabinet}</div>
+                  <div className="text-[12px] text-muted">
+                    {a.name} · {a.email} · {SW[a.software] ?? a.software}
+                  </div>
+                </div>
+                <Status tone={a.status === 'actif' ? 'ok' : 'neutral'}>{a.status === 'actif' ? (a.lastAccess ? `Vu le ${fmtDayMonth(a.lastAccess)}` : 'Invité') : 'Désactivé'}</Status>
+              </div>
+              {a.downloads[0] && <div className="mt-2 text-[12px] text-muted">Dernier téléchargement : {a.downloads[0].label} · {fmtDayMonth(a.downloads[0].date)}</div>}
+              {a.status === 'actif' && (
+                <div className="mt-2 flex gap-4 text-[12.5px] font-semibold">
+                  <button onClick={() => nav(`/comptable/${a.token}`)} className="text-brand">
+                    Voir son espace
+                  </button>
+                  <button onClick={() => s.revokeAccountant(a.token)} className="text-muted">
+                    Désactiver
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="card p-6">
+        <div className="text-[16px] font-bold">Questions du cabinet</div>
+        {s.accountantQuestions.length === 0 && <div className="mt-2 text-[13px] text-muted">Aucune question.</div>}
+        <div className="mt-3 space-y-2">
+          {s.accountantQuestions.map((q) => (
+            <div key={q.id} className="rounded-2xl border border-line p-3 text-[13px]">
+              <div className="flex items-center justify-between">
+                <span className="text-[11.5px] text-faint">
+                  {q.by} · {fmtDayMonth(q.date)}
+                </span>
+                <Status tone={q.status === 'repondue' ? 'ok' : 'warn'}>{q.status === 'repondue' ? 'Répondue' : 'À répondre'}</Status>
+              </div>
+              <div className="mt-1">{q.text}</div>
+              {q.answer ? (
+                <div className="mt-2 rounded-lg bg-mist px-2.5 py-1.5">↳ {q.answer}</div>
+              ) : (
+                <div className="mt-2 flex gap-2">
+                  <Input value={answers[q.id] ?? ''} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} placeholder="Votre réponse" />
+                  <Button size="sm" variant="brand" disabled={!(answers[q.id] ?? '').trim()} onClick={() => (s.answerAccountant(q.id, answers[q.id].trim()), s.toast({ title: 'Réponse envoyée au cabinet' }))}>
+                    Répondre
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )

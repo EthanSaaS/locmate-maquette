@@ -158,6 +158,30 @@ export interface VatReturn {
   declaredAt?: string
 }
 
+/** Accès du cabinet comptable : lien sécurisé, lecture et export uniquement. */
+export interface AccountantAccess {
+  token: string
+  cabinet: string
+  name: string
+  email: string
+  software: string
+  createdAt: string
+  createdBy: string
+  status: 'actif' | 'revoque'
+  lastAccess?: string
+  downloads: { date: string; label: string }[]
+}
+export interface AccountantQuestion {
+  id: string
+  text: string
+  ref?: string
+  date: string
+  by: string
+  status: 'ouverte' | 'repondue'
+  answer?: string
+  answeredBy?: string
+}
+
 export interface Closure {
   period: string
   at: string

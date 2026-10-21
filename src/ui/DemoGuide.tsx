@@ -57,6 +57,8 @@ const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[]
       { t: 'Relevés propriétaires', d: 'Un propriétaire, son relevé en cascade : encaissé → déductions → net. Contrôles et corrections à un clic.', to: '/argent?vue=calculs' },
       { t: 'Revenus de l’agence', d: 'Ce que l’agence a gagné, ce qu’il lui reste, et les actions du mois (facture, transfert, TVA).', to: '/argent?vue=agence' },
       { t: 'TVA', d: 'Collectée − déductible = nette, pour l’agence et pour chaque propriétaire. Vérifier, valider, déclarer.', to: '/argent?vue=compta&espace=comptes&sous=tva' },
+      { t: 'Cabinet comptable', d: 'Inviter le cabinet, répondre à ses questions. Il récupère tout seul.', to: '/argent?vue=compta&espace=comptes&sous=exports' },
+      { t: 'L’espace du comptable', d: 'Pack complet au format ACD, Quadra, Sage, Pennylane, Dext, FEC ou Excel.', to: '/comptable/cab-demo-7f3k' },
     ],
   },
   {
@@ -73,15 +75,25 @@ const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[]
   {
     plan: 'automate',
     short: '6 · Artisan',
-    title: 'Le portail artisan, sans compte',
+    title: 'Incident de bout en bout, avec l’artisan',
     steps: [
-      { t: 'L’agence envoie le lien', d: 'Incident « Volet roulant bloqué » → onglet Artisan → Menuiserie Riviera Démo → Générer le lien.', to: '/interventions?id=i3&tab=artisan' },
-      { t: 'L’artisan ouvre le lien', d: 'Sur son téléphone : le problème, l’adresse, ce que l’agence autorise. Aucun compte.', to: '@lastLink' },
-      { t: 'Devis et rendez-vous', d: '« Envoyer mon devis » (PDF, montant), puis « Proposer un rendez-vous ».', to: '@lastLink' },
-      { t: 'Réception dans LocMate', d: 'Le devis et le créneau sont dans le dossier : « Valider le devis et confirmer ».', to: '/interventions?id=i3&tab=artisan' },
-      { t: 'Locataire et propriétaire prévenus', d: 'Écran verrouillé et notifications de chacun.', to: '/demo-mobile?lot=charles-1B' },
-      { t: 'Fin des travaux', d: 'L’artisan signale la fin, joint ses photos et sa facture.', to: '@lastLink' },
-      { t: 'L’agence clôture', d: 'Facture préremplie, imputation, clôture : tout rejoint l’historique du bien et la fiche prestataire.', to: '/interventions?id=i3' },
+      { t: 'Prendre en charge', d: 'Incident « Volet roulant bloqué » : une seule action proposée, puis « Envoyer à un artisan ».', to: '/interventions?id=i3' },
+      { t: 'Le portail de l’artisan', d: 'Ordre d’intervention, devis ligne par ligne (HT, TVA, TTC), sans compte.', to: '@lastLink' },
+      { t: 'Créneaux croisés', d: 'L’artisan choisit parmi les disponibilités données par la locataire.', to: '@lastLink' },
+      { t: 'Accepter et confirmer', d: 'Dans LocMate : « Accepter le devis », puis « Confirmer le rendez-vous ».', to: '/interventions?id=i3' },
+      { t: 'Tout le monde est prévenu', d: 'Notifications locataire et propriétaire.', to: '/demo-mobile?lot=charles-1B' },
+      { t: 'Fin des travaux', d: 'Photos avant/après, bon signé par l’occupant, facture jointe.', to: '@lastLink' },
+      { t: 'Clôture', d: 'Facture préremplie, imputation, comptabilité et historique du bien à jour.', to: '/interventions?id=i3' },
+    ],
+  },
+  {
+    plan: 'automate',
+    short: '7 · Assurance',
+    title: 'Un sinistre pris en charge par l’assurance',
+    steps: [
+      { t: 'Déclarer le sinistre', d: 'Infiltration à l’Hélios 6B : « Déclarer à l’assurance » (assurance du locataire).', to: '/interventions?id=i1' },
+      { t: 'L’espace assureur', d: 'Numéro de sinistre, expert, estimation, décision et franchise, indemnisation.', to: '@lastClaim' },
+      { t: 'Retour dans LocMate', d: 'Le dossier assurance se met à jour dans l’incident ; l’estimation peut servir de devis.', to: '/interventions?id=i1' },
     ],
   },
   {
@@ -106,6 +118,7 @@ export function DemoGuide() {
   const plan = useStore((s) => s.agency.plan)
   const lastLot = useStore((s) => s.visits.find((v) => v.lotId)?.lotId)
   const lastLink = useStore((s) => s.artisanLinks.find((l) => l.status === 'actif' && l.ticketId === 'i3')?.token)
+  const lastClaim = useStore((s) => s.tickets.find((t) => t.id === 'i1')?.insurance?.token)
   const [open, setOpen] = useState(false)
   const [sc, setSc] = useState(0)
   const [done, setDone] = useState<string[]>([])
@@ -114,7 +127,7 @@ export function DemoGuide() {
   const go = (st: Step, i: number) => {
     if (plan !== s.plan) setPlan(s.plan)
     setDone((d) => [...new Set([...d, `${sc}-${i}`])])
-    const to = st.to === '@lastLink' ? (lastLink ? `/intervention/${lastLink}` : '/interventions?id=i3&tab=artisan') : st.to === '@lastLot' ? (lastLot ? `/biens/${lastLot}` : '/visite/nouvelle') : st.to === '@lastLotMap' ? (lastLot ? `/?focus=${lastLot}` : '/') : st.to === '@lastLease' ? `/bail${lastLot ? `?lot=${lastLot}` : ''}` : st.to
+    const to = st.to === '@lastClaim' ? (lastClaim ? `/assurance/${lastClaim}` : '/interventions?id=i1') : st.to === '@lastLink' ? (lastLink ? `/intervention/${lastLink}` : '/interventions?id=i3&tab=artisan') : st.to === '@lastLot' ? (lastLot ? `/biens/${lastLot}` : '/visite/nouvelle') : st.to === '@lastLotMap' ? (lastLot ? `/?focus=${lastLot}` : '/') : st.to === '@lastLease' ? `/bail${lastLot ? `?lot=${lastLot}` : ''}` : st.to
     nav(to)
   }
   return (

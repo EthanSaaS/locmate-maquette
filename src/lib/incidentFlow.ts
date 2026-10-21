@@ -25,6 +25,7 @@ export type ActionKey =
   | 'reschedule'
   | 'done'
   | 'close'
+  | 'insure'
 
 export interface Situation {
   title: string
@@ -46,7 +47,7 @@ export function situation(t: Ticket, ctx: { artisanName?: string; hasLink: boole
     case 'qualifier':
       return { title: t.urgency === 'urgent' ? 'Nouveau signalement urgent' : 'Nouveau signalement', detail: t.tenantSlots?.length ? `Le locataire a déjà donné ${t.tenantSlots.length} disponibilité${t.tenantSlots.length > 1 ? 's' : ''}.` : undefined, waiting: 'vous', primary: { key: 'take', label: 'Prendre en charge' }, secondary: [] }
     case 'pris':
-      return { title: 'À confier à un artisan', detail: 'Il recevra un lien pour envoyer son devis et choisir un créneau parmi les disponibilités du locataire.', waiting: 'vous', primary: { key: 'send', label: 'Envoyer à un artisan' }, secondary: [{ key: 'book', label: 'Petite intervention : fixer le rendez-vous' }, { key: 'addQuote', label: 'J’ai déjà un devis' }] }
+      return { title: 'À confier à un artisan', detail: 'Il recevra un lien pour envoyer son devis et choisir un créneau parmi les disponibilités du locataire.', waiting: 'vous', primary: { key: 'send', label: 'Envoyer à un artisan' }, secondary: [{ key: 'book', label: 'Petite intervention : fixer le rendez-vous' }, { key: 'addQuote', label: 'J’ai déjà un devis' }, ...(t.insurance ? [] : [{ key: 'insure' as const, label: 'Déclarer à l’assurance' }])] }
     case 'devis':
     case 'validation': {
       if (t.approval?.status === 'demandee') return { title: 'En attente de l’accord du propriétaire', detail: q ? `${q.supplier} · ${eur(q.amount)} · demandé le ${fmtDate(t.approval.requestedAt)}` : undefined, waiting: 'proprietaire', primary: { key: 'remindOwner', label: 'Relancer le propriétaire' }, secondary: [{ key: 'compare', label: 'Voir le devis' }] }
