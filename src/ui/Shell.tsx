@@ -9,6 +9,7 @@ import { AGENCY, TODAY } from '../data/seed'
 import { statusOf } from '../lib/finance'
 import { eur } from '../lib/format'
 import { notifAllowed, useCan, useMe, usePerm, useStore, useTickets } from '../store/store'
+import { vacancyReminder } from '../data/obligations'
 import { DEMO_MODE, PLANS, PLAN_ORDER } from '../lib/access'
 import { ROLES } from '../data/team'
 import { Avatar, Button, Menu, MenuItem, cn, SymbolTile, Wordmark } from './kit'
@@ -48,6 +49,16 @@ function Notifications() {
   const plan = useStore((s) => s.agency.plan)
   const readNotif = useStore((s) => s.readNotif)
   const nav = useNavigate()
+  const obligations = useStore((s) => s.obligations)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const complete = useStore((s) => s.completeObligation)
+  const toast = useStore((s) => s.toast)
+  // Déclarations de vacance à faire : présentes tant qu'elles ne sont pas marquées « Fait »
+  const reminders = obligations.filter((o) => o.kind === 'declaration_vacance' && o.status === 'a_faire').map((o) => {
+    const l = lots.find((x) => x.id === o.lotId)
+    return { o, r: vacancyReminder(o, TODAY), place: `${buildings.find((b) => b.id === l?.buildingId)?.name ?? ''} ${l?.number ?? ''}`.trim() }
+  })
   const items = [
     ...(canMoney ? feed : []).map((tx) => ({ k: tx.id, t: `Loyer rapproché · ${eur(tx.amount)}`, d: 'Lu dans le relevé bancaire importé', time: tx.time, to: '/argent' })),
     ...notifs.filter((n) => n.role === 'agence' && !n.read && (!n.ticketId || canIncidents) && notifAllowed(plan, n)).map((n) => ({ k: n.id, t: n.title, d: n.body, time: n.at, to: n.link ?? '/' })),
@@ -60,13 +71,29 @@ function Notifications() {
       trigger={(toggle) => (
         <button onClick={toggle} className="glass relative flex h-11 w-11 items-center justify-center rounded-full text-body">
           <Bell size={17} />
-          {items.length > 0 && <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full border-2 border-white bg-[#ff6b5b]" />}
+          {items.length + reminders.length > 0 && <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full border-2 border-white bg-[#ff6b5b]" />}
         </button>
       )}
     >
       {(close) => (
         <div>
           <div className="px-3 pt-2 pb-2 text-[14px] font-bold">Notifications</div>
+          {reminders.map(({ o, r, place }) => (
+            <div key={o.id} className={cn('mx-1 mb-1 flex items-start gap-3 rounded-xl px-3 py-2.5', r.late ? 'bg-crit-bg/60' : 'bg-warn-bg/60')} data-testid="vacancy-reminder">
+              <button onClick={() => (close(), nav(`/biens/${o.lotId}`))} className="flex min-w-0 flex-1 items-start gap-3 text-left">
+                <Scale size={15} className={cn('mt-0.5 shrink-0', r.late ? 'text-crit' : 'text-warn')} />
+                <span className="min-w-0">
+                  <span className="block text-[13.5px] font-semibold">{r.title}</span>
+                  <span className="block text-[12.5px] text-muted">
+                    {place} · {r.detail}
+                  </span>
+                </span>
+              </button>
+              <button onClick={() => (complete(o.id, { date: TODAY }), toast({ title: 'Déclaration de vacance marquée comme faite', description: place }))} className="shrink-0 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-ink shadow-sm hover:bg-frost">
+                Fait
+              </button>
+            </div>
+          ))}
           {items.slice(0, 7).map((n) => (
             <button key={n.k} onClick={() => (close(), readNotif(n.k), nav(n.to))} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-frost">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />

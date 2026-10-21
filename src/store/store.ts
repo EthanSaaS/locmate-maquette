@@ -1319,7 +1319,7 @@ export const useStore = create<State>((set, get) => ({
     }))
     st.addEvent({ date, lotId, tenantId: tenant?.id, ownerId: lot.ownerId, kind: 'bail', label: `Départ de ${tenant ? `${tenant.firstName} ${tenant.lastName}` : 'l’ancien locataire'} · bail terminé, logement à louer`, actor: by })
     const where = `${b?.name ?? ''} ${lot.number}`.trim()
-    made.forEach((o) => st.notify({ role: 'agence', title: o.kind === 'declaration_vacance' ? `À faire avant le ${new Date(o.due! + 'T12:00:00').toLocaleDateString('fr-FR')} : déclaration de vacance` : 'Avant tout nouveau bail : insertion au Journal de Monaco', body: `${where} · ${obl.DECLARATION_DELAY[regime]?.law ?? ''}`, link: '/argent?vue=echeances', tab: 'argent' }))
+    made.filter((o) => o.kind !== 'declaration_vacance').forEach((o) => st.notify({ role: 'agence', title: o.kind === 'declaration_vacance' ? `À faire avant le ${new Date(o.due! + 'T12:00:00').toLocaleDateString('fr-FR')} : déclaration de vacance` : 'Avant tout nouveau bail : insertion au Journal de Monaco', body: `${where} · ${obl.DECLARATION_DELAY[regime]?.law ?? ''}`, link: '/argent?vue=echeances', tab: 'argent' }))
     st.notify({ role: 'proprietaire', to: lot.ownerId, title: 'Votre logement est libéré', body: `${where} · l’agence prépare la remise en location`, tab: 'accueil' })
     return { created: made.length }
   },

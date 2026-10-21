@@ -26,7 +26,9 @@ export function DepartureDialog({ lot, open, onClose, defaultDate }: { lot: Lot;
   const due = declarationDue(regime, date)
   const go = () => {
     const r = s.recordDeparture(lot.id, date)
-    s.toast({ title: 'Départ enregistré', description: r.created ? `Logement à louer · ${r.created} obligation${r.created > 1 ? 's' : ''} ajoutée${r.created > 1 ? 's' : ''} aux échéances` : 'Logement à louer · visible sur la carte' })
+    s.toast({ title: 'Départ enregistré', description: 'Logement à louer · visible sur la carte' })
+    // Rappel immédiat : il reste ensuite sur la carte et dans les notifications jusqu'à « Fait »
+    if (r.created && due) s.toast({ title: 'Rappel : déclarez la vacance à la Direction de l’Habitat', description: `Avant le ${fmtDate(due)} · ${DECLARATION_DELAY[regime]!.label} (${DECLARATION_DELAY[regime]!.law})`, action: { label: 'Voir', to: '/argent?vue=echeances' } })
     onClose()
   }
   return (

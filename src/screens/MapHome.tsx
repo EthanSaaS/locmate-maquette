@@ -1,3 +1,4 @@
+import { vacancyReminder } from '../data/obligations'
 import { AnimatePresence, motion } from 'motion/react'
 import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -53,6 +54,8 @@ export default function MapHome() {
   const feed = useStore((s) => s.bankFeed)
   const relances = useStore((s) => s.relances)
   const obligations = useStore((s) => s.obligations)
+  const completeObligation = useStore((s) => s.completeObligation)
+  const toast = useStore((s) => s.toast)
   const lastStatement = useStore((s) => s.lastStatement)
   const canMoney = usePerm('argent')
   const me = useMe()
@@ -157,7 +160,7 @@ export default function MapHome() {
     return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
   }
   const alerts = useMemo(() => {
-    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string }[] = []
+    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string; sub?: string; oblId?: string }[] = []
     const bel = tenants.find((t) => t.lastName === 'Bellandi')
     if (bel && echeances.some((e) => e.tenantId === bel.id && statusOf(e) === 'retard')) out.push({ id: 'bel', lotId: bel.lotId!, layer: 'loyers', tone: 'crit', icon: <AlertTriangle size={15} />, title: '2 loyers impayés · 2 700 €' })
     // Virements incomplets rapprochés : le reste dû est détecté sans pointage manuel
@@ -171,7 +174,11 @@ export default function MapHome() {
     // Obligations légales après un départ (lois n° 887 et n° 1.235) : les retards d'abord
     obligations
       .filter((o) => o.status === 'a_faire')
-      .forEach((o) => out.splice(o.due && o.due < TODAY ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: o.due && daysBetween(TODAY, o.due) <= 3 ? 'crit' : 'warn', icon: <Scale size={15} />, title: o.kind === 'declaration_vacance' ? `Déclaration de vacance · ${o.due! < TODAY ? 'en retard' : `avant le ${fmtDate(o.due!)}`}` : 'Insertion au Journal de Monaco avant le bail' }))
+      .forEach((o) => {
+        const r = o.kind === 'declaration_vacance' ? vacancyReminder(o, TODAY) : null
+        // Déclaration : en tête de liste pendant tout le délai, jusqu'au clic sur « Fait »
+        out.splice(o.kind === 'declaration_vacance' ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: r?.late || (o.due && daysBetween(TODAY, o.due) <= 3) ? 'crit' : 'warn', icon: <Scale size={15} />, title: r ? r.title : 'Insertion au Journal de Monaco avant le bail', sub: r?.detail, oblId: r ? o.id : undefined })
+      })
     return out
   }, [tickets, tenants, echeances, leases, m.ending, relances, obligations])
 
@@ -272,14 +279,20 @@ export default function MapHome() {
             </div>
             <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
               {alerts.map((a, i) => (
-                <motion.button key={a.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 + i * 0.05 }} onClick={() => focus(a.lotId, a.layer)} className="group flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-white">
+                <motion.div key={a.id} role="button" tabIndex={0} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 + i * 0.05 }} onClick={() => focus(a.lotId, a.layer)} onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)} className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-white', a.oblId && 'bg-warn-bg/50')} data-testid={a.oblId ? 'map-vacancy' : undefined}>
                   <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', { crit: 'bg-crit-bg text-crit', warn: 'bg-warn-bg text-warn', brand: 'bg-frost text-brand', ok: 'bg-ok-bg text-ok', neutral: 'bg-mist text-muted' }[a.tone])}>{a.icon}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-semibold">{a.title}</span>
-                    <span className="block truncate text-[12px] text-muted">{place(a.lotId)}</span>
+                    <span className="block truncate text-[12px] text-muted">{place(a.lotId)}{a.sub ? ` · ${a.sub}` : ''}</span>
                   </span>
-                  <ArrowRight size={15} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
-                </motion.button>
+                  {a.oblId ? (
+                    <button onClick={(e) => (e.stopPropagation(), completeObligation(a.oblId!, { date: TODAY }), toast({ title: 'Déclaration de vacance marquée comme faite', description: place(a.lotId) }))} className="shrink-0 rounded-full bg-white px-3 py-1 text-[12px] font-semibold shadow-sm hover:bg-frost">
+                      Fait
+                    </button>
+                  ) : (
+                    <ArrowRight size={15} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
+                  )}
+                </motion.div>
               ))}
             </div>
           </motion.aside>

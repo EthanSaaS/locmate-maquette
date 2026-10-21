@@ -31,6 +31,13 @@ export const DECLARATION_DELAY: Partial<Record<Regime, { days?: number; months?:
   loi887: { days: 8, label: '8 jours', law: 'loi n° 887' },
   protege: { months: 1, label: '1 mois', law: 'loi n° 1.235' },
 }
+/** Texte du rappel affiché tant que la déclaration n'est pas faite (carte et notifications). */
+export function vacancyReminder(o: Obligation, today: string) {
+  const d = DECLARATION_DELAY[o.regime]
+  const late = !!o.due && o.due < today
+  const date = o.due ? new Date(o.due + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : ''
+  return { title: late ? 'Déclaration de vacance en retard' : 'Déclarer la vacance à l’Habitat', detail: `${late ? 'Limite dépassée' : 'Avant le'} ${date}${d ? ` · ${d.label} après le départ (${d.law})` : ''}`, late }
+}
 export const needsLegalSteps = (r?: Regime) => r === 'loi887' || r === 'protege'
 
 export function declarationDue(regime: Regime, from: string) {
