@@ -36,6 +36,9 @@ export const ACCOUNTS = {
   deposits: ['165000', 'Dépôts de garantie reçus'],
   bankFees: ['627000', 'Frais bancaires (charge de l’agence)'],
   agencyCosts: ['615000', 'Entretien et réparations (agence)'],
+  vatOut: ['445710A', 'TVA collectée sur honoraires (agence)'],
+  vatIn: ['445660', 'TVA déductible sur frais (agence)'],
+  vatDue: ['445510', 'TVA à décaisser (agence)'],
 } as const
 
 export function useLedger() {
@@ -44,6 +47,7 @@ export function useLedger() {
   const owners = useStore((s) => s.owners)
   const invoices = useStore((s) => s.invoices)
   const lines = useStore((s) => s.bankLines)
+  const vatReturns = useStore((s) => s.vatReturns)
   return useMemo(() => {
     const out: Entry[] = []
     let n = 0
@@ -108,10 +112,13 @@ export function useLedger() {
       push(ev, l.date, 'BQ', l.id.toUpperCase(), label, l.amount > 0 ? [[ACCOUNTS.bank, a, 0], [counter, 0, a]] : [[counter, a, 0], [ACCOUNTS.bank, 0, a]])
     })
 
+    // 6. TVA de l'agence validée : liquidation de la période (collectée − déductible = à décaisser)
+    vatReturns.forEach((v) => push(`tva-${v.period}`, v.validatedAt, 'AG', `TVA-${v.period}`, `TVA de l’agence · ${v.period}`, [[ACCOUNTS.vatOut, v.collected, 0], [ACCOUNTS.vatIn, 0, v.deductible], [ACCOUNTS.vatDue, 0, v.net]]))
+
     out.sort((a, b) => b.date.localeCompare(a.date))
     const debit = r2(out.reduce((a, e) => a + e.debit, 0))
     const credit = r2(out.reduce((a, e) => a + e.credit, 0))
     const balance = (prefix: string) => r2(out.filter((e) => e.account.startsWith(prefix)).reduce((a, e) => a + e.debit - e.credit, 0))
     return { entries: out, debit, credit, balanced: Math.abs(debit - credit) < 0.01, balance, byEvent: (id: string) => out.filter((e) => e.eventId === id) }
-  }, [input, tenants, owners, invoices, lines])
+  }, [input, tenants, owners, invoices, lines, vatReturns])
 }

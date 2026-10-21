@@ -5,20 +5,20 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
 import { capitalize, eur, fmtDate, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { BankImportDialog } from '../ui/BankImport'
-import { VatOverview } from '../ui/Vat'
 import { useMetrics } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Area } from '../ui/charts'
 import { Avatar, Count, Pills, Status, cn } from '../ui/kit'
-import { useBalances, Honoraires } from './Compta'
+import { useBalances } from './Compta'
 import { ComptaHub } from './ComptaHub'
 import { BankConnection, Echeances, Impayes } from './Encaissements'
 import { Reversements } from './Finances'
 import { Essentiel } from './Essentiel'
 import { Moteur } from './Moteur'
-import { AgencyRevenue, useAgencyRevenue } from './Agence'
+import { useAgencyRevenue } from './Agence'
+import { AgencyIncome } from './AgencyIncome'
 
-type Vue = 'essentiel' | 'flux' | 'impayes' | 'echeances' | 'reversements' | 'calculs' | 'tva' | 'honoraires' | 'agence' | 'compta'
+type Vue = 'essentiel' | 'flux' | 'impayes' | 'echeances' | 'reversements' | 'calculs' | 'agence' | 'compta'
 
 export default function Argent() {
   const [params, setParams] = useSearchParams()
@@ -92,10 +92,8 @@ export default function Argent() {
             { value: 'impayes', label: 'Impayés', count: m.lateTenants.length },
             { value: 'echeances', label: 'Échéances' },
             { value: 'reversements', label: 'Reversements', count: m.readyVirements },
-            { value: 'calculs', label: 'Relevés & calculs' },
-            ...(vatOn ? [{ value: 'tva' as Vue, label: 'TVA' }] : []),
-            { value: 'honoraires', label: 'Honoraires' },
-            { value: 'agence', label: 'Revenus agence' },
+            { value: 'calculs', label: 'Relevés propriétaires' },
+            { value: 'agence', label: 'Revenus de l’agence' },
             { value: 'compta', label: 'Comptabilité' },
           ]}
         />
@@ -109,9 +107,7 @@ export default function Argent() {
         {vue === 'echeances' && <Echeances />}
         {vue === 'reversements' && <Reversements />}
         {vue === 'calculs' && <Moteur />}
-        {vue === 'tva' && vatOn && <VatOverview />}
-        {vue === 'honoraires' && <Honoraires />}
-        {vue === 'agence' && <AgencyRevenue />}
+        {vue === 'agence' && <AgencyIncome />}
         {vue === 'compta' && <ComptaHub />}
       </motion.div>
     </div>

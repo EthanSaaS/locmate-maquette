@@ -29,7 +29,6 @@ export default function Compta() {
           onChange={(v) => setParams(v === 'tresorerie' ? {} : { vue: v }, { replace: true })}
           items={[
             { value: 'tresorerie', label: 'Trésorerie et soldes' },
-            { value: 'honoraires', label: 'Honoraires' },
             { value: 'journal', label: 'Journal' },
             { value: 'exports', label: 'Exports' },
           ]}
@@ -37,7 +36,6 @@ export default function Compta() {
       </div>
       <motion.div key={vue} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
         {vue === 'tresorerie' && <Tresorerie />}
-        {vue === 'honoraires' && <Honoraires />}
         {vue === 'journal' && <Journal />}
         {vue === 'exports' && <Exports />}
       </motion.div>
@@ -107,133 +105,6 @@ export function Tresorerie() {
         <div className="card p-6 text-[13px] leading-relaxed text-muted">Plan de comptes et schémas d’écritures d’exemple. La comptabilité mandant de production sera définie et validée avec un expert-comptable.</div>
       </div>
     </div>
-  )
-}
-
-export function Honoraires() {
-  const m = useMetrics()
-  const mandates = useStore((s) => s.mandates)
-  const toast = useStore((s) => s.toast)
-  const [invoice, setInvoice] = useState(false)
-  const [moved, setMoved] = useState(false)
-  const rows = m.statements.map(({ owner, st }) => ({ owner, st, md: mandates.find((x) => x.ownerId === owner.id)! })).sort((a, b) => b.st.commission - a.st.commission)
-  const ttc = r2(rows.reduce((a, r) => a + r.st.commission + r.st.fees, 0))
-  const ht = r2(ttc / 1.2)
-  const vat = r2(ttc - ht)
-  const yoy = ((m.commissions - feesHistory[0].v) / feesHistory[0].v) * 100
-  return (
-    <>
-      <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
-        <div className="luminous rounded-[22px] border border-line p-7">
-          <div className="text-[14px] font-medium text-muted">Honoraires et frais de gestion · {monthLabel(PERIOD)}</div>
-          <div className="num mt-2 text-[44px] font-bold tracking-[-0.04em]">{eur(ttc, true)}</div>
-          <div className="num mt-1 text-[14px] text-muted">
-            {eur(ht, true)} HT · {eur(vat, true)} de TVA (20 %)
-          </div>
-          <div className="num mt-1 text-[13px] text-muted">
-            dont honoraires {eur(m.commissions)} · frais prévus aux mandats {eur(ttc - m.commissions)}
-          </div>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button variant="brand" icon={<FileText size={16} />} onClick={() => setInvoice(true)}>
-              Voir la facture
-            </Button>
-            <Button icon={moved ? <Check size={16} /> : <Send size={16} />} disabled={moved} onClick={() => (setMoved(true), toast({ title: 'Honoraires transférés', description: `${eur(ttc, true)} du compte mandant vers le compte de l’agence · simulation` }))}>
-              {moved ? 'Transféré' : 'Transférer vers l’agence'}
-            </Button>
-          </div>
-        </div>
-        <div className="card p-7">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-[17px] font-bold">Honoraires · 12 derniers mois</h2>
-            <Status tone="ok">+{yoy.toFixed(1).replace('.', ',')} % sur un an</Status>
-          </div>
-          <div className="mt-6">
-            <Bars data={[...feesHistory.map((f) => ({ label: f.m, value: f.v })), { label: 'oct.', value: m.commissions }]} height={150} format={(n) => eur(n)} />
-          </div>
-        </div>
-      </div>
-
-      <h2 className="mt-10 mb-4 text-[17px] font-bold">Détail par mandat</h2>
-      <div className="card overflow-hidden">
-        <div className="hidden grid-cols-[1.6fr_1fr_0.6fr_0.8fr_0.8fr] gap-4 border-b border-line px-6 py-3.5 text-[12.5px] font-semibold text-faint md:grid">
-          <span>Propriétaire</span>
-          <span className="text-right">Assiette</span>
-          <span className="text-right">Taux</span>
-          <span className="text-right">HT</span>
-          <span className="text-right">TTC</span>
-        </div>
-        {rows.map(({ owner, st, md }) => (
-          <div key={owner.id} className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-3.5 last:border-0 md:grid-cols-[1.6fr_1fr_0.6fr_0.8fr_0.8fr]">
-            <span className="flex min-w-0 items-center gap-3">
-              <Avatar name={owner.name} hue={owner.hue} size={32} square={owner.kind === 'societe'} />
-              <span className="min-w-0">
-                <span className="block truncate text-[14.5px] font-semibold">{owner.name}</span>
-                <span className="block truncate text-[12px] text-faint">
-                  {md.ref} · {baseLabels[md.base].toLowerCase()}
-                  {md.cap ? ` · plafond ${eur(md.cap)}` : ''}
-                  {md.fees.length ? ` · ${md.fees.map((f) => f.label.toLowerCase()).join(', ')}` : ''}
-                </span>
-              </span>
-            </span>
-            <span className="num hidden text-right text-[14px] text-muted md:block">{eur(md.base === 'cc_encaisse' ? st.collected : st.rentCollected)}</span>
-            <span className="num hidden text-right text-[14px] md:block">{pct(md.rate, md.rate % 1 ? 1 : 0)}</span>
-            <span className="num hidden text-right text-[14px] text-muted md:block">{eur(r2((st.commission + st.fees) / 1.2), true)}</span>
-            <span className="num text-right text-[14.5px] font-semibold">{eur(st.commission + st.fees, true)}</span>
-          </div>
-        ))}
-      </div>
-      <p className="mt-4 text-[12.5px] text-faint">Honoraires calculés sur les loyers réellement encaissés, selon le taux, l’assiette, les plafonds et les frais prévus à chaque mandat. Règles paramétrables dans Paramètres.</p>
-
-      <Dialog open={invoice} onClose={() => setInvoice(false)} width={640}>
-        <div className="-m-8 bg-mist p-8">
-          <div className="rounded-[18px] bg-white p-9 text-[13px] text-body shadow-[0_20px_60px_-30px_rgba(10,79,224,0.4)] ring-1 ring-line">
-            <div className="h-1 -mx-9 -mt-9 mb-8 rounded-t-[18px] bg-gradient-to-r from-electric to-sky" />
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2.5">
-                <Symbol size={30} />
-                <div className="text-[11px] leading-tight">
-                  <div className="font-semibold text-ink">{AGENCY.legal}</div>
-                  {AGENCY.address}
-                </div>
-              </div>
-              <div className="text-right text-[11px] text-muted">
-                Facture HON-2026-10
-                <br />
-                Émise le {fmtDate('2026-10-20', 'long')}
-              </div>
-            </div>
-            <h2 className="mt-8 text-[22px] font-bold tracking-[-0.02em] text-ink">Honoraires de gestion · octobre 2026</h2>
-            <p className="mt-1 text-[12px] text-muted">Prélevés sur le compte mandant, conformément aux mandats de gestion.</p>
-            <div className="mt-6 divide-y divide-line">
-              {rows.slice(0, 6).map(({ owner, st }) => (
-                <div key={owner.id} className="flex justify-between py-2">
-                  <span>{owner.name}</span>
-                  <span className="num">{eur(r2((st.commission + st.fees) / 1.2), true)}</span>
-                </div>
-              ))}
-              <div className="flex justify-between py-2 text-muted">
-                <span>{rows.length - 6} autres mandats</span>
-                <span className="num">{eur(r2(rows.slice(6).reduce((a, r) => a + r.st.commission + r.st.fees, 0) / 1.2), true)}</span>
-              </div>
-            </div>
-            <div className="mt-4 ml-auto w-64 space-y-1.5">
-              <div className="flex justify-between"><span className="text-muted">Total HT</span><span className="num">{eur(ht, true)}</span></div>
-              <div className="flex justify-between"><span className="text-muted">TVA 20 %</span><span className="num">{eur(vat, true)}</span></div>
-              <div className="flex justify-between border-t border-ink pt-2 text-[15px] font-bold text-ink"><span>Total TTC</span><span className="num">{eur(ttc, true)}</span></div>
-            </div>
-            <p className="mt-8 text-center text-[10.5px] text-faint">Document de démonstration · données fictives</p>
-          </div>
-          <div className="mt-5 flex justify-end gap-3">
-            <Button onClick={() => toast({ title: 'Facture téléchargée', description: 'HON-2026-10.pdf · simulation' })} icon={<Download size={16} />}>
-              PDF
-            </Button>
-            <Button variant="brand" onClick={() => setInvoice(false)}>
-              Fermer
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-    </>
   )
 }
 

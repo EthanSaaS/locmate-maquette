@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
 import * as acc_ from '../data/accounting'
-import { seedAccounting, fingerprint, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice } from '../data/accounting'
+import { seedAccounting, fingerprint, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
 import { ownerStatement } from '../lib/finance'
 import { justify } from '../lib/justify'
@@ -144,6 +144,8 @@ const fresh = () => {
     matchRules: [] as MatchRule[],
     reviewValidations: [] as ReviewValidation[],
     closures: [] as Closure[],
+    feeTransfers: [] as FeeTransfer[],
+    vatReturns: [] as VatReturn[],
   }
 }
 
@@ -324,6 +326,15 @@ interface State extends Data {
   /** L'agence a saisi le virement dans sa banque : en attente de confirmation par le prochain relevé. */
   transmitReversements: (ownerIds: string[]) => void
   validateCheck: (key: string, period: string, note?: string) => void
+  /** Barème de l'agence (honoraires de location, forfaits, travaux, commissions) : une seule source pour revenus et TVA. */
+  agencyScale: { locationRate: number; tenantShare: number; forfait: number; worksRate: number; worksThreshold: number; negotiatorRate: number; technicalRate: number }
+  setAgencyScale: (patch: Partial<State['agencyScale']>) => void
+  feeTransfers: FeeTransfer[]
+  /** L'agence a saisi dans sa banque le virement de ses honoraires (compte mandant → compte agence). */
+  transmitFees: (period: string, amount: number) => void
+  vatReturns: VatReturn[]
+  validateVat: (r: Omit<VatReturn, 'status' | 'validatedAt' | 'by'>) => void
+  declareVat: (period: string) => void
   addExpense: (e: Omit<Expense, 'id'>) => void
   liveStep: number
   receiveNext: () => BankTx | null
@@ -458,6 +469,7 @@ function applyMatch(lineId: string) {
     st.updateInvoice(i.id, { paid, status: paid >= i.ttc - 0.01 ? 'payee' : 'partiel' }, `Règlement rapproché du relevé · ${(-l.amount).toLocaleString('fr-FR')} €`)
   }
   if (m.kind === 'reversement' && m.ownerId) useStore.setState((s) => ({ reversements: s.reversements.map((r) => (r.ownerId === m.ownerId ? { ...r, status: 'vire', confirmedAt: l.date } : r)) }))
+  if (m.kind === 'honoraires') useStore.setState((s) => ({ feeTransfers: s.feeTransfers.map((f) => (f.status === 'transmis' && Math.abs(f.amount + l.amount) < 0.01 ? { ...f, status: 'confirme', confirmedAt: l.date } : f)) }))
 }
 function revertMatch(l: BankLine) {
   const m = l.match!
@@ -696,7 +708,7 @@ export const useStore = create<State>((set, get) => ({
   },
   previewStatement: (accountId, format, file) => {
     const st = get()
-    const rs = { echeances: st.echeances, tenants: st.tenants, owners: st.owners, invoices: st.invoices, reversements: st.reversements, rules: st.matchRules }
+    const rs = { echeances: st.echeances, tenants: st.tenants, owners: st.owners, invoices: st.invoices, reversements: st.reversements, rules: st.matchRules, feeTransfers: st.feeTransfers }
     const prev = [...st.bankStatements].filter((x) => x.accountId === accountId).sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]
     const known = new Set(st.bankLines.map((l) => l.fingerprint))
     // Un même fichier a toujours le même contenu : le relire ne peut rien créer de plus (démo : contenu mémorisé par fichier)
@@ -776,6 +788,18 @@ export const useStore = create<State>((set, get) => ({
     const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
     set((s) => ({ reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'en_cours', transmittedAt: seed.TODAY, amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net } : r)) }))
   },
+  agencyScale: { locationRate: 10, tenantShare: 50, forfait: 450, worksRate: 3, worksThreshold: 1500, negotiatorRate: 30, technicalRate: 10 },
+  setAgencyScale: (patch) => set((s) => ({ agencyScale: { ...s.agencyScale, ...patch } })),
+  transmitFees: (period, amount) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ feeTransfers: [...s.feeTransfers.filter((f) => f.period !== period || f.status === 'confirme'), { id: `ft${++uid}`, period, amount: Math.round(amount * 100) / 100, status: 'transmis', at: seed.TODAY, by }] }))
+  },
+  validateVat: (r) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ vatReturns: [...s.vatReturns.filter((v) => v.period !== r.period), { ...r, status: 'validee', validatedAt: seed.TODAY, by }] }))
+    get().validateCheck('tva', r.period, `TVA nette de l’agence validée : ${r.net.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €`)
+  },
+  declareVat: (period) => set((s) => ({ vatReturns: s.vatReturns.map((v) => (v.period === period ? { ...v, status: 'declaree', declaredAt: seed.TODAY } : v)) })),
   validateCheck: (key, period, note) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
     set((s) => ({ reviewValidations: [...s.reviewValidations.filter((v) => !(v.key === key && v.period === period)), { key, period, by, at: seed.TODAY, note }] }))

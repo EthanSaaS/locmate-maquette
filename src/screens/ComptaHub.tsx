@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { AlertTriangle, ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, Clock, FileText, Landmark, Lock, Paperclip, Receipt, Scale, Search, ShieldCheck, Upload, UploadCloud } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CATEGORIES, CATEGORY_DEFAULT_PAYER, INVOICE_STATUS, LINE_STATUS, MATCH_LABEL, FORMAT_LABEL, norm, type BankLine, type Match, type MatchKind, type SupplierInvoice } from '../data/accounting'
 import { PERIOD, TODAY, addDays } from '../data/seed'
 import { dueOf, r2 } from '../lib/finance'
@@ -11,7 +12,8 @@ import { revStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
 import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn } from '../ui/kit'
-import { VatOverview } from '../ui/Vat'
+import { VatCenter } from './VatCenter'
+import { useVatReturn } from '../lib/vatReturn'
 import { Exports, Journal, Tresorerie, useBalances } from './Compta'
 import { Comptes, Regularisation, Revisions } from './ComptaPlus'
 
@@ -37,7 +39,9 @@ interface Op {
 }
 
 export function ComptaHub() {
-  const [space, setSpace] = useState<Space>('flux')
+  const [params] = useSearchParams()
+  const [space, setSpace] = useState<Space>((params.get('espace') as Space) ?? 'flux')
+  const [sub, setSub] = useState(params.get('sous') ?? 'comptes')
   const [open, setOpen] = useState<Ref | null>(null)
   const c = useControls()
   const SPACES: { k: Space; t: string; d: string; badge?: number }[] = [
@@ -60,8 +64,8 @@ export function ComptaHub() {
       </div>
       <motion.div key={space} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
         {space === 'flux' && <Flux onOpen={setOpen} />}
-        {space === 'controles' && <Controles onOpen={setOpen} goComptes={() => setSpace('comptes')} />}
-        {space === 'comptes' && <ComptesCloture />}
+        {space === 'controles' && <Controles onOpen={setOpen} goComptes={(t = 'cloture') => (setSub(t), setSpace('comptes'))} />}
+        {space === 'comptes' && <ComptesCloture v={sub} setV={setSub} />}
       </motion.div>
       <OpSheet r={open} onClose={() => setOpen(null)} />
     </div>
@@ -770,6 +774,7 @@ function useControls() {
   const ledger = useLedger()
   const ops = useOps()
   const bal = useBalances()
+  const vatRet = useVatReturn()
   return useMemo(() => {
     const lines = s.bankLines
     const unidentified = lines.filter((l) => l.status === 'non_identifie')
@@ -785,7 +790,10 @@ function useControls() {
     const stmts = [...s.bankStatements].filter((x) => x.accountId === 'ba-mandant').sort((a, b) => a.periodStart.localeCompare(b.periodStart))
     const gaps = stmts.slice(1).filter((x, i) => x.periodStart > addDays(stmts[i].periodEnd, 1))
     const last = stmts[stmts.length - 1]
-    const book = r2((stmts[0]?.closing ?? 0) + lines.filter((l) => l.accountId === 'ba-mandant' && l.date > (stmts[0]?.periodEnd ?? '')).reduce((a, l) => a + l.amount, 0))
+    // Solde comptable : solde d'ouverture du premier relevé détaillé + toutes les opérations importées depuis (par relevé, pas par date)
+    const baseSt = stmts.find((st) => lines.some((l) => l.statementId === st.id))
+    const fromBase = new Set(stmts.filter((st) => baseSt && st.periodStart >= baseSt.periodStart).map((st) => st.id))
+    const book = r2((baseSt?.opening ?? 0) + lines.filter((l) => l.accountId === 'ba-mandant' && fromBase.has(l.statementId)).reduce((a, l) => a + l.amount, 0))
     const gap = r2((last?.closing ?? 0) - book)
     const actions = [
       { key: 'mouvements', n: unidentified.length + toCheck.length, text: `${unidentified.length + toCheck.length} mouvement${unidentified.length + toCheck.length > 1 ? 's' : ''} bancaire${unidentified.length + toCheck.length > 1 ? 's' : ''} à identifier`, refs: [...unidentified, ...toCheck].map((l) => ({ type: 'line' as const, id: l.id })) },
@@ -798,8 +806,10 @@ function useControls() {
       { key: 'comptes', n: ownersToCheck.length, text: `${ownersToCheck.length} compte${ownersToCheck.length > 1 ? 's' : ''} propriétaire${ownersToCheck.length > 1 ? 's' : ''} à contrôler`, refs: [] },
     ].filter((a) => a.n > 0)
     const val = (k: string) => s.reviewValidations.find((v) => v.key === k && v.period === PERIOD)
+    const vat = s.vatReturns.find((r) => r.period === PERIOD)
+    const vatChanged = vatRet.changed
     const checks: { key: string; label: string; status: CheckStatus; detail: string; auto?: boolean; manual?: boolean; fix?: string }[] = [
-      { key: 'releves', label: 'Relevés bancaires de la période importés', status: gaps.length ? 'bloquant' : 'valide', auto: !gaps.length, detail: gaps.length ? `Période manquante après le ${fmtDayMonth(gaps[0].periodStart)}` : `${stmts.filter((x) => x.periodEnd >= `${PERIOD}-01`).length} relevés · couverture jusqu’au ${last ? fmtDayMonth(last.periodEnd) : '—'}` },
+      { key: 'releves', label: 'Relevés bancaires de la période importés', status: gaps.length ? 'bloquant' : 'valide', auto: !gaps.length, detail: gaps.length ? `Période manquante après le ${fmtDayMonth(gaps[0].periodStart)}` : `${((n) => `${n} relevé${n > 1 ? 's' : ''}`)(stmts.filter((x) => x.periodEnd >= `${PERIOD}-01`).length)} · couverture jusqu’au ${last ? fmtDayMonth(last.periodEnd) : '—'}` },
       { key: 'mouvements', label: 'Tous les mouvements bancaires identifiés', status: unidentified.length ? 'bloquant' : toCheck.length ? 'a_verifier' : 'valide', auto: !unidentified.length && !toCheck.length, detail: unidentified.length || toCheck.length ? `${unidentified.length} non identifié(s), ${toCheck.length} à vérifier` : `${lines.length} mouvements, tous associés`, fix: 'mouvements' },
       { key: 'solde', label: 'Solde bancaire rapproché', status: Math.abs(gap) > 0.01 ? 'bloquant' : 'valide', auto: Math.abs(gap) <= 0.01, detail: `Relevé ${eur(last?.closing ?? 0, true)} · comptabilité ${eur(book, true)} · écart ${eur(gap, true)}${transit.length ? ` · ${transit.length} virement(s) transmis non encore débités` : ''}` },
       { key: 'mandant', label: 'Compte mandant justifié', status: Math.abs(bal.gap) > 0.01 ? 'a_verifier' : 'valide', auto: Math.abs(bal.gap) <= 0.01, manual: Math.abs(bal.gap) > 0.01, detail: `Fonds détenus pour compte de tiers ${eur(bal.expected, true)} · relevé ${eur(bal.bank, true)} · écart ${eur(bal.gap, true)}` },
@@ -807,21 +817,21 @@ function useControls() {
       { key: 'impayees', label: 'Factures sans règlement vérifiées', status: overdue.length ? 'a_verifier' : 'valide', auto: !overdue.length, manual: overdue.length > 0, detail: overdue.length ? `${overdue.length} échue(s) : à payer ou à expliquer` : 'Aucune facture échue', fix: 'echues' },
       { key: 'proprietaires', label: 'Soldes propriétaires justifiés', status: ownersToCheck.length ? 'a_verifier' : 'valide', auto: !ownersToCheck.length, manual: ownersToCheck.length > 0, detail: ownersToCheck.length ? `${ownersToCheck.length} compte(s) débiteur(s) ou bloqué(s)` : `${m.statements.length} comptes cohérents` },
       { key: 'locataires', label: 'Comptes locataires contrôlés', status: declared.length ? 'a_verifier' : 'valide', auto: !declared.length, manual: declared.length > 0, detail: declared.length ? `${declared.length} paiement(s) déclaré(s) non confirmé(s) par relevé` : 'Paiements confirmés par les relevés', fix: 'declares' },
-      { key: 'tva', label: 'TVA contrôlée selon les règles applicables', status: 'a_faire', manual: true, detail: 'Locaux soumis et honoraires : règles paramétrées dans LocMate, à valider avec l’expert-comptable' },
+      { key: 'tva', label: 'TVA contrôlée et validée', status: vatChanged ? 'a_verifier' : 'a_faire', manual: false, detail: vatChanged ? `Montant modifié depuis la validation (nouveaux encaissements) : ${eur(vatRet.agency.net, true)} à revalider` : vat ? `TVA nette de l’agence ${eur(vat.net, true)} · ${vat.status === 'declaree' ? 'déclarée' : 'validée'} le ${fmtDayMonth(vat.declaredAt ?? vat.validatedAt)}` : 'À valider dans Comptes & clôture → TVA (collectée − déductible = nette)', fix: 'tva' },
       { key: 'inhabituel', label: 'Opérations inhabituelles examinées', status: unusual.length ? 'a_verifier' : 'valide', auto: !unusual.length, manual: unusual.length > 0, detail: unusual.length ? `${unusual.length} mouvement(s) supérieur(s) à 10 000 € hors loyers et reversements` : 'Aucune opération inhabituelle' },
       { key: 'journal', label: 'Écritures équilibrées', status: ledger.balanced ? 'valide' : 'bloquant', auto: ledger.balanced, detail: `${ledger.entries.length} écritures · débit ${eur(ledger.debit, true)} = crédit ${eur(ledger.credit, true)}` },
     ]
     const resolved = checks.map((c) => {
       const v = val(c.key)
-      if (v && c.status !== 'bloquant') return { ...c, status: 'valide' as CheckStatus, validation: v }
+      if (v && c.status !== 'bloquant' && !(c.key === 'tva' && vatChanged)) return { ...c, status: 'valide' as CheckStatus, validation: v }
       return { ...c, validation: undefined }
     })
     const ready = resolved.every((c) => c.status === 'valide')
     return { actions, checks: resolved, ready, todo: actions.reduce((a, x) => a + (x.key === 'declares' ? 0 : x.n), 0), gap, book, last, transit, entries: ledger.entries.length }
-  }, [s.bankLines, s.invoices, s.bankStatements, s.reversements, s.reviewValidations, m, ledger, ops, bal])
+  }, [s.bankLines, s.invoices, s.bankStatements, s.reversements, s.reviewValidations, s.vatReturns, m, ledger, ops, bal, vatRet])
 }
 
-function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes: () => void }) {
+function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes: (tab?: string) => void }) {
   const c = useControls()
   const s = useStore()
   const [focus, setFocus] = useState<string | null>(null)
@@ -843,7 +853,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
         <div className="space-y-2">
           {c.actions.map((a) => (
             <div key={a.key} className="card overflow-hidden">
-              <button onClick={() => (a.key === 'comptes' ? goComptes() : setFocus(focus === a.key ? null : a.key))} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-mist/60">
+              <button onClick={() => (a.key === 'comptes' ? goComptes('comptes') : setFocus(focus === a.key ? null : a.key))} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-mist/60">
                 <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', a.key === 'declares' ? 'bg-frost text-brand' : 'bg-warn-bg text-warn')}>{a.key === 'declares' ? <Clock size={16} /> : <AlertTriangle size={16} />}</span>
                 <span className="flex-1 text-[14.5px] font-semibold">{a.text}</span>
                 <ChevronDown size={16} className={cn('text-faint transition', focus === a.key && 'rotate-180')} />
@@ -925,8 +935,8 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
                   {x.status !== 'valide' && (
                     <div className="mt-2 flex flex-wrap gap-3 text-[12.5px] font-semibold">
                       {x.fix && (
-                        <button onClick={() => setFocus(x.fix!)} className="text-brand">
-                          Voir les opérations
+                        <button onClick={() => (x.fix === 'tva' ? goComptes('tva') : setFocus(x.fix!))} className="text-brand">
+                          {x.fix === 'tva' ? 'Ouvrir la TVA' : 'Voir les opérations'}
                         </button>
                       )}
                       {x.status !== 'bloquant' && (x.manual || x.status === 'a_faire') && (
@@ -953,7 +963,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
           {c.ready ? <Check size={16} /> : <Lock size={15} />}
           {c.ready ? 'Tous les contrôles sont validés : la période peut être clôturée.' : 'La clôture sera possible quand tous les contrôles seront validés.'}
           {c.ready && (
-            <button onClick={goComptes} className="ml-auto text-brand underline">
+            <button onClick={() => goComptes("cloture")} className="ml-auto text-brand underline">
               Clôturer
             </button>
           )}
@@ -964,9 +974,8 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
 }
 
 // ── 3. Comptes & clôture ──────────────────────────────────────────
-function ComptesCloture() {
+function ComptesCloture({ v, setV }: { v: string; setV: (v: string) => void }) {
   const vatOn = useStore((s) => s.features.tva)
-  const [v, setV] = useState('comptes')
   return (
     <>
       <div className="mb-5">
@@ -988,7 +997,7 @@ function ComptesCloture() {
       {v === 'comptes' && <Comptes />}
       {v === 'releves' && <Releves />}
       {v === 'journal' && <Journal />}
-      {v === 'tva' && vatOn && <VatOverview />}
+      {v === 'tva' && vatOn && <VatCenter />}
       {v === 'charges' && <Regularisation />}
       {v === 'loyers' && <Revisions />}
       {v === 'cloture' && <Cloture />}

@@ -6,7 +6,7 @@
  */
 import type { Echeance, Expense, Owner, Reversement, Tenant } from './types'
 import { ownerStatement, type StatementInput } from '../lib/finance'
-import { PERIOD } from './seed'
+import { PERIOD, addDays } from './seed'
 
 export type StatementFormat = 'pdf' | 'csv' | 'excel' | 'pdf_scan'
 export const FORMAT_LABEL: Record<StatementFormat, string> = { pdf: 'PDF bancaire', csv: 'CSV', excel: 'Excel', pdf_scan: 'PDF scanné (lecture OCR)' }
@@ -135,6 +135,29 @@ export interface ReviewValidation {
   note?: string
 }
 
+/** Transfert des honoraires du compte mandant vers le compte de l'agence : saisi par l'agence dans sa banque, confirmé par relevé. */
+export interface FeeTransfer {
+  id: string
+  period: string
+  amount: number
+  status: 'transmis' | 'confirme'
+  at: string
+  by: string
+  confirmedAt?: string
+}
+
+/** TVA de l'agence pour une période : calculée par LocMate, validée puis déclarée par l'agence. */
+export interface VatReturn {
+  period: string
+  collected: number
+  deductible: number
+  net: number
+  status: 'validee' | 'declaree'
+  validatedAt: string
+  by: string
+  declaredAt?: string
+}
+
 export interface Closure {
   period: string
   at: string
@@ -226,8 +249,8 @@ export function seedAccounting(d: { echeances: Echeance[]; tenants: Tenant[]; ex
   const sum = lines.reduce((a, l) => a + l.amount, 0)
   const opening = 2_640_000
   const statements: BankStatement[] = [
-    { id: 'st-2026-09', accountId: 'ba-mandant', file: 'releve_mandant_septembre.pdf', format: 'pdf', periodStart: '2026-09-01', periodEnd: '2026-09-30', opening: 2_512_300, closing: opening, importedAt: '2026-10-02', importedBy: 'Camille Rinaldi', lines: 141, duplicates: 0 },
-    { id: st, accountId: 'ba-mandant', file: 'releve_mandant_01-13oct.csv', format: 'csv', periodStart: '2026-10-01', periodEnd: '2026-10-13', opening, closing: Math.round((opening + sum) * 100) / 100, importedAt: '2026-10-14', importedBy: 'Camille Rinaldi', lines: lines.length, duplicates: 0 },
+    { id: 'st-2026-09', accountId: 'ba-mandant', file: 'releve_mandant_septembre.pdf', format: 'pdf', periodStart: '2026-09-01', periodEnd: lines[0] ? addDays(lines[0].date, -1) : '2026-09-30', opening: 2_512_300, closing: opening, importedAt: '2026-10-02', importedBy: 'Camille Rinaldi', lines: 141, duplicates: 0 },
+    { id: st, accountId: 'ba-mandant', file: 'releve_mandant_01-13oct.csv', format: 'csv', periodStart: lines[0]?.date ?? '2026-10-01', periodEnd: '2026-10-13', opening, closing: Math.round((opening + sum) * 100) / 100, importedAt: '2026-10-14', importedBy: 'Camille Rinaldi', lines: lines.length, duplicates: 0 },
   ]
   return { lines, invoices, statements }
 }

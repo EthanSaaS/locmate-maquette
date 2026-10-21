@@ -54,6 +54,9 @@ const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[]
       { t: 'Importer un relevé', d: 'Aperçu, doublons écartés, soldes contrôlés, paiements reconnus. Le règlement de la facture est rapproché.', to: '/argent?vue=compta' },
       { t: 'Contrôles & révision', d: 'Seulement les exceptions : mouvements à identifier, pièces manquantes. Révision guidée du mois.', to: '/argent?vue=compta' },
       { t: 'Reversements', d: 'Approuver, saisir dans sa banque, confirmation automatique par le relevé suivant. Aucun virement exécuté par LocMate.', to: '/argent?vue=reversements' },
+      { t: 'Relevés propriétaires', d: 'Un propriétaire, son relevé en cascade : encaissé → déductions → net. Contrôles et corrections à un clic.', to: '/argent?vue=calculs' },
+      { t: 'Revenus de l’agence', d: 'Ce que l’agence a gagné, ce qu’il lui reste, et les actions du mois (facture, transfert, TVA).', to: '/argent?vue=agence' },
+      { t: 'TVA', d: 'Collectée − déductible = nette, pour l’agence et pour chaque propriétaire. Vérifier, valider, déclarer.', to: '/argent?vue=compta&espace=comptes&sous=tva' },
     ],
   },
   {

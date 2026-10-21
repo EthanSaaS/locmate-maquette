@@ -2,6 +2,7 @@ import { AlertTriangle, Check, FileSpreadsheet, FileText, Info, Landmark, ScanLi
 import { useEffect, useRef, useState } from 'react'
 import { FORMAT_LABEL, LINE_STATUS, type StatementFormat } from '../data/accounting'
 import { eur, fmtDayMonth } from '../lib/format'
+import { TODAY } from '../data/seed'
 import { useStore, type StatementPreview } from '../store/store'
 import { Button, Dialog, Spinner, Status, cn } from './kit'
 
@@ -40,7 +41,10 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
     setRes(s.commitStatement(p))
     setStep('done')
   }
-  const fmt = FORMATS.find((f) => f.k === format)!
+  const base = FORMATS.find((f) => f.k === format)!
+  // Démo : un nouveau relevé n'existe que si de nouvelles opérations ont été transmises à la banque depuis
+  const v = s.feeTransfers.length + s.reversements.filter((r) => r.transmittedAt === TODAY).length
+  const fmt = { ...base, ext: v ? base.ext.replace(/(\.\w+)$/, `-${v}$1`) : base.ext }
   const fresh = p?.lines.filter((l) => !l.duplicate) ?? []
   return (
     <Dialog open={open} onClose={onClose} width={640}>

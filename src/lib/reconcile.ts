@@ -5,7 +5,7 @@
  *  - À vérifier : une proposition existe mais doit être confirmée.
  *  - Non identifié : aucune correspondance suffisamment fiable.
  */
-import type { BankLine, Match, MatchRule, SupplierInvoice } from '../data/accounting'
+import type { BankLine, FeeTransfer, Match, MatchRule, SupplierInvoice } from '../data/accounting'
 import { fingerprint, norm } from '../data/accounting'
 import type { Echeance, Owner, Reversement, Tenant } from '../data/types'
 import { dueOf, totalOf } from './finance'
@@ -17,6 +17,7 @@ export interface ReconcileState {
   invoices: SupplierInvoice[]
   reversements: Reversement[]
   rules: MatchRule[]
+  feeTransfers?: FeeTransfer[]
 }
 
 export interface Proposal {
@@ -76,6 +77,9 @@ function proposeRaw(line: Pick<BankLine, 'label' | 'amount' | 'date'>, s: Reconc
   })
   if (revNamed.length === 1) return { status: 'identifie', match: { kind: 'reversement', ownerId: revNamed[0].ownerId }, reason: 'Virement transmis : bénéficiaire et montant' }
   if (rev.length === 1) return { status: 'a_verifier', suggestion: { kind: 'reversement', ownerId: rev[0].ownerId }, reason: 'Montant d’un virement transmis' }
+  const fee = (s.feeTransfers ?? []).find((f) => f.status === 'transmis' && Math.abs(f.amount - amount) < 0.01)
+  if (fee && /honoraires|agence|interne/.test(L)) return { status: 'identifie', match: { kind: 'honoraires' }, reason: 'Transfert d’honoraires transmis : même montant' }
+  if (fee) return { status: 'a_verifier', suggestion: { kind: 'honoraires' }, reason: 'Montant d’un transfert d’honoraires transmis' }
   if (/frais|commission|cotisation|agios/.test(L)) return { status: 'a_verifier', suggestion: { kind: 'frais_bancaires', reason: 'Libellé de frais bancaires' }, reason: 'Libellé de frais bancaires' }
   if (/honoraires/.test(L)) return { status: 'a_verifier', suggestion: { kind: 'honoraires', reason: 'Libellé « honoraires »' }, reason: 'Libellé « honoraires »' }
   return { status: 'non_identifie', reason: 'Aucune correspondance fiable' }
@@ -121,6 +125,7 @@ export function demoStatement(s: ReconcileState & { lastLines: BankLine[] }) {
     const o = s.owners.find((x) => x.id === r.ownerId)!
     out.push({ date: '2026-10-15', label: `VIR SEPA ${o.name.toUpperCase()} REVERSEMENT OCT`, amount: -r.amountSent! })
   })
+  ;(s.feeTransfers ?? []).filter((f) => f.status === 'transmis').forEach((f) => out.push({ date: '2026-10-15', label: 'VIR INTERNE HONORAIRES GESTION OCT VERS COMPTE AGENCE', amount: -f.amount }))
   out.push({ date: '2026-10-15', label: 'COMMISSION VIREMENTS SEPA', amount: -18.5 })
   // Chevauchement : la dernière ligne du relevé précédent figure aussi dans celui-ci
   const prev = [...s.lastLines].sort((a, b) => b.date.localeCompare(a.date))[0]
