@@ -18,6 +18,7 @@ const COMPARE: { label: string; plans: PlanId[] }[] = [
   { label: 'Portails et application locataire, propriétaire', plans: ['automatiser', 'connecter'] },
   { label: 'Incidents avec photos, messagerie, notifications', plans: ['automatiser', 'connecter'] },
   { label: 'Relances automatisées', plans: ['automatiser', 'connecter'] },
+  { label: 'États des lieux et visites sur téléphone', plans: ['automatiser', 'connecter'] },
   { label: 'Portail artisan : devis, dates, comptes rendus, factures', plans: ['connecter'] },
   { label: 'Validation des devis par les propriétaires', plans: ['connecter'] },
   { label: 'Dossiers sinistres et espace assureur', plans: ['connecter'] },

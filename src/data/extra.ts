@@ -113,6 +113,19 @@ export interface Approval {
   answeredAt?: string
   comment?: string
 }
+export interface Inspection {
+  date: string
+  by: string
+  observations: string
+  severity: 'faible' | 'moderee' | 'importante'
+  urgent: boolean
+  zones: string[]
+  photos: { id: string; src: string; demo?: boolean }[]
+  needsIntervention: boolean
+  outcome: 'resolu' | 'a_traiter' | 'surveiller'
+  recommendations: string
+}
+
 export interface Ticket {
   id: string
   lotId: string
@@ -138,6 +151,8 @@ export interface Ticket {
   invoice?: { amount: number; date: string; file?: string; providerId?: string; payer?: 'proprietaire' | 'recuperable' | 'agence' }
   files?: { name: string; kind: 'photo' | 'devis' | 'facture' | 'autre'; date: string }[]
   resolution?: string
+  /** Constat de l'agent sur place (inspection terrain), enregistré dans l'incident. */
+  inspection?: Inspection
   /** Créneau proposé par l'artisan depuis son lien, à confirmer par l'agence. */
   slotProposal?: { providerId: string; date: string; time: string; note?: string; status: 'proposee' | 'acceptee' | 'refusee'; at: string }
   /** Dossier sinistre, quand l'assurance (du locataire le plus souvent) prend l'incident en charge. */

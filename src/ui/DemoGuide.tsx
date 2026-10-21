@@ -53,14 +53,28 @@ const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps
     ],
   },
   {
+    id: 'edl',
+    plan: 'automatiser',
+    short: 'État des lieux',
+    title: 'Sortie d’un locataire, du logement aux échéances',
+    steps: [
+      { t: 'État des lieux de sortie', d: 'Cap Fleuri 4A : l’entrée de décembre 2024 est retrouvée, photos et observations pièce par pièce.', to: '/edl/nouveau?kind=sortie&lot=cap-4A' },
+      { t: 'Comparer, signer, archiver', d: 'Un toucher par élément, photo avant/après, signatures au doigt, PDF dans la fiche du bien.', to: '/edl/nouveau?kind=sortie&lot=cap-4A' },
+      { t: 'Enregistrer le départ', d: 'Le locataire est retiré, le logement passe à louer. Loi n° 887 : déclaration sous 8 jours.', to: '/biens/cap-4A' },
+      { t: 'Les échéances', d: 'Déclaration à la Direction de l’Habitat et insertion au Journal de Monaco, avec leur date limite.', to: '/argent?vue=echeances' },
+      { t: 'Remettre en location', d: 'Palais Mirabel 2C (loi n° 1.235) : le bail attend la validation de l’insertion au Journal de Monaco.', to: '/bail?lot=mirabel-2C' },
+    ],
+  },
+  {
     id: 'visite',
     plan: 'automatiser',
-    short: 'Visite',
-    title: 'Visiter un bien et le créer',
+    short: 'Terrain',
+    title: 'Première visite et inspection d’incident',
     steps: [
-      { t: 'Nouvelle visite', d: 'Depuis le téléphone : nouveau bien, propriétaire, type de visite.', to: '/visite/nouvelle' },
-      { t: 'Photos par pièce, dictée', d: 'Caractéristiques, photos rangées par pièce, observations dictées.', to: '/visite/nouvelle' },
+      { t: 'Nouvelle mission', d: 'Depuis le téléphone : état des lieux, inspection d’incident, première visite ou visite commerciale.', to: '/visite/nouvelle' },
+      { t: 'Première visite', d: 'Caractéristiques, conditions confirmées ou à valider, points forts, documents à obtenir.', to: '/visite/nouvelle?mission=mise_en_location' },
       { t: 'Le bien sur la carte', d: 'Après « Terminer et créer la fiche du bien » : statut En préparation.', to: '@lastLotMap' },
+      { t: 'Inspection d’un incident', d: 'Sur place : photos, gravité, zones, suite à donner, enregistrés dans l’incident.', to: '/visite/nouvelle?mission=incident' },
     ],
   },
   {

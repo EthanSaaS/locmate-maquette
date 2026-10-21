@@ -52,6 +52,7 @@ export default function MapHome() {
   const tenants = useStore((s) => s.tenants)
   const feed = useStore((s) => s.bankFeed)
   const relances = useStore((s) => s.relances)
+  const obligations = useStore((s) => s.obligations)
   const lastStatement = useStore((s) => s.lastStatement)
   const canMoney = usePerm('argent')
   const me = useMe()
@@ -167,8 +168,12 @@ export default function MapHome() {
       .forEach((e) => out.push({ id: 'p' + e.id, lotId: e.lotId, layer: 'loyers', tone: 'warn', icon: <Wallet size={15} />, title: `Paiement partiel · reste ${eur(dueOf(e))}` }))
     leases.filter((l) => l.status === 'brouillon').slice(0, 1).forEach((l) => out.push({ id: l.id, lotId: l.lotId, layer: 'echeances', tone: 'warn', icon: <FileSignature size={15} />, title: 'Bail préparé à valider' }))
     m.ending.slice(0, 1).forEach((l) => out.push({ id: 'e' + l.id, lotId: l.lotId, layer: 'echeances', tone: 'brand', icon: <CalendarClock size={15} />, title: `Fin de bail ${relDays(l.end)}` }))
+    // Obligations légales après un départ (lois n° 887 et n° 1.235) : les retards d'abord
+    obligations
+      .filter((o) => o.status === 'a_faire')
+      .forEach((o) => out.splice(o.due && o.due < TODAY ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: o.due && daysBetween(TODAY, o.due) <= 3 ? 'crit' : 'warn', icon: <Scale size={15} />, title: o.kind === 'declaration_vacance' ? `Déclaration de vacance · ${o.due! < TODAY ? 'en retard' : `avant le ${fmtDate(o.due!)}`}` : 'Insertion au Journal de Monaco avant le bail' }))
     return out
-  }, [tickets, tenants, echeances, leases, m.ending, relances])
+  }, [tickets, tenants, echeances, leases, m.ending, relances, obligations])
 
   const focus = (lotId: string, l: LayerKey) => {
     const lot = lots.find((x) => x.id === lotId)!

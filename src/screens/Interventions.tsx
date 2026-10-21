@@ -294,6 +294,28 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
         </AnimatePresence>
       </div>
 
+      {t.inspection && (
+        <div className="rounded-[20px] border border-line bg-white p-4" data-testid="desk-inspection">
+          <div className="flex items-center justify-between text-[12px] font-semibold tracking-wide text-faint uppercase">
+            <span>Constat sur place · {fmtDayMonth(t.inspection.date)} · {t.inspection.by}</span>
+            <span className={cn('rounded-full px-2 py-0.5 normal-case', t.inspection.severity === 'importante' ? 'bg-crit-bg text-crit' : t.inspection.severity === 'moderee' ? 'bg-warn-bg text-warn' : 'bg-mist text-body')}>Gravité {({ faible: 'faible', moderee: 'modérée', importante: 'importante' } as const)[t.inspection.severity]}</span>
+          </div>
+          <div className="mt-1.5 text-[14px]">{t.inspection.observations}</div>
+          {t.inspection.zones.length > 0 && <div className="mt-1 text-[12.5px] text-muted">Zones : {t.inspection.zones.join(', ')}</div>}
+          {t.inspection.photos.length > 0 && (
+            <div className="mt-2 flex gap-1.5">
+              {t.inspection.photos.slice(0, 6).map((ph) => (
+                <img key={ph.id} src={ph.src} className="h-14 w-18 rounded-lg object-cover" />
+              ))}
+            </div>
+          )}
+          <div className="mt-2 text-[12.5px]">
+            <b>{{ resolu: 'Résolu sur place', a_traiter: 'Reste à traiter', surveiller: 'À surveiller' }[t.inspection.outcome]}</b>
+            {t.inspection.needsIntervention ? ' · intervention nécessaire' : ''}
+            {t.inspection.recommendations ? ` · ${t.inspection.recommendations}` : ''}
+          </div>
+        </div>
+      )}
       {t.insurance && caps.insurance && <ClaimCard t={t} onOpen={() => nav(`/assurance/${t.insurance!.token}`)} />}
       {caps.insurance && !t.insurance && t.stage !== 'termine' && phaseOf(t) >= 1 && phaseOf(t) < 3 && (
         <button onClick={() => setPanel('insure')} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-line-strong px-4 py-3 text-left text-[13px] text-muted hover:border-[#7c3aed]">

@@ -73,6 +73,11 @@ export default function BailFlow() {
   const vatOn = useStore((s) => s.features.tva)
   const [sendStep, setSendStep] = useState(0)
   const [ref, setRef] = useState('')
+  // Secteurs protégés : l'offre doit avoir été publiée au Journal de Monaco avant tout contrat (à confirmer juridiquement)
+  const insertion = useStore((s) => s.obligations.filter((o) => o.lotId === lotId && o.kind === 'insertion_jdm').sort((a, b) => Number(b.status === 'fait') - Number(a.status === 'fait'))[0])
+  const confirmInsertion = useStore((s) => s.confirmInsertion)
+  const [jdm, setJdm] = useState({ date: '', ref: '', attest: false })
+  const published = insertion?.status === 'fait'
 
   useEffect(() => {
     if (regime && regime !== 'libre') setMonths(72)
@@ -96,7 +101,7 @@ export default function BailFlow() {
     !rent ? 'Loyer' : '',
   ].filter(Boolean)
   const fee = Math.round(((mandate.base === 'cc_encaisse' ? rent + charges : rent) * mandate.rate) / 100)
-  const valid = [true, !!regime && (regime === 'libre' || !!cat), ok && /.+@.+\..+/.test(email), rent > 0 && !!start, true]
+  const valid = [true, !!regime && (regime === 'libre' || (!!cat && published)), ok && /.+@.+\..+/.test(email), rent > 0 && !!start, true]
 
   const go = (to: number) => {
     setDir(to > step ? 1 : -1)
@@ -266,6 +271,36 @@ export default function BailFlow() {
                         </div>
                       )}
                       <div className="mt-3 text-[11.5px] text-faint">Référentiel à valider juridiquement. LocMate trace le choix, il ne décide pas de l’éligibilité.</div>
+                    </motion.div>
+                  )}
+                  {regime && regime !== 'libre' && (
+                    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cn('card mt-4 p-5', !published && 'ring-1 ring-warn/40')} data-testid="jdm-step">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="text-[14px] font-bold">Insertion au Journal de Monaco</div>
+                        <Status tone={published ? 'ok' : 'warn'}>{published ? 'Publiée' : 'À valider avant le contrat'}</Status>
+                      </div>
+                      {published ? (
+                        <div className="mt-1 text-[13px] text-muted">
+                          Offre publiée le {fmtDate(insertion!.doneAt!)}
+                          {insertion!.ref ? ` · parution ${insertion!.ref}` : ''} · validé par {insertion!.by}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="mt-1 text-[12.5px] text-muted">L’offre de location doit être publiée pour que les personnes prioritaires puissent postuler. Le bail ne peut pas être préparé tant que la publication n’est pas validée.</div>
+                          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                            <input type="date" value={jdm.date} max={TODAY} onChange={(e) => setJdm({ ...jdm, date: e.target.value })} aria-label="Date de parution" className="h-11 rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none" />
+                            <input value={jdm.ref} onChange={(e) => setJdm({ ...jdm, ref: e.target.value })} placeholder="N° de parution (facultatif)" className="h-11 rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none" />
+                          </div>
+                          <label className="mt-2 flex items-start gap-2 text-[13px]">
+                            <input type="checkbox" checked={jdm.attest} onChange={(e) => setJdm({ ...jdm, attest: e.target.checked })} className="mt-0.5 accent-[#1f6bff]" />
+                            Je confirme que l’annonce a bien été publiée au Journal de Monaco.
+                          </label>
+                          <Button className="mt-3" size="sm" disabled={!jdm.date || !jdm.attest} onClick={() => (confirmInsertion(lotId, { date: jdm.date, ref: jdm.ref.trim() || undefined }), toast({ title: 'Publication validée', description: 'Échéance « insertion » marquée comme faite' }))}>
+                            Valider la publication
+                          </Button>
+                        </>
+                      )}
+                      <div className="mt-2 text-[11.5px] text-faint">Étape et délais à confirmer juridiquement.</div>
                     </motion.div>
                   )}
                   <Auto>

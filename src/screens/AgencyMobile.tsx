@@ -7,7 +7,7 @@ import { PaymentDialog } from './Essentiel'
 import type { Echeance } from '../data/types'
 import { chosenQuote, interventionText, nextAction } from '../lib/incidents'
 import type { Notif } from '../data/extra'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY, addDays, daysBetween } from '../data/seed'
 import { ROLES } from '../data/team'
 import type { Building, Lot, Quartier } from '../data/types'
@@ -28,7 +28,7 @@ import { TICKET_STAGE } from '../data/extra'
  * Carte (la même qu'à l'ordinateur), messages, argent, factures et relevés.
  */
 type Tab = 'accueil' | 'carte' | 'incidents' | 'visites' | 'growth' | 'messages' | 'argent' | 'plus'
-type Overlay = { kind: 'ticket'; id: string; tab?: 'artisan' } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
+type Overlay = { kind: 'ticket'; id: string; tab?: 'artisan'; constat?: boolean } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
 
 export default function AgencyMobile() {
   const nav = useNavigate()
@@ -82,6 +82,15 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
   const canVisit = useCan('visit')
   const [tab, setTab] = useState<Tab>('accueil')
   const [ov, setOv] = useState<Overlay>(null)
+  // Arrivée depuis une mission terrain : /mobile?ticket=…&constat=1 ou /mobile?signaler=1
+  const [sp] = useSearchParams()
+  useEffect(() => {
+    if (go) return
+    const tk = sp.get('ticket')
+    if (tk) (setTab('incidents'), setOv({ kind: 'ticket', id: tk, constat: sp.get('constat') === '1' }))
+    else if (sp.get('signaler')) (setTab('incidents'), setOv({ kind: 'newTicket' }))
+    else if (sp.get('onglet')) setTab(sp.get('onglet') as Tab)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!go) return
     if (go.ticketId) setOv({ kind: 'ticket', id: go.ticketId })
@@ -130,7 +139,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
       <AnimatePresence>
         {ov && (
           <motion.div key={ov.kind} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }} className="absolute inset-0 z-40 flex flex-col bg-mist">
-            {ov.kind === 'ticket' && <MobileTicket key={ov.id + (ov.tab ?? '')} id={ov.id} initialTab={ov.tab} onBack={() => setOv(null)} />}
+            {ov.kind === 'ticket' && <MobileTicket key={ov.id + (ov.tab ?? '') + (ov.constat ? 'c' : '')} id={ov.id} initialTab={ov.tab} constat={ov.constat} onBack={() => setOv(null)} />}
             {ov.kind === 'newTicket' && <NewIncident lotId={ov.lotId} onBack={() => setOv(null)} onCreated={(id) => setOv({ kind: 'ticket', id })} />}
             {ov.kind === 'visits' && (
               <>
@@ -1175,12 +1184,53 @@ function VisitsTab({ open }: { open: (o: Overlay) => void }) {
   const nav = useNavigate()
   const visits = useStore((s) => s.visits)
   const lots = useStore((s) => s.lots)
+  const edls = useStore((s) => s.edls)
+  const buildings = useStore((s) => s.buildings)
+  const place = (id: string) => {
+    const l = lots.find((x) => x.id === id)
+    return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} ${l.number}` : ''
+  }
+  const recent = edls.filter((e) => e.status !== 'signe' || e.date >= '2026-01-01')
   return (
     <>
-      <button onClick={() => nav('/visite/nouvelle')} className="btn-brand flex w-full items-center justify-center gap-2 rounded-[20px] py-4 text-[15px] font-semibold text-white">
-        <Plus size={18} /> Nouvelle visite
+      <button onClick={() => nav('/visite/nouvelle')} className="btn-brand flex w-full items-center justify-center gap-2 rounded-[20px] py-4 text-[15px] font-semibold text-white" data-testid="new-mission">
+        <Plus size={18} /> Nouvelle mission
       </button>
-      <p className="mt-3 px-1 text-[12.5px] text-muted">Photos par pièce, caractéristiques, conditions de location : la fiche du bien est créée à la fin, sans ressaisie, puis la proposition et le bail.</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button onClick={() => nav('/edl/nouveau')} className="rounded-[18px] bg-white py-3 text-[13px] font-semibold shadow-[var(--shadow-card)]">
+          État des lieux
+        </button>
+        <button onClick={() => nav('/visite/nouvelle?mission=incident')} className="rounded-[18px] bg-white py-3 text-[13px] font-semibold shadow-[var(--shadow-card)]">
+          Inspection d’incident
+        </button>
+      </div>
+      <p className="mt-3 px-1 text-[12.5px] text-muted">États des lieux, premières visites, visites commerciales, constats d’incident : tout ce que vous saisissez ici est déjà dans LocMate en rentrant.</p>
+      {recent.length > 0 && (
+        <>
+          <div className="mt-6 mb-2 flex items-center justify-between">
+            <span className="text-[16px] font-bold">États des lieux</span>
+            <span className="text-[12.5px] text-muted">{recent.length}</span>
+          </div>
+          <div className="space-y-2">
+            {recent.map((e) => {
+              const p = e.rooms.flatMap((r) => r.items)
+              const done = p.filter((i) => i.state).length
+              return (
+                <button key={e.id} onClick={() => nav(`/edl/${e.id}`)} className="flex w-full items-center gap-3 rounded-[20px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]" data-testid="edl-row">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-frost text-[11px] font-bold text-brand">{e.kind === 'entree' ? 'Entrée' : 'Sortie'}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-semibold">{place(e.lotId)}</span>
+                    <span className="block truncate text-[12px] text-muted">
+                      {e.tenantName} · {e.status === 'signe' ? `signé le ${fmtDate(e.signatures[0]?.at.slice(0, 10) ?? e.date)}` : `${done} / ${p.length} contrôlés`}
+                    </span>
+                  </span>
+                  <Status tone={e.status === 'signe' ? 'ok' : 'warn'}>{e.status === 'signe' ? 'Signé' : 'À reprendre'}</Status>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
       <div className="mt-6 mb-2 flex items-center justify-between">
         <span className="text-[16px] font-bold">Mes visites</span>
         <span className="text-[12.5px] text-muted">{visits.length}</span>
@@ -1193,7 +1243,7 @@ function VisitsTab({ open }: { open: (o: Overlay) => void }) {
               <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-frost text-brand">{v.photos[0] ? <img src={v.photos[0].src} className="h-full w-full object-cover" /> : <Building2 size={17} />}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14px] font-semibold">{v.property.buildingName || v.property.address} {v.property.unit}</span>
-                <span className="block truncate text-[12px] text-muted">{fmtDate(v.date)} · {v.photos.length} photo{v.photos.length > 1 ? 's' : ''}</span>
+                <span className="block truncate text-[12px] text-muted">{v.kind === 'commerciale' ? `Visite commerciale · ${v.candidate?.name || 'candidat'}` : `${fmtDate(v.date)} · ${v.photos.length} photo${v.photos.length > 1 ? 's' : ''}`}</span>
               </span>
               <Status tone={lot ? 'warn' : v.status === 'terminee' ? 'ok' : 'neutral'}>{lot ? lotStatusMeta[lot.status].label : v.status === 'terminee' ? 'Terminée' : 'Brouillon'}</Status>
             </button>

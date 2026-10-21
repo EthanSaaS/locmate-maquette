@@ -208,10 +208,13 @@ export interface Visit {
     furnished?: boolean
     annexes?: string[]
     regime?: import('./types').Regime
+    toilets?: number
+    /** Informations utiles sur l'immeuble (gardien, ascenseur, accès). Jamais de code d'accès ici. */
+    buildingInfo?: string
   }
   /** Visite « Automatiser » : propriétaire ou contact saisi directement, sans fiche prospect. */
   contact?: { name: string; email?: string; phone?: string; existingOwnerId?: string }
-  kind?: 'mise_en_location' | 'estimation' | 'etat_des_lieux' | 'autre'
+  kind?: 'mise_en_location' | 'commerciale' | 'estimation' | 'etat_des_lieux' | 'autre'
   deposit?: number
   leaseNotes?: string
   /** Bien créé à partir de cette visite. */
@@ -231,7 +234,24 @@ export interface Visit {
   availability?: string
   rate: number
   nextAction?: { kind: 'appel' | 'rdv' | 'relance' | 'proposition'; date: string; label: string }
+  // ── Première visite : préparation de la mise en location ──
+  chargesKind?: string
+  leaseType?: string
+  leaseDuration?: string
+  conditions?: string
+  otherFinancial?: string
+  highlights?: string[]
+  docsMissing?: string[]
+  /** Fiabilité de chaque information : confirmée par le propriétaire, proposée par l'agence, ou à valider. */
+  fin?: Partial<Record<FinKey, FinStatus>>
+  /** Visite commerciale : retour du candidat. */
+  candidate?: { name: string; contact?: string; interest?: 'faible' | 'moyen' | 'fort'; liked?: string; objections?: string; next?: string }
 }
+export type FinKey = 'rent' | 'charges' | 'deposit' | 'rate' | 'leaseType' | 'availability'
+export type FinStatus = 'confirme' | 'propose' | 'a_valider'
+export const FIN_STATUS: Record<FinStatus, string> = { confirme: 'Confirmé', propose: 'Proposé', a_valider: 'À valider' }
+export const HIGHLIGHTS = ['Vue mer', 'Lumineux', 'Calme', 'Rénové', 'Terrasse', 'Proche commerces', 'Parking', 'Gardien']
+export const DOCS_TO_GET = ['Titre de propriété', 'Mandat de gestion signé', 'Règlement de copropriété', 'Dernier relevé de charges', 'Attestation d’assurance', 'Plans', 'Factures des équipements']
 
 /** Visuel de démonstration (aucune vraie photo n'est inventée : il est marqué comme tel). */
 export function demoPhoto(label: string, hue: number) {

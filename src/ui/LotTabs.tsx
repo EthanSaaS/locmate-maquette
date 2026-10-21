@@ -7,6 +7,7 @@ import type { DocKind, Lot } from '../data/types'
 import { dueOf, paidOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDate, monthLabel } from '../lib/format'
 import { usePerm, useStore } from '../store/store'
+import { EdlPreview } from './EdlPreview'
 import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, Textarea, cn } from './kit'
 
 /**
@@ -19,13 +20,15 @@ const stageLabel = (k: Ticket['stage']) => TICKET_STAGE[k].agency
 export function DocumentsTab({ lot, onAdd }: { lot: Lot; onAdd: () => void }) {
   const docs = useStore((s) => s.documents).filter((d) => d.lotId === lot.id)
   const toast = useStore((s) => s.toast)
+  const [edl, setEdl] = useState<string>()
   return (
     <section className="card p-6">
+      <EdlPreview id={edl} open={!!edl} onClose={() => setEdl(undefined)} />
       <Head title="Documents" count={docs.length} action={<Button size="sm" icon={<Plus size={14} />} onClick={onAdd}>Ajouter</Button>} />
       <div className="mt-3 divide-y divide-line">
         {docs.length === 0 && <Empty text="Aucun document pour ce logement." />}
         {docs.map((d) => (
-          <button key={d.id} onClick={() => toast({ title: 'Document ouvert', description: `${d.name} · simulation` })} className="flex w-full items-center gap-3 py-3 text-left hover:bg-mist/40">
+          <button key={d.id} onClick={() => (d.edlId ? setEdl(d.edlId) : toast({ title: 'Document ouvert', description: `${d.name} · simulation` }))} className="flex w-full items-center gap-3 py-3 text-left hover:bg-mist/40">
             <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand">PDF</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold">{d.name}</span>

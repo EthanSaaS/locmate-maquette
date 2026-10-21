@@ -77,7 +77,7 @@ export interface Lot {
   usage?: LotUsage
   vat?: VatConfig
   /** Caractéristiques collectées pendant une visite (LocMate Visite). */
-  details?: { bathrooms?: number; bedrooms?: number; kitchen?: string; furnished?: boolean; condition?: string; equipments?: string[]; deposit?: number; availability?: string; notes?: string; visitId?: string; photos?: number }
+  details?: { bathrooms?: number; bedrooms?: number; toilets?: number; kitchen?: string; furnished?: boolean; condition?: string; equipments?: string[]; deposit?: number; availability?: string; notes?: string; visitId?: string; photos?: number; highlights?: string[]; docsMissing?: string[]; chargesKind?: string; leaseType?: string; leaseDuration?: string; conditions?: string; works?: string; toValidate?: string[]; buildingInfo?: string }
 }
 
 export interface Owner {
@@ -253,6 +253,9 @@ export interface Doc {
   date: string
   size: string
   status: 'signe' | 'genere' | 'recu' | 'a_valider' | 'expire' | 'envoye'
+  /** Document produit par un état des lieux LocMate (consultable et réimprimable). */
+  edlId?: string
+  leaseId?: string
 }
 
 export interface HistoryEvent {

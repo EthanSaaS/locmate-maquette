@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, ChevronRight, FileSignature, FileText, Plus, Wrench } from 'lucide-react'
+import { ChevronDown, ChevronRight, ClipboardCheck, DoorOpen, FileSignature, FileText, Plus, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY, daysBetween } from '../data/seed'
@@ -15,6 +15,7 @@ import { VatPanel } from '../ui/Vat'
 import { TaskDialog } from './Pilotage'
 import { AddDocumentDialog, DocumentsTab, ExchangesTab, HistoryTab, IncidentsTab, NewIncidentDialog, PaymentsTab } from '../ui/LotTabs'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
+import { DepartureDialog, ObligationsPanel } from '../ui/Departure'
 import { rentalProposalHtml } from '../lib/growthDocs'
 
 export default function Bien() {
@@ -42,12 +43,14 @@ export default function Bien() {
   const canTeam = useCan('team_management')
   // Centraliser : pas de génération de bail, on enregistre le bail existant (import)
   const canLease = useCan('lease_generation')
+  const canVisit = useCan('visit')
   const leaseTo = canLease ? `/bail?lot=${lot?.id}` : '/import'
   const team = useStore((s) => s.team)
   const lotManager = useStore((s) => s.lotManager)
   const buildingManager = useStore((s) => s.buildingManager)
   const setLotManager = useStore((s) => s.setLotManager)
   const [newTask, setNewTask] = useState(false)
+  const [departure, setDeparture] = useState(false)
   const buildingView = useStore((s) => s.features.immeuble)
   const docCount = useStore((s) => s.documents.filter((d) => d.lotId === id).length)
   const ticketCount = useStore((s) => s.tickets.filter((t) => t.lotId === id && t.stage !== 'termine').length)
@@ -90,8 +93,21 @@ export default function Bien() {
           <Button variant="brand" size="lg" onClick={() => (signLease(lease.id), toast({ title: 'Bail signé par toutes les parties', description: 'Simulation · le bien passe au statut « Loué »' }))}>
             Simuler la signature
           </Button>
+        ) : lot.tenantId ? (
+          <div className="flex flex-wrap gap-2">
+            {canVisit && (
+              <Button icon={<ClipboardCheck size={16} />} onClick={() => nav(`/edl/nouveau?kind=sortie&lot=${lot.id}`)}>
+                État des lieux de sortie
+              </Button>
+            )}
+            <Button variant={lot.status === 'preavis' ? 'brand' : 'secondary'} icon={<DoorOpen size={16} />} onClick={() => setDeparture(true)}>
+              Enregistrer le départ
+            </Button>
+          </div>
         ) : null}
       </div>
+      {lot.tenantId && <DepartureDialog lot={lot} open={departure} onClose={() => setDeparture(false)} />}
+      <ObligationsPanel lotId={lot.id} compact />
 
       {lot.status === 'preparation' && <PreparationCard lotId={lot.id} />}
 
@@ -324,6 +340,15 @@ function PreparationCard({ lotId }: { lotId: string }) {
           <div className="mt-1 text-[13.5px] text-muted">
             {[d.bedrooms ? `${d.bedrooms} ch.` : '', d.bathrooms ? `${d.bathrooms} sdb` : '', d.kitchen ? `cuisine ${d.kitchen.toLowerCase()}` : '', d.furnished ? 'meublé' : '', lot.rent ? `${eur(lot.rent)} + ${eur(lot.charges)} de charges` : '', d.deposit ? `dépôt ${eur(d.deposit)}` : '', d.photos ? `${d.photos} photo${d.photos > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}
           </div>
+          {(d.leaseType || d.highlights?.length || d.docsMissing?.length || d.toValidate?.length || d.works) && (
+            <div className="mt-3 space-y-1 text-[13px]">
+              {(d.leaseType || d.leaseDuration) && <div>{[d.leaseType, d.leaseDuration, d.chargesKind && `charges : ${d.chargesKind.toLowerCase()}`].filter(Boolean).join(' · ')}</div>}
+              {d.highlights?.length ? <div><b>Points forts :</b> {d.highlights.join(', ')}</div> : null}
+              {d.works && <div><b>Travaux avant location :</b> {d.works}</div>}
+              {d.toValidate?.length ? <div className="text-warn"><b>À valider avec le propriétaire :</b> {d.toValidate.join(', ')}</div> : null}
+              {d.docsMissing?.length ? <div className="text-warn"><b>Documents à obtenir :</b> {d.docsMissing.join(', ')}</div> : null}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="brand" onClick={() => setPdf(true)}>

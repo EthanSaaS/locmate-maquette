@@ -9,6 +9,8 @@ import { OWNER_THRESHOLD, chosenQuote, guessCategory, interventionText, nextActi
 import { useCan, useStore, useIncidentCaps } from '../store/store'
 import { Status, cn } from '../ui/kit'
 import { PhaseBar } from '../ui/IncidentKit'
+import { readPhoto, useDictation } from './Visite'
+import type { Inspection } from '../data/extra'
 
 /**
  * Incidents dans l'application agence : tout le circuit se règle depuis le téléphone,
@@ -350,14 +352,14 @@ export function NewIncident({ onBack, onCreated, lotId: initialLot }: { onBack: 
 }
 
 // ── Fiche incident mobile : tout le circuit ───────────────────────
-type SheetKind = null | 'demande' | 'devis' | 'planifier' | 'resolu' | 'facture' | 'note' | 'lien'
+type SheetKind = null | 'demande' | 'devis' | 'planifier' | 'resolu' | 'facture' | 'note' | 'lien' | 'constat'
 
-export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: () => void; initialTab?: 'suivi' | 'devis' | 'artisan' | 'planning' | 'historique' }) {
+export function MobileTicket({ id, onBack, initialTab, constat }: { id: string; onBack: () => void; initialTab?: 'suivi' | 'devis' | 'artisan' | 'planning' | 'historique'; constat?: boolean }) {
   const s = useStore()
   const place = usePlace()
   const caps = useIncidentCaps()
   const canOwner = useCan('owner_portal') && caps.ownerApproval
-  const [sheet, setSheet] = useState<SheetKind>(null)
+  const [sheet, setSheet] = useState<SheetKind>(constat ? 'constat' : null)
   const [tab, setTab] = useState<'suivi' | 'devis' | 'artisan' | 'planning' | 'historique'>(initialTab ?? 'suivi')
   const t = s.tickets.find((x) => x.id === id)
   const sugg = useMemo(() => (t ? suggestions(t, s.tickets, s.providers, s.lots) : []), [t, s.tickets, s.providers, s.lots])
@@ -486,6 +488,44 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
                 </div>
               )}
             </div>
+
+            {/* Constat de l'agent sur place : prolonge l'incident, rien à ressaisir au bureau */}
+            {t.inspection ? (
+              <button onClick={() => setSheet('constat')} className={cn(card, 'w-full text-left')} data-testid="inspection-card">
+                <div className="flex items-center justify-between">
+                  <span className={cap}>Constat sur place · {fmtDayMonth(t.inspection.date)}</span>
+                  <span className="text-[12px] font-semibold text-brand">Compléter</span>
+                </div>
+                <div className="mt-1.5 text-[13.5px] leading-snug">{t.inspection.observations}</div>
+                {t.inspection.photos.length > 0 && (
+                  <div className="mt-2 flex gap-1.5">
+                    {t.inspection.photos.slice(0, 4).map((ph) => (
+                      <img key={ph.id} src={ph.src} className="h-12 w-14 rounded-lg object-cover" />
+                    ))}
+                  </div>
+                )}
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px] font-semibold">
+                  <span className={cn('rounded-full px-2 py-0.5', t.inspection.severity === 'importante' ? 'bg-crit-bg text-crit' : t.inspection.severity === 'moderee' ? 'bg-warn-bg text-warn' : 'bg-mist text-body')}>Gravité {SEVERITY[t.inspection.severity].toLowerCase()}</span>
+                  {t.inspection.urgent && <span className="rounded-full bg-crit-bg px-2 py-0.5 text-crit">Urgent</span>}
+                  <span className="rounded-full bg-mist px-2 py-0.5 text-body">{OUTCOME[t.inspection.outcome]}</span>
+                  {t.inspection.needsIntervention && <span className="rounded-full bg-frost px-2 py-0.5 text-electric">Intervention nécessaire</span>}
+                </div>
+                {t.inspection.recommendations && <div className="mt-1.5 text-[12.5px] text-muted">Suite : {t.inspection.recommendations}</div>}
+              </button>
+            ) : (
+              t.stage !== 'termine' && (
+                <button onClick={() => setSheet('constat')} className="flex w-full items-center gap-3 rounded-[20px] border border-dashed border-brand/40 bg-white px-4 py-3.5 text-left" data-testid="start-inspection">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-frost text-brand">
+                    <Camera size={17} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14.5px] font-semibold">Je suis sur place : faire le constat</span>
+                    <span className="block text-[12px] text-muted">Photos, gravité, zones touchées, suite à donner</span>
+                  </span>
+                  <ChevronRight size={15} className="text-faint" />
+                </button>
+              )
+            )}
 
             {na ? (
               <div className="rounded-[22px] border border-brand/25 bg-frost/50 p-4">
@@ -787,6 +827,7 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
       <InvoiceSheet t={t} open={sheet === 'facture'} onClose={() => setSheet(null)} />
       <NoteSheet t={t} open={sheet === 'note'} onClose={() => setSheet(null)} />
       {caps.artisanPortal && <LinkSheet t={t} open={sheet === 'lien'} onClose={() => setSheet(null)} />}
+      <ConstatSheet t={t} open={sheet === 'constat'} onClose={() => setSheet(null)} onRequest={() => setSheet(caps.artisanPortal ? 'lien' : 'demande')} artisanPortal={caps.artisanPortal} />
     </>
   )
 }
@@ -799,7 +840,7 @@ function RequestSheet({ t, open, onClose, onAddQuote }: { t: Ticket; open: boole
   const list = [...s.providers].sort((a, b) => Number(b.trade === t.category) - Number(a.trade === t.category))
   const lot = s.lots.find((l) => l.id === t.lotId)!
   const b = s.buildings.find((x) => x.id === lot.buildingId)!
-  const text = `Bonjour,\nPourriez-vous nous adresser un devis pour : ${t.title}.\n${b.name}, ${b.address} · appartement ${lot.number}, ${lot.floor}e étage.\n${t.description}\n${t.photos ? `${t.photos} photo(s) disponibles.` : ''}\nMerci de préciser votre délai d’intervention.\n${s.agency.name} · ${s.agency.phone}`
+  const text = `Bonjour,\nPourriez-vous nous adresser un devis pour : ${t.title}.\n${b.name}, ${b.address} · appartement ${lot.number}, ${lot.floor}e étage.\n${t.description}\n${t.inspection ? `Constat sur place (${fmtDate(t.inspection.date)}) : ${t.inspection.observations}${t.inspection.zones.length ? ` · zones : ${t.inspection.zones.join(', ')}` : ''}${t.inspection.recommendations ? ` · ${t.inspection.recommendations}` : ''}\n` : ''}${t.photos ? `${t.photos} photo(s) disponibles.` : ''}\nMerci de préciser votre délai d’intervention.\n${s.agency.name} · ${s.agency.phone}`
   const send = async () => {
     const names = ids.map((id) => s.providers.find((p) => p.id === id)?.company).join(', ')
     s.setTicketStage(t.id, 'devis', undefined, `Devis demandé à ${names} depuis le téléphone`)
@@ -1160,5 +1201,150 @@ function SlotCard({ t }: { t: Ticket }) {
         <Secondary onClick={() => (s.answerSlot(t.id, false), s.toast({ title: 'Autre créneau demandé' }))}>Demander un autre créneau</Secondary>
       </div>
     </div>
+  )
+}
+
+// ── Constat sur place (inspection terrain) ───────────────────────
+const SEVERITY: Record<Inspection['severity'], string> = { faible: 'Faible', moderee: 'Modérée', importante: 'Importante' }
+const OUTCOME: Record<Inspection['outcome'], string> = { resolu: 'Résolu sur place', a_traiter: 'Reste à traiter', surveiller: 'À surveiller' }
+const ZONES: Record<string, string[]> = {
+  Plomberie: ['Cuisine', 'Salle de bains', 'WC', 'Canalisation', 'Chauffe-eau', 'Plafond (voisin du dessus)'],
+  Climatisation: ['Unité intérieure', 'Unité extérieure', 'Télécommande', 'Évacuation'],
+  Chauffage: ['Chaudière', 'Radiateurs', 'Thermostat'],
+  Électricité: ['Tableau électrique', 'Prises', 'Éclairage', 'Interphone'],
+  Menuiserie: ['Volet', 'Fenêtre', 'Porte', 'Placard'],
+  Serrurerie: ['Porte d’entrée', 'Serrure', 'Badge', 'Boîte aux lettres'],
+}
+function ConstatSheet({ t, open, onClose, onRequest, artisanPortal }: { t: Ticket; open: boolean; onClose: () => void; onRequest: () => void; artisanPortal: boolean }) {
+  const s = useStore()
+  const me = s.team.find((m) => m.id === s.meId)?.name ?? 'Agence'
+  const init = (): Inspection => t.inspection ?? { date: TODAY, by: me, observations: '', severity: 'moderee', urgent: t.urgency === 'urgent', zones: [], photos: [], needsIntervention: true, outcome: 'a_traiter', recommendations: '' }
+  const [f, setF] = useState<Inspection>(init)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    if (open) (setF(init()), setSaved(false))
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cam = useRef<HTMLInputElement>(null)
+  const dict = useDictation((x) => setF((y) => ({ ...y, observations: `${y.observations ? `${y.observations} ` : ''}${x}` })))
+  const add = async (files: FileList | null) => {
+    if (!files?.length) return
+    const out: Inspection['photos'] = []
+    for (const file of Array.from(files).slice(0, 6)) if (file.type.startsWith('image/')) out.push({ id: `ip${Date.now()}${out.length}`, src: await readPhoto(file) })
+    setF((y) => ({ ...y, photos: [...y.photos, ...out] }))
+  }
+  const zones = ZONES[t.category] ?? ['Pièce principale', 'Cuisine', 'Salle de bains', 'Parties communes']
+  const save = () => {
+    s.recordInspection(t.id, { ...f, date: TODAY, by: me })
+    s.toast({ title: 'Constat enregistré dans l’incident', description: f.outcome === 'resolu' ? 'Incident passé en « résolu »' : 'Visible à l’ordinateur et dans l’historique du bien' })
+    if (f.needsIntervention && f.outcome !== 'resolu') setSaved(true)
+    else onClose()
+  }
+  const chip = (on: boolean) => cn('h-10 rounded-xl border text-[13px] font-semibold', on ? 'border-brand bg-frost text-electric' : 'border-line bg-white')
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={saved ? 'Constat enregistré' : 'Constat sur place'}
+      footer={
+        saved ? (
+          <div className="space-y-2">
+            <Primary onClick={() => (onClose(), onRequest())} icon={<Send size={16} />}>
+              {artisanPortal ? 'Envoyer à un artisan avec ce constat' : 'Demander un devis avec ce constat'}
+            </Primary>
+            <button onClick={onClose} className="w-full text-center text-[13px] font-semibold text-muted">
+              Plus tard
+            </button>
+          </div>
+        ) : (
+          <Primary disabled={f.observations.trim().length < 3} onClick={save} icon={<Check size={16} />}>
+            Enregistrer dans l’incident
+          </Primary>
+        )
+      }
+    >
+      {saved ? (
+        <div className="space-y-2 text-[13.5px] text-body">
+          <p>Le constat, ses {f.photos.length} photo(s) et vos recommandations sont dans l’incident « {t.title} ».</p>
+          <p className="text-muted">Préparez la demande d’intervention maintenant : le texte reprend le constat et les photos, sans ressaisie.</p>
+        </div>
+      ) : (
+        <>
+          <div className="rounded-2xl bg-mist px-3.5 py-2.5 text-[12.5px]">
+            <b>Signalé :</b> {t.description}
+          </div>
+          <div>
+            <L>Photos</L>
+            <input ref={cam} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={(x) => add(x.target.files)} />
+            <div className="no-scrollbar flex gap-2 overflow-x-auto">
+              {f.photos.map((ph) => (
+                <div key={ph.id} className="relative shrink-0">
+                  <img src={ph.src} className="h-20 w-24 rounded-xl object-cover" />
+                  <button onClick={() => setF({ ...f, photos: f.photos.filter((x) => x.id !== ph.id) })} className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-white" aria-label="Retirer">
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+              <button onClick={() => cam.current?.click()} className="btn-brand flex h-20 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-xl text-[11.5px] font-semibold text-white">
+                <Camera size={18} /> Photo
+              </button>
+              <button onClick={() => setF({ ...f, photos: [...f.photos, { id: `ipd${Date.now()}`, src: demoPhoto(`${t.category} · constat`, 190 + f.photos.length * 40), demo: true }] })} className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-dashed border-line-strong text-[10.5px] font-semibold text-faint">
+                Visuel démo
+              </button>
+            </div>
+          </div>
+          <div className="relative">
+            <L>Ce que vous constatez</L>
+            <textarea value={f.observations} onChange={(x) => setF({ ...f, observations: x.target.value })} rows={3} placeholder="Ex. fuite au raccord sous l’évier, meuble gonflé, pas d’infiltration chez le voisin" className="w-full rounded-2xl border border-line-strong px-4 py-3 text-[14.5px] outline-none focus:border-brand" />
+            <button onClick={dict.start} className={cn('absolute top-0 right-0 rounded-full px-2.5 py-1 text-[12px] font-semibold', dict.on ? 'bg-crit-bg text-crit' : 'bg-frost text-electric')}>
+              {dict.on ? 'J’écoute…' : 'Dicter'}
+            </button>
+          </div>
+          <div>
+            <L>Zones ou équipements concernés</L>
+            <div className="flex flex-wrap gap-1.5">
+              {zones.map((z) => (
+                <button key={z} onClick={() => setF({ ...f, zones: f.zones.includes(z) ? f.zones.filter((x) => x !== z) : [...f.zones, z] })} className={cn('h-9 rounded-full border px-3 text-[12.5px] font-semibold', f.zones.includes(z) ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+                  {z}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <L>Gravité</L>
+            <div className="grid grid-cols-3 gap-2">
+              {(Object.keys(SEVERITY) as Inspection['severity'][]).map((k) => (
+                <button key={k} onClick={() => setF({ ...f, severity: k })} className={chip(f.severity === k)}>
+                  {SEVERITY[k]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="flex items-center justify-between rounded-2xl bg-mist px-4 py-3 text-[13.5px] font-semibold">
+            Urgent (dégâts en cours, sécurité)
+            <input type="checkbox" checked={f.urgent} onChange={(x) => setF({ ...f, urgent: x.target.checked })} className="h-5 w-5 accent-[#e5484d]" />
+          </label>
+          <div>
+            <L>Situation</L>
+            <div className="grid grid-cols-3 gap-2">
+              {(Object.keys(OUTCOME) as Inspection['outcome'][]).map((k) => (
+                <button key={k} onClick={() => setF({ ...f, outcome: k, needsIntervention: k === 'resolu' ? false : f.needsIntervention })} className={cn(chip(f.outcome === k), 'text-[12px]')}>
+                  {OUTCOME[k]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {f.outcome !== 'resolu' && (
+            <label className="flex items-center justify-between rounded-2xl bg-mist px-4 py-3 text-[13.5px] font-semibold">
+              Une intervention est nécessaire
+              <input type="checkbox" checked={f.needsIntervention} onChange={(x) => setF({ ...f, needsIntervention: x.target.checked })} className="h-5 w-5 accent-[#1f6bff]" />
+            </label>
+          )}
+          <div>
+            <L>Recommandations, prochaines actions</L>
+            <textarea value={f.recommendations} onChange={(x) => setF({ ...f, recommendations: x.target.value })} rows={2} placeholder="Ex. plombier sous 48 h, couper l’arrivée d’eau en attendant" className="w-full rounded-2xl border border-line-strong px-4 py-3 text-[14.5px] outline-none focus:border-brand" />
+          </div>
+        </>
+      )}
+    </BottomSheet>
   )
 }

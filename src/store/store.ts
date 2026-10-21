@@ -12,6 +12,10 @@ import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
+import * as edl from '../data/edl'
+import * as obl from '../data/obligations'
+import type { Obligation } from '../data/obligations'
+import type { Edl } from '../data/edl'
 import { DEMO_MODE, check, planHas, type FeatureKey, type PlanId } from '../lib/access'
 import { initialProspects, initialVisits, type Visit, type GrowthDoc, type Interaction, type Prospect, type Simulation, type Origin } from '../data/growth'
 import { responsibleFor, type Absence } from '../lib/team'
@@ -66,6 +70,34 @@ const initialAutomations: Automation[] = [
   { id: 'a9', label: 'Comptes-rendus de gestion', description: 'Produit les comptes-rendus trimestriels des propriétaires, prêts à relire et envoyer.', enabled: false, schedule: 'Le 5 du mois suivant le trimestre', lastRun: '5 oct. · 5 comptes-rendus', mode: 'validation' },
 ]
 
+/** Copie locale des brouillons d'état des lieux : reprise après une interruption (réseau, appel, batterie). */
+const EDL_KEY = 'locmate-edl-brouillons'
+export const edlDrafts = {
+  all(): Edl[] {
+    try {
+      return JSON.parse(localStorage.getItem(EDL_KEY) ?? '[]') as Edl[]
+    } catch {
+      return []
+    }
+  },
+  put(e: Edl) {
+    try {
+      localStorage.setItem(EDL_KEY, JSON.stringify([e, ...edlDrafts.all().filter((x) => x.id !== e.id)].slice(0, 6)))
+      return true
+    } catch {
+      // Stockage plein (photos lourdes) : le brouillon reste dans l'application, sans copie locale
+      return false
+    }
+  },
+  drop(id: string) {
+    try {
+      localStorage.setItem(EDL_KEY, JSON.stringify(edlDrafts.all().filter((x) => x.id !== id)))
+    } catch {
+      /* rien */
+    }
+  },
+}
+
 const freshBase = () => ({
   buildings: structuredClone(seed.buildings) as Building[],
   lots: structuredClone(seed.lots) as Lot[],
@@ -76,7 +108,10 @@ const freshBase = () => ({
   echeances: structuredClone(seed.echeances) as Echeance[],
   expenses: structuredClone(seed.expenses) as Expense[],
   operations: structuredClone(seed.operations) as Operation[],
-  documents: structuredClone(seed.documents) as Doc[],
+  documents: [{ id: 'doc-edl-cap4a', name: 'État des lieux d’entrée — Greco', kind: 'État des lieux', lotId: 'cap-4A', tenantId: 't7', ownerId: 'o9', leaseId: 'l7', date: '2024-12-01', size: '2,9 Mo', status: 'signe', edlId: 'edl-cap4a-entree' }, ...structuredClone(seed.documents)] as Doc[],
+  obligations: structuredClone(obl.initialObligations) as Obligation[],
+  // Brouillons repris depuis le téléphone (interruption, rechargement)
+  edls: [...edlDrafts.all().filter((d) => d.status !== 'signe'), ...edl.initialEdls().map((e) => ({ ...e, ownerName: seed.owners.find((o) => o.id === e.ownerId)?.name ?? '' }))] as Edl[],
   events: structuredClone(seed.events) as HistoryEvent[],
   relances: structuredClone(seed.relances) as Relance[],
   reversements: structuredClone(seed.reversements) as Reversement[],
@@ -407,6 +442,24 @@ interface State extends Data {
   toggleAutomation: (id: string) => void
   addEvent: (e: Omit<HistoryEvent, 'id'>) => void
   addDocument: (d: Omit<Doc, 'id'>) => void
+  // ── Fin de location et obligations légales (secteurs protégés) ──
+  obligations: Obligation[]
+  /** Départ du locataire : bail terminé, logement vacant (à louer), obligations créées selon le régime. */
+  recordDeparture: (lotId: string, date: string) => { created: number }
+  completeObligation: (id: string, d: { date: string; ref?: string }) => void
+  /** Avant tout contrat en loi n° 1.235 ou n° 887 : l'insertion au Journal de Monaco doit être validée. */
+  confirmInsertion: (lotId: string, d: { date: string; ref?: string }) => void
+  // ── États des lieux (téléphone) ──
+  edls: Edl[]
+  /** Brouillon enregistré à chaque saisie (et copié sur le téléphone pour la reprise). */
+  saveEdl: (e: Edl) => void
+  /** Signature : verrouille, archive le document dans la fiche du bien, au bail et au locataire. */
+  signEdl: (id: string, signatures: Edl['signatures']) => void
+  /** Anomalies retenues par l'agent → incidents (aucun incident créé sans sa validation). */
+  edlIncidents: (id: string, picks: { roomId: string; itemId: string }[]) => number
+  discardEdl: (id: string) => void
+  /** Constat sur place enregistré dans l'incident existant. */
+  recordInspection: (ticketId: string, i: import('../data/extra').Inspection) => void
   addCorrection: (c: Omit<Correction, 'id' | 'date' | 'author'>) => void
   reverseCorrection: (id: string, reason: string) => void
   checkOpening: (id: string) => void
@@ -1049,7 +1102,9 @@ export const useStore = create<State>((set, get) => ({
       buildingId = same?.id ?? get().addBuilding({ name: P.buildingName, address: P.address, quartier: P.quartier, built: 2000, floors: Math.max((P.floor ?? 0) + 1, 4), perFloor: 3, regime: 'libre', syndic: 'À renseigner' })
     }
     const existing = get().lots.find((l) => l.buildingId === buildingId && l.number === P.unit)
-    const details = { bedrooms: P.bedrooms, bathrooms: P.bathrooms, kitchen: P.kitchen, furnished: P.furnished, condition: v.condition, equipments: v.equipments, deposit: v.deposit, availability: v.availability, notes: v.notesPublic, visitId: v.id, photos: v.photos.length }
+    const FIN_LABEL = { rent: 'Loyer', charges: 'Charges', deposit: 'Dépôt de garantie', rate: 'Honoraires', leaseType: 'Type de bail', availability: 'Disponibilité' } as const
+    const toValidate = (Object.entries(v.fin ?? {}) as [keyof typeof FIN_LABEL, string][]).filter(([, st]) => st !== 'confirme').map(([k]) => FIN_LABEL[k])
+    const details = { bedrooms: P.bedrooms, bathrooms: P.bathrooms, toilets: P.toilets, kitchen: P.kitchen, furnished: P.furnished, condition: v.condition, equipments: v.equipments, deposit: v.deposit, availability: v.availability, notes: v.notesPublic, visitId: v.id, photos: v.photos.length, highlights: v.highlights, docsMissing: v.docsMissing, chargesKind: v.chargesKind, leaseType: v.leaseType, leaseDuration: v.leaseDuration, conditions: v.conditions, works: v.works || undefined, toValidate, buildingInfo: P.buildingInfo }
     const type = (P.type && /pi[eè]ces|Studio/i.test(P.type) ? P.type : `${P.rooms ?? 3} pièces`) as Lot['type']
     const lotId = existing?.id ?? get().addLot({ buildingId, number: P.unit, floor: P.floor ?? (parseInt(P.unit) || 0), type, rooms: P.rooms ?? 3, surface: P.surface ?? 80, ownerId, tenantId: null, leaseId: null, rent: v.rent ?? 0, charges: v.charges ?? 0, status: 'preparation', annexes: P.annexes ?? [], view: 'Ville', vacantSince: seed.TODAY, regime: P.regime ?? 'libre', regimeCheck: { status: 'suggere', basis: 'Bien créé depuis une visite : régime à confirmer' }, details })
     if (existing) get().updateLot(existing.id, { status: existing.tenantId ? existing.status : 'preparation', details, rent: v.rent ?? existing.rent, charges: v.charges ?? existing.charges })
@@ -1242,6 +1297,102 @@ export const useStore = create<State>((set, get) => ({
 
   addEvent: (e) => set((s) => ({ events: [...s.events, { ...e, id: `ev${++uid}` }] })),
   addDocument: (d) => set((s) => ({ documents: [{ ...d, id: `d${++uid}` }, ...s.documents] })),
+  recordDeparture: (lotId, date) => {
+    const st = get()
+    const lot = st.lots.find((l) => l.id === lotId)
+    if (!lot || !lot.tenantId) return { created: 0 }
+    const b = st.buildings.find((x) => x.id === lot.buildingId)
+    const tenant = st.tenants.find((t) => t.id === lot.tenantId)
+    const lease = st.leases.find((l) => l.id === lot.leaseId)
+    const regime = lease?.regime ?? lot.regime ?? b?.regime ?? 'libre'
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const made = obl.obligationsOnDeparture(lotId, regime, date, () => `obl${++uid}`)
+    const month = date.slice(0, 7)
+    set((s) => ({
+      leases: s.leases.map((l) => (l.id === lot.leaseId ? { ...l, status: 'termine' as const, end: date } : l)),
+      lots: s.lots.map((l) => (l.id === lotId ? { ...l, tenantId: null, leaseId: null, status: 'vacant' as const, vacantSince: date } : l)),
+      tenants: s.tenants.map((t) => (t.id === lot.tenantId ? { ...t, lotId: null } : t)),
+      // Plus d'appel de loyer après le mois du départ (les échéances déjà réglées restent)
+      echeances: s.echeances.filter((e) => !(e.lotId === lotId && e.period > month && !e.payments.length)),
+      operations: s.operations.map((o) => (o.lotId === lotId && o.kind === 'preavis' ? { ...o, status: 'termine' as const } : o)),
+      obligations: [...made, ...s.obligations],
+    }))
+    st.addEvent({ date, lotId, tenantId: tenant?.id, ownerId: lot.ownerId, kind: 'bail', label: `Départ de ${tenant ? `${tenant.firstName} ${tenant.lastName}` : 'l’ancien locataire'} · bail terminé, logement à louer`, actor: by })
+    const where = `${b?.name ?? ''} ${lot.number}`.trim()
+    made.forEach((o) => st.notify({ role: 'agence', title: o.kind === 'declaration_vacance' ? `À faire avant le ${new Date(o.due! + 'T12:00:00').toLocaleDateString('fr-FR')} : déclaration de vacance` : 'Avant tout nouveau bail : insertion au Journal de Monaco', body: `${where} · ${obl.DECLARATION_DELAY[regime]?.law ?? ''}`, link: '/argent?vue=echeances', tab: 'argent' }))
+    st.notify({ role: 'proprietaire', to: lot.ownerId, title: 'Votre logement est libéré', body: `${where} · l’agence prépare la remise en location`, tab: 'accueil' })
+    return { created: made.length }
+  },
+  completeObligation: (id, d) => {
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    const o = get().obligations.find((x) => x.id === id)
+    set((s) => ({ obligations: s.obligations.map((x) => (x.id === id ? { ...x, status: 'fait' as const, doneAt: d.date, ref: d.ref, by } : x)) }))
+    if (o) get().addEvent({ date: d.date, lotId: o.lotId, kind: 'document', label: `${obl.OBLIGATION[o.kind].label} : fait${d.ref ? ` (réf. ${d.ref})` : ''}`, actor: by })
+  },
+  confirmInsertion: (lotId, d) => {
+    const st = get()
+    const o = st.obligations.find((x) => x.lotId === lotId && x.kind === 'insertion_jdm' && x.status === 'a_faire')
+    if (o) return st.completeObligation(o.id, d)
+    const lot = st.lots.find((l) => l.id === lotId)
+    const regime = lot?.regime ?? st.buildings.find((b) => b.id === lot?.buildingId)?.regime ?? 'libre'
+    const id = `obl${++uid}`
+    set((s) => ({ obligations: [{ id, kind: 'insertion_jdm', lotId, regime, from: d.date, status: 'a_faire' }, ...s.obligations] }))
+    get().completeObligation(id, d)
+  },
+  saveEdl: (e) => {
+    const next = { ...e, updatedAt: new Date().toISOString() }
+    set((s) => ({ edls: s.edls.some((x) => x.id === e.id) ? s.edls.map((x) => (x.id === e.id ? next : x)) : [next, ...s.edls] }))
+    edlDrafts.put(next)
+  },
+  signEdl: (id, signatures) => {
+    const st = get()
+    const e = st.edls.find((x) => x.id === id)
+    if (!e || e.status === 'signe') return
+    const lot = st.lots.find((l) => l.id === e.lotId)
+    const b = st.buildings.find((x) => x.id === lot?.buildingId)
+    const docId = `doc-${e.id}`
+    const label = e.kind === 'entree' ? 'État des lieux d’entrée' : 'État des lieux de sortie'
+    const last = e.tenantName.split(' ').slice(-1)[0]
+    const n = edl.anomalies(e).length
+    set((s) => ({
+      edls: s.edls.map((x) => (x.id === id ? { ...x, status: 'signe' as const, signatures, docId, updatedAt: new Date().toISOString() } : x)),
+      documents: [{ id: docId, name: `${label} — ${last}`, kind: 'État des lieux' as const, lotId: e.lotId, ownerId: e.ownerId, tenantId: e.tenantId, leaseId: e.leaseId, date: seed.TODAY, size: `${(1.2 + e.rooms.reduce((a, r) => a + r.items.reduce((c, i) => c + i.photos.length, 0), 0) * 0.35).toFixed(1).replace('.', ',')} Mo`, status: 'signe' as const, edlId: e.id }, ...s.documents],
+      // Opérations liées (préavis, état des lieux planifié) : étape cochée automatiquement
+      operations: s.operations.map((o) => (o.lotId !== e.lotId ? o : o.kind === 'etat_des_lieux' && o.status !== 'termine' ? { ...o, status: 'termine' as const } : o.steps ? { ...o, steps: o.steps.map((x) => (/état des lieux/i.test(x.label) && (e.kind === 'sortie') === /sortie/i.test(x.label) ? { ...x, done: true } : x)) } : o)),
+    }))
+    edlDrafts.drop(id)
+    st.addEvent({ date: seed.TODAY, lotId: e.lotId, tenantId: e.tenantId, ownerId: e.ownerId, kind: 'document', label: `${label} signé${n ? ` · ${n} anomalie${n > 1 ? 's' : ''} relevée${n > 1 ? 's' : ''}` : ''} · ${b?.name ?? ''} ${lot?.number ?? ''}`.trim(), actor: e.by })
+    if (e.tenantId) st.notify({ role: 'locataire', to: e.tenantId, title: `${label} disponible`, body: 'Le document signé est dans votre espace, rubrique Documents.', tab: 'documents' })
+    st.notify({ role: 'proprietaire', to: e.ownerId, title: `${label} réalisé`, body: `${b?.name ?? ''} ${lot?.number ?? ''} · document signé disponible`, tab: 'documents' })
+  },
+  edlIncidents: (id, picks) => {
+    const st = get()
+    const e = st.edls.find((x) => x.id === id)
+    if (!e) return 0
+    let made = 0
+    const rooms = e.rooms.map((r) => ({ ...r, items: r.items.map((i) => {
+      if (!picks.some((p) => p.roomId === r.id && p.itemId === i.id) || i.incidentId) return i
+      const tid = `i${Date.now() % 100000}${made++}`
+      st.addTicket({ id: tid, lotId: e.lotId, title: `${i.label} · ${r.name.toLowerCase()}`, category: /robinet|évier|douche|lavabo|joints|cuvette|chasse/i.test(i.label) ? 'Plomberie' : /prise|éclairage|interrupteur/i.test(i.label) ? 'Électricité' : /four|plaques|hotte|réfrigérateur/i.test(i.label) ? 'Électroménager' : /fenêtre|porte|placard|volet|menuiserie/i.test(i.label) ? 'Menuiserie' : /chauffage|climatisation/i.test(i.label) ? 'Climatisation' : 'Autre', urgency: i.state === 'hs' ? 'urgent' : 'normal', stage: 'nouveau', reportedBy: `Agence (état des lieux ${e.kind === 'entree' ? 'd’entrée' : 'de sortie'})`, reported: seed.TODAY, description: [i.state ? edl.STATE[i.state].label : '', i.note].filter(Boolean).join(' · ') || 'Anomalie relevée pendant l’état des lieux', photos: i.photos.length, log: [{ date: seed.TODAY, label: `Créé depuis l’état des lieux par ${e.by} · ${i.photos.length} photo(s)` }], files: i.photos.map((p, k) => ({ name: `edl_${r.name.toLowerCase().replace(/\s+/g, '_')}_${k + 1}.jpg`, kind: 'photo' as const, date: seed.TODAY })) })
+      return { ...i, followUp: true, incidentId: tid }
+    }) }))
+    st.saveEdl({ ...e, rooms })
+    return made
+  },
+  discardEdl: (id) => {
+    set((s) => ({ edls: s.edls.filter((x) => x.id !== id || x.status === 'signe') }))
+    edlDrafts.drop(id)
+  },
+  recordInspection: (ticketId, i) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    if (!t) return
+    const sev = { faible: 'faible', moderee: 'modérée', importante: 'importante' }[i.severity]
+    const label = `Constat sur place par ${i.by} · gravité ${sev}${i.urgent ? ' · urgent' : ''} · ${i.photos.length} photo(s)${i.outcome === 'resolu' ? ' · résolu sur place' : i.needsIntervention ? ' · intervention nécessaire' : ''}`
+    st.updateTicket(ticketId, { inspection: i, urgency: i.urgent ? 'urgent' : t.urgency, photos: (t.photos ?? 0) + i.photos.length, files: [...(t.files ?? []), ...i.photos.map((_, k) => ({ name: `constat_${ticketId}_${k + 1}.jpg`, kind: 'photo' as const, date: seed.TODAY }))] }, label)
+    if (i.outcome === 'resolu') st.setTicketStage(ticketId, 'resolu', { resolution: i.recommendations || i.observations }, 'Résolu sur place lors du constat')
+    else if (t.stage === 'nouveau' || t.stage === 'qualifier') st.setTicketStage(ticketId, 'pris', undefined, 'Pris en charge après le constat sur place')
+  },
 
   addCorrection: (c) => {
     const full: Correction = { ...c, id: `c${++uid}`, date: seed.TODAY, author: 'Camille Rinaldi' }

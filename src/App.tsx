@@ -19,6 +19,7 @@ import Settings from './screens/Settings'
 import { TenantSheet } from './screens/sheets'
 import Signup from './screens/Signup'
 import Landing from './screens/Landing'
+import EtatDesLieux from './screens/EtatDesLieux'
 import Onboarding from './screens/Onboarding'
 import AgencyMobile from './screens/AgencyMobile'
 import { Guard } from './ui/Guard'
@@ -86,6 +87,7 @@ export default function App() {
         <Route path="/demande-de-gestion" element={<Full><Guard feature="growth_crm" bare><LeadFormPage /></Guard></Full>} />
         <Route path="/simulateur" element={<Full><Guard feature="growth_crm" bare><SimulatorPage /></Guard></Full>} />
         <Route path="/visite/:id" element={<Full><Guard feature="visit" bare><Visite /></Guard></Full>} />
+        <Route path="/edl/:id" element={<Full><Guard feature="visit" bare><EtatDesLieux /></Guard></Full>} />
         <Route path="/demo-mobile" element={<Full><Guard feature="mobile_clients" bare><MobileDemo /></Guard></Full>} />
         <Route path="/mobile" element={<Full><Guard feature="mobile_agency" bare><AgencyMobile /></Guard></Full>} />
         <Route element={<Shell />}>

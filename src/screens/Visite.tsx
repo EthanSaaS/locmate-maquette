@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, FileText, ImagePlus, Mic, Pencil, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, ClipboardCheck, FileText, Home, ImagePlus, Mic, Pencil, Sparkles, UserRound, Wrench, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { CONDITION, EQUIPMENTS, PROPERTY_TYPES, demoPhoto, type Condition, type Visit, type VisitPhoto } from '../data/growth'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { CONDITION, DOCS_TO_GET, EQUIPMENTS, FIN_STATUS, HIGHLIGHTS, PROPERTY_TYPES, demoPhoto, type Condition, type FinKey, type FinStatus, type Visit, type VisitPhoto } from '../data/growth'
 import { TODAY, addDays } from '../data/seed'
 import type { Quartier } from '../data/types'
 import { eur, fmtDate } from '../lib/format'
@@ -22,7 +22,7 @@ const STEPS = ['Le bien', 'Photos et état', 'Location', 'Synthèse']
 const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '')
 
 /** Réduit une photo du téléphone (≤ 1280 px) pour un enregistrement léger. */
-function readPhoto(file: File): Promise<string> {
+export function readPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader()
     r.onerror = reject
@@ -43,17 +43,27 @@ function readPhoto(file: File): Promise<string> {
   })
 }
 
-const KINDS: { id: NonNullable<Visit['kind']>; label: string }[] = [
-  { id: 'mise_en_location', label: 'Mise en location' },
-  { id: 'estimation', label: 'Estimation' },
-  { id: 'etat_des_lieux', label: 'Constat avant location' },
-  { id: 'autre', label: 'Autre' },
+/** Les missions sur le terrain : trois parcours complets, plus la visite commerciale existante. */
+type Mission = 'edl' | 'incident' | 'mise_en_location' | 'commerciale'
+const MISSIONS: { id: Mission; label: string; sub: string; icon: ReactNode }[] = [
+  { id: 'edl', label: 'État des lieux', sub: 'Entrée ou sortie, pièce par pièce, PDF signé', icon: <ClipboardCheck size={19} /> },
+  { id: 'incident', label: 'Inspection d’un incident', sub: 'Constater sur place, dans l’incident existant', icon: <Wrench size={19} /> },
+  { id: 'mise_en_location', label: 'Première visite', sub: 'Bien confié en gestion : tout pour le créer et le louer', icon: <Home size={19} /> },
+  { id: 'commerciale', label: 'Visite commerciale', sub: 'Avec un candidat : intérêt, objections, suite', icon: <UserRound size={19} /> },
 ]
+const LEASE_TYPES = ['Habitation vide', 'Habitation meublée', 'Usage mixte', 'Bureau / professionnel']
+const DURATIONS = ['1 an', '3 ans', '6 ans', 'À définir']
 const KITCHENS = ['Équipée', 'Américaine', 'Séparée', 'Kitchenette']
 const ANNEXES = ['Balcon', 'Terrasse', 'Parking', 'Cave']
 const ROOMS = ['Séjour', 'Cuisine', 'Chambre 1', 'Chambre 2', 'Salle de bains', 'Terrasse', 'Vue', 'Entrée', 'Autre']
 
+/** Chaque ouverture de « Nouvelle mission » repart d'un écran vierge (le brouillon précédent reste enregistré). */
 export default function Visite() {
+  const loc = useLocation()
+  return <VisitScreen key={loc.key + loc.search} />
+}
+
+function VisitScreen() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const nav = useNavigate()
@@ -82,6 +92,9 @@ export default function Visite() {
   const [v, setV] = useState<Visit | null>(existing ?? null)
   const [mini, setMini] = useState({ name: '', contact: '' })
   const [start, setStart] = useState({ kind: 'mise_en_location' as NonNullable<Visit['kind']>, source: 'nouveau' as 'nouveau' | 'portefeuille', lotId: '', ownerId: '', name: '', contact: '' })
+  const [mission, setMission] = useState<Mission | null>(params.get('mission') as Mission | null)
+  const tickets = useStore((s) => s.tickets)
+  const addEvent = useStore((s) => s.addEvent)
 
   // Nouvelle visite depuis un prospect : pré-remplie avec ce que Growth sait déjà
   useEffect(() => {
@@ -122,6 +135,60 @@ export default function Visite() {
     setSaved(true)
   }, [v])
 
+  // ── Quelle mission ? ──
+  if (bienMode && !v && (!mission || mission === 'incident')) {
+    const open = tickets.filter((t) => t.stage !== 'termine' && t.stage !== 'resolu').sort((a, c) => Number(c.urgency === 'urgent') - Number(a.urgency === 'urgent'))
+    const place = (lotId: string) => {
+      const l = allLots.find((x) => x.id === lotId)
+      return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
+    }
+    return (
+      <Frame title={mission === 'incident' ? 'Inspection d’un incident' : 'Nouvelle mission'} onBack={() => (mission ? setMission(null) : nav(-1))}>
+        <div className="space-y-3 px-5 pt-6 pb-6">
+          {!mission ? (
+            <>
+              <div className="text-[24px] leading-tight font-bold tracking-[-0.02em]">Sur place, pour quoi ?</div>
+              <p className="text-[14px] text-muted">Ce que vous saisissez ici alimente directement la fiche du bien, le bail ou l’incident.</p>
+              {MISSIONS.map((m) => (
+                <button key={m.id} onClick={() => (m.id === 'edl' ? nav('/edl/nouveau') : (setMission(m.id), m.id !== 'incident' && setStart({ ...start, kind: m.id, source: m.id === 'commerciale' ? 'portefeuille' : start.source })))} className="flex w-full items-center gap-3.5 rounded-[20px] bg-white px-4 py-3.5 text-left shadow-[var(--shadow-card)]" data-testid={`mission-${m.id}`}>
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-frost text-brand">{m.icon}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15.5px] font-semibold">{m.label}</span>
+                    <span className="block text-[12.5px] text-muted">{m.sub}</span>
+                  </span>
+                  <ChevronRight size={16} className="text-faint" />
+                </button>
+              ))}
+            </>
+          ) : (
+            <>
+              <div className="text-[22px] leading-tight font-bold tracking-[-0.02em]">Quel incident ?</div>
+              <p className="text-[13.5px] text-muted">Votre constat (photos, gravité, suite à donner) est enregistré dans l’incident : rien à ressaisir au bureau.</p>
+              {open.slice(0, 8).map((t) => (
+                <button key={t.id} onClick={() => nav(`/mobile?ticket=${t.id}&constat=1`)} className="flex w-full items-center gap-3 rounded-[18px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]" data-testid="inspect-ticket">
+                  <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', t.urgency === 'urgent' ? 'bg-crit-bg text-crit' : 'bg-warn-bg text-warn')}>
+                    <Wrench size={16} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14.5px] font-semibold">{t.title}</span>
+                    <span className="block truncate text-[12px] text-muted">
+                      {place(t.lotId)}
+                      {t.inspection ? ' · déjà constaté' : ''}
+                    </span>
+                  </span>
+                  <ChevronRight size={15} className="text-faint" />
+                </button>
+              ))}
+              <button onClick={() => nav('/mobile?signaler=1')} className="w-full rounded-2xl border border-dashed border-line-strong py-3 text-[13.5px] font-semibold text-brand">
+                Problème découvert sur place : le signaler
+              </button>
+            </>
+          )}
+        </div>
+      </Frame>
+    )
+  }
+
   // ── Automatiser : démarrage d'une visite de bien (nouveau ou du portefeuille) ──
   if (bienMode && !v) {
     const candidates = allLots.filter((l) => !l.tenantId || l.status === 'preavis' || l.status === 'preparation')
@@ -137,6 +204,7 @@ export default function Visite() {
         id: `vi${Date.now() % 1000000}`,
         prospectId: '',
         kind: start.kind,
+        ...(start.kind === 'commerciale' && pick ? { lotId: pick.id, candidate: { name: '' } } : {}),
         contact,
         date: TODAY,
         by: me.name,
@@ -154,14 +222,13 @@ export default function Visite() {
       })
     }
     return (
-      <Frame title="Nouvelle visite" onBack={() => nav(-1)}>
+      <Frame title={start.kind === 'commerciale' ? 'Visite commerciale' : 'Première visite'} onBack={() => setMission(null)}>
         <div className="space-y-6 px-5 pt-6 pb-6">
           <div>
-            <div className="text-[24px] leading-tight font-bold tracking-[-0.02em]">Nouvelle visite</div>
-            <p className="mt-1 text-[14px] text-muted">Trois choix, puis la visite. La fiche du bien sera créée à la fin, sans ressaisie.</p>
+            <div className="text-[24px] leading-tight font-bold tracking-[-0.02em]">{start.kind === 'commerciale' ? 'Visite avec un candidat' : 'Première visite du bien'}</div>
+            <p className="mt-1 text-[14px] text-muted">{start.kind === 'commerciale' ? 'Choisissez le logement visité : vous noterez le retour du candidat.' : 'Le bien, ses conditions de location, ses photos : la fiche du bien est créée ou complétée à la fin, sans ressaisie.'}</p>
           </div>
-          <Chips label="Type de visite" options={KINDS.map((k) => k.label)} value={KINDS.find((k) => k.id === start.kind)!.label} onChange={(x) => setStart({ ...start, kind: KINDS.find((k) => k.label === x)!.id })} />
-          <div>
+          {start.kind !== 'commerciale' && <div>
             <Label>Le bien</Label>
             <div className="grid grid-cols-2 gap-2">
               {(
@@ -176,7 +243,7 @@ export default function Visite() {
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           {start.source === 'portefeuille' ? (
             <div className="space-y-1.5">
               <Label>Logements libres, en préavis ou en préparation</Label>
@@ -229,6 +296,15 @@ export default function Visite() {
       </Frame>
     )
   }
+  if (v?.kind === 'commerciale') return <CommercialVisit v={v} set={set} onDone={() => {
+    const final = { ...v, status: 'terminee' as const }
+    setV(final)
+    saveVisit(final)
+    const c = v.candidate
+    addEvent({ date: TODAY, lotId: v.lotId, kind: 'note', label: `Visite commerciale · ${c?.name || 'candidat'}${c?.interest ? ` · intérêt ${c.interest}` : ''}${c?.next ? ` · suite : ${c.next.toLowerCase()}` : ''}`, actor: me.name })
+    toast({ title: 'Visite enregistrée', description: 'Retour du candidat ajouté à l’historique du bien' })
+    nav(-1)
+  }} onBack={() => nav(-1)} />
 
   // ── Performance : démarrage sans prospect, fiche minimale ──
   if (!bienMode && !prospect) {
@@ -400,6 +476,7 @@ export default function Visite() {
                 <Num label="Pièces" value={pr.rooms} onChange={(x) => setP({ rooms: x })} />
                 <Num label="Chambres" value={pr.bedrooms} onChange={(x) => setP({ bedrooms: x })} />
                 <Num label="Salles de bains" value={pr.bathrooms} onChange={(x) => setP({ bathrooms: x })} />
+                <Num label="WC" value={pr.toilets} onChange={(x) => setP({ toilets: x })} />
               </div>
               <Chips label="Cuisine" options={KITCHENS} value={pr.kitchen ?? ''} onChange={(x) => setP({ kitchen: x })} />
               <div>
@@ -428,6 +505,7 @@ export default function Visite() {
                   ))}
                 </div>
               </div>
+              {bienMode && <Area label="Immeuble : informations utiles (gardien, ascenseur, accès)" value={pr.buildingInfo ?? ''} onChange={(x) => setP({ buildingInfo: x })} rows={2} />}
               <div className="rounded-2xl bg-mist px-4 py-3 text-[13px]">
                 <span className="text-muted">Propriétaire · </span>
                 <b>{who.name}</b>
@@ -441,15 +519,41 @@ export default function Visite() {
           {step === 2 && (
             <div className="space-y-4">
               <H>Location et conditions</H>
+              {bienMode && <p className="text-[12.5px] text-muted">Pour chaque condition, indiquez si elle est confirmée par le propriétaire, proposée par l’agence ou encore à valider.</p>}
               <div className="grid grid-cols-2 gap-3">
-                <Num label="Loyer envisagé €" value={v.rent} onChange={(x) => set({ rent: x })} />
-                <Num label="Charges €" value={v.charges} onChange={(x) => set({ charges: x })} />
-                {bienMode ? <Num label="Dépôt de garantie €" value={v.deposit} onChange={(x) => set({ deposit: x })} /> : <Num label="Travaux avant location €" value={v.worksBudget} onChange={(x) => set({ worksBudget: x })} />}
+                <div>
+                  <Num label="Loyer envisagé €" value={v.rent} onChange={(x) => set({ rent: x })} />
+                  {bienMode && <Fin k="rent" v={v} set={set} />}
+                </div>
+                <div>
+                  <Num label="Charges €" value={v.charges} onChange={(x) => set({ charges: x })} />
+                  {bienMode && <Fin k="charges" v={v} set={set} />}
+                </div>
+                {bienMode ? (
+                  <div>
+                    <Num label="Dépôt de garantie €" value={v.deposit} onChange={(x) => set({ deposit: x })} />
+                    <Fin k="deposit" v={v} set={set} />
+                  </div>
+                ) : (
+                  <Num label="Travaux avant location €" value={v.worksBudget} onChange={(x) => set({ worksBudget: x })} />
+                )}
                 <div>
                   <Label>Disponible le</Label>
                   <input type="date" value={v.availability ?? ''} onChange={(e) => set({ availability: e.target.value })} className="h-13 w-full rounded-2xl border border-line-strong bg-white px-3 text-[15px] outline-none" />
+                  {bienMode && <Fin k="availability" v={v} set={set} />}
                 </div>
               </div>
+              {bienMode && (
+                <>
+                  <Chips label="Nature des charges" options={['Provision avec régularisation', 'Forfait', 'À définir']} value={v.chargesKind ?? ''} onChange={(x) => set({ chargesKind: x })} />
+                  <div>
+                    <Chips label="Type de bail envisagé" options={LEASE_TYPES} value={v.leaseType ?? ''} onChange={(x) => set({ leaseType: x })} />
+                    <Fin k="leaseType" v={v} set={set} />
+                  </div>
+                  <Chips label="Durée envisagée" options={DURATIONS} value={v.leaseDuration ?? ''} onChange={(x) => set({ leaseDuration: x })} />
+                  <Area label="Conditions de location (garant, animaux, profil…)" value={v.conditions ?? ''} onChange={(x) => set({ conditions: x })} rows={2} />
+                </>
+              )}
               {bienMode && v.rent && !v.deposit && (
                 <button onClick={() => set({ deposit: v.rent! * 3 })} className="text-[12.5px] font-semibold text-brand">
                   Proposer 3 mois de loyer ({eur(v.rent * 3)}) · usage à confirmer
@@ -463,6 +567,11 @@ export default function Visite() {
               )}
               <div>
                 <Label>Honoraires de gestion {bienMode ? '(mandat)' : 'proposés'}</Label>
+                {bienMode && (
+                  <div className="-mt-1 mb-1.5">
+                    <Fin k="rate" v={v} set={set} />
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   {[5, 6, 7, 8].map((r) => (
                     <button key={r} onClick={() => set({ rate: r })} className={cn('h-11 flex-1 rounded-2xl border text-[15px] font-semibold', v.rate === r ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
@@ -472,6 +581,7 @@ export default function Visite() {
                   <input type="number" step="0.5" value={v.rate} onChange={(e) => set({ rate: Math.max(0, +e.target.value) })} className="h-11 w-20 rounded-2xl border border-line-strong bg-white px-3 text-center text-[15px] outline-none" />
                 </div>
               </div>
+              {bienMode && <Area label="Autres particularités financières" value={v.otherFinancial ?? ''} onChange={(x) => set({ otherFinancial: x })} rows={2} />}
               {fees > 0 && !bienMode && (
                 <div className="rounded-2xl bg-navy p-4 text-white">
                   <div className="text-[12.5px] text-white/60">Honoraires annuels indicatifs</div>
@@ -545,6 +655,8 @@ export default function Visite() {
                 {v.equipments.length > 0 && <div className="text-[13px] text-muted">{v.equipments.join(' · ')}</div>}
                 {v.notesPublic && <div className="mt-1 text-[13px]">{v.notesPublic}</div>}
                 {v.works && <div className="mt-1 text-[13px]"><b>Travaux :</b> {v.works}</div>}
+                {v.highlights?.length ? <div className="mt-1 text-[13px]"><b>Points forts :</b> {v.highlights.join(', ')}</div> : null}
+                {v.docsMissing?.length ? <div className="mt-1 text-[13px] text-warn"><b>Documents à obtenir :</b> {v.docsMissing.join(', ')}</div> : null}
                 {v.notesInternal && <div className="mt-1 rounded-xl bg-warn-bg/60 px-3 py-2 text-[12.5px]"><b>Note interne :</b> {v.notesInternal}</div>}
               </Section>
               <Section title="Location" onEdit={() => setStep(2)}>
@@ -553,6 +665,16 @@ export default function Visite() {
                   {v.charges ? ` + ${eur(v.charges)} de charges` : ''} · honoraires {v.rate} %
                 </div>
                 {v.deposit ? <div className="text-[13px] text-muted">Dépôt de garantie {eur(v.deposit)}</div> : null}
+                {(v.leaseType || v.leaseDuration || v.chargesKind) && <div className="text-[13px] text-muted">{[v.leaseType, v.leaseDuration, v.chargesKind && `charges : ${v.chargesKind.toLowerCase()}`].filter(Boolean).join(' · ')}</div>}
+                {v.fin && Object.values(v.fin).some((x) => x !== 'confirme') && (
+                  <div className="mt-1 text-[12.5px] text-warn">
+                    À valider ou proposé :{' '}
+                    {(Object.entries(v.fin) as [FinKey, FinStatus][])
+                      .filter(([, x]) => x !== 'confirme')
+                      .map(([k, x]) => `${{ rent: 'loyer', charges: 'charges', deposit: 'dépôt', rate: 'honoraires', leaseType: 'type de bail', availability: 'disponibilité' }[k]} (${FIN_STATUS[x].toLowerCase()})`)
+                      .join(', ')}
+                  </div>
+                )}
                 {v.availability && <div className="text-[13px] text-muted">Disponible le {fmtDate(v.availability)}</div>}
                 {!bienMode && fees > 0 && <div className="text-[13px] text-muted">≈ {eur(fees)} d’honoraires par an (indicatif)</div>}
                 {v.nextAction && <div className="mt-1 text-[13px] text-brand">Ensuite : {v.nextAction.label} · {fmtDate(v.nextAction.date).replace(' 2026', '')}</div>}
@@ -604,7 +726,7 @@ export default function Visite() {
             </div>
           ) : (
             <Button variant="brand" size="lg" className="w-full" icon={<Check size={16} />} disabled={missing.length > 0} onClick={createBien}>
-              Terminer et créer la fiche du bien
+              {ownLot ? 'Terminer et compléter la fiche du bien' : 'Terminer et créer la fiche du bien'}
             </Button>
           )
         ) : v.status === 'brouillon' ? (
@@ -635,7 +757,7 @@ export default function Visite() {
 }
 
 /** Dictée : reconnaissance vocale du navigateur si disponible, sinon dictée simulée (clairement indiquée). */
-function useDictation(onText: (t: string) => void) {
+export function useDictation(onText: (t: string) => void) {
   const toast = useStore((s) => s.toast)
   const [on, setOn] = useState(false)
   const start = () => {
@@ -775,15 +897,88 @@ function PhotosStep({ v, set }: { v: Visit; set: (p: Partial<Visit>) => void }) 
           <Mic size={13} /> {dict.on ? 'J’écoute…' : 'Dicter'}
         </button>
       </div>
-      <Area label="Travaux éventuels" value={v.works} onChange={(x) => set({ works: x })} rows={2} />
-      <Area label="Points à vérifier" value={v.toCheck} onChange={(x) => set({ toCheck: x })} rows={2} />
+      <Toggles label="Points forts pour l’annonce" options={HIGHLIGHTS} value={v.highlights ?? []} onChange={(x) => set({ highlights: x })} />
+      <Area label="Travaux à prévoir avant la mise en location" value={v.works} onChange={(x) => set({ works: x })} rows={2} />
+      <Toggles label="Documents à obtenir du propriétaire" options={DOCS_TO_GET} value={v.docsMissing ?? []} onChange={(x) => set({ docsMissing: x })} />
+      <Area label="À confirmer avec le propriétaire" value={v.toCheck} onChange={(x) => set({ toCheck: x })} rows={2} />
       <Area label="Note interne (jamais transmise au propriétaire)" value={v.notesInternal} onChange={(x) => set({ notesInternal: x })} rows={2} warn />
     </div>
   )
 }
 
+/** Visite commerciale : le retour du candidat en une page, ajouté à l'historique du bien. */
+function CommercialVisit({ v, set, onDone, onBack }: { v: Visit; set: (p: Partial<Visit>) => void; onDone: () => void; onBack: () => void }) {
+  const c = v.candidate ?? { name: '' }
+  const setC = (p: Partial<NonNullable<Visit['candidate']>>) => set({ candidate: { ...c, ...p } })
+  const dict = useDictation((t) => setC({ liked: `${c.liked ? `${c.liked} ` : ''}${t}` }))
+  return (
+    <Frame title={`Visite · ${v.property.buildingName} ${v.property.unit}`} sub="Brouillon enregistré" onBack={onBack}>
+      <div className="space-y-4 px-5 pt-5 pb-6">
+        <H>Le candidat</H>
+        <Big label="Nom" value={c.name} onChange={(x) => setC({ name: x })} placeholder="Ex. Mme Laura Bianchi" />
+        <Big label="Téléphone ou e-mail" value={c.contact ?? ''} onChange={(x) => setC({ contact: x })} />
+        <div>
+          <Label>Intérêt</Label>
+          <div className="grid grid-cols-3 gap-2">
+            {(['faible', 'moyen', 'fort'] as const).map((k) => (
+              <button key={k} onClick={() => setC({ interest: k })} className={cn('h-11 rounded-2xl border text-[13.5px] font-semibold capitalize', c.interest === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+                {k}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="relative">
+          <Area label="Ce qui lui a plu" value={c.liked ?? ''} onChange={(x) => setC({ liked: x })} rows={2} />
+          <button onClick={dict.start} className={cn('absolute top-0 right-0 flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold', dict.on ? 'bg-crit-bg text-crit' : 'bg-frost text-electric')}>
+            <Mic size={13} /> {dict.on ? 'J’écoute…' : 'Dicter'}
+          </button>
+        </div>
+        <Area label="Objections, questions" value={c.objections ?? ''} onChange={(x) => setC({ objections: x })} rows={2} />
+        <Chips label="Suite à donner" options={['Envoyer le dossier de candidature', 'Seconde visite', 'Rappeler', 'Pas de suite']} value={c.next ?? ''} onChange={(x) => setC({ next: x })} />
+      </div>
+      <Bottom>
+        <Button variant="brand" size="lg" className="w-full" disabled={c.name.trim().length < 2} onClick={onDone}>
+          Enregistrer la visite
+        </Button>
+      </Bottom>
+    </Frame>
+  )
+}
+
+/** Fiabilité d'une information : confirmée par le propriétaire, proposée par l'agence, ou à valider. */
+function Fin({ k, v, set }: { k: FinKey; v: Visit; set: (p: Partial<Visit>) => void }) {
+  const cur = v.fin?.[k]
+  return (
+    <div className="mt-1 flex gap-1">
+      {(Object.keys(FIN_STATUS) as FinStatus[]).map((st) => (
+        <button key={st} onClick={() => set({ fin: { ...v.fin, [k]: st } })} className={cn('h-6 rounded-full px-2 text-[10.5px] font-semibold', cur === st ? (st === 'confirme' ? 'bg-ok text-white' : st === 'propose' ? 'bg-navy text-white' : 'bg-warn text-white') : 'bg-mist text-muted')}>
+          {FIN_STATUS[st]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Toggles({ label, options, value, onChange }: { label: string; options: string[]; value: string[]; onChange: (x: string[]) => void }) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const on = value.includes(o)
+          return (
+            <button key={o} onClick={() => onChange(on ? value.filter((x) => x !== o) : [...value, o])} className={cn('h-9 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+              {o}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // ── Petits éléments, pensés pour le pouce ─────────────────────────
-function Frame({ title, sub, onBack, children }: { title: string; sub?: string; onBack: () => void; children: ReactNode }) {
+export function Frame({ title, sub, onBack, children }: { title: string; sub?: string; onBack: () => void; children: ReactNode }) {
   return (
     <div className="min-h-full bg-[#eef2f8]">
       <div className="relative mx-auto flex min-h-full max-w-[460px] flex-col bg-mist md:my-6 md:min-h-[calc(100%-48px)] md:overflow-hidden md:rounded-[36px] md:shadow-[0_40px_100px_-30px_rgba(10,79,224,0.35)]">
@@ -806,12 +1001,12 @@ function Frame({ title, sub, onBack, children }: { title: string; sub?: string; 
     </div>
   )
 }
-function Bottom({ children }: { children: ReactNode }) {
+export function Bottom({ children }: { children: ReactNode }) {
   return <div className="sticky bottom-0 z-20 mt-auto border-t border-line bg-white/95 px-5 pt-3 pb-6 backdrop-blur">{children}</div>
 }
-const H = ({ children }: { children: ReactNode }) => <div className="text-[22px] font-bold tracking-[-0.02em]">{children}</div>
-const Label = ({ children }: { children: ReactNode }) => <div className="mb-1.5 text-[12.5px] font-semibold text-body">{children}</div>
-function Big({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (x: string) => void; placeholder?: string }) {
+export const H = ({ children }: { children: ReactNode }) => <div className="text-[22px] font-bold tracking-[-0.02em]">{children}</div>
+export const Label = ({ children }: { children: ReactNode }) => <div className="mb-1.5 text-[12.5px] font-semibold text-body">{children}</div>
+export function Big({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (x: string) => void; placeholder?: string }) {
   return (
     <div>
       <Label>{label}</Label>
@@ -819,7 +1014,7 @@ function Big({ label, value, onChange, placeholder }: { label: string; value: st
     </div>
   )
 }
-function Num({ label, value, onChange }: { label: string; value?: number; onChange: (x: number | undefined) => void }) {
+export function Num({ label, value, onChange }: { label: string; value?: number; onChange: (x: number | undefined) => void }) {
   return (
     <div>
       <Label>{label}</Label>
@@ -827,7 +1022,7 @@ function Num({ label, value, onChange }: { label: string; value?: number; onChan
     </div>
   )
 }
-function Chips({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (x: string) => void }) {
+export function Chips({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (x: string) => void }) {
   return (
     <div>
       <Label>{label}</Label>
@@ -841,7 +1036,7 @@ function Chips({ label, options, value, onChange }: { label: string; options: st
     </div>
   )
 }
-function Area({ label, value, onChange, rows = 3, warn }: { label: string; value: string; onChange: (x: string) => void; rows?: number; warn?: boolean }) {
+export function Area({ label, value, onChange, rows = 3, warn }: { label: string; value: string; onChange: (x: string) => void; rows?: number; warn?: boolean }) {
   return (
     <div>
       <Label>{label}</Label>
