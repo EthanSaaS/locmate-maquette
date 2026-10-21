@@ -2,7 +2,7 @@ import { Lock, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ROLES, type Perm } from '../data/team'
-import { FEATURES, PLANS, type FeatureKey } from '../lib/access'
+import { DEMO_MODE, FEATURES, INCLUDED_LOTS, PLANS, PRICING, priceFor, type FeatureKey } from '../lib/access'
 import { useDenial, useMe, usePerm, useStore } from '../store/store'
 import { Button } from './kit'
 import { Page } from './Shell'
@@ -16,7 +16,7 @@ export function Guard({ perm, feature, children, bare }: { perm?: Perm; feature?
   const denial = useDenial(feature ?? 'property_management')
   const me = useMe()
   if ((!perm || roleOk) && !denial) return <>{children}</>
-  const body = denial?.reason === 'plan' ? <Upsell feature={feature!} needed={denial.needed} /> : <RoleDenied role={ROLES[me.role].label} />
+  const body = denial?.reason === 'plan' ? <Upsell feature={feature!} needed={denial.needed} /> : denial?.reason === 'unavailable' ? <Unavailable feature={feature!} /> : <RoleDenied role={ROLES[me.role].label} />
   return bare ? <div className="flex min-h-full items-center justify-center px-5 py-16">{body}</div> : <Page width={640}>{body}</Page>
 }
 
@@ -38,12 +38,30 @@ function RoleDenied({ role }: { role: string }) {
   )
 }
 
+/** Fonctionnalité implémentée mais hors des offres commerciales actuelles. */
+function Unavailable({ feature }: { feature: FeatureKey }) {
+  const nav = useNavigate()
+  return (
+    <div className="mt-16 flex max-w-[480px] flex-col items-center text-center">
+      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-mist text-muted">
+        <Lock size={26} />
+      </span>
+      <h1 className="mt-6 text-[28px] font-bold tracking-[-0.03em]">{FEATURES[feature].label}</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted">Ce module ne fait partie d’aucune offre actuelle (Centraliser, Automatiser, Connecter). Vos données éventuelles sont conservées.</p>
+      <Button className="mt-8" onClick={() => nav('/')}>
+        Retour à la carte
+      </Button>
+    </div>
+  )
+}
+
 function Upsell({ feature, needed }: { feature: FeatureKey; needed: keyof typeof PLANS }) {
   const nav = useNavigate()
   const me = useMe()
   const setPlan = useStore((s) => s.setPlan)
   const current = useStore((s) => s.agency.plan)
   const toast = useStore((s) => s.toast)
+  const lots = useStore((s) => s.agency.lots ?? s.lots.length)
   const plan = PLANS[needed]
   return (
     <div className="mt-12 flex max-w-[520px] flex-col items-center text-center">
@@ -53,7 +71,7 @@ function Upsell({ feature, needed }: { feature: FeatureKey; needed: keyof typeof
       <div className="mt-6 text-[13px] font-semibold text-brand">Offre {plan.label}</div>
       <h1 className="mt-1 text-[30px] font-bold tracking-[-0.03em]">{FEATURES[feature].label}</h1>
       <p className="mt-3 text-[15.5px] leading-relaxed text-muted">
-        Cette fonctionnalité fait partie de l’offre {plan.label} ({plan.price} € HT / mois). Votre agence utilise l’offre {PLANS[current].label} : vos données sont conservées, rien n’est perdu.
+        Cette fonctionnalité fait partie de l’offre {plan.label}, à partir de {PRICING[needed].base} € HT / mois ({INCLUDED_LOTS} lots inclus), soit {priceFor(needed, lots).toLocaleString('fr-FR')} € HT / mois pour vos {lots} lots. Votre agence utilise l’offre {PLANS[current].label} : vos données sont conservées, rien n’est perdu.
       </p>
       <div className="mt-6 w-full space-y-2 rounded-[20px] bg-white p-5 text-left shadow-[var(--shadow-card)]">
         {plan.highlights.map((h) => (
@@ -64,7 +82,7 @@ function Upsell({ feature, needed }: { feature: FeatureKey; needed: keyof typeof
       </div>
       <div className="mt-7 flex gap-3">
         <Button onClick={() => nav('/')}>Retour à la carte</Button>
-        {me.role === 'admin' && (
+        {DEMO_MODE && me.role === 'admin' && (
           <Button variant="brand" onClick={() => (setPlan(needed), toast({ title: `Offre ${plan.label} activée`, description: 'Démonstration · aucune facturation' }))}>
             Passer à {plan.label} (démo)
           </Button>

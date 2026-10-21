@@ -7,7 +7,7 @@ import { AGENCY, TODAY, addDays, daysBetween } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, interventionHtml, interventionText, suggestions } from '../lib/incidents'
 import { WAITING_LABEL, nextDays, phaseOf, situation, type ActionKey } from '../lib/incidentFlow'
-import { useStore } from '../store/store'
+import { useIncidentCaps, usePlanHas, useStore } from '../store/store'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { Composer, PhaseBar, SlotGrid, Thread } from '../ui/IncidentKit'
 import { Button, Input, Pills, Select, Sheet, Status, Textarea, cn } from '../ui/kit'
@@ -23,6 +23,8 @@ const PAYER = { proprietaire: 'Propriétaire', recuperable: 'Locataire (récupé
 export default function Interventions() {
   const [params, setParams] = useSearchParams()
   const s = useStore()
+  const caps = useIncidentCaps()
+  const dashboard = usePlanHas('coordination_dashboard')
   const [open, setOpen] = useState<{ id: string; action?: ActionKey; n?: number } | null>(params.get('id') ? { id: params.get('id')! } : null)
   const [view, setView] = useState<'incidents' | 'prestataires'>(params.get('vue') === 'prestataires' ? 'prestataires' : 'incidents')
   const [showDone, setShowDone] = useState(false)
@@ -39,9 +41,9 @@ export default function Interventions() {
       s.tickets.map((t) => {
         const link = s.artisanLinks.find((l) => l.ticketId === t.id && l.status === 'actif')
         const pv = s.providers.find((p) => p.id === (t.intervention?.providerId ?? link?.providerId ?? chosenQuote(t)?.providerId))
-        return { t, pv, sit: situation(t, { artisanName: pv?.company, hasLink: !!link }), fresh: s.notifications.some((n) => n.role === 'agence' && !n.read && n.ticketId === t.id) }
+        return { t, pv, sit: situation(t, { artisanName: pv?.company, hasLink: !!link, caps }), fresh: s.notifications.some((n) => n.role === 'agence' && !n.read && n.ticketId === t.id) }
       }),
-    [s.tickets, s.artisanLinks, s.providers, s.notifications],
+    [s.tickets, s.artisanLinks, s.providers, s.notifications, caps.artisanPortal, caps.ownerApproval, caps.insurance], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const mine = rows.filter((r) => r.sit.waiting === 'vous').sort((a, b) => Number(b.t.urgency === 'urgent') - Number(a.t.urgency === 'urgent') || a.t.reported.localeCompare(b.t.reported))
   const others = rows.filter((r) => r.sit.waiting === 'artisan' || r.sit.waiting === 'proprietaire' || r.sit.waiting === 'locataire').filter((r) => phaseOf(r.t) < 2)
@@ -57,23 +59,32 @@ export default function Interventions() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[36px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[42px]">Incidents</h1>
-          <p className="mt-2 max-w-[640px] text-[15.5px] text-muted">Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, prévient le locataire, l’artisan et le propriétaire, et garde tout dans l’historique du bien.</p>
+          <p className="mt-2 max-w-[640px] text-[15.5px] text-muted">{caps.artisanPortal ? 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, prévient le locataire, l’artisan et le propriétaire, et garde tout dans l’historique du bien.' : 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, tient le locataire informé et garde tout dans l’historique du bien.'}</p>
         </div>
         <Pills value={view} onChange={setView} items={[{ value: 'incidents', label: 'Suivi' }, { value: 'prestataires', label: 'Prestataires', count: s.providers.length }]} />
       </div>
 
       {view === 'incidents' && (
         <>
-          {/* Centre de suivi en direct */}
-          <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Centre de suivi en direct (tableau de coordination : offre Connecter) */}
+          {dashboard ? (
+            <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Kpi live={mine.length > 0} label="À vous de jouer" value={String(mine.length)} sub={mine.some((r) => r.t.urgency === 'urgent') ? `dont ${mine.filter((r) => r.t.urgency === 'urgent').length} urgent(s)` : 'actions en attente'} tone={mine.length ? 'brand' : 'ok'} />
             <Kpi label="En attente des autres" value={String(others.length)} sub="artisans, propriétaires" />
             <Kpi label="Interventions à 7 jours" value={String(week)} sub={planned[0]?.t.intervention ? `prochaine le ${fmtDayMonth(planned[0].t.intervention.date)}` : 'aucune prévue'} />
             <Kpi label="Délai moyen de résolution" value={avg ? `${avg.toFixed(1).replace('.', ',')} j` : '—'} sub={`${done.length} incident${done.length > 1 ? 's' : ''} clôturé${done.length > 1 ? 's' : ''}`} />
-          </div>
+            </div>
+          ) : (
+            <div className="mt-6 flex items-center gap-3 rounded-2xl border border-dashed border-line-strong px-4 py-3 text-[13px] text-muted" data-testid="coordination-upsell">
+              <Sparkles size={15} className="shrink-0 text-brand" />
+              <span className="min-w-0 flex-1">
+                Les artisans déposent eux-mêmes devis, dates et factures, le propriétaire valide en ligne, et un tableau de coordination suit les délais : <b className="text-ink">offre Connecter</b>.
+              </span>
+            </div>
+          )}
 
           <Group title="À vous de jouer" hint="Une action de l’agence fait avancer l’incident" rows={mine} place={place} onOpen={(id, action) => setOpen({ id, action, n: Date.now() })} empty="Rien à faire : tout avance." primary />
-          <Group title="En attente des autres" hint="LocMate relance et vous prévient dès qu’ils répondent" rows={others} place={place} onOpen={(id) => setOpen({ id })} empty="Personne n’est attendu." />
+          <Group title="En attente des autres" hint={caps.artisanPortal ? 'LocMate relance et vous prévient dès qu’ils répondent' : 'Le locataire est tenu informé'} rows={others} place={place} onOpen={(id) => setOpen({ id })} empty="Personne n’est attendu." />
           <Group title="Interventions prévues" hint="Locataire et propriétaire sont prévenus" rows={planned} place={place} onOpen={(id) => setOpen({ id })} empty="Aucune intervention programmée." />
           <Group title="Terminés" rows={showDone ? done : done.slice(0, 3)} place={place} onOpen={(id) => setOpen({ id })} empty="—" footer={done.length > 3 && <button onClick={() => setShowDone(!showDone)} className="px-5 py-3 text-[13px] font-semibold text-brand">{showDone ? 'Réduire' : `Voir les ${done.length} incidents terminés`}</button>} />
         </>
@@ -165,7 +176,9 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
   const nav = useNavigate()
   const link = s.artisanLinks.find((l) => l.ticketId === t.id && l.status === 'actif')
   const pv = s.providers.find((p) => p.id === (t.intervention?.providerId ?? link?.providerId ?? chosenQuote(t)?.providerId ?? t.slotProposal?.providerId))
-  const sit = situation(t, { artisanName: pv?.company, hasLink: !!link })
+  const caps = useIncidentCaps()
+  const canAssign = usePlanHas('team_management')
+  const sit = situation(t, { artisanName: pv?.company, hasLink: !!link, caps })
   const [panel, setPanel] = useState<ActionKey | null>(null)
   const [section, setSection] = useState<string | null>(null)
   const q = chosenQuote(t)
@@ -184,13 +197,15 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
         return setPanel(null)
       case 'accept': {
         if (!q) return
-        if (q.amount > OWNER_THRESHOLD) {
+        if (q.amount > OWNER_THRESHOLD && caps.ownerApproval) {
           s.setTicketStage(t.id, 'validation', { approval: { status: 'demandee', requestedAt: TODAY } }, `Devis ${q.supplier} accepté par l’agence · accord du propriétaire demandé (${eur(q.amount)})`)
           toast('Accord du propriétaire demandé', `${owner?.name} est notifié dans son application`)
         } else {
           s.updateTicket(t.id, { quotes: t.quotes?.map((x, i) => (i === t.chosen ? { ...x, status: 'valide' } : x)) }, `Devis ${q.supplier} accepté (${eur(q.amount)}, sous le seuil du mandat)`)
-          s.postIncidentMessage(t.id, 'agence', 'artisan', 'Votre devis est accepté. Merci de confirmer votre créneau parmi les disponibilités du locataire.')
-          toast('Devis accepté', 'L’artisan est prévenu sur son lien')
+          if (link && caps.artisanPortal) {
+            s.postIncidentMessage(t.id, 'agence', 'artisan', 'Votre devis est accepté. Merci de confirmer votre créneau parmi les disponibilités du locataire.')
+            toast('Devis accepté', 'L’artisan est prévenu sur son lien')
+          } else toast('Devis accepté', 'Fixez maintenant le rendez-vous avec l’artisan')
         }
         return setPanel(null)
       }
@@ -266,21 +281,21 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
                     <X size={15} />
                   </button>
                 </div>
-                {panel === 'send' && <SendPanel t={t} onDone={() => setPanel(null)} />}
+                {panel === 'send' && caps.artisanPortal && <SendPanel t={t} onDone={() => setPanel(null)} />}
                 {(panel === 'book' || panel === 'reschedule') && <BookPanel t={t} pvId={pv?.id} onDone={() => setPanel(null)} />}
                 {panel === 'addQuote' && <AddQuotePanel t={t} onDone={() => setPanel(null)} />}
                 {panel === 'compare' && <ComparePanel t={t} onAccept={() => run('accept')} />}
                 {panel === 'done' && <DonePanel t={t} onDone={() => setPanel(null)} />}
                 {panel === 'close' && <ClosePanel t={t} onDone={() => (setPanel(null), onClose())} />}
-                {panel === 'insure' && <InsurePanel t={t} onDone={() => setPanel(null)} />}
+                {panel === 'insure' && caps.insurance && <InsurePanel t={t} onDone={() => setPanel(null)} />}
               </div>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {t.insurance && <ClaimCard t={t} onOpen={() => nav(`/assurance/${t.insurance!.token}`)} />}
-      {!t.insurance && t.stage !== 'termine' && phaseOf(t) >= 1 && phaseOf(t) < 3 && (
+      {t.insurance && caps.insurance && <ClaimCard t={t} onOpen={() => nav(`/assurance/${t.insurance!.token}`)} />}
+      {caps.insurance && !t.insurance && t.stage !== 'termine' && phaseOf(t) >= 1 && phaseOf(t) < 3 && (
         <button onClick={() => setPanel('insure')} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-line-strong px-4 py-3 text-left text-[13px] text-muted hover:border-[#7c3aed]">
           <ShieldCheck size={16} className="text-[#7c3aed]" /> Sinistre couvert par une assurance (dégât des eaux, bris…) ? <span className="font-semibold text-[#7c3aed]">Déclarer à l’assurance</span>
         </button>
@@ -316,8 +331,8 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
         <Thread t={t} viewer="agence" names={{ locataire: tenant ? tenant.firstName : undefined, artisan: pv?.company, agence: AGENCY.name, assurance: insurers.find((i) => i.id === t.insurance?.insurerId)?.name }} />
         {t.stage !== 'termine' && (
           <div className="mt-3">
-            <Composer t={t} from="agence" targets={[...(['locataire'] as const), ...(link ? (['artisan', 'tous'] as const) : []), ...(t.insurance ? (['assurance'] as const) : [])]} />
-            <div className="mt-1.5 px-1 text-[11.5px] text-faint">Le locataire ne voit jamais vos échanges avec l’artisan, ni les montants.</div>
+            <Composer t={t} from="agence" targets={[...(['locataire'] as const), ...(link && caps.artisanPortal ? (['artisan', 'tous'] as const) : []), ...(t.insurance && caps.insurance ? (['assurance'] as const) : [])]} />
+            <div className="mt-1.5 px-1 text-[11.5px] text-faint">{caps.artisanPortal ? 'Le locataire ne voit jamais vos échanges avec l’artisan, ni les montants.' : 'Le locataire voit vos messages dans son espace. Il ne voit jamais les montants.'}</div>
           </div>
         )}
       </div>
@@ -330,13 +345,15 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
             <Plus size={14} /> Ajouter un devis reçu
           </button>
         </Section>
-        <Section id="artisan" open={section} setOpen={setSection} title="Artisan et lien d’intervention" count={s.artisanLinks.filter((l) => l.ticketId === t.id).length || undefined}>
-          <LinksPanel t={t} onSend={() => (setSection(null), setPanel('send'))} onOpen={(token) => nav(`/intervention/${token}`)} />
-        </Section>
+        {caps.artisanPortal && (
+          <Section id="artisan" open={section} setOpen={setSection} title="Artisan et lien d’intervention" count={s.artisanLinks.filter((l) => l.ticketId === t.id).length || undefined}>
+            <LinksPanel t={t} onSend={() => (setSection(null), setPanel('send'))} onOpen={(token) => nav(`/intervention/${token}`)} />
+          </Section>
+        )}
         <Section id="fiche" open={section} setOpen={setSection} title="Fiche d’intervention, accès et consignes">
           <InterventionTab t={t} />
         </Section>
-        <Section id="details" open={section} setOpen={setSection} title="Catégorie, urgence et responsable">
+        <Section id="details" open={section} setOpen={setSection} title={canAssign ? 'Catégorie, urgence et responsable' : 'Catégorie et urgence'}>
           <div className="grid gap-3 sm:grid-cols-3">
             <Select value={t.category} onChange={(e) => s.updateTicket(t.id, { category: e.target.value as Ticket['category'] }, `Catégorie : ${e.target.value}`)}>
               {['Plomberie', 'Chauffage', 'Climatisation', 'Électricité', 'Serrurerie', 'Menuiserie', 'Électroménager', 'Autre'].map((c) => (
@@ -347,14 +364,16 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
               <option value="normal">Urgence normale</option>
               <option value="urgent">Urgent</option>
             </Select>
-            <Select value={t.assigneeId ?? ''} onChange={(e) => s.assignTicket(t.id, e.target.value)}>
-              <option value="">Non attribué</option>
-              {s.team.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
+            {canAssign && (
+              <Select value={t.assigneeId ?? ''} onChange={(e) => s.assignTicket(t.id, e.target.value)}>
+                <option value="">Non attribué</option>
+                {s.team.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            )}
           </div>
         </Section>
         <Section id="docs" open={section} setOpen={setSection} title="Documents" count={docsOf(t).length || undefined}>
@@ -561,6 +580,7 @@ function AddQuotePanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
 
 function ComparePanel({ t, onAccept }: { t: Ticket; onAccept: () => void }) {
   const s = useStore()
+  const { ownerApproval } = useIncidentCaps()
   const quotes = t.quotes ?? []
   const live = quotes.filter((x) => x.status !== 'refuse')
   const cheapest = live.length > 1 ? Math.min(...live.map((x) => x.amount)) : undefined
@@ -617,7 +637,7 @@ function ComparePanel({ t, onAccept }: { t: Ticket; onAccept: () => void }) {
           </div>
         )
       })}
-      <div className="text-[11.5px] text-faint">Au-delà de {eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé (seuil de démonstration, réglable par mandat).</div>
+      <div className="text-[11.5px] text-faint">{ownerApproval ? `Au-delà de ${eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé dans son espace (seuil de démonstration, réglable par mandat).` : `Au-delà de ${eur(OWNER_THRESHOLD)}, vérifiez l’accord du propriétaire prévu au mandat. Validation en ligne par le propriétaire : offre Connecter.`}</div>
     </div>
   )
 }

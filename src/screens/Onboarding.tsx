@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Building2, Check, FileScan, Image, Landmark, Map
 import { useEffect, useState, type ReactNode } from 'react'
 import { ROLES, type Role } from '../data/team'
 import { useMe, useStore } from '../store/store'
-import { PLANS, type PlanId } from '../lib/access'
+import { PLANS, priceFor, type PlanId } from '../lib/access'
 import { STAGES, potentialFees } from '../data/growth'
 import type { Quartier } from '../data/types'
 import { Button, Field, Input, Select, Spinner, Symbol, Wordmark, cn } from '../ui/kit'
@@ -12,7 +12,7 @@ import { Button, Field, Input, Select, Spinner, Symbol, Wordmark, cn } from '../
  * Accueil d'une agence qui vient de s'abonner : 5 étapes courtes, chacune passable,
  * pour que l'espace soit utilisable dès la fin.
  */
-type StepKey = 'agence' | 'compta' | 'donnees' | 'portails' | 'incidents' | 'equipe' | 'growth' | 'carte'
+type StepKey = 'agence' | 'compta' | 'donnees' | 'portails' | 'incidents' | 'partenaires' | 'equipe' | 'growth' | 'carte'
 const STEP_META: Record<StepKey, { label: string; icon: ReactNode }> = {
   agence: { label: 'Votre agence', icon: <Building2 size={16} /> },
   compta: { label: 'Comptabilité', icon: <Landmark size={16} /> },
@@ -20,12 +20,16 @@ const STEP_META: Record<StepKey, { label: string; icon: ReactNode }> = {
   portails: { label: 'Portails clients', icon: <Smartphone size={16} /> },
   incidents: { label: 'Incidents et messages', icon: <Settings2 size={16} /> },
   equipe: { label: 'Votre équipe', icon: <Users size={16} /> },
+  partenaires: { label: 'Artisans et partenaires', icon: <Wrench size={16} /> },
   growth: { label: 'LocMate Growth', icon: <TrendingUp size={16} /> },
   carte: { label: 'Votre carte', icon: <MapIcon size={16} /> },
 }
-/** L'accueil suit l'offre : chaque formule ajoute seulement ses propres étapes. */
+/**
+ * L'accueil suit l'offre : chaque formule ajoute seulement ses propres étapes.
+ * (L'étape « growth » reste implémentée mais n'est plus proposée : le CRM est hors des offres commerciales.)
+ */
 const stepsFor = (plan: PlanId): StepKey[] =>
-  plan === 'essential' ? ['agence', 'compta', 'donnees', 'carte'] : plan === 'automate' ? ['agence', 'compta', 'donnees', 'portails', 'incidents', 'carte'] : ['agence', 'compta', 'donnees', 'portails', 'incidents', 'equipe', 'growth', 'carte']
+  plan === 'centraliser' ? ['agence', 'compta', 'donnees', 'carte'] : plan === 'automatiser' ? ['agence', 'compta', 'donnees', 'portails', 'incidents', 'carte'] : ['agence', 'compta', 'donnees', 'portails', 'incidents', 'partenaires', 'equipe', 'carte']
 
 type Invite = { name: string; email: string; role: Role; scope: string }
 
@@ -39,7 +43,12 @@ export default function Onboarding() {
   const addProspect = useStore((s) => s.addProspect)
   const STEPS = stepsFor(plan).map((key) => ({ key, ...STEP_META[key] }))
   const key = (step < STEPS.length ? STEPS[step].key : 'fin') as StepKey | 'fin'
-  const [lotsCount, setLotsCount] = useState('50 à 150')
+  const lots = useStore((s) => s.agency.lots ?? s.offer.lots)
+  const inviteAccountant = useStore((s) => s.inviteAccountant)
+  const providers = useStore((s) => s.providers)
+  const [cabinet, setCabinet] = useState({ cabinet: '', name: '', email: '', software: 'acd' })
+  const [artisanLinks, setArtisanLinks] = useState(true)
+  const [ownerApproval, setOwnerApproval] = useState(true)
   const [portals, setPortals] = useState({ tenant: true, owner: true })
   const [invitePortal, setInvitePortal] = useState({ kind: 'locataire', email: '' })
   const [notifs, setNotifs] = useState({ ack: true, status: true, rent: true })
@@ -85,7 +94,9 @@ export default function Onboarding() {
       { name: a.name, legal: a.legal || `${a.name} ${a.form}`, form: a.form, address: a.address || '98000 Monaco', phone: a.phone, email: a.email, carte: a.carte || 'Carte professionnelle (à compléter)', rci: a.rci, bank: bank.bank, mandantIban: bank.mandant || 'À compléter', guarantee: bank.guarantee || 'À compléter' },
       invites.filter((i) => i.name && i.email).map(({ name, email, role }) => ({ name, email, role })),
     )
-    if (plan === 'performance' && prospect.name.trim()) addProspect({ name: prospect.name.trim(), kind: 'personne', origin: 'Prospection manuelle', quartier: prospect.quartier, units: [], lots: +prospect.lots || 1, rentEstimate: +prospect.rent || 0, rate: +prospect.rate || 6, assigneeId: me.id, stage: 'nouveau', priority: 'normale', lastContact: '2026-10-19', notes: 'Créé pendant l’accueil' })
+    if (plan === 'connecter' && cabinet.email.trim()) inviteAccountant({ cabinet: cabinet.cabinet || 'Cabinet comptable', name: cabinet.name || cabinet.email, email: cabinet.email, software: cabinet.software })
+    // Étape Growth retirée du parcours (hors offre) : ne crée un prospect que si elle a été renseignée
+    if (prospect.name.trim()) addProspect({ name: prospect.name.trim(), kind: 'personne', origin: 'Prospection manuelle', quartier: prospect.quartier, units: [], lots: +prospect.lots || 1, rentEstimate: +prospect.rent || 0, rate: +prospect.rate || 6, assigneeId: me.id, stage: 'nouveau', priority: 'normale', lastContact: '2026-10-19', notes: 'Créé pendant l’accueil' })
     toast({ title: `${a.name} est prêt`, description: 'Votre espace est configuré · données de démonstration affichées' })
   }
 
@@ -160,12 +171,8 @@ export default function Onboarding() {
                     <Field label="Responsable de l’agence">
                       <Input value={me.name} readOnly />
                     </Field>
-                    <Field label="Nombre approximatif de lots gérés">
-                      <Select value={lotsCount} onChange={(e) => setLotsCount(e.target.value)}>
-                        {['Moins de 50', '50 à 150', '150 à 400', 'Plus de 400'].map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </Select>
+                    <Field label="Lots gérés (repris du simulateur)" hint={`Offre ${PLANS[plan].label} · ${eurPlain(priceFor(plan, lots))} HT / mois`}>
+                      <Input value={`${lots} lots`} readOnly />
                     </Field>
                   </div>
                   <div className="mt-5 flex items-center gap-4 rounded-2xl bg-mist p-4">
@@ -375,9 +382,9 @@ export default function Onboarding() {
               )}
 
               {key === 'incidents' && (
-                <StepHead n={step + 1} total={STEPS.length} title="Incidents, messages et notifications" sub="Un incident déclaré par un locataire arrive chez vous relié au bon logement. Vous le traitez, le propriétaire valide le devis si besoin, le locataire suit chaque étape.">
+                <StepHead n={step + 1} total={STEPS.length} title="Incidents, messages et notifications" sub={plan === 'connecter' ? 'Un incident déclaré par un locataire arrive chez vous relié au bon logement. L’artisan dépose son devis, le propriétaire le valide si besoin, le locataire suit chaque étape.' : 'Un incident déclaré par un locataire arrive chez vous relié au bon logement. Vous le suivez, le locataire voit chaque étape sans avoir à appeler.'}>
                   <div className="grid gap-2 md:grid-cols-4">
-                    {['Le locataire déclare, avec photo', 'L’agence prend en charge', 'Le propriétaire valide le devis', 'Intervention, puis clôture'].map((t, i) => (
+                    {(plan === 'connecter' ? ['Le locataire déclare, avec photo', 'L’agence prend en charge', 'L’artisan envoie son devis, le propriétaire valide', 'Intervention, compte rendu, facture'] : ['Le locataire déclare, avec photo', 'L’agence prend en charge', 'L’agence enregistre le devis et fixe le rendez-vous', 'Intervention, puis clôture']).map((t, i) => (
                       <div key={t} className="rounded-2xl bg-mist p-4">
                         <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-[12px] font-bold text-white">{i + 1}</div>
                         <div className="mt-2 text-[13px] font-semibold leading-snug">{t}</div>
@@ -402,6 +409,44 @@ export default function Onboarding() {
                       </label>
                     ))}
                   </div>
+                </StepHead>
+              )}
+
+              {key === 'partenaires' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Artisans, propriétaires et partenaires" sub="Chacun participe au dossier depuis un espace sécurisé : l’artisan par un lien, le propriétaire depuis son portail, l’assureur et le comptable par un accès dédié.">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <label className={cn('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', artisanLinks ? 'border-brand bg-frost/40' : 'border-line')}>
+                      <input type="checkbox" checked={artisanLinks} onChange={() => setArtisanLinks(!artisanLinks)} className="mt-1 h-4 w-4 accent-[#1f6bff]" />
+                      <span>
+                        <span className="block text-[14.5px] font-semibold">Portail artisan par lien sécurisé</span>
+                        <span className="block text-[12.5px] text-muted">Sans compte : l’artisan voit la mission, dépose son devis, propose une date, joint compte rendu et facture.</span>
+                      </span>
+                    </label>
+                    <label className={cn('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', ownerApproval ? 'border-brand bg-frost/40' : 'border-line')}>
+                      <input type="checkbox" checked={ownerApproval} onChange={() => setOwnerApproval(!ownerApproval)} className="mt-1 h-4 w-4 accent-[#1f6bff]" />
+                      <span>
+                        <span className="block text-[14.5px] font-semibold">Validation des devis par le propriétaire</span>
+                        <span className="block text-[12.5px] text-muted">Au-delà du seuil prévu au mandat, le propriétaire accepte ou refuse depuis son portail. Chaque décision est historisée.</span>
+                      </span>
+                    </label>
+                  </div>
+                  <div className="mt-4 rounded-2xl bg-mist p-4 text-[13px] text-body">
+                    <b>{providers.length} artisans</b> dans votre annuaire de démonstration. Vous pourrez en ajouter depuis Incidents → Prestataires.
+                  </div>
+                  <div className="mt-6 text-[14px] font-bold">Votre cabinet comptable (facultatif)</div>
+                  <div className="mt-3 grid gap-2 md:grid-cols-[1fr_1fr_1.2fr_180px]">
+                    <Input value={cabinet.cabinet} onChange={(e) => setCabinet({ ...cabinet, cabinet: e.target.value })} placeholder="Cabinet" />
+                    <Input value={cabinet.name} onChange={(e) => setCabinet({ ...cabinet, name: e.target.value })} placeholder="Interlocuteur" />
+                    <Input value={cabinet.email} onChange={(e) => setCabinet({ ...cabinet, email: e.target.value })} placeholder="e-mail" />
+                    <Select value={cabinet.software} onChange={(e) => setCabinet({ ...cabinet, software: e.target.value })}>
+                      {[['acd', 'ACD · ComptaExpert'], ['quadra', 'Quadra · Cegid'], ['sage', 'Sage 100'], ['pennylane', 'Pennylane'], ['fec', 'Autre (FEC)']].map(([v, l]) => (
+                        <option key={v} value={v}>
+                          {l}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <p className="mt-2 text-[12.5px] text-faint">Le cabinet reçoit un accès en lecture à la comptabilité, aux relevés et aux pièces. Démonstration : aucun e-mail n’est envoyé.</p>
                 </StepHead>
               )}
 
@@ -471,12 +516,12 @@ export default function Onboarding() {
                   <h2 className="mt-2 text-[32px] font-bold tracking-[-0.03em]">{a.name} est prêt.</h2>
                   <div className="mt-6 space-y-2">
                     {[
-                      ['Offre', `${PLANS[plan].label} · ${PLANS[plan].price} € HT / mois`, true],
+                      ['Offre', `${PLANS[plan].label} · ${lots} lots · ${eurPlain(priceFor(plan, lots))} HT / mois`, true],
                       ['Agence', a.legal || a.name, !!a.legal],
                       ['Compte mandant', bank.mandant ? `${bank.bank} · ${bank.mandant}` : 'À compléter dans Paramètres', !!bank.mandant],
-                      ...(plan !== 'essential' ? [['Portails', [portals.tenant && 'locataire', portals.owner && 'propriétaire'].filter(Boolean).join(' et ') || 'désactivés', portals.tenant || portals.owner]] : []),
-                      ...(plan === 'performance' ? [['Growth', prospect.name ? `Premier prospect : ${prospect.name}` : 'Pipeline prêt', true]] : []),
-                      ...(plan === 'performance' ? [['Équipe', `${invites.filter((i) => i.email).length} invitation${invites.filter((i) => i.email).length > 1 ? 's' : ''} envoyée${invites.filter((i) => i.email).length > 1 ? 's' : ''}`, invites.some((i) => i.email)]] : []),
+                      ...(plan !== 'centraliser' ? [['Portails', [portals.tenant && 'locataire', portals.owner && 'propriétaire'].filter(Boolean).join(' et ') || 'désactivés', portals.tenant || portals.owner]] : []),
+                      ...(plan === 'connecter' ? [['Partenaires', [artisanLinks && 'portail artisan', ownerApproval && 'validation propriétaire', cabinet.email && 'cabinet invité'].filter(Boolean).join(' · ') || 'à configurer', artisanLinks || ownerApproval]] : []),
+                      ...(plan === 'connecter' ? [['Équipe', `${invites.filter((i) => i.email).length} invitation${invites.filter((i) => i.email).length > 1 ? 's' : ''} envoyée${invites.filter((i) => i.email).length > 1 ? 's' : ''}`, invites.some((i) => i.email)]] : []),
                       ['Données', files === 'done' ? 'Fichiers reçus · à vérifier dans l’assistant d’import' : source === 'zero' ? 'Départ de zéro' : 'À importer', files === 'done' || source === 'zero'],
                       ['Réglages', `Honoraires ${rate} % · loyers le ${day === '1' ? '1er' : day} · bascule le ${new Date(switchDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ')}`, true],
                     ].map(([k, v, ok]) => (
@@ -548,3 +593,5 @@ function F({ label, flash, children }: { label: string; flash: boolean; children
     </Field>
   )
 }
+
+const eurPlain = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })} €`

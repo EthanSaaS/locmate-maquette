@@ -2,31 +2,60 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Check, Play, X } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { PLANS, type PlanId } from '../lib/access'
+import { PLANS, PLAN_ORDER, type PlanId } from '../lib/access'
 import { useMe, useStore } from '../store/store'
 import { cn } from './kit'
 
 /**
- * Mode démonstration : cinq scénarios Automate reliés entre eux, sur les vraies pages (plus le parcours Growth de l'offre Performance).
- * Réservé à un administrateur ; change l'offre de l'agence le temps de la démo, sans toucher aux données.
+ * Mode démonstration : des scénarios rangés par offre (Centraliser, Automatiser, Connecter), sur les vraies pages.
+ * Réservé à un administrateur ; bascule l'offre de l'agence le temps du scénario, sans toucher aux données.
  */
 type Step = { t: string; d: string; to: string }
-const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[] = [
+const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps: Step[] }[] = [
   {
-    plan: 'automate',
-    short: '1 · Fuite',
-    title: 'Une fuite d’eau, de bout en bout',
+    id: 'centraliser',
+    plan: 'centraliser',
+    short: 'Retrouver',
+    title: 'Tout retrouver au même endroit',
+    steps: [
+      { t: 'La carte du portefeuille', d: 'Quartier, immeuble, étage, logement : ce qui demande une action ressort en couleur.', to: '/' },
+      { t: 'La fiche d’un immeuble', d: 'Façade étage par étage, parties communes, documents.', to: '/immeubles/b-helios' },
+      { t: 'La fiche d’un logement', d: 'Bail, loyers, documents, historique. Pas de portail ni de messagerie dans cette offre.', to: '/biens/helios-5B' },
+      { t: 'L’essentiel de l’argent', d: 'Encaissé, reste dû, retards, échéances.', to: '/argent' },
+      { t: 'Importer un relevé', d: 'Comptabilité → importer le relevé : paiements reconnus, doublons écartés, soldes contrôlés.', to: '/argent?vue=compta' },
+    ],
+  },
+  {
+    id: 'argent',
+    plan: 'centraliser',
+    short: 'Argent',
+    title: 'Relevés, factures, comptabilité locative',
+    steps: [
+      { t: 'L’essentiel', d: 'Un paiement reçu ? « Déclarer » : il sera confirmé au prochain relevé.', to: '/argent' },
+      { t: 'Importer une facture', d: 'Comptabilité → Flux & opérations → « Importer une facture » : lue, associée au bien, comptabilisée.', to: '/argent?vue=compta' },
+      { t: 'Contrôles & révision', d: 'Seulement les exceptions : mouvements à identifier, pièces manquantes.', to: '/argent?vue=compta&espace=controles' },
+      { t: 'Reversements', d: 'Approuver, saisir dans sa banque, confirmation par le relevé suivant. Aucun virement exécuté par LocMate.', to: '/argent?vue=reversements' },
+      { t: 'Relevés propriétaires', d: 'Encaissé → déductions → net, par propriétaire.', to: '/argent?vue=calculs' },
+      { t: 'Revenus de l’agence et TVA', d: 'Honoraires du mois, TVA collectée − déductible = nette.', to: '/argent?vue=agence' },
+    ],
+  },
+  {
+    id: 'fuite',
+    plan: 'automatiser',
+    short: 'Fuite',
+    title: 'Une fuite d’eau, sans appels inutiles',
     steps: [
       { t: 'La locataire signale', d: 'Anna Lindqvist (Hélios 5B) : « Signaler un problème », fuite, photos.', to: '/app-locataire' },
-      { t: 'L’agence est prévenue', d: 'L’incident arrive dans Incidents, avec sa prochaine action et une suggestion basée sur l’historique.', to: '/interventions' },
-      { t: 'Devis, prestataire, intervention', d: 'Ouvrez l’incident : devis, validation, fiche d’intervention (copier ou PDF).', to: '/interventions' },
-      { t: 'Le propriétaire valide', d: 'Dans son application, le devis attend sa décision.', to: '/espace/o1' },
+      { t: 'L’agence est prévenue', d: 'L’incident arrive dans Incidents avec la prochaine action.', to: '/interventions' },
+      { t: 'Devis et rendez-vous', d: 'Enregistrer le devis reçu de l’artisan, fixer le rendez-vous : la locataire suit chaque étape.', to: '/interventions' },
+      { t: 'Le propriétaire est informé', d: 'Dans son espace : l’incident, son avancement, ses documents.', to: '/espace/o1' },
       { t: 'Tout est tracé sur le bien', d: 'Historique technique : entreprises, devis, factures, problèmes récurrents.', to: '/biens/helios-5B?tab=incidents' },
     ],
   },
   {
-    plan: 'automate',
-    short: '2 · Visite',
+    id: 'visite',
+    plan: 'automatiser',
+    short: 'Visite',
     title: 'Visiter un bien et le créer',
     steps: [
       { t: 'Nouvelle visite', d: 'Depuis le téléphone : nouveau bien, propriétaire, type de visite.', to: '/visite/nouvelle' },
@@ -35,8 +64,9 @@ const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[]
     ],
   },
   {
-    plan: 'automate',
-    short: '3 · Bail',
+    id: 'bail',
+    plan: 'automatiser',
+    short: 'Bail',
     title: 'Proposition et bail sans ressaisie',
     steps: [
       { t: 'La fiche du bien créé', d: 'Tout ce qui a été saisi pendant la visite est déjà là.', to: '@lastLot' },
@@ -45,51 +75,37 @@ const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[]
     ],
   },
   {
-    plan: 'automate',
-    short: '4 · Argent',
-    title: 'Relevés, factures, comptabilité automatique',
-    steps: [
-      { t: 'L’essentiel', d: 'Encaissé, reste dû, retards, échéances, honoraires. Un paiement reçu ? « Déclarer » : confirmé au prochain relevé.', to: '/argent' },
-      { t: 'Importer une facture', d: 'Comptabilité → Flux & opérations → « Importer une facture » : lue, associée au bien, comptabilisée.', to: '/argent?vue=compta' },
-      { t: 'Importer un relevé', d: 'Aperçu, doublons écartés, soldes contrôlés, paiements reconnus. Le règlement de la facture est rapproché.', to: '/argent?vue=compta' },
-      { t: 'Contrôles & révision', d: 'Seulement les exceptions : mouvements à identifier, pièces manquantes. Révision guidée du mois.', to: '/argent?vue=compta' },
-      { t: 'Reversements', d: 'Approuver, saisir dans sa banque, confirmation automatique par le relevé suivant. Aucun virement exécuté par LocMate.', to: '/argent?vue=reversements' },
-      { t: 'Relevés propriétaires', d: 'Un propriétaire, son relevé en cascade : encaissé → déductions → net. Contrôles et corrections à un clic.', to: '/argent?vue=calculs' },
-      { t: 'Revenus de l’agence', d: 'Ce que l’agence a gagné, ce qu’il lui reste, et les actions du mois (facture, transfert, TVA).', to: '/argent?vue=agence' },
-      { t: 'TVA', d: 'Collectée − déductible = nette, pour l’agence et pour chaque propriétaire. Vérifier, valider, déclarer.', to: '/argent?vue=compta&espace=comptes&sous=tva' },
-      { t: 'Cabinet comptable', d: 'Inviter le cabinet, répondre à ses questions. Il récupère tout seul.', to: '/argent?vue=compta&espace=comptes&sous=exports' },
-      { t: 'L’espace du comptable', d: 'Pack complet au format ACD, Quadra, Sage, Pennylane, Dext, FEC ou Excel.', to: '/comptable/cab-demo-7f3k' },
-    ],
-  },
-  {
-    plan: 'automate',
-    short: '5 · Mobile',
-    title: 'Trois applications, leurs notifications',
+    id: 'mobile',
+    plan: 'automatiser',
+    short: 'Mobile',
+    title: 'Une application, trois interfaces',
     steps: [
       { t: 'Démo des notifications', d: 'Agence, locataire, propriétaire : écran verrouillé et centre de notifications.', to: '/demo-mobile' },
-      { t: 'Application agence', d: 'La même carte, les incidents à faire avancer, nouvelle visite.', to: '/mobile' },
-      { t: 'Application locataire', d: 'Signaler, suivre sa demande, ses quittances.', to: '/app-locataire' },
-      { t: 'Application propriétaire', d: 'Loyers, virements, devis à valider.', to: '/espace/o1' },
+      { t: 'Interface agence', d: 'La même carte, les incidents à faire avancer, nouvelle visite.', to: '/mobile' },
+      { t: 'Interface locataire', d: 'Signaler, suivre sa demande, ses quittances.', to: '/app-locataire' },
+      { t: 'Interface propriétaire', d: 'Loyers, reversements, documents, incidents.', to: '/espace/o1' },
     ],
   },
   {
-    plan: 'automate',
-    short: '6 · Artisan',
-    title: 'Incident de bout en bout, avec l’artisan',
+    id: 'artisan',
+    plan: 'connecter',
+    short: 'Artisan',
+    title: 'L’artisan dépose devis, date et facture',
     steps: [
-      { t: 'Prendre en charge', d: 'Incident « Volet roulant bloqué » : une seule action proposée, puis « Envoyer à un artisan ».', to: '/interventions?id=i3' },
+      { t: 'Prendre en charge', d: 'Incident « Volet roulant bloqué » : « Envoyer à un artisan ».', to: '/interventions?id=i3' },
       { t: 'Le portail de l’artisan', d: 'Ordre d’intervention, devis ligne par ligne (HT, TVA, TTC), sans compte.', to: '@lastLink' },
       { t: 'Créneaux croisés', d: 'L’artisan choisit parmi les disponibilités données par la locataire.', to: '@lastLink' },
       { t: 'Accepter et confirmer', d: 'Dans LocMate : « Accepter le devis », puis « Confirmer le rendez-vous ».', to: '/interventions?id=i3' },
-      { t: 'Tout le monde est prévenu', d: 'Notifications locataire et propriétaire.', to: '/demo-mobile?lot=charles-1B' },
+      { t: 'Le propriétaire valide', d: 'Au-delà du seuil du mandat, le devis attend sa décision dans son espace.', to: '/espace/o1' },
       { t: 'Fin des travaux', d: 'Photos avant/après, bon signé par l’occupant, facture jointe.', to: '@lastLink' },
       { t: 'Clôture', d: 'Facture préremplie, imputation, comptabilité et historique du bien à jour.', to: '/interventions?id=i3' },
     ],
   },
   {
-    plan: 'automate',
-    short: '7 · Assurance',
-    title: 'Un sinistre pris en charge par l’assurance',
+    id: 'assurance',
+    plan: 'connecter',
+    short: 'Assurance',
+    title: 'Un sinistre suivi avec l’assureur',
     steps: [
       { t: 'Déclarer le sinistre', d: 'Infiltration à l’Hélios 6B : « Déclarer à l’assurance » (assurance du locataire).', to: '/interventions?id=i1' },
       { t: 'L’espace assureur', d: 'Numéro de sinistre, expert, estimation, décision et franchise, indemnisation.', to: '@lastClaim' },
@@ -97,14 +113,15 @@ const SCENARIOS: { plan: PlanId; short: string; title: string; steps: Step[] }[]
     ],
   },
   {
-    plan: 'performance',
-    short: 'Growth',
-    title: 'Offre Performance : du prospect au bien géré',
+    id: 'cabinet',
+    plan: 'connecter',
+    short: 'Équipe',
+    title: 'Cabinet comptable et équipe',
     steps: [
-      { t: 'Le prospect', d: 'M. Lindgren, un 4 pièces au Royal Charlotte : visite prévue aujourd’hui.', to: '/growth?p=pr5' },
-      { t: 'La visite rattachée', d: 'Lot 9A : la visite alimente la proposition et le mandat.', to: '/visite/nouvelle?prospect=pr5' },
-      { t: 'Mandat signé → portefeuille', d: 'Préparez le mandat, importez le scan signé, puis ajoutez au portefeuille.', to: '/growth?p=pr5' },
-      { t: 'L’équipe', d: 'Mon espace, boîte commune, portefeuilles.', to: '/equipe' },
+      { t: 'Coordination des interventions', d: 'Tableau de bord : à vous de jouer, en attente des autres, délais.', to: '/interventions' },
+      { t: 'Cabinet comptable', d: 'Inviter le cabinet, répondre à ses questions. Il récupère tout seul.', to: '/argent?vue=compta&espace=comptes&sous=exports' },
+      { t: 'L’espace du comptable', d: 'Pack complet au format ACD, Quadra, Sage, Pennylane, Dext, FEC ou Excel.', to: '/comptable/cab-demo-7f3k' },
+      { t: 'Portefeuilles et tâches', d: 'Mon espace, boîte commune, portefeuilles par collaborateur.', to: '/equipe' },
     ],
   },
 ]
@@ -144,19 +161,28 @@ export function DemoGuide() {
                 <X size={16} />
               </button>
             </div>
-            <div className="mt-3 grid grid-cols-3 gap-1 rounded-[16px] bg-mist p-1">
-              {SCENARIOS.map((x, i) => (
-                <button key={x.short} onClick={() => setSc(i)} className={cn('rounded-xl py-1.5 text-[12px] font-semibold', sc === i ? 'bg-navy text-white' : 'text-body')}>
-                  {x.short}
-                </button>
+            <div className="mt-3 space-y-1.5" data-testid="demo-plans">
+              {PLAN_ORDER.map((p) => (
+                <div key={p} className={cn('flex items-center gap-2 rounded-[14px] p-1', plan === p ? 'bg-frost/70' : 'bg-mist')}>
+                  <span className="w-[82px] shrink-0 pl-2 text-[11.5px] font-bold text-muted">{PLANS[p].label}</span>
+                  <div className="flex flex-1 flex-wrap gap-1">
+                    {SCENARIOS.map((x, i) =>
+                      x.plan !== p ? null : (
+                        <button key={x.id} onClick={() => setSc(i)} className={cn('rounded-lg px-2.5 py-1 text-[12px] font-semibold', sc === i ? 'bg-navy text-white' : 'bg-white text-body')}>
+                          {x.short}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
             <div className="mt-4 flex items-center justify-between gap-2">
               <span className="text-[13px] font-semibold text-brand">{s.title}</span>
               <span className="shrink-0 rounded-full bg-frost px-2 py-0.5 text-[10.5px] font-bold text-electric">{PLANS[s.plan].label}</span>
             </div>
-            {sc === 5 && !lastLink && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Commencez par l’étape 1 : le lien généré sera ouvert aux étapes suivantes.</div>}
-            {sc === 2 && !lastLot && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Faites d’abord le scénario 2 : le bien créé pendant la visite sera repris ici.</div>}
+            {s.id === 'artisan' && !lastLink && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Commencez par l’étape 1 : le lien généré sera ouvert aux étapes suivantes.</div>}
+            {s.id === 'bail' && !lastLot && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Faites d’abord le scénario « Visite » : le bien créé pendant la visite sera repris ici.</div>}
             <div className="mt-2 space-y-1.5">
               {s.steps.map((st, i) => {
                 const ok = done.includes(`${sc}-${i}`)

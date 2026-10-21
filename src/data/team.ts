@@ -61,4 +61,6 @@ export interface AgencyProfile {
   mandantIban: string
   guarantee: string
   plan: PlanId
+  /** Taille de portefeuille déclarée à la souscription (sert au calcul du tarif). */
+  lots?: number
 }

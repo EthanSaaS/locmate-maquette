@@ -7,6 +7,7 @@ import { TODAY, addDays } from '../data/seed'
 import { nextDays } from '../lib/incidentFlow'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
+import { planHas } from '../lib/access'
 import { Composer, SlotGrid, Thread } from '../ui/IncidentKit'
 import { Symbol, Wordmark, cn } from '../ui/kit'
 
@@ -25,8 +26,10 @@ export default function ArtisanPortal({ token }: { token: string }) {
   const link = s.artisanLinks.find((l) => l.token === token)
   const t = s.tickets.find((x) => x.id === link?.ticketId)
   const [view, setView] = useState<Step | null>(null)
+  // Espace externe : actif seulement si l'offre de l'agence comprend le portail artisan (Connecter)
+  const enabled = planHas(s.agency.plan, 'artisan_portal')
   useEffect(() => {
-    if (link?.status === 'actif') s.artisanOpen(token)
+    if (enabled && link?.status === 'actif') s.artisanOpen(token)
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = s.loggedIn && (
@@ -35,7 +38,7 @@ export default function ArtisanPortal({ token }: { token: string }) {
     </button>
   )
 
-  if (!link || !t || link.status !== 'actif' || link.expiresAt < TODAY)
+  if (!enabled || !link || !t || link.status !== 'actif' || link.expiresAt < TODAY)
     return (
       <Shell agency={s.agency.name} back={back}>
         <div className="mx-5 mt-16 rounded-[24px] bg-white p-6 text-center shadow-[var(--shadow-card)]">

@@ -45,7 +45,7 @@ export default function Growth() {
       <PageHead
         eyebrow={
           <>
-            <Sparkles size={15} /> LocMate Growth · offre Performance
+            <Sparkles size={15} /> LocMate Growth · hors offre
           </>
         }
         title="Transformez vos prospects en mandats"

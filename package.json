@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "npx tsx src/lib/vat.test.ts && npx tsx src/lib/team.test.ts && npx tsx src/lib/reconcile.test.ts"
+    "test": "npx tsx src/lib/access.test.ts && npx tsx src/lib/vat.test.ts && npx tsx src/lib/team.test.ts && npx tsx src/lib/reconcile.test.ts"
   },
   "dependencies": {
     "clsx": "2.1.1",

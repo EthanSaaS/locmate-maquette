@@ -9,8 +9,8 @@ import { bankQueue } from '../data/extra'
 import { AGENCY, TODAY } from '../data/seed'
 import { statusOf } from '../lib/finance'
 import { eur } from '../lib/format'
-import { useCan, useMe, usePerm, useStore, useTickets } from '../store/store'
-import { PLANS, PLAN_ORDER } from '../lib/access'
+import { notifAllowed, useCan, useMe, usePerm, useStore, useTickets } from '../store/store'
+import { DEMO_MODE, PLANS, PLAN_ORDER } from '../lib/access'
 import { ROLES } from '../data/team'
 import { Avatar, Button, Menu, MenuItem, cn, SymbolTile, Wordmark } from './kit'
 
@@ -45,15 +45,17 @@ function Notifications() {
   const tickets = useTickets()
   const notifs = useStore((s) => s.notifications)
   const canIncidents = useCan('incident_management')
+  const canThreads = useCan('messaging')
+  const plan = useStore((s) => s.agency.plan)
   const readNotif = useStore((s) => s.readNotif)
   const legal = useLegalOverview()
   const nav = useNavigate()
   const items = [
     ...legal.late.slice(0, 2).map((o) => ({ k: o.item.key, t: 'Délai légal dépassé', d: `${o.item.label} · ${o.b?.name} ${o.lot.number}`, time: 'Conformité', to: '/conformite' })),
     ...(canMoney ? feed : []).map((tx) => ({ k: tx.id, t: `Loyer rapproché · ${eur(tx.amount)}`, d: 'Lu dans le relevé bancaire importé', time: tx.time, to: '/argent' })),
-    ...notifs.filter((n) => n.role === 'agence' && !n.read && (!n.ticketId || canIncidents)).map((n) => ({ k: n.id, t: n.title, d: n.body, time: n.at, to: n.link ?? '/' })),
-    ...tickets.filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau' && !notifs.some((n) => n.ticketId === t.id)).map((t) => ({ k: t.id, t: 'Incident urgent signalé', d: t.title, time: 'Ce matin', to: `/interventions?id=${t.id}` })),
-    ...threads.filter((t) => t.unread).slice(0, 3).map((t) => ({ k: t.id, t: 'Nouveau message', d: t.messages[t.messages.length - 1].text, time: t.messages[t.messages.length - 1].at, to: `/messages?t=${t.personId}` })),
+    ...notifs.filter((n) => n.role === 'agence' && !n.read && (!n.ticketId || canIncidents) && notifAllowed(plan, n)).map((n) => ({ k: n.id, t: n.title, d: n.body, time: n.at, to: n.link ?? '/' })),
+    ...(canIncidents ? tickets : []).filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau' && !notifs.some((n) => n.ticketId === t.id)).map((t) => ({ k: t.id, t: 'Incident urgent signalé', d: t.title, time: 'Ce matin', to: `/interventions?id=${t.id}` })),
+    ...(canThreads ? threads : []).filter((t) => t.unread).slice(0, 3).map((t) => ({ k: t.id, t: 'Nouveau message', d: t.messages[t.messages.length - 1].text, time: t.messages[t.messages.length - 1].at, to: `/messages?t=${t.personId}` })),
   ]
   return (
     <Menu
@@ -201,9 +203,9 @@ export function Shell() {
                     {ROLES[me.role].short} · {agency.name}
                   </div>
                 </div>
-                {me.role === 'admin' && (
+                {DEMO_MODE && me.role === 'admin' && (
                   <div className="mx-1 mb-1 rounded-xl bg-frost/70 p-1.5">
-                    <div className="px-2 pt-1 pb-1 text-[11.5px] font-semibold text-faint">Offre de l’agence (démo, réservé administrateur)</div>
+                    <div className="px-2 pt-1 pb-1 text-[11.5px] font-semibold text-faint">Offre de l’agence · mode démonstration</div>
                     <div className="flex gap-1">
                       {PLAN_ORDER.map((p) => (
                         <button key={p} onClick={() => (setPlan(p), toast({ title: `Offre ${PLANS[p].label}`, description: 'Démonstration · les données sont conservées' }))} className={cn('flex-1 rounded-lg px-2 py-1.5 text-[12px] font-semibold', plan === p ? 'bg-navy text-white' : 'bg-white text-body hover:bg-mist')}>

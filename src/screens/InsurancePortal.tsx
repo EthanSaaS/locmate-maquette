@@ -7,6 +7,7 @@ import { TODAY, addDays } from '../data/seed'
 import { nextDays } from '../lib/incidentFlow'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
+import { planHas } from '../lib/access'
 import { Composer, SlotGrid, Thread } from '../ui/IncidentKit'
 import { Symbol, Wordmark, cn } from '../ui/kit'
 
@@ -24,15 +25,16 @@ export default function InsurancePortal({ token }: { token: string }) {
   const nav = useNavigate()
   const t = s.tickets.find((x) => x.insurance?.token === token)
   const [panel, setPanel] = useState<Panel>(null)
+  const enabled = planHas(s.agency.plan, 'insurance_claims')
   useEffect(() => {
-    if (t?.insurance && !t.insurance.openedAt) s.updateClaim(t.id, { openedAt: TODAY }, 'Dossier consulté par l’assureur', 'agence')
+    if (enabled && t?.insurance && !t.insurance.openedAt) s.updateClaim(t.id, { openedAt: TODAY }, 'Dossier consulté par l’assureur', 'agence')
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
   const back = s.loggedIn && (
     <button onClick={() => nav(t ? `/interventions?id=${t.id}` : '/interventions')} className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-navy px-4 py-2 text-[12.5px] font-semibold text-white shadow-xl">
       <ArrowLeft size={13} /> Démo : revenir dans LocMate (vue agence)
     </button>
   )
-  if (!t?.insurance)
+  if (!enabled || !t?.insurance)
     return (
       <Wrap agency={s.agency.name} back={back}>
         <div className="mt-16 rounded-[24px] bg-white p-6 text-center shadow-[var(--shadow-card)]">

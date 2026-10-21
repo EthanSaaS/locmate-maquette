@@ -7,6 +7,7 @@ import { SOFTWARE, balanceFile, download, entriesFile, invoicesIndex, ledgerFile
 import { eur, fmtDate, fmtDayMonth, monthLabel } from '../lib/format'
 import { JOURNALS, useLedger } from '../lib/ledger'
 import { useStore } from '../store/store'
+import { planHas } from '../lib/access'
 import { useBalances } from './Compta'
 import { Symbol, Wordmark, cn } from '../ui/kit'
 
@@ -22,8 +23,9 @@ export default function AccountantPortal({ token }: { token: string }) {
   const bal = useBalances()
   const [sw, setSw] = useState<Software>((acc?.software as Software) ?? 'fec')
   const [q, setQ] = useState('')
+  const enabled = planHas(s.agency.plan, 'accountant_portal')
   useEffect(() => {
-    if (acc?.status === 'actif') s.accountantSeen(token)
+    if (enabled && acc?.status === 'actif') s.accountantSeen(token)
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
   const place = (id?: string) => {
     const l = s.lots.find((x) => x.id === id)
@@ -35,7 +37,7 @@ export default function AccountantPortal({ token }: { token: string }) {
       <ArrowLeft size={13} /> Démo : revenir dans LocMate (vue agence)
     </button>
   )
-  if (!acc || acc.status !== 'actif')
+  if (!enabled || !acc || acc.status !== 'actif')
     return (
       <Wrap back={back} agency={s.agency.name}>
         <div className="mx-auto mt-16 max-w-md rounded-[24px] bg-white p-6 text-center shadow-[var(--shadow-card)]">

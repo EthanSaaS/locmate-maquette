@@ -12,7 +12,7 @@ import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, cn } from 
 import { Page, PageHead } from '../ui/Shell'
 
 /**
- * Espace Équipe (offre Performance), pensé pour 2 à 5 collaborateurs :
+ * Espace Équipe (offre Connecter), pensé pour 2 à 5 collaborateurs :
  * « Chaque bien, chaque tâche et chaque demande ont un responsable. »
  * L'attribution d'un portefeuille est une responsabilité opérationnelle, pas un droit d'accès.
  */
@@ -43,7 +43,7 @@ export default function Pilotage() {
       <PageHead
         eyebrow={
           <>
-            <ListChecks size={15} /> Équipe · offre Performance
+            <ListChecks size={15} /> Équipe · offre Connecter
           </>
         }
         title="Chaque bien, chaque demande a un responsable"

@@ -7,7 +7,7 @@ import { PERIOD, TODAY } from '../data/seed'
 import { ownerStatement, r2 } from '../lib/finance'
 import { capitalize, eur, fmtDate, monthLabel } from '../lib/format'
 import { useStatementInput } from '../lib/selectors'
-import { useStore } from '../store/store'
+import { usePlanHas, useStore } from '../store/store'
 import { Avatar, Symbol, Wordmark, cn } from '../ui/kit'
 import { OwnerVatSummary } from '../ui/Vat'
 import { TICKET_STAGE } from '../data/extra'
@@ -122,7 +122,9 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
   const updateTicket = useStore((s) => s.updateTicket)
   const notify = useStore((s) => s.notify)
   const toast = useStore((s) => s.toast)
-  const approvals = tickets.filter((t) => t.approval?.status === 'demandee' && ol.some((l) => l.id === t.lotId))
+  // Validation des devis en ligne : offre Connecter. Sinon le propriétaire suit l'incident sans décision à prendre ici.
+  const ownerApproval = usePlanHas('quote_approval')
+  const approvals = ownerApproval ? tickets.filter((t) => t.approval?.status === 'demandee' && ol.some((l) => l.id === t.lotId)) : []
   const pending = tickets.find((t) => t.stage !== 'termine' && !approvals.includes(t) && ol.some((l) => l.id === t.lotId))
   const logAutomation = useStore((s) => s.logAutomation)
   const [refusing, setRefusing] = useState<string | null>(null)

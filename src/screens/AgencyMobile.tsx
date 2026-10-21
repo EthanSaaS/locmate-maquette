@@ -1173,7 +1173,7 @@ function GrowthTab() {
   )
 }
 
-// ── Visites (offre Automate) ─────────────────────────────────────
+// ── Visites (offre Automatiser) ─────────────────────────────────────
 function VisitsTab({ open }: { open: (o: Overlay) => void }) {
   const nav = useNavigate()
   const visits = useStore((s) => s.visits)

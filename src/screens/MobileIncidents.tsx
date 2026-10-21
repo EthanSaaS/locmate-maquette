@@ -6,7 +6,7 @@ import { STAGE_ORDER, TICKET_STAGE, type Quote, type Ticket } from '../data/extr
 import { TODAY, addDays } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, guessCategory, interventionText, nextAction, suggestions } from '../lib/incidents'
-import { useCan, useStore } from '../store/store'
+import { useCan, useStore, useIncidentCaps } from '../store/store'
 import { Status, cn } from '../ui/kit'
 import { PhaseBar } from '../ui/IncidentKit'
 
@@ -355,7 +355,8 @@ type SheetKind = null | 'demande' | 'devis' | 'planifier' | 'resolu' | 'facture'
 export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: () => void; initialTab?: 'suivi' | 'devis' | 'artisan' | 'planning' | 'historique' }) {
   const s = useStore()
   const place = usePlace()
-  const canOwner = useCan('owner_portal')
+  const caps = useIncidentCaps()
+  const canOwner = useCan('owner_portal') && caps.ownerApproval
   const [sheet, setSheet] = useState<SheetKind>(null)
   const [tab, setTab] = useState<'suivi' | 'devis' | 'artisan' | 'planning' | 'historique'>(initialTab ?? 'suivi')
   const t = s.tickets.find((x) => x.id === id)
@@ -399,8 +400,8 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
         return [{ label: 'Qualifié : organiser', primary: true, run: () => (s.setTicketStage(t.id, 'pris', undefined, `Qualifié · ${t.category} · ${t.urgency === 'urgent' ? 'urgent' : 'normal'}`), toast('Incident qualifié')) }]
       case 'pris':
         return [
-          { label: 'Envoyer un lien à l’artisan', primary: true, run: () => setSheet('lien') },
-          { label: 'Demander un devis par SMS', run: () => setSheet('demande') },
+          ...(caps.artisanPortal ? [{ label: 'Envoyer un lien à l’artisan', primary: true, run: () => setSheet('lien') }] : []),
+          { label: 'Demander un devis par SMS', primary: !caps.artisanPortal, run: () => setSheet('demande') },
           { label: 'Intervention simple : planifier', run: () => setSheet('planifier') },
         ]
       case 'devis':
@@ -411,11 +412,11 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
             ]
           : [
               { label: 'Ajouter le devis reçu', primary: true, run: () => setSheet('devis') },
-              { label: 'Envoyer un lien à l’artisan', run: () => setSheet('lien') },
+              ...(caps.artisanPortal ? [{ label: 'Envoyer un lien à l’artisan', run: () => setSheet('lien') }] : []),
               { label: 'Relancer le prestataire', run: () => (s.updateTicket(t.id, {}, 'Prestataire relancé pour le devis (appel depuis le téléphone)'), toast('Relance notée')) },
             ]
       case 'validation':
-        return t.approval?.status === 'acceptee' ? [{ label: 'Planifier l’intervention', primary: true, run: () => setSheet('planifier') }] : t.approval?.status === 'refusee' ? [{ label: 'Ajouter un autre devis', primary: true, run: () => setSheet('devis') }] : [{ label: 'Relancer le propriétaire', primary: true, run: remindOwner }]
+        return t.approval?.status === 'acceptee' ? [{ label: 'Planifier l’intervention', primary: true, run: () => setSheet('planifier') }] : t.approval?.status === 'refusee' ? [{ label: 'Ajouter un autre devis', primary: true, run: () => setSheet('devis') }] : canOwner ? [{ label: 'Relancer le propriétaire', primary: true, run: remindOwner }] : [{ label: 'Valider le devis et planifier', primary: true, run: approveSelf }]
       case 'programme':
         return [
           { label: 'Intervention commencée', primary: true, run: () => (s.setTicketStage(t.id, 'en_cours'), toast('Intervention en cours')) },
@@ -448,7 +449,7 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
           [
             ['suivi', 'Suivi', 0],
             ['devis', 'Devis', t.quotes?.length ?? 0],
-            ['artisan', 'Artisan', portalNew],
+            ...(caps.artisanPortal ? ([['artisan', 'Artisan', portalNew]] as const) : []),
             ['planning', 'Planning', 0],
             ['historique', 'Historique', 0],
           ] as const
@@ -623,7 +624,7 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
             {t.approval && (
               <div className={cn('rounded-2xl px-4 py-3 text-[13px]', t.approval.status === 'acceptee' ? 'bg-ok-bg text-ok' : t.approval.status === 'refusee' ? 'bg-crit-bg text-crit' : 'bg-warn-bg text-warn')}>
                 {t.approval.status === 'demandee' ? `Validation demandée au propriétaire le ${fmtDate(t.approval.requestedAt)}` : t.approval.status === 'acceptee' ? 'Devis validé par le propriétaire' : `Devis refusé par le propriétaire${t.approval.comment ? ` : « ${t.approval.comment} »` : ''}`}
-                {t.approval.status === 'demandee' && (
+                {t.approval.status === 'demandee' && canOwner && (
                   <button onClick={remindOwner} className="mt-1 block text-[12.5px] font-semibold underline">
                     Relancer le propriétaire
                   </button>
@@ -639,11 +640,11 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
                 <Secondary onClick={() => setSheet('demande')}>Demander par SMS</Secondary>
               </div>
             )}
-            <div className="px-1 text-[11.5px] text-faint">Au-delà de {eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé (seuil de démonstration, à régler par mandat).</div>
+            <div className="px-1 text-[11.5px] text-faint">{canOwner ? `Au-delà de ${eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé (seuil de démonstration, à régler par mandat).` : `Au-delà de ${eur(OWNER_THRESHOLD)}, vérifiez l’accord du propriétaire prévu au mandat.`}</div>
           </>
         )}
 
-        {tab === 'artisan' && (
+        {tab === 'artisan' && caps.artisanPortal && (
           <>
             {t.slotProposal?.status === 'proposee' && <SlotCard t={t} />}
             {(t.quotes ?? []).some((x) => x.source === 'portail') && (
@@ -785,7 +786,7 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
       <ResolveSheet t={t} open={sheet === 'resolu'} onClose={() => setSheet(null)} />
       <InvoiceSheet t={t} open={sheet === 'facture'} onClose={() => setSheet(null)} />
       <NoteSheet t={t} open={sheet === 'note'} onClose={() => setSheet(null)} />
-      <LinkSheet t={t} open={sheet === 'lien'} onClose={() => setSheet(null)} />
+      {caps.artisanPortal && <LinkSheet t={t} open={sheet === 'lien'} onClose={() => setSheet(null)} />}
     </>
   )
 }
@@ -1130,8 +1131,9 @@ function SlotCard({ t }: { t: Ticket }) {
   const p = t.slotProposal!
   const pv = s.providers.find((x) => x.id === p.providerId)
   const q = chosenQuote(t)
-  const needsOwner = !!q && q.amount > OWNER_THRESHOLD && q.status !== 'valide' && t.approval?.status !== 'acceptee'
-  const selfValidate = !!q && q.amount <= OWNER_THRESHOLD && q.status !== 'valide'
+  const { ownerApproval } = useIncidentCaps()
+  const needsOwner = ownerApproval && !!q && q.amount > OWNER_THRESHOLD && q.status !== 'valide' && t.approval?.status !== 'acceptee'
+  const selfValidate = !!q && (q.amount <= OWNER_THRESHOLD || !ownerApproval) && q.status !== 'valide'
   return (
     <div className="rounded-[22px] border border-warn/30 bg-warn-bg/70 p-4">
       <div className="text-[11.5px] font-semibold tracking-[0.08em] text-warn uppercase">Créneau proposé par l’artisan</div>

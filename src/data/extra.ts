@@ -336,6 +336,8 @@ export interface Notif {
   /** Onglet ouvert dans l’application mobile du rôle. */
   tab?: string
   ticketId?: string
+  /** Fonctionnalité d'offre dont dépend la notification (masquée si l'offre ne la comprend pas). */
+  feature?: 'artisan_portal' | 'insurance_claims' | 'accountant_portal' | 'quote_approval'
 }
 
 export const initialNotifs: Notif[] = [

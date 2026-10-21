@@ -41,6 +41,9 @@ export default function Bien() {
   const canIncidents = useCan('incident_management')
   const canMessages = useCan('messaging')
   const canTeam = useCan('team_management')
+  // Centraliser : pas de génération de bail, on enregistre le bail existant (import)
+  const canLease = useCan('lease_generation')
+  const leaseTo = canLease ? `/bail?lot=${lot?.id}` : '/import'
   const team = useStore((s) => s.team)
   const lotManager = useStore((s) => s.lotManager)
   const buildingManager = useStore((s) => s.buildingManager)
@@ -82,8 +85,8 @@ export default function Bien() {
           </p>
         </div>
         {free ? (
-          <Button variant="brand" size="lg" icon={<FileSignature size={17} />} onClick={() => nav(`/bail?lot=${lot.id}`)}>
-            Louer ce bien
+          <Button variant="brand" size="lg" icon={<FileSignature size={17} />} onClick={() => nav(leaseTo)}>
+            {canLease ? 'Louer ce bien' : 'Importer le bail signé'}
           </Button>
         ) : lease?.status === 'signature' ? (
           <Button variant="brand" size="lg" onClick={() => (signLease(lease.id), toast({ title: 'Bail signé par toutes les parties', description: 'Simulation · le bien passe au statut « Loué »' }))}>
@@ -176,9 +179,9 @@ export default function Bien() {
           ) : (
             <section className="luminous rounded-[18px] border border-line p-8">
               <div className="text-[20px] font-bold tracking-[-0.02em]">Ce bien est prêt à être loué.</div>
-              <p className="mt-2 max-w-md text-[15px] text-muted">LocMate connaît déjà le bien, le propriétaire et le mandat. Le bail se prépare en quelques minutes.</p>
-              <Button variant="brand" className="mt-6" icon={<FileSignature size={16} />} onClick={() => nav(`/bail?lot=${lot.id}`)}>
-                Louer ce bien
+              <p className="mt-2 max-w-md text-[15px] text-muted">{canLease ? 'LocMate connaît déjà le bien, le propriétaire et le mandat. Le bail se prépare en quelques minutes.' : 'Une fois le bail signé, importez-le : loyers, échéances et alertes se mettent en place. Génération assistée des baux : offre Automatiser.'}</p>
+              <Button variant="brand" className="mt-6" icon={<FileSignature size={16} />} onClick={() => nav(leaseTo)}>
+                {canLease ? 'Louer ce bien' : 'Importer le bail signé'}
               </Button>
             </section>
           )}
@@ -315,6 +318,7 @@ function Person({ label, name, sub, hue, square, onClick }: { label: string; nam
 function PreparationCard({ lotId }: { lotId: string }) {
   const nav = useNavigate()
   const lot = useStore((s) => s.lots.find((l) => l.id === lotId))!
+  const canLease = useCan('lease_generation')
   const b = useStore((s) => s.buildings.find((x) => x.id === lot.buildingId))!
   const visit = useStore((s) => s.visits.find((v) => v.lotId === lotId))
   const agency = useStore((s) => s.agency)
@@ -337,7 +341,7 @@ function PreparationCard({ lotId }: { lotId: string }) {
           <Button variant="brand" onClick={() => setPdf(true)}>
             Préparer une proposition de location
           </Button>
-          <Button onClick={() => nav(`/bail?lot=${lot.id}`)}>Préparer le bail</Button>
+          {canLease && <Button onClick={() => nav(`/bail?lot=${lot.id}`)}>Préparer le bail</Button>}
           {visit && <Button variant="ghost" onClick={() => nav(`/visite/${visit.id}`)}>Fiche de visite</Button>}
           <Button variant="ghost" onClick={() => (updateLot(lot.id, { status: 'vacant' }), toast({ title: 'Bien prêt à louer', description: 'Statut « Vacant » · visible sur la carte' }))}>
             Marquer prêt à louer

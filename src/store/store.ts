@@ -14,7 +14,7 @@ import * as legal from '../data/legal'
 import type { ItemState } from '../data/legal'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
-import { check, type FeatureKey, type PlanId } from '../lib/access'
+import { DEMO_MODE, check, planHas, type FeatureKey, type PlanId } from '../lib/access'
 import { initialProspects, initialVisits, type Visit, type GrowthDoc, type Interaction, type Prospect, type Simulation, type Origin } from '../data/growth'
 import { responsibleFor, type Absence } from '../lib/team'
 import type {
@@ -105,7 +105,7 @@ const freshBase = () => ({
     bank: 'Banque démo Monaco',
     mandantIban: 'MC58 0000 0000 0000 0000 0000 000',
     guarantee: 'Garantie financière · organisme démo',
-    plan: 'automate',
+    plan: 'automatiser',
   } as AgencyProfile,
   threads: structuredClone(th.threads) as Thread[],
   relanceRules: structuredClone(th.relanceRules) as RelanceRule[],
@@ -294,8 +294,11 @@ interface State extends Data {
   loggedIn: boolean
   login: () => void
   logout: () => void
-  authView: 'login' | 'signup'
-  setAuthView: (v: 'login' | 'signup') => void
+  authView: 'landing' | 'login' | 'signup'
+  setAuthView: (v: 'landing' | 'login' | 'signup') => void
+  /** Choix fait sur la page d'accueil (offre + nombre de lots du simulateur), repris dans la souscription et l'onboarding. */
+  offer: { plan: PlanId; lots: number }
+  setOffer: (o: Partial<{ plan: PlanId; lots: number }>) => void
   onboarded: boolean
   completeOnboarding: (a: Partial<AgencyProfile>, invites: { name: string; email: string; role: Role }[]) => void
   startSignup: (a: Partial<AgencyProfile>, me: { name: string; email: string }) => void
@@ -689,9 +692,11 @@ export const useStore = create<State>((set, get) => ({
   },
   loggedIn: false,
   login: () => set({ loggedIn: true }),
-  logout: () => set({ loggedIn: false, authView: 'login' }),
-  authView: 'login',
+  logout: () => set({ loggedIn: false, authView: 'landing' }),
+  authView: 'landing',
   setAuthView: (v) => set({ authView: v }),
+  offer: { plan: 'automatiser', lots: 80 },
+  setOffer: (o) => set((s) => ({ offer: { ...s.offer, ...o } })),
   onboarded: true,
   startSignup: (a, me) => {
     const id = `u${++uid}`
@@ -714,7 +719,7 @@ export const useStore = create<State>((set, get) => ({
   switchUser: (id) => set({ meId: id }),
   setPlan: (p) => {
     const me = get().team.find((m) => m.id === get().meId)
-    if (me?.role !== 'admin') return
+    if (!DEMO_MODE || me?.role !== 'admin') return
     // Les données restent intactes : seuls les accès et les actions changent
     set((s) => ({ agency: { ...s.agency, plan: p } }))
   },
@@ -818,7 +823,7 @@ export const useStore = create<State>((set, get) => ({
   accountantSeen: (token, download) => set((s) => ({ accountants: s.accountants.map((a) => (a.token === token ? { ...a, lastAccess: seed.TODAY, downloads: download ? [{ date: seed.TODAY, label: download }, ...a.downloads] : a.downloads } : a)) })),
   askAgency: (q) => {
     set((s) => ({ accountantQuestions: [{ id: `aq${++uid}`, ...q, date: seed.TODAY, status: 'ouverte' }, ...s.accountantQuestions] }))
-    get().notify({ role: 'agence', title: 'Question du cabinet comptable', body: q.text.slice(0, 90), link: '/argent?vue=compta&espace=controles', tab: 'argent' })
+    get().notify({ role: 'agence', feature: 'accountant_portal', title: 'Question du cabinet comptable', body: q.text.slice(0, 90), link: '/argent?vue=compta&espace=controles', tab: 'argent' })
   },
   answerAccountant: (id, answer) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
@@ -937,7 +942,7 @@ export const useStore = create<State>((set, get) => ({
     const keep = t.stage === 'validation' && t.approval?.status === 'demandee'
     st.setTicketStage(t.id, keep ? 'validation' : ['programme', 'en_cours', 'resolu', 'termine'].includes(t.stage) ? t.stage : 'devis', { quotes, chosen: t.chosen !== undefined && t.quotes?.[t.chosen]?.status !== 'refuse' ? t.chosen : quotes.length - 1, files: [...(t.files ?? []), { name: q.file, kind: 'devis', date: seed.TODAY }] }, `Devis déposé par ${pv.company} via son lien : ${q.amount.toLocaleString('fr-FR')} €`)
     st.addEvent({ date: seed.TODAY, lotId: t.lotId, kind: 'travaux', label: `Devis ${pv.company} · ${q.amount.toLocaleString('fr-FR')} € (${t.title})`, actor: pv.company })
-    st.notify({ role: 'agence', title: 'Devis reçu de l’artisan', body: `${pv.company} · ${q.amount.toLocaleString('fr-FR')} € · ${t.title}`, link: `/interventions?id=${t.id}&tab=artisan`, tab: 'accueil', ticketId: t.id })
+    st.notify({ role: 'agence', feature: 'artisan_portal', title: 'Devis reçu de l’artisan', body: `${pv.company} · ${q.amount.toLocaleString('fr-FR')} € · ${t.title}`, link: `/interventions?id=${t.id}&tab=artisan`, tab: 'accueil', ticketId: t.id })
   },
   postIncidentMessage: (ticketId, from, to, text) => {
     const st = get()
@@ -986,7 +991,7 @@ export const useStore = create<State>((set, get) => ({
     const t = st.tickets.find((x) => x.id === ticketId)
     if (!t?.insurance) return
     st.updateTicket(ticketId, { insurance: { ...t.insurance, ...patch } }, log)
-    if (by === 'assurance') st.notify({ role: 'agence', title: 'Mise à jour de l’assurance', body: `${t.title} · ${log}`, link: `/interventions?id=${ticketId}`, tab: 'accueil', ticketId })
+    if (by === 'assurance') st.notify({ role: 'agence', feature: 'insurance_claims', title: 'Mise à jour de l’assurance', body: `${t.title} · ${log}`, link: `/interventions?id=${ticketId}`, tab: 'accueil', ticketId })
   },
   bookSlot: (ticketId, providerId, date, time, instructions) => {
     const st = get()
@@ -1005,7 +1010,7 @@ export const useStore = create<State>((set, get) => ({
     const pv = st.providers.find((x) => x.id === l.providerId)!
     const when = `${new Date(p.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${p.time.replace(':', ' h ')}`
     st.updateTicket(t.id, { slotProposal: { providerId: pv.id, date: p.date, time: p.time, note: p.note, status: 'proposee', at: seed.TODAY } }, `Créneau proposé par ${pv.company} : ${when}`)
-    st.notify({ role: 'agence', title: 'Créneau proposé par l’artisan', body: `${pv.company} · ${when} · ${t.title}`, link: `/interventions?id=${t.id}&tab=artisan`, tab: 'accueil', ticketId: t.id })
+    st.notify({ role: 'agence', feature: 'artisan_portal', title: 'Créneau proposé par l’artisan', body: `${pv.company} · ${when} · ${t.title}`, link: `/interventions?id=${t.id}&tab=artisan`, tab: 'accueil', ticketId: t.id })
   },
   artisanDone: (token, r) => {
     const st = get()
@@ -1015,7 +1020,7 @@ export const useStore = create<State>((set, get) => ({
     const pv = st.providers.find((x) => x.id === l.providerId)!
     const files = [...(t.files ?? []), ...Array.from({ length: r.photos }, (_, i) => ({ name: `fin_travaux_${i + 1}.jpg`, kind: 'photo' as const, date: seed.TODAY })), ...(r.invoice ? [{ name: r.invoice.file, kind: 'facture' as const, date: seed.TODAY }] : [])]
     st.setTicketStage(t.id, 'resolu', { artisanReport: { providerId: pv.id, date: seed.TODAY, note: r.note, photos: r.photos, invoice: r.invoice }, resolution: r.note || t.resolution, files }, `Fin des travaux signalée par ${pv.company} via son lien · ${r.photos} photo(s)${r.invoice ? ` · facture ${r.invoice.amount.toLocaleString('fr-FR')} €` : ''}`)
-    st.notify({ role: 'agence', title: 'Travaux terminés · clôture à valider', body: `${pv.company}${r.invoice ? ` · facture ${r.invoice.amount.toLocaleString('fr-FR')} €` : ''} · ${t.title}`, link: `/interventions?id=${t.id}`, tab: 'accueil', ticketId: t.id })
+    st.notify({ role: 'agence', feature: 'artisan_portal', title: 'Travaux terminés · clôture à valider', body: `${pv.company}${r.invoice ? ` · facture ${r.invoice.amount.toLocaleString('fr-FR')} €` : ''} · ${t.title}`, link: `/interventions?id=${t.id}`, tab: 'accueil', ticketId: t.id })
   },
   answerSlot: (ticketId, ok) => {
     const st = get()
@@ -1306,6 +1311,16 @@ export const usePerm = (p: Perm) =>
     return ROLES[role].perms[p] && (!f || check(s.agency.plan, role, f) === null)
   })
 /** Accès à une fonctionnalité du registre (offre × rôle). */
+/** Une notification n'apparaît que si l'offre comprend la fonctionnalité dont elle provient. */
+export const notifAllowed = (plan: PlanId, n: { feature?: FeatureKey; ticketId?: string }) => (!n.feature || planHas(plan, n.feature)) && (!n.ticketId || planHas(plan, 'incident_management'))
+export const usePlanHas = (k: FeatureKey) => useStore((s) => planHas(s.agency.plan, k))
+/** Ce que l'offre permet dans le suivi des incidents (Connecter ajoute artisans, propriétaires et assureurs). */
+export const useIncidentCaps = () => {
+  const artisanPortal = usePlanHas('artisan_portal')
+  const ownerApproval = usePlanHas('quote_approval')
+  const insurance = usePlanHas('insurance_claims')
+  return { artisanPortal, ownerApproval, insurance }
+}
 export const useCan = (k: FeatureKey) => useStore((s) => check(s.agency.plan, (s.team.find((m) => m.id === s.meId) ?? s.team[0]).role, k) === null)
 const NO_TICKETS: never[] = []
 /** Incidents visibles seulement si l'offre comprend leur suivi (pas en Essential). */

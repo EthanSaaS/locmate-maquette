@@ -9,7 +9,8 @@ import { eur, fmtDate, fmtDayMonth, monthLabel } from '../lib/format'
 import { JOURNALS, useLedger } from '../lib/ledger'
 import { useMetrics } from '../lib/selectors'
 import { revStatusMeta } from '../lib/status'
-import { useStore } from '../store/store'
+import { useStore, usePlanHas } from '../store/store'
+import { planHas } from '../lib/access'
 import { BankImportDialog } from '../ui/BankImport'
 import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn } from '../ui/kit'
 import { VatCenter } from './VatCenter'
@@ -803,7 +804,7 @@ function useControls() {
       { key: 'echues', n: overdue.length, text: `${overdue.length} facture${overdue.length > 1 ? 's' : ''} échue${overdue.length > 1 ? 's' : ''} non payée${overdue.length > 1 ? 's' : ''}`, refs: overdue.map((i) => ({ type: 'invoice' as const, id: i.id })) },
       { key: 'declares', n: declared.length, text: `${declared.length} paiement${declared.length > 1 ? 's' : ''} déclaré${declared.length > 1 ? 's' : ''}, en attente de relevé`, refs: declared.map((o) => o.ref) },
       { key: 'ecart', n: Math.abs(gap) > 0.01 ? 1 : 0, text: `Écart bancaire de ${eur(gap, true)} à vérifier`, refs: [] },
-      { key: 'cabinet', n: s.accountantQuestions.filter((x) => x.status === 'ouverte').length, text: `${s.accountantQuestions.filter((x) => x.status === 'ouverte').length} question(s) du cabinet comptable`, refs: [] },
+      { key: 'cabinet', n: !planHas(s.agency.plan, 'accountant_portal') ? 0 : s.accountantQuestions.filter((x) => x.status === 'ouverte').length, text: `${s.accountantQuestions.filter((x) => x.status === 'ouverte').length} question(s) du cabinet comptable`, refs: [] },
       { key: 'comptes', n: ownersToCheck.length, text: `${ownersToCheck.length} compte${ownersToCheck.length > 1 ? 's' : ''} propriétaire${ownersToCheck.length > 1 ? 's' : ''} à contrôler`, refs: [] },
     ].filter((a) => a.n > 0)
     const val = (k: string) => s.reviewValidations.find((v) => v.key === k && v.period === PERIOD)
@@ -977,6 +978,8 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
 // ── 3. Comptes & clôture ──────────────────────────────────────────
 function ComptesCloture({ v, setV }: { v: string; setV: (v: string) => void }) {
   const vatOn = useStore((s) => s.features.tva)
+  // Exports aux formats des logiciels et espace du cabinet : offre Connecter
+  const exportsOn = usePlanHas('accountant_portal')
   return (
     <>
       <div className="mb-5">
@@ -1002,7 +1005,8 @@ function ComptesCloture({ v, setV }: { v: string; setV: (v: string) => void }) {
       {v === 'charges' && <Regularisation />}
       {v === 'loyers' && <Revisions />}
       {v === 'cloture' && <Cloture />}
-      {v === 'exports' && (
+      {v === 'exports' && !exportsOn && <PlanNote plan="Connecter" text="Exports FEC, ACD, Quadra, Sage, Pennylane et Dext, et espace sécurisé où votre cabinet comptable récupère écritures, relevés et pièces sans vous les demander." />}
+      {v === 'exports' && exportsOn && (
         <>
           <CabinetSection />
           <div className="mt-6">
@@ -1219,6 +1223,21 @@ function CabinetSection() {
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** Encart d'offre : la fonctionnalité existe mais n'est pas comprise dans l'offre de l'agence. */
+function PlanNote({ plan, text }: { plan: string; text: string }) {
+  return (
+    <div className="card flex items-start gap-4 p-6" data-testid="plan-note">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-frost text-brand">
+        <Lock size={18} />
+      </span>
+      <div>
+        <div className="text-[15px] font-bold">Inclus dans l’offre {plan}</div>
+        <div className="mt-1 text-[13.5px] leading-relaxed text-muted">{text}</div>
       </div>
     </div>
   )

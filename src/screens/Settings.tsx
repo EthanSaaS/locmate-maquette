@@ -3,7 +3,7 @@ import { ArrowRight, Check, CreditCard, Minus, RotateCcw, UserPlus, X } from 'lu
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERM_LABELS, ROLES, type Perm, type Role } from '../data/team'
-import { FEATURES, PLANS, PLAN_ORDER, can, type FeatureKey } from '../lib/access'
+import { can, type FeatureKey, FEATURES, INCLUDED_LOTS, perLot, PLAN_ORDER, PLANS, priceFor, PRICING } from '../lib/access'
 import { useMe, usePerm, useStore } from '../store/store'
 import { Avatar, Button, Dialog, Field, Input, Select, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
@@ -64,6 +64,7 @@ export default function Settings() {
 
 function AgencyCard() {
   const a = useStore((s) => s.agency)
+  const lots = useStore((s) => s.agency.lots ?? s.lots.length)
   const plan = PLANS[a.plan]
   return (
     <div className="mb-12 grid gap-4 md:grid-cols-[1.4fr_1fr]">
@@ -91,9 +92,11 @@ function AgencyCard() {
           <CreditCard size={14} /> Abonnement
         </div>
         <div className="mt-1 text-[20px] font-bold">Offre {plan.label}</div>
-        <div className="num mt-1 text-[14px] text-muted">{plan.price} € HT / mois</div>
+        <div className="num mt-1 text-[14px] text-muted">
+          {priceFor(a.plan, lots).toLocaleString('fr-FR')} € HT / mois · {lots} lots ({perLot(a.plan, lots).toFixed(2).replace('.', ',')} € par lot)
+        </div>
         <div className="mt-1 text-[13px] text-body">{plan.promise}</div>
-        <div className="mt-4 text-[12.5px] text-muted">Prochaine facture le 1er novembre 2026 · prélèvement SEPA (simulation)</div>
+        <div className="mt-4 text-[12.5px] text-muted">Tarif : {PRICING[a.plan].base} € pour {INCLUDED_LOTS} lots, puis {PRICING[a.plan].extra.toFixed(2).replace('.', ',')} € par lot supplémentaire · facturation non gérée dans la maquette</div>
       </div>
     </div>
   )
@@ -272,11 +275,11 @@ function PlanMatrix() {
           <span>Fonctionnalité</span>
           {PLAN_ORDER.map((p) => (
             <span key={p} className={cn('text-center', p === current && 'text-brand')}>
-              {PLANS[p].label} · {PLANS[p].price} €
+              {PLANS[p].label} · dès {PRICING[p].base} €
             </span>
           ))}
         </div>
-        {(Object.keys(FEATURES) as FeatureKey[]).map((k) => (
+        {(Object.keys(FEATURES) as FeatureKey[]).filter((k) => FEATURES[k].plan !== 'hors_offre').map((k) => (
           <div key={k} className="grid grid-cols-[1.8fr_repeat(3,1fr)] items-center border-b border-line px-5 py-2.5 text-[13.5px] last:border-0">
             <span>{FEATURES[k].label}</span>
             {PLAN_ORDER.map((p) => (
@@ -293,7 +296,7 @@ function PlanMatrix() {
 
 function AutomationLog() {
   const log = useStore((s) => s.automationLog)
-  const can = useStore((s) => s.agency.plan !== 'essential')
+  const can = useStore((s) => s.agency.plan !== 'centraliser')
   if (!can) return null
   return (
     <div className="mb-2">

@@ -209,7 +209,7 @@ export interface Visit {
     annexes?: string[]
     regime?: import('./types').Regime
   }
-  /** Visite « Automate » : propriétaire ou contact saisi directement, sans fiche prospect. */
+  /** Visite « Automatiser » : propriétaire ou contact saisi directement, sans fiche prospect. */
   contact?: { name: string; email?: string; phone?: string; existingOwnerId?: string }
   kind?: 'mise_en_location' | 'estimation' | 'etat_des_lieux' | 'autre'
   deposit?: number

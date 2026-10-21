@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { Notif, Ticket } from '../data/extra'
 import { TODAY, addDays } from '../data/seed'
-import { useStore } from '../store/store'
+import { usePlanHas, useStore } from '../store/store'
 import { LockScreen } from '../ui/PhoneNotifs'
 import { Symbol, Wordmark, cn } from '../ui/kit'
 import { AgencyPhone } from './AgencyMobile'
@@ -25,6 +25,7 @@ const ROLES: { id: Role; label: string; sub: string; icon: typeof Home }[] = [
 export default function MobileDemo() {
   const nav = useNavigate()
   const s = useStore()
+  const ownerApproval = usePlanHas('quote_approval')
   const [sp] = useSearchParams()
   const lotId = sp.get('lot') && s.lots.some((l) => l.id === sp.get('lot') && l.tenantId) ? sp.get('lot')! : 'helios-5B'
   const helios = lotId === 'helios-5B'
@@ -63,28 +64,44 @@ export default function MobileDemo() {
       done: !!leak && leak.stage !== 'nouveau',
       run: () => (leak && s.setTicketStage(leak.id, 'qualifier', undefined, 'Pris en charge par Camille Rinaldi'), show('locataire')),
     },
-    {
-      label: 'Devis reçu, validation demandée',
-      who: 'proprietaire',
-      done: !!leak && !!leak.approval,
-      run: () => {
-        if (!leak) return
-        s.setTicketStage(leak.id, 'validation', { quotes: [{ supplier: 'Plomberie Démo SARL', providerId: 'pv1', amount: 640, delay: '24 h', date: TODAY, status: 'recu', file: 'devis_plomberie_demo.pdf' }], chosen: 0, approval: { status: 'demandee', requestedAt: TODAY }, files: [...(leak.files ?? []), { name: 'devis_plomberie_demo.pdf', kind: 'devis', date: TODAY }] }, 'Devis reçu : Plomberie Démo SARL · 640 € · validation demandée au propriétaire')
-        s.addEvent({ date: TODAY, lotId: 'helios-5B', kind: 'travaux', label: 'Devis Plomberie Démo SARL · 640 € (fuite sous l’évier)', actor: 'Camille Rinaldi' })
-        show('proprietaire')
-      },
-    },
-    {
-      label: 'Le propriétaire valide le devis',
-      who: 'agence',
-      done: leak?.approval?.status === 'acceptee',
-      run: () => {
-        if (!leak) return
-        s.updateTicket(leak.id, { approval: { ...leak.approval!, status: 'acceptee', answeredAt: TODAY }, quotes: leak.quotes?.map((q) => ({ ...q, status: 'valide' })) }, 'Devis validé par le propriétaire depuis son application')
-        s.notify({ role: 'agence', title: 'Devis validé par le propriétaire', body: `${owner?.name} · Plomberie Démo SARL 640 € · ${leak.title}`, link: `/interventions?id=${leak.id}`, tab: 'accueil', ticketId: leak.id })
-        show('agence')
-      },
-    },
+    ...(ownerApproval
+      ? [
+          {
+            label: 'Devis reçu, validation demandée',
+            who: 'proprietaire' as const,
+            done: !!leak && !!leak.approval,
+            run: () => {
+              if (!leak) return
+              s.setTicketStage(leak.id, 'validation', { quotes: [{ supplier: 'Plomberie Démo SARL', providerId: 'pv1', amount: 640, delay: '24 h', date: TODAY, status: 'recu', file: 'devis_plomberie_demo.pdf' }], chosen: 0, approval: { status: 'demandee', requestedAt: TODAY }, files: [...(leak.files ?? []), { name: 'devis_plomberie_demo.pdf', kind: 'devis', date: TODAY }] }, 'Devis reçu : Plomberie Démo SARL · 640 € · validation demandée au propriétaire')
+              s.addEvent({ date: TODAY, lotId: 'helios-5B', kind: 'travaux', label: 'Devis Plomberie Démo SARL · 640 € (fuite sous l’évier)', actor: 'Camille Rinaldi' })
+              show('proprietaire')
+            },
+          },
+          {
+            label: 'Le propriétaire valide le devis',
+            who: 'agence' as const,
+            done: leak?.approval?.status === 'acceptee',
+            run: () => {
+              if (!leak) return
+              s.updateTicket(leak.id, { approval: { ...leak.approval!, status: 'acceptee', answeredAt: TODAY }, quotes: leak.quotes?.map((q) => ({ ...q, status: 'valide' })) }, 'Devis validé par le propriétaire depuis son application')
+              s.notify({ role: 'agence', title: 'Devis validé par le propriétaire', body: `${owner?.name} · Plomberie Démo SARL 640 € · ${leak.title}`, link: `/interventions?id=${leak.id}`, tab: 'accueil', ticketId: leak.id })
+              show('agence')
+            },
+          },
+        ]
+      : [
+          {
+            label: 'Devis reçu et validé par l’agence',
+            who: 'proprietaire' as const,
+            done: !!leak && !!leak.quotes?.some((q) => q.status === 'valide'),
+            run: () => {
+              if (!leak) return
+              s.setTicketStage(leak.id, 'devis', { quotes: [{ supplier: 'Plomberie Démo SARL', providerId: 'pv1', amount: 640, delay: '24 h', date: TODAY, status: 'valide', file: 'devis_plomberie_demo.pdf' }], chosen: 0, files: [...(leak.files ?? []), { name: 'devis_plomberie_demo.pdf', kind: 'devis', date: TODAY }] }, 'Devis reçu et validé par l’agence : Plomberie Démo SARL · 640 € (accord du propriétaire vérifié selon le mandat)')
+              s.addEvent({ date: TODAY, lotId: 'helios-5B', kind: 'travaux', label: 'Devis Plomberie Démo SARL · 640 € (fuite sous l’évier)', actor: 'Camille Rinaldi' })
+              show('proprietaire')
+            },
+          },
+        ]),
     {
       label: 'Intervention programmée demain 9 h',
       who: 'locataire',

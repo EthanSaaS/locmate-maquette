@@ -1,18 +1,28 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, ArrowRight, Check, CreditCard, Landmark, Lock, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
-import { ENTERPRISE, PLANS, PLAN_ORDER, type PlanId } from '../lib/access'
+import { INCLUDED_LOTS, PLANS, PLAN_ORDER, perLot, priceFor, type PlanId } from '../lib/access'
 import { useStore } from '../store/store'
 import { Button, Field, Input, Symbol, Wordmark, cn } from '../ui/kit'
 
 type PlanKey = PlanId
 
-/** Abonnement d'une nouvelle agence : formule → compte → paiement (simulé) → accès à l'espace. */
+const money = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })} €`
+
+/**
+ * Souscription d'une nouvelle agence : offre (lots repris du simulateur) → agence → récapitulatif (aucun paiement réel)
+ * → configuration propre à l'offre (Onboarding) → accès au produit.
+ */
 export default function Signup() {
   const setAuthView = useStore((s) => s.setAuthView)
   const startSignup = useStore((s) => s.startSignup)
   const [step, setStep] = useState(0)
-  const [plan, setPlan] = useState<PlanKey>('automate')
+  const offer = useStore((s) => s.offer)
+  const setOffer = useStore((s) => s.setOffer)
+  const plan: PlanKey = offer.plan
+  const setPlan = (k: PlanKey) => setOffer({ plan: k })
+  const lots = offer.lots
+  const price = priceFor(plan, lots)
   const [first, setFirst] = useState('')
   const [last, setLast] = useState('')
   const [email, setEmail] = useState('')
@@ -40,7 +50,10 @@ export default function Signup() {
           <Symbol size={34} />
           <Wordmark className="text-[20px]" />
         </span>
-        <button onClick={() => setAuthView('login')} className="text-[14px] font-medium text-muted hover:text-ink">
+        <button onClick={() => setAuthView('landing')} className="flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
+          <ArrowLeft size={15} /> Retour aux offres
+        </button>
+        <button onClick={() => setAuthView('login')} className="hidden text-[14px] font-medium text-muted hover:text-ink md:block">
           Déjà client ? <b className="text-brand">Se connecter</b>
         </button>
       </div>
@@ -53,18 +66,25 @@ export default function Signup() {
               {step === 0 && (
                 <>
                   <h1 className="mt-8 text-[30px] font-bold tracking-[-0.03em]">Choisissez votre offre</h1>
-                  <p className="mt-2 text-[15px] text-muted">Prix mensuels hors taxes. Vos données restent les mêmes si vous changez d’offre.</p>
+                  <p className="mt-2 text-[15px] text-muted">Prix mensuels hors taxes pour votre portefeuille. Vos données restent les mêmes si vous changez d’offre.</p>
+                  <div className="mt-5 flex flex-wrap items-center gap-4 rounded-2xl bg-mist px-5 py-4">
+                    <label className="text-[13.5px] font-semibold" htmlFor="lots">Lots gérés</label>
+                    <input id="lots" type="range" min={1} max={300} value={lots} onChange={(e) => setOffer({ lots: +e.target.value })} className="min-w-[160px] flex-1 accent-[#1f6bff]" />
+                    <input type="number" min={1} max={300} value={lots} onChange={(e) => setOffer({ lots: Math.max(1, Math.min(300, +e.target.value || 1)) })} aria-label="Nombre de lots" className="num w-20 rounded-xl border border-line bg-white px-3 py-1.5 text-[15px] font-bold outline-none focus:border-brand" />
+                    <span className="w-full text-[12px] text-muted">{INCLUDED_LOTS} lots inclus. Votre tarif s’adapte à la taille de votre portefeuille.</span>
+                  </div>
                   <div className="mt-7 grid gap-3 lg:grid-cols-3">
                     {PLAN_ORDER.map((k) => {
                       const on = plan === k
                       return (
                         <button key={k} onClick={() => setPlan(k)} className={cn('relative rounded-[22px] border bg-white p-6 text-left transition', on ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-line-strong')}>
-                          {k === 'automate' && <span className="absolute top-4 right-4 rounded-full bg-frost px-2.5 py-1 text-[11px] font-bold text-electric">La plus choisie</span>}
+                          {k === 'automatiser' && <span className="absolute top-4 right-4 rounded-full bg-frost px-2.5 py-1 text-[11px] font-bold text-electric">Notre recommandation</span>}
                           <div className="text-[15px] font-semibold text-muted">{PLANS[k].label}</div>
                           <div className="mt-2 flex items-baseline gap-1">
-                            <span className="num text-[32px] font-bold tracking-[-0.03em]">{PLANS[k].price} €</span>
+                            <span className="num text-[30px] font-bold tracking-[-0.03em]">{money(priceFor(k, lots))}</span>
                             <span className="text-[13px] text-muted">HT / mois</span>
                           </div>
+                          <div className="num text-[12px] text-muted">soit {perLot(k, lots).toFixed(2).replace('.', ',')} € par lot</div>
                           <div className="mt-1 min-h-[40px] text-[13px] leading-snug text-body">{PLANS[k].promise}</div>
                           <div className="mt-4 space-y-2">
                             {PLANS[k].highlights.map((f) => (
@@ -76,12 +96,6 @@ export default function Signup() {
                         </button>
                       )
                     })}
-                  </div>
-                  <div className="mt-5 flex items-center justify-between rounded-2xl bg-mist px-5 py-3.5 text-[13.5px]">
-                    <span>
-                      <b>{ENTERPRISE.label}</b> <span className="text-muted">· {ENTERPRISE.note}</span>
-                    </span>
-                    <span className="font-semibold text-brand">Nous contacter</span>
                   </div>
                   <Button variant="brand" size="lg" className="mt-6" iconRight={<ArrowRight size={17} />} onClick={() => setStep(1)}>
                     Continuer avec {p.label}
@@ -127,8 +141,10 @@ export default function Signup() {
 
               {step === 2 && (
                 <>
-                  <h1 className="mt-8 text-[30px] font-bold tracking-[-0.03em]">Paiement de l’abonnement</h1>
-                  <p className="mt-2 text-[15px] text-muted">Facturé chaque mois. Aucun paiement réel dans cette maquette.</p>
+                  <h1 className="mt-8 text-[30px] font-bold tracking-[-0.03em]">Récapitulatif de l’abonnement</h1>
+                  <p className="mt-2 text-[15px] text-muted">
+                    {p.label} · {lots} lots · <b className="text-ink">{money(price)} HT / mois</b>. Moyen de règlement indicatif : aucun paiement réel dans cette maquette.
+                  </p>
                   <div className="mt-7 grid gap-3 md:grid-cols-2">
                     {(
                       [
@@ -162,7 +178,7 @@ export default function Signup() {
                       setPaying(true)
                       setTimeout(() => (setPaying(false), setStep(3)), 1200)
                     }}
-                    label={`Payer ${p.price} € HT et activer`}
+                    label="Valider l’abonnement"
                     loading={paying}
                   />
                 </>
@@ -175,10 +191,10 @@ export default function Signup() {
                   </motion.div>
                   <h1 className="mt-7 text-[32px] font-bold tracking-[-0.03em]">Bienvenue chez LocMate, {first || 'Sophie'}.</h1>
                   <p className="mx-auto mt-3 max-w-md text-[15.5px] leading-relaxed text-muted">
-                    Votre abonnement {p.label} est actif. Une confirmation est envoyée à {email || 'votre adresse'}. Prenons dix minutes pour configurer {agency || 'votre agence'}.
+                    Votre abonnement {p.label} pour {lots} lots est enregistré. Une confirmation est envoyée à {email || 'votre adresse'}. Prenons dix minutes pour configurer {agency || 'votre agence'}.
                   </p>
-                  <Button variant="brand" size="lg" className="mt-8" iconRight={<ArrowRight size={17} />} onClick={() => startSignup({ name: agency || 'Riviera Gestion', legal: `${agency || 'Riviera Gestion'} SARL`, plan }, { name: `${first || 'Sophie'} ${last || 'Lambert'}`, email: email || 'sophie.lambert@riviera-gestion.mc' })}>
-                    Accéder à mon espace
+                  <Button variant="brand" size="lg" className="mt-8" iconRight={<ArrowRight size={17} />} onClick={() => startSignup({ name: agency || 'Riviera Gestion', legal: `${agency || 'Riviera Gestion'} SARL`, plan, lots }, { name: `${first || 'Sophie'} ${last || 'Lambert'}`, email: email || 'sophie.lambert@riviera-gestion.mc' })}>
+                    Configurer mon espace
                   </Button>
                 </div>
               )}
@@ -189,7 +205,10 @@ export default function Signup() {
         <aside className="h-fit rounded-[22px] bg-navy p-7 text-white">
           <div className="text-[13px] text-white/60">Votre formule</div>
           <div className="mt-1 text-[24px] font-bold">{p.label}</div>
-          <div className="num mt-1 text-[15px] text-white/80">{p.price} € HT / mois</div>
+          <div className="num mt-1 text-[15px] text-white/80">
+            {money(price)} HT / mois · {lots} lots
+          </div>
+          <div className="num text-[12.5px] text-white/55">soit {perLot(plan, lots).toFixed(2).replace('.', ',')} € par lot</div>
           <div className="mt-2 text-[13.5px] text-white/70">{p.promise}</div>
           <div className="mt-6 space-y-2.5">
             {p.highlights.map((f) => (
@@ -211,7 +230,7 @@ export default function Signup() {
 function Steps({ step }: { step: number }) {
   return (
     <div className="flex items-center gap-2">
-      {['Formule', 'Compte', 'Paiement', 'Accès'].map((s, i) => (
+      {['Offre', 'Agence', 'Récapitulatif', 'Configuration'].map((s, i) => (
         <div key={s} className="flex items-center gap-2">
           <span className={cn('flex h-7 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold', i < step ? 'bg-frost text-brand' : i === step ? 'bg-navy text-white' : 'bg-mist text-faint')}>
             {i < step && <Check size={12} strokeWidth={3} />}

@@ -588,7 +588,7 @@ function RelanceCard({ tenant, owed, onThread }: { tenant: { id: string; firstNa
   const sendRelance = useStore((s) => s.sendRelance)
   const toast = useStore((s) => s.toast)
   const [open, setOpen] = useState(false)
-  // Sans portail locataire (offre Essential), la relance se copie pour un e-mail
+  // Sans portail locataire (offre Centraliser), la relance se copie pour un e-mail
   const canSend = useCan('messaging')
   const unpaid = echeances.filter((e) => e.tenantId === tenant.id && e.due <= TODAY && dueOf(e) > 0).sort((a, b) => a.due.localeCompare(b.due))
   const level = Math.min(2, Math.max(0, ...unpaid.map((e) => e.relanceLevel)) + 1)

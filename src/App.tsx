@@ -20,6 +20,7 @@ import Import from './screens/Import'
 import Settings from './screens/Settings'
 import { TenantSheet } from './screens/sheets'
 import Signup from './screens/Signup'
+import Landing from './screens/Landing'
 import Onboarding from './screens/Onboarding'
 import AgencyMobile from './screens/AgencyMobile'
 import { Guard } from './ui/Guard'
@@ -64,7 +65,7 @@ export default function App() {
   if (!loggedIn)
     return (
       <div className="h-full overflow-y-auto">
-        {authView === 'signup' ? <Signup /> : <Login />}
+        {authView === 'signup' ? <Signup /> : authView === 'login' ? <Login /> : <Landing />}
         <Toaster />
       </div>
     )

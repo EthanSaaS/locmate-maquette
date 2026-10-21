@@ -2,13 +2,14 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Bell, X } from 'lucide-react'
 import { useState } from 'react'
 import type { Notif } from '../data/extra'
-import { useStore } from '../store/store'
+import { notifAllowed, useStore } from '../store/store'
 import { Symbol, cn } from './kit'
 
 /** Notifications d'un rôle (et d'une personne pour locataire et propriétaire). */
 export function useNotifs(role: Notif['role'], to?: string) {
   const all = useStore((s) => s.notifications)
-  return all.filter((n) => n.role === role && (!n.to || !to || n.to === to))
+  const plan = useStore((s) => s.agency.plan)
+  return all.filter((n) => n.role === role && (!n.to || !to || n.to === to) && notifAllowed(plan, n))
 }
 
 /**

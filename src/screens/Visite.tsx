@@ -13,7 +13,7 @@ import { Button, Symbol, cn } from '../ui/kit'
 
 /**
  * Visites & création de biens : la visite sur téléphone, debout, en quatre étapes courtes.
- * Tout est enregistré au fil de l'eau (brouillon). Offre Automate : la fin de visite crée la fiche du bien.
+ * Tout est enregistré au fil de l'eau (brouillon). Offre Automatiser : la fin de visite crée la fiche du bien.
  * Offre Performance : la visite est en plus rattachée au prospect dans Growth.
  * Pas de mode hors ligne : une connexion est nécessaire.
  */
@@ -72,7 +72,7 @@ export default function Visite() {
   const toast = useStore((s) => s.toast)
 
   const existing = visits.find((v) => v.id === id)
-  // Automate : visite et création de bien, sans CRM. Performance : rattachée au prospect.
+  // Automatiser : visite et création de bien, sans CRM (le rattachement au prospect relève du CRM, hors offre).
   const bienMode = existing ? !existing.prospectId : !crm || params.get('mode') === 'bien'
   const [prospectId, setProspectId] = useState(existing?.prospectId ?? params.get('prospect') ?? '')
   const prospect = prospects.find((p) => p.id === prospectId)
@@ -122,7 +122,7 @@ export default function Visite() {
     setSaved(true)
   }, [v])
 
-  // ── Automate : démarrage d'une visite de bien (nouveau ou du portefeuille) ──
+  // ── Automatiser : démarrage d'une visite de bien (nouveau ou du portefeuille) ──
   if (bienMode && !v) {
     const candidates = allLots.filter((l) => !l.tenantId || l.status === 'preavis' || l.status === 'preparation')
     const pick = allLots.find((l) => l.id === start.lotId)
