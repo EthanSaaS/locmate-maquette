@@ -229,18 +229,18 @@ export default function MapHome() {
           </motion.aside>
         )}
         {!quartier && (
-          <motion.aside key="today" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.35 }} className="glass-panel absolute top-[92px] bottom-24 left-4 z-20 hidden w-[360px] flex-col overflow-hidden rounded-[28px] md:flex md:left-6">
-            <div className="px-6 pt-6">
+          <motion.aside key="today" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.35 }} className="glass-panel absolute top-[92px] bottom-24 left-4 z-20 hidden w-[360px] flex-col overflow-y-auto overscroll-contain rounded-[28px] md:flex md:left-6">
+            <div className="shrink-0 px-6 pt-5">
               <div className="text-[13px] font-medium text-muted">{todayLong()}</div>
-              <h1 className="mt-1 text-[30px] leading-tight font-bold tracking-[-0.03em]">Bonjour {me.name.split(' ')[0]}.</h1>
+              <h1 className="mt-0.5 text-[26px] leading-tight font-bold tracking-[-0.03em]">Bonjour {me.name.split(' ')[0]}.</h1>
             </div>
             {canMoney ? (
-              <div className="mx-4 mt-5 rounded-[22px] bg-navy p-5 text-white">
+              <div className="mx-4 mt-4 shrink-0 rounded-[22px] bg-navy p-4 text-white">
                 <div className="flex items-center gap-2 text-[12.5px] text-white/60">
                   <Landmark size={13} /> Compte mandant · relevé du {fmtDayMonth(lastStatement.date)}
                 </div>
-                <Count value={bal.total} format={(n) => eur(n)} className="mt-1 block text-[28px] font-bold tracking-[-0.03em]" />
-                <div className="mt-3 flex items-center justify-between text-[12.5px]">
+                <Count value={bal.total} format={(n) => eur(n)} className="mt-1 block text-[26px] font-bold tracking-[-0.03em]" />
+                <div className="mt-2 flex items-center justify-between text-[12.5px]">
                   <span className="text-white/60">Loyers d’octobre</span>
                   <span className="num font-semibold">{pct(m.collectionRate * 100, 0)} encaissés</span>
                 </div>
@@ -272,14 +272,18 @@ export default function MapHome() {
                 </div>
               </div>
             )}
-            {live.length > 0 && <LiveIncidents live={live} place={place} onFocus={(lotId) => focus(lotId, 'interventions')} />}
-            <div className="mt-5 flex items-center justify-between px-6">
+            {live.length > 0 && (
+              <div className="shrink-0">
+                <LiveIncidents live={live} place={place} onFocus={(lotId) => focus(lotId, 'interventions')} />
+              </div>
+            )}
+            <div className="mt-4 flex shrink-0 items-center justify-between px-6">
               <span className="text-[14px] font-bold">Sur la carte aujourd’hui</span>
               <span className="text-[12.5px] text-muted">{alerts.length}</span>
             </div>
-            <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+            <div className="mt-1 shrink-0 px-3 pb-4" data-testid="today-list">
               {alerts.map((a, i) => (
-                <motion.div key={a.id} role="button" tabIndex={0} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 + i * 0.05 }} onClick={() => focus(a.lotId, a.layer)} onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)} className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-white', a.oblId && 'bg-warn-bg/50')} data-testid={a.oblId ? 'map-vacancy' : undefined}>
+                <motion.div key={a.id} role="button" tabIndex={0} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 + i * 0.05 }} onClick={() => focus(a.lotId, a.layer)} onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)} className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-white', a.oblId && 'bg-warn-bg/50')} data-testid={a.oblId ? 'map-vacancy' : undefined}>
                   <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', { crit: 'bg-crit-bg text-crit', warn: 'bg-warn-bg text-warn', brand: 'bg-frost text-brand', ok: 'bg-ok-bg text-ok', neutral: 'bg-mist text-muted' }[a.tone])}>{a.icon}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-semibold">{a.title}</span>
@@ -818,7 +822,8 @@ function MapSearch({ onPick, onBuilding }: { onPick: (lotId: string) => void; on
 function LiveIncidents({ live, place, onFocus }: { live: { t: Ticket; sit: ReturnType<typeof situation> }[]; place: (id: string) => string; onFocus: (lotId: string) => void }) {
   const nav = useNavigate()
   const yours = live.filter((x) => x.sit.waiting === 'vous').sort((a, b) => Number(b.t.urgency === 'urgent') - Number(a.t.urgency === 'urgent'))
-  const top = (yours.length ? yours : live).slice(0, 3)
+  // Deux lignes suffisent ici : la liste complète est dans Incidents
+  const top = (yours.length ? yours : live).slice(0, 2)
   return (
     <div className="mx-4 mt-3 overflow-hidden rounded-[22px] border border-line bg-white/80">
       <button onClick={() => nav('/interventions')} className="flex w-full items-center justify-between px-4 pt-3.5 pb-2 text-left">
