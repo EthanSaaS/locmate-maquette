@@ -17,7 +17,9 @@ import { useMetrics } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
 import { useCan, useMe, usePerm, useStore } from '../store/store'
 import { stageOf, potentialFees } from '../data/growth'
-import { Avatar, Button, Spinner, Status, Symbol, Wordmark, cn, type Tone } from '../ui/kit'
+import { Avatar, Button, Count, Spinner, Status, Symbol, Wordmark, cn, type Tone } from '../ui/kit'
+import { DoneButton, SwipeRow } from '../ui/Motion'
+import { vacancyReminder } from '../data/obligations'
 import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
 import { relanceText } from './Messages'
@@ -90,7 +92,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
     if (tk) (setTab('incidents'), setOv({ kind: 'ticket', id: tk, constat: sp.get('constat') === '1' }))
     else if (sp.get('signaler')) (setTab('incidents'), setOv({ kind: 'newTicket' }))
     else if (sp.get('onglet')) setTab(sp.get('onglet') as Tab)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sp.toString()]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!go) return
     if (go.ticketId) setOv({ kind: 'ticket', id: go.ticketId })
@@ -243,6 +245,11 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
   const canIncidents = useCan('incident_management')
   const nav = useNavigate()
   const openTickets = useStore((s) => s.tickets).filter((t) => canIncidents && t.stage !== 'termine' && nextAction(t)?.who === 'Agence')
+  const setTicketStage = useStore((s) => s.setTicketStage)
+  const obligations = useStore((s) => s.obligations)
+  const completeObligation = useStore((s) => s.completeObligation)
+  // Déclarations de vacance à faire : présentes jusqu'au geste « Fait »
+  const vacancies = obligations.filter((o) => o.kind === 'declaration_vacance' && o.status === 'a_faire')
   const myTasks = tasks.filter((t) => !t.done && t.assigneeId === me.id)
   const followUps = canGrowth ? prospects.filter((p) => p.assigneeId === me.id && p.stage !== 'signe' && p.stage !== 'perdu' && p.nextAction && p.nextAction.date <= '2026-10-21').slice(0, 3) : []
   const place = (id?: string) => {
@@ -270,7 +277,7 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
             <div className="flex items-center gap-1.5 text-[12.5px] text-white/60">
               <Landmark size={13} /> Compte mandant · relevé du {fmtDayMonth(last.date)}
             </div>
-            <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">{eur(bal.total)}</div>
+            <Count value={bal.total} format={(n) => eur(n)} className="mt-1 block text-[30px] font-bold tracking-[-0.03em]" />
             <div className="mt-3 flex justify-between text-[12.5px]">
               <span className="text-white/60">Loyers d’octobre</span>
               <span className="num font-semibold">{pct(m.collectionRate * 100, 0)} encaissés</span>
@@ -341,11 +348,39 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
                   <span className="block truncate text-[14px] font-semibold">{p.name}</span>
                   <span className="block truncate text-[12px] text-muted">{p.nextAction?.label ?? 'À relancer'} · {p.lots} lot{p.lots > 1 ? 's' : ''}</span>
                 </span>
-                <button onClick={() => (updateProspect(p.id, { nextAction: undefined }, { kind: 'appel', text: 'Relance faite depuis le téléphone' }), toast({ title: 'Relance notée', description: p.name }))} className="text-[12.5px] font-semibold text-brand">
-                  Fait
-                </button>
+                <DoneButton className="bg-frost" onDone={() => updateProspect(p.id, { nextAction: undefined }, { kind: 'appel', text: 'Relance faite depuis le téléphone' })} />
               </div>
             ))}
+          </div>
+        </>
+      )}
+
+      {vacancies.length > 0 && (
+        <>
+          <div className="mt-7 mb-2 flex items-center justify-between">
+            <span className="text-[16px] font-bold">Obligations légales</span>
+            <span className="text-[12px] text-faint">Glissez ← quand c’est fait</span>
+          </div>
+          <div className="space-y-2">
+            {vacancies.map((o) => {
+              const r = vacancyReminder(o, TODAY)
+              return (
+                <SwipeRow key={o.id} testId="m-vacancy" onSwipe={() => completeObligation(o.id, { date: TODAY })}>
+                  <div className={cn('flex w-full items-center gap-3 rounded-[20px] px-4 py-3 shadow-[var(--shadow-card)]', r.late ? 'bg-crit-bg' : 'bg-white')}>
+                    <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', r.late ? toneBg.crit : toneBg.warn)}>
+                      <Scale size={15} />
+                    </span>
+                    <button onClick={() => open({ kind: 'lot', id: o.lotId })} className="min-w-0 flex-1 text-left">
+                      <span className="block truncate text-[14px] font-semibold">{r.title}</span>
+                      <span className="block truncate text-[12px] text-muted">
+                        {place(o.lotId)} · {r.detail}
+                      </span>
+                    </button>
+                    <DoneButton className="bg-mist" onDone={() => completeObligation(o.id, { date: TODAY })} />
+                  </div>
+                </SwipeRow>
+              )
+            })}
           </div>
         </>
       )}
@@ -356,8 +391,10 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
             <span className="text-[16px] font-bold">Incidents à faire avancer</span>
             <span className="text-[12.5px] text-muted">{openTickets.length}</span>
           </div>
+          {openTickets.some((t) => t.stage === 'nouveau') && <div className="-mt-1 mb-2 text-[12px] text-faint">Nouveau signalement : glissez ← pour le prendre en charge</div>}
           <div className="space-y-2">
-            {openTickets.slice(0, 4).map((t) => (
+            {openTickets.slice(0, 4).map((t) => {
+              const row = (
               <button key={t.id} onClick={() => open({ kind: 'ticket', id: t.id })} className="flex w-full items-center gap-3 rounded-[20px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]">
                 <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', t.urgency === 'urgent' ? toneBg.crit : toneBg.brand)}>
                   <Wrench size={15} />
@@ -368,7 +405,15 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
                 </span>
                 <ChevronRight size={16} className="text-faint" />
               </button>
-            ))}
+              )
+              return t.stage === 'nouveau' ? (
+                <SwipeRow key={t.id} label="Pris en charge" testId="m-take" onSwipe={() => setTicketStage(t.id, 'qualifier', undefined, `Pris en charge depuis le téléphone par ${me.name}`)}>
+                  {row}
+                </SwipeRow>
+              ) : (
+                row
+              )
+            })}
           </div>
         </>
       )}
@@ -795,7 +840,7 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
       <TopBar title="Finances" sub={`Octobre · relevé du ${fmtDayMonth(last.date)}`} />
       <div className="rounded-[24px] bg-navy p-5 text-white">
         <div className="text-[12.5px] text-white/60">Compte mandant</div>
-        <div className="num mt-0.5 text-[28px] font-bold tracking-[-0.03em]">{eur(bal.total)}</div>
+        <Count value={bal.total} format={(n) => eur(n)} className="mt-0.5 block text-[28px] font-bold tracking-[-0.03em]" />
         <button onClick={() => open({ kind: 'releve' })} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5 text-left text-[13px]">
           <Upload size={15} className="text-[#9fd0ff]" />
           <span className="flex-1">Importer le relevé bancaire</span>

@@ -77,8 +77,8 @@ export default function Argent() {
       {/* Synthèse */}
       <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Mini label={`Encaissé en ${monthLabel(PERIOD).split(' ')[0]}`} value={<Count value={m.collected} format={(n) => eur(n)} />} sub={`${pct(m.collectionRate * 100, 0)} des loyers`} onClick={() => set('echeances')} />
-        <Mini label="Impayés" value={eur(m.unpaid)} sub={`${m.lateTenants.length} locataires`} alert onClick={() => set('impayes')} />
-        <Mini label="À reverser" value={eur(m.toReverse)} sub={`${m.readyVirements} virements prêts`} onClick={() => set('reversements')} />
+        <Mini label="Impayés" value={<Count value={m.unpaid} format={(n) => eur(n)} />} sub={`${m.lateTenants.length} locataires`} alert onClick={() => set('impayes')} />
+        <Mini label="À reverser" value={<Count value={m.toReverse} format={(n) => eur(n)} />} sub={`${m.readyVirements} virements prêts`} onClick={() => set('reversements')} />
         <Mini label="Revenus de l’agence" value={eur(agency.totalHT)} sub="HT · gestion, location, travaux" onClick={() => set('agence')} />
       </section>
 

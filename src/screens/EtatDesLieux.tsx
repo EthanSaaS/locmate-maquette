@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { AlertTriangle, ArrowLeft, Camera, Check, ChevronRight, CloudOff, FileText, Gauge, ImagePlus, KeyRound, Mic, PenLine, Plus, Sparkles, Trash2, Wand2, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -235,6 +235,17 @@ function Inspection({ initial }: { initial: Edl }) {
               setItem={(iid, patch) => setItem(view.id, iid, patch)}
               setRoom={(patch) => setRoom(view.id, patch)}
               onRemove={() => (update((x) => ({ ...x, rooms: x.rooms.filter((r) => r.id !== view.id) })), setView({ k: 'home' }))}
+              onPrev={() => {
+                const i = e.rooms.findIndex((r) => r.id === view.id)
+                setView(i > 0 ? { k: 'room', id: e.rooms[i - 1].id } : { k: 'home' })
+              }}
+              onGo={(d) => {
+                const i = e.rooms.findIndex((r) => r.id === view.id)
+                const next = e.rooms[i + d]
+                if (next) setView({ k: 'room', id: next.id })
+                else if (d > 0) setView({ k: 'meters' })
+                else setView({ k: 'home' })
+              }}
               onNext={() => {
                 const i = e.rooms.findIndex((r) => r.id === view.id)
                 const next = e.rooms.slice(i + 1).find((r) => !roomDone(r)) ?? e.rooms.find((r) => !roomDone(r) && r.id !== view.id)
@@ -350,7 +361,7 @@ function Tile({ icon, title, sub, ok, onClick }: { icon: ReactNode; title: strin
 }
 
 // ── Une pièce : la liste de ses éléments, un toucher par élément ──
-function RoomView({ room, e, entry, setItem, setRoom, onRemove, onNext }: { room: EdlRoom; e: Edl; entry?: Edl; setItem: (id: string, p: Partial<EdlItem>) => void; setRoom: (p: Partial<EdlRoom>) => void; onRemove: () => void; onNext: () => void }) {
+function RoomView({ room, e, entry, setItem, setRoom, onRemove, onNext, onPrev, onGo }: { room: EdlRoom; e: Edl; entry?: Edl; setItem: (id: string, p: Partial<EdlItem>) => void; setRoom: (p: Partial<EdlRoom>) => void; onRemove: () => void; onNext: () => void; onPrev: () => void; onGo: (d: 1 | -1) => void }) {
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState('')
   const sortie = e.kind === 'sortie'
@@ -369,8 +380,28 @@ function RoomView({ room, e, entry, setItem, setRoom, onRemove, onNext }: { room
     if (st === 'degrade' || st === 'hs' || v === 'degradation') setOpen(it.id)
     else if (open === it.id) setOpen(null)
   }
+  const idx = e.rooms.findIndex((r) => r.id === room.id)
+  const swipe = useDragControls()
   return (
-    <div className="space-y-3">
+    <motion.div
+      className="space-y-3"
+      drag="x"
+      dragListener={false}
+      dragControls={swipe}
+      // Jamais depuis un champ de saisie (sélection de texte, dictée)
+      onPointerDown={(ev) => !(ev.target as HTMLElement).closest('input, textarea') && swipe.start(ev)}
+      dragDirectionLock
+      dragConstraints={{ left: 0, right: 0 }}
+      dragElastic={0.18}
+      dragSnapToOrigin
+      onDragEnd={(_, i) => (i.offset.x < -110 ? onGo(1) : i.offset.x > 110 ? onGo(-1) : undefined)}>
+      <div className="flex items-center justify-between text-[11.5px] font-semibold text-faint">
+        <button onClick={onPrev} className="hover:text-brand">‹ {idx > 0 ? e.rooms[idx - 1].name : 'Pièces'}</button>
+        <span>
+          Pièce {idx + 1} / {e.rooms.length} · glissez pour changer
+        </span>
+        <button onClick={() => onGo(1)} className="hover:text-brand">{idx < e.rooms.length - 1 ? e.rooms[idx + 1].name : 'Compteurs'} ›</button>
+      </div>
       <div className="flex items-center justify-between gap-2">
         <input value={room.name} onChange={(x) => setRoom({ name: x.target.value })} className="min-w-0 flex-1 bg-transparent text-[22px] font-bold tracking-[-0.02em] outline-none" aria-label="Nom de la pièce" />
         <button onClick={onRemove} aria-label="Retirer la pièce" className="flex h-9 w-9 items-center justify-center rounded-full text-faint hover:bg-crit-bg hover:text-crit">
@@ -455,7 +486,7 @@ function RoomView({ room, e, entry, setItem, setRoom, onRemove, onNext }: { room
           {rest.length ? `Pièce suivante (${rest.length} non contrôlé${rest.length > 1 ? 's' : ''})` : 'Pièce suivante'}
         </Button>
       </div>
-    </div>
+    </motion.div>
   )
 }
 

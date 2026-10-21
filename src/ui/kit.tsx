@@ -144,6 +144,7 @@ export function Avatar({ name, size = 36, hue = 220, square }: { name: string; s
 
 // ── Pilules de filtre (style KYC Flow) ────────────────────────────
 export function Pills<T extends string>({ value, onChange, items, dark }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode; count?: number }[]; dark?: boolean }) {
+  const pill = useId()
   return (
     <div className="flex flex-wrap gap-2">
       {items.map((it) => {
@@ -153,12 +154,13 @@ export function Pills<T extends string>({ value, onChange, items, dark }: { valu
             key={it.value}
             onClick={() => onChange(it.value)}
             className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13.5px] font-semibold transition-colors',
-              on ? (dark ? 'border-white bg-white text-navy' : 'border-navy bg-navy text-white') : dark ? 'border-white/15 text-white/70 hover:text-white' : 'border-line bg-white text-body hover:border-line-strong',
+              'relative inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13.5px] font-semibold transition-colors duration-200',
+              on ? (dark ? 'border-white text-navy' : 'border-navy text-white') : dark ? 'border-white/15 text-white/70 hover:text-white' : 'border-line bg-white text-body hover:border-line-strong',
             )}
           >
-            {it.label}
-            {it.count !== undefined && <span className={cn('num text-[12px]', on ? 'opacity-70' : 'text-faint')}>{it.count}</span>}
+            {on && <motion.span layoutId={pill} className={cn('absolute -inset-px rounded-full', dark ? 'bg-white' : 'bg-navy')} transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+            <span className="relative">{it.label}</span>
+            {it.count !== undefined && <span className={cn('num relative text-[12px]', on ? 'opacity-70' : 'text-faint')}>{it.count}</span>}
           </button>
         )
       })}
@@ -203,10 +205,11 @@ export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
 
 // ── Nombres animés ────────────────────────────────────────────────
 export function Count({ value, format, className }: { value: number; format: (n: number) => string; className?: string }) {
-  const mv = useMotionValue(value)
+  // À l'arrivée, le chiffre défile depuis 60 % de sa valeur (court, lisible) ; ensuite il suit les changements
+  const mv = useMotionValue(value * 0.6)
   const text = useTransform(mv, (v) => format(v))
   useEffect(() => {
-    const c = animate(mv, value, { duration: 0.9, ease: [0.16, 1, 0.3, 1] })
+    const c = animate(mv, value, { duration: 1.1, ease: [0.16, 1, 0.3, 1] })
     return c.stop
   }, [value])
   return <motion.span className={cn('num', className)}>{text}</motion.span>

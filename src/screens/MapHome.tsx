@@ -1,4 +1,5 @@
 import { vacancyReminder } from '../data/obligations'
+import { DoneButton } from '../ui/Motion'
 import { AnimatePresence, motion } from 'motion/react'
 import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -55,7 +56,6 @@ export default function MapHome() {
   const relances = useStore((s) => s.relances)
   const obligations = useStore((s) => s.obligations)
   const completeObligation = useStore((s) => s.completeObligation)
-  const toast = useStore((s) => s.toast)
   const lastStatement = useStore((s) => s.lastStatement)
   const canMoney = usePerm('argent')
   const me = useMe()
@@ -286,9 +286,7 @@ export default function MapHome() {
                     <span className="block truncate text-[12px] text-muted">{place(a.lotId)}{a.sub ? ` · ${a.sub}` : ''}</span>
                   </span>
                   {a.oblId ? (
-                    <button onClick={(e) => (e.stopPropagation(), completeObligation(a.oblId!, { date: TODAY }), toast({ title: 'Déclaration de vacance marquée comme faite', description: place(a.lotId) }))} className="shrink-0 rounded-full bg-white px-3 py-1 text-[12px] font-semibold shadow-sm hover:bg-frost">
-                      Fait
-                    </button>
+                    <DoneButton onDone={() => completeObligation(a.oblId!, { date: TODAY })} />
                   ) : (
                     <ArrowRight size={15} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
                   )}

@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { ArrowLeft, CalendarClock, Camera, Check, ChevronRight, ClipboardCopy, Droplets, FileText, Flame, HelpCircle, Image, KeyRound, MessageCircle, Microwave, Phone, Plus, Search, Send, Wind, Wrench, X, Zap } from 'lucide-react'
 import { demoPhoto } from '../data/growth'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -136,16 +136,17 @@ function Header({ onBack, title, sub }: { onBack: () => void; title: ReactNode; 
 }
 /** Feuille qui monte du bas de l'écran, pensée pour le pouce. */
 function BottomSheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+  const drag = useDragControls()
   return (
     <AnimatePresence>
       {open && (
         <div className="absolute inset-0 z-[70] flex flex-col justify-end">
           <motion.div className="absolute inset-0 bg-navy/30" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-          <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }} className="relative flex max-h-[90%] flex-col rounded-t-[28px] bg-white md:rounded-b-[46px]">
-            <div className="flex items-center justify-between px-5 pt-3 pb-2">
+          <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }} drag="y" dragListener={false} dragControls={drag} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }} onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 700) && onClose()} className="relative flex max-h-[90%] flex-col rounded-t-[28px] bg-white md:rounded-b-[46px]">
+            <div onPointerDown={(e) => drag.start(e)} className="flex cursor-grab touch-none items-center justify-between px-5 pt-3 pb-2" data-testid="sheet-handle">
               <span className="mx-auto mb-1 h-1 w-10 rounded-full bg-line-strong" />
             </div>
-            <div className="flex items-center justify-between px-5 pb-3">
+            <div onPointerDown={(e) => drag.start(e)} className="flex touch-none items-center justify-between px-5 pb-3">
               <div className="text-[18px] font-bold tracking-[-0.02em]">{title}</div>
               <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full bg-mist">
                 <X size={16} />

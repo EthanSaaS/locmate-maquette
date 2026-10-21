@@ -10,6 +10,7 @@ import { statusOf } from '../lib/finance'
 import { eur } from '../lib/format'
 import { notifAllowed, useCan, useMe, usePerm, useStore, useTickets } from '../store/store'
 import { vacancyReminder } from '../data/obligations'
+import { DoneButton } from './Motion'
 import { DEMO_MODE, PLANS, PLAN_ORDER } from '../lib/access'
 import { ROLES } from '../data/team'
 import { Avatar, Button, Menu, MenuItem, cn, SymbolTile, Wordmark } from './kit'
@@ -53,7 +54,6 @@ function Notifications() {
   const lots = useStore((s) => s.lots)
   const buildings = useStore((s) => s.buildings)
   const complete = useStore((s) => s.completeObligation)
-  const toast = useStore((s) => s.toast)
   // Déclarations de vacance à faire : présentes tant qu'elles ne sont pas marquées « Fait »
   const reminders = obligations.filter((o) => o.kind === 'declaration_vacance' && o.status === 'a_faire').map((o) => {
     const l = lots.find((x) => x.id === o.lotId)
@@ -89,9 +89,7 @@ function Notifications() {
                   </span>
                 </span>
               </button>
-              <button onClick={() => (complete(o.id, { date: TODAY }), toast({ title: 'Déclaration de vacance marquée comme faite', description: place }))} className="shrink-0 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-ink shadow-sm hover:bg-frost">
-                Fait
-              </button>
+              <DoneButton onDone={() => complete(o.id, { date: TODAY })} />
             </div>
           ))}
           {items.slice(0, 7).map((n) => (
@@ -269,7 +267,7 @@ export function Shell() {
         </div>
       </header>
       <main id="panel" className="h-full overflow-y-auto">
-        <motion.div key={loc.pathname.split('/')[1]} className="h-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
+        <motion.div key={loc.pathname} className="h-full" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
           <Outlet />
         </motion.div>
       </main>
@@ -419,10 +417,11 @@ export function Toaster() {
   const dismiss = useStore((s) => s.dismissToast)
   const nav = useNavigate()
   return (
-    <div className="pointer-events-none fixed top-[84px] right-6 z-[100] flex w-[400px] max-w-[calc(100vw-32px)] flex-col items-end gap-2">
+    <div className="pointer-events-none fixed right-4 bottom-24 left-4 z-[100] flex flex-col items-center gap-2 md:top-[84px] md:right-6 md:bottom-auto md:left-auto md:w-[400px] md:items-end">
       <AnimatePresence>
-        {toasts.map((t) => (
-          <motion.div key={t.id} layout initial={{ opacity: 0, y: -14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 30, scale: 0.97 }} transition={{ type: 'spring', stiffness: 460, damping: 34 }} className="pointer-events-auto flex w-full items-center gap-3 rounded-2xl bg-navy px-4 py-3.5 text-white shadow-[var(--shadow-float)]">
+        {toasts.map((t, i) => (
+          // Sur téléphone, seul le plus récent s'affiche (les autres masqueraient l'écran)
+          <motion.div key={t.id} layout initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 30, scale: 0.97 }} transition={{ type: 'spring', stiffness: 460, damping: 34 }} className={cn(i < toasts.length - 1 ? 'hidden md:flex' : 'flex', 'pointer-events-auto w-full items-center gap-3 rounded-2xl bg-navy px-4 py-3.5 text-white shadow-[var(--shadow-float)]')}>
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#2a74ff] to-electric">
               <Check size={15} strokeWidth={3} />
             </span>
