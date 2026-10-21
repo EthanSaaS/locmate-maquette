@@ -8,6 +8,7 @@ import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, guessCategory, interventionText, nextAction, suggestions } from '../lib/incidents'
 import { useCan, useStore } from '../store/store'
 import { Status, cn } from '../ui/kit'
+import { PhaseBar } from '../ui/IncidentKit'
 
 /**
  * Incidents dans l'application agence : tout le circuit se règle depuis le téléphone,
@@ -100,10 +101,8 @@ export function IncidentsTab({ onOpen, onNew }: { onOpen: (id: string, tab?: 'ar
               </div>
               <div className="mt-1 text-[14.5px] leading-snug font-semibold">{t.title}</div>
               <div className="text-[12px] text-muted">{place(t.lotId)}</div>
-              <div className="mt-2 flex gap-0.5">
-                {STAGE_ORDER.map((st, i) => (
-                  <span key={st} className={cn('h-1 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
-                ))}
+              <div className="mt-2">
+                <PhaseBar t={t} compact />
               </div>
               {na && (
                 <div className="mt-2 flex items-center gap-1.5 text-[12px]">
@@ -470,10 +469,8 @@ export function MobileTicket({ id, onBack, initialTab }: { id: string; onBack: (
                   {t.category} · {fmtDayMonth(t.reported)}
                 </span>
               </div>
-              <div className="mt-3 flex gap-1">
-                {STAGE_ORDER.map((st, i) => (
-                  <span key={st} className={cn('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
-                ))}
+              <div className="mt-4">
+                <PhaseBar t={t} />
               </div>
               <div className="mt-3 text-[13.5px] leading-relaxed text-body">{t.description}</div>
               <div className="mt-1 text-[12px] text-faint">Signalé par {tenant && t.reportedBy.startsWith('Locataire') ? `${tenant.firstName} ${tenant.lastName}` : t.reportedBy.toLowerCase()}</div>

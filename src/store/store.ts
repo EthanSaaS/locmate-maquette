@@ -6,7 +6,7 @@ import { seedAccounting, fingerprint, type FeeTransfer, type VatReturn, type Ban
 import { propose, demoStatement } from '../lib/reconcile'
 import { ownerStatement } from '../lib/finance'
 import { justify } from '../lib/justify'
-import type { Candidate, Ticket, Message, Provider, Notif, TicketStage, ArtisanLink } from '../data/extra'
+import type { Candidate, Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
 import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
@@ -349,7 +349,14 @@ interface State extends Data {
   createArtisanLink: (ticketId: string, providerId: string, share: ArtisanLink['share']) => string
   revokeArtisanLink: (token: string) => void
   artisanOpen: (token: string) => void
-  artisanQuote: (token: string, q: { amount: number; delay: string; file: string; notes?: string }) => void
+  artisanQuote: (token: string, q: { amount: number; delay: string; file: string; notes?: string; lines?: Quote['lines'] }) => void
+  /** Fil d'échanges de l'incident : chacun ne voit que ce qui lui est adressé. */
+  postIncidentMessage: (ticketId: string, from: Party, to: Party | 'tous', text: string) => void
+  setTenantSlots: (ticketId: string, slots: { date: string; part: DayPart }[]) => void
+  /** Envoie l'incident à un artisan : lien sécurisé, message, étape « devis », locataire prévenu. */
+  sendToArtisan: (ticketId: string, providerId: string, share: ArtisanLink['share'], message?: string) => string
+  /** L'agence fixe elle-même le rendez-vous, parmi les disponibilités du locataire. */
+  bookSlot: (ticketId: string, providerId: string, date: string, time: string, instructions?: string) => void
   artisanSlot: (token: string, p: { date: string; time: string; note?: string }) => void
   artisanDone: (token: string, r: { note?: string; photos: number; invoice?: { amount: number; file: string } }) => void
   /** L'agence confirme le créneau proposé : l'intervention est programmée et les bonnes personnes prévenues. */
@@ -897,11 +904,50 @@ export const useStore = create<State>((set, get) => ({
     const t = st.tickets.find((x) => x.id === l?.ticketId)
     if (!l || !t) return
     const pv = st.providers.find((p) => p.id === l.providerId)!
-    const quotes = [...(t.quotes ?? []), { supplier: pv.company, providerId: pv.id, amount: q.amount, delay: q.delay, file: q.file, notes: q.notes, date: seed.TODAY, status: 'recu' as const, source: 'portail' as const }]
+    const quotes = [...(t.quotes ?? []), { supplier: pv.company, providerId: pv.id, amount: q.amount, delay: q.delay, file: q.file, notes: q.notes, lines: q.lines, date: seed.TODAY, status: 'recu' as const, source: 'portail' as const }]
     const keep = t.stage === 'validation' && t.approval?.status === 'demandee'
     st.setTicketStage(t.id, keep ? 'validation' : ['programme', 'en_cours', 'resolu', 'termine'].includes(t.stage) ? t.stage : 'devis', { quotes, chosen: t.chosen !== undefined && t.quotes?.[t.chosen]?.status !== 'refuse' ? t.chosen : quotes.length - 1, files: [...(t.files ?? []), { name: q.file, kind: 'devis', date: seed.TODAY }] }, `Devis déposé par ${pv.company} via son lien : ${q.amount.toLocaleString('fr-FR')} €`)
     st.addEvent({ date: seed.TODAY, lotId: t.lotId, kind: 'travaux', label: `Devis ${pv.company} · ${q.amount.toLocaleString('fr-FR')} € (${t.title})`, actor: pv.company })
     st.notify({ role: 'agence', title: 'Devis reçu de l’artisan', body: `${pv.company} · ${q.amount.toLocaleString('fr-FR')} € · ${t.title}`, link: `/interventions?id=${t.id}&tab=artisan`, tab: 'accueil', ticketId: t.id })
+  },
+  postIncidentMessage: (ticketId, from, to, text) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    if (!t) return
+    const now = new Date()
+    const at = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    st.updateTicket(ticketId, { thread: [...(t.thread ?? []), { id: `im${++uid}`, from, to, text, date: seed.TODAY, at, seq: t.log.length }] })
+    const lot = st.lots.find((l) => l.id === t.lotId)
+    if (from !== 'agence') st.notify({ role: 'agence', title: from === 'locataire' ? 'Message du locataire' : 'Message de l’artisan', body: `${t.title} · « ${text.slice(0, 70)} »`, link: `/interventions?id=${t.id}`, tab: 'accueil', ticketId: t.id })
+    if (from !== 'locataire' && (to === 'locataire' || to === 'tous') && lot?.tenantId) st.notify({ role: 'locataire', to: lot.tenantId, title: 'Nouveau message sur votre demande', body: text.slice(0, 90), tab: 'demandes', ticketId: t.id })
+  },
+  setTenantSlots: (ticketId, slots) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    if (!t) return
+    st.updateTicket(ticketId, { tenantSlots: slots }, `Disponibilités du locataire : ${slots.length} créneau(x)`)
+    st.notify({ role: 'agence', title: 'Disponibilités du locataire reçues', body: `${t.title} · ${slots.length} créneau(x) proposé(s)`, link: `/interventions?id=${t.id}`, tab: 'accueil', ticketId: t.id })
+  },
+  sendToArtisan: (ticketId, providerId, share, message) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)!
+    const pv = st.providers.find((p) => p.id === providerId)
+    const token = st.createArtisanLink(ticketId, providerId, share)
+    get().postIncidentMessage(ticketId, 'agence', 'artisan', message?.trim() || `Bonjour, nous vous confions cette intervention. Merci de nous transmettre votre devis et de choisir un créneau parmi les disponibilités du locataire.`)
+    get().updateTicket(ticketId, {}, `Lien envoyé par SMS et e-mail à ${pv?.company} (envoi simulé)`)
+    if (['nouveau', 'qualifier', 'pris'].includes(t.stage)) get().setTicketStage(ticketId, 'devis', undefined, `Intervention confiée à ${pv?.company} : devis et créneau demandés`)
+    const lot = st.lots.find((l) => l.id === t.lotId)
+    if (lot?.tenantId) get().notify({ role: 'locataire', to: lot.tenantId, title: 'Un artisan a été contacté', body: `${pv?.company} va vous proposer un rendez-vous parmi vos disponibilités.`, tab: 'demandes', ticketId })
+    return token
+  },
+  bookSlot: (ticketId, providerId, date, time, instructions) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)!
+    const pv = st.providers.find((p) => p.id === providerId)
+    const tenant = st.tenants.find((x) => x.id === st.lots.find((l) => l.id === t.lotId)?.tenantId)
+    const link = st.artisanLinks.find((l) => l.ticketId === ticketId && l.providerId === providerId && l.status === 'actif')
+    const rescheduled = t.stage === 'programme' || t.stage === 'en_cours'
+    st.setTicketStage(ticketId, 'programme', { slotProposal: t.slotProposal ? { ...t.slotProposal, status: t.slotProposal.date === date && t.slotProposal.time === time ? 'acceptee' : 'refusee' } : undefined, intervention: { providerId, technician: pv?.contact, date, time, onSite: tenant ? `${tenant.firstName} ${tenant.lastName} (locataire)` : undefined, instructions, shareAccess: link?.share.accessCode, postponed: rescheduled ? (t.intervention?.postponed ?? 0) + 1 : t.intervention?.postponed } }, `${rescheduled ? 'Rendez-vous déplacé' : 'Rendez-vous confirmé'} : ${pv?.company} · ${new Date(date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${time.replace(':', ' h ')} · artisan prévenu sur son lien`)
   },
   artisanSlot: (token, p) => {
     const st = get()

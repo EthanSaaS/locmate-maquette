@@ -10,7 +10,9 @@ import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { Avatar, Spinner, Symbol, Wordmark, cn } from '../ui/kit'
 import { isTaxable, vatInvoiced, vatOf } from '../lib/vat'
-import { TICKET_STAGE } from '../data/extra'
+import { TICKET_STAGE, DAY_PART, type DayPart } from '../data/extra'
+import { Composer, PhaseBar, Thread } from '../ui/IncidentKit'
+import { nextDays, phaseOf } from '../lib/incidentFlow'
 
 type Tab = 'accueil' | 'messages' | 'demandes' | 'documents'
 
@@ -227,40 +229,103 @@ function Requests({ lotId, onReport }: { lotId: string; onReport: () => void }) 
       </div>
       {tickets.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[14px] text-muted">Aucune demande pour le moment.</div>}
       <div className="space-y-3">
-        {tickets.map((x) => {
-          const idx = step[x.stage]
-          const iv = x.intervention
-          const pv = providers.find((p) => p.id === iv?.providerId)
-          const answered = x.log.some((l) => l.label.startsWith('Le locataire confirme') || l.label.startsWith('Le locataire signale que'))
-          return (
-            <div key={x.id} className="rounded-[22px] bg-white p-5 shadow-[var(--shadow-card)]">
-              <div className="flex items-start justify-between gap-2">
-                <div className="text-[15px] font-semibold">{x.title}</div>
-                <span className="text-[11.5px] text-faint">{fmtDayMonth(x.reported)}</span>
-              </div>
-              <div className="mt-4 flex gap-1">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <div key={i} className={cn('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-brand' : 'bg-line')} />
-                ))}
-              </div>
-              <div className="mt-2 text-[13px] font-semibold text-brand">{stageLabel[x.stage]}</div>
-              {(x.stage === 'programme' || x.stage === 'en_cours') && iv && (
-                <div className="mt-2 rounded-2xl bg-frost/60 px-3.5 py-2.5 text-[13px] text-ink">
-                  <b>{fmtDate(iv.date, 'long')}</b> à {iv.time.replace(':', ' h ')}
-                  {pv && <div className="text-[12.5px] text-muted">{pv.company}{iv.technician ? ` · ${iv.technician}` : ''}</div>}
-                </div>
-              )}
-              {x.stage === 'resolu' && !answered && (
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button onClick={() => confirm(x, true)} className="h-10 rounded-xl bg-ok-bg text-[13px] font-semibold text-ok">Tout est réglé</button>
-                  <button onClick={() => confirm(x, false)} className="h-10 rounded-xl bg-mist text-[13px] font-semibold">Le problème persiste</button>
-                </div>
-              )}
-              {idx < 3 && <div className="mt-1 text-[12.5px] text-muted">{idx === 0 ? 'Votre agence a bien reçu votre demande.' : 'Votre agence organise l’intervention. Vous serez prévenu du rendez-vous.'}</div>}
-            </div>
-          )
-        })}
+        {tickets.map((x) => <RequestCard key={x.id} x={x} providers={providers} onConfirm={confirm} />)}
       </div>
+    </div>
+  )
+}
+
+/** Une demande vue par le locataire : 4 étapes, ses disponibilités, ses échanges avec l'agence. Jamais de montants. */
+function RequestCard({ x, providers, onConfirm }: { x: Ticket; providers: { id: string; company: string }[]; onConfirm: (x: Ticket, ok: boolean) => void }) {
+  const setSlots = useStore((s) => s.setTenantSlots)
+  const toast = useStore((s) => s.toast)
+  const [open, setOpen] = useState(x.stage !== 'termine')
+  const [pick, setPick] = useState(false)
+  const iv = x.intervention
+  const pv = providers.find((p) => p.id === iv?.providerId)
+  const answered = x.log.some((l) => l.label.startsWith('Le locataire confirme') || l.label.startsWith('Le locataire signale que'))
+  const needSlots = !x.tenantSlots?.length && phaseOf(x) < 2
+  return (
+    <div className="rounded-[22px] bg-white p-5 shadow-[var(--shadow-card)]">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-start justify-between gap-2 text-left">
+        <div className="text-[15px] font-semibold">{x.title}</div>
+        <span className="text-[11.5px] text-faint">{fmtDayMonth(x.reported)}</span>
+      </button>
+      <div className="mt-3">
+        <PhaseBar t={x} compact />
+      </div>
+      <div className="mt-2 text-[13px] font-semibold text-brand">{stageLabel[x.stage]}</div>
+      {open && (
+        <div className="mt-3 space-y-3">
+          {(x.stage === 'programme' || x.stage === 'en_cours') && iv && (
+            <div className="rounded-2xl bg-navy px-4 py-3 text-white">
+              <div className="text-[11.5px] text-white/60">Rendez-vous</div>
+              <div className="text-[15px] font-bold">
+                {fmtDate(iv.date, 'long')} à {iv.time.replace(':', ' h ')}
+              </div>
+              {pv && <div className="text-[12.5px] text-white/70">{pv.company}{iv.technician ? ` · ${iv.technician}` : ''}</div>}
+            </div>
+          )}
+          {needSlots && !pick && (
+            <button onClick={() => setPick(true)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-brand/40 bg-frost/40 px-4 py-3 text-left">
+              <span className="text-[20px]">🗓</span>
+              <span>
+                <span className="block text-[14px] font-semibold text-electric">Indiquez vos disponibilités</span>
+                <span className="block text-[12px] text-muted">L’artisan choisira un créneau qui vous convient.</span>
+              </span>
+            </button>
+          )}
+          {(pick || (x.tenantSlots?.length && phaseOf(x) < 2)) && <SlotPicker x={x} onSave={(slots) => (setSlots(x.id, slots), setPick(false), toast({ title: 'Disponibilités envoyées', description: 'Votre agence et l’artisan les voient' }))} />}
+          {x.stage === 'resolu' && !answered && (
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => onConfirm(x, true)} className="h-10 rounded-xl bg-ok-bg text-[13px] font-semibold text-ok">Tout est réglé</button>
+              <button onClick={() => onConfirm(x, false)} className="h-10 rounded-xl bg-mist text-[13px] font-semibold">Le problème persiste</button>
+            </div>
+          )}
+          <div className="border-t border-line pt-3">
+            <Thread t={x} viewer="locataire" names={{ agence: 'Votre agence', locataire: 'Vous' }} />
+            {x.stage !== 'termine' && (
+              <div className="mt-3">
+                <Composer t={x} from="locataire" targets={['agence']} />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SlotPicker({ x, onSave }: { x: Ticket; onSave: (slots: { date: string; part: DayPart }[]) => void }) {
+  const days = nextDays(TODAY, 5)
+  const [sel, setSel] = useState<{ date: string; part: DayPart }[]>(x.tenantSlots ?? [])
+  const has = (d: string, p: DayPart) => sel.some((s) => s.date === d && s.part === p)
+  const toggle = (d: string, p: DayPart) => setSel(has(d, p) ? sel.filter((s) => !(s.date === d && s.part === p)) : [...sel, { date: d, part: p }])
+  const parts: DayPart[] = ['matin', 'apresmidi', 'soir']
+  return (
+    <div className="rounded-2xl bg-mist p-3">
+      <div className="mb-2 text-[13px] font-semibold">Quand êtes-vous disponible ?</div>
+      <div className="grid gap-1" style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0,1fr))` }}>
+        <span />
+        {days.map((d) => (
+          <span key={d} className="text-center text-[10.5px] font-semibold text-muted capitalize">
+            {new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}
+          </span>
+        ))}
+        {parts.map((p) => (
+          <div key={p} className="contents">
+            <span className="flex items-center text-[10.5px] leading-tight font-semibold text-body">{DAY_PART[p].label}</span>
+            {days.map((d) => (
+              <button key={d + p} onClick={() => toggle(d, p)} className={cn('h-10 rounded-lg border text-[11px] font-semibold', has(d, p) ? 'border-ok bg-ok text-white' : 'border-line bg-white text-faint')}>
+                {has(d, p) ? '✓' : ''}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      <button disabled={!sel.length} onClick={() => onSave(sel)} className="btn-brand mt-3 h-10 w-full rounded-xl text-[13px] font-semibold text-white disabled:opacity-40">
+        Envoyer {sel.length ? `${sel.length} créneau${sel.length > 1 ? 'x' : ''}` : 'mes disponibilités'}
+      </button>
     </div>
   )
 }

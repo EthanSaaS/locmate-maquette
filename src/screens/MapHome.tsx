@@ -2,6 +2,9 @@ import { AnimatePresence, motion } from 'motion/react'
 import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { situation } from '../lib/incidentFlow'
+import { PhaseBar } from '../ui/IncidentKit'
+import type { Ticket } from '../data/extra'
 import { PERIOD, TODAY, daysBetween } from '../data/seed'
 import type { Building, Lot, Quartier } from '../data/types'
 import { dueOf, lotStatement, paidOf, statusOf, totalOf } from '../lib/finance'
@@ -70,6 +73,10 @@ export default function MapHome() {
 
   const cur = (lotId: string) => echeances.find((e) => e.lotId === lotId && e.period === PERIOD)
   const openTicket = (lotId: string) => tickets.find((t) => t.lotId === lotId && t.stage !== 'termine')
+  const artisanLinks = useStore((s) => s.artisanLinks)
+  // Incidents qui attendent une action de l'agence : ils pulsent sur la carte et remontent dans le suivi en direct
+  const live = useMemo(() => (canIncidents ? tickets.filter((t) => t.stage !== 'termine').map((t) => ({ t, sit: situation(t, { hasLink: artisanLinks.some((l) => l.ticketId === t.id && l.status === 'actif') }) })) : []), [tickets, artisanLinks, canIncidents])
+  const actionLots = new Set(live.filter((x) => x.sit.waiting === 'vous').map((x) => x.t.lotId))
 
   /** Couleur d'un lot selon le calque actif. */
   const lotTone = (l: Lot): { tone: Tone | 'faint'; hint: string } => {
@@ -110,7 +117,7 @@ export default function MapHome() {
     }
     if (layer === 'occupation') {
       const occ = bl.filter((l) => l.status === 'loue' || l.status === 'preavis').length / bl.length
-      return { value: pct(occ * 100, 0), tone: occ === 1 ? 'ok' : 'brand', pulse: bl.some((l) => l.status === 'vacant') }
+      return { value: pct(occ * 100, 0), tone: occ === 1 ? 'ok' : 'brand', pulse: bl.some((l) => l.status === 'vacant' || actionLots.has(l.id)) }
     }
     if (layer === 'loyers') {
       const late = bl.filter((l) => cur(l.id) && statusOf(cur(l.id)!) === 'retard').length
@@ -157,7 +164,6 @@ export default function MapHome() {
   }
   const alerts = useMemo(() => {
     const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string }[] = []
-    tickets.filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau').forEach((t) => out.push({ id: t.id, lotId: t.lotId, layer: 'interventions', tone: 'crit', icon: <Wrench size={15} />, title: t.title }))
     const bel = tenants.find((t) => t.lastName === 'Bellandi')
     if (bel && echeances.some((e) => e.tenantId === bel.id && statusOf(e) === 'retard')) out.push({ id: 'bel', lotId: bel.lotId!, layer: 'loyers', tone: 'crit', icon: <AlertTriangle size={15} />, title: '2 loyers impayés · 2 700 €' })
     // Virements incomplets rapprochés : le reste dû est détecté sans pointage manuel
@@ -167,7 +173,6 @@ export default function MapHome() {
       .slice(0, 2)
       .forEach((e) => out.push({ id: 'p' + e.id, lotId: e.lotId, layer: 'loyers', tone: 'warn', icon: <Wallet size={15} />, title: `Paiement partiel · reste ${eur(dueOf(e))}` }))
     candidates.filter((c) => c.stage === 'valide').forEach((c) => out.push({ id: c.id, lotId: c.lotId, layer: 'relocation', tone: 'brand', icon: <UserPlus size={15} />, title: `Dossier complet : ${c.name}` }))
-    tickets.filter((t) => t.stage === 'devis').forEach((t) => out.push({ id: t.id, lotId: t.lotId, layer: 'interventions', tone: 'warn', icon: <Wrench size={15} />, title: `${t.title} · devis reçus` }))
     leases.filter((l) => l.status === 'brouillon').slice(0, 1).forEach((l) => out.push({ id: l.id, lotId: l.lotId, layer: 'echeances', tone: 'warn', icon: <FileSignature size={15} />, title: 'Bail préparé à valider' }))
     m.ending.slice(0, 1).forEach((l) => out.push({ id: 'e' + l.id, lotId: l.lotId, layer: 'echeances', tone: 'brand', icon: <CalendarClock size={15} />, title: `Fin de bail ${relDays(l.end)}` }))
     legal.open
@@ -267,6 +272,7 @@ export default function MapHome() {
                 </div>
               </div>
             )}
+            {live.length > 0 && <LiveIncidents live={live} place={place} onFocus={(lotId) => focus(lotId, 'interventions')} />}
             <div className="mt-5 flex items-center justify-between px-6">
               <span className="text-[14px] font-bold">Sur la carte aujourd’hui</span>
               <span className="text-[12.5px] text-muted">{alerts.length}</span>
@@ -807,6 +813,43 @@ function MapSearch({ onPick, onBuilding }: { onPick: (lotId: string) => void; on
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Suivi des incidents en direct, sur l'accueil : visible sans alourdir, un clic pour agir. */
+function LiveIncidents({ live, place, onFocus }: { live: { t: Ticket; sit: ReturnType<typeof situation> }[]; place: (id: string) => string; onFocus: (lotId: string) => void }) {
+  const nav = useNavigate()
+  const yours = live.filter((x) => x.sit.waiting === 'vous').sort((a, b) => Number(b.t.urgency === 'urgent') - Number(a.t.urgency === 'urgent'))
+  const top = (yours.length ? yours : live).slice(0, 3)
+  return (
+    <div className="mx-4 mt-3 overflow-hidden rounded-[22px] border border-line bg-white/80">
+      <button onClick={() => nav('/interventions')} className="flex w-full items-center justify-between px-4 pt-3.5 pb-2 text-left">
+        <span className="flex items-center gap-2 text-[13.5px] font-bold">
+          <span className="relative flex h-2.5 w-2.5">
+            <span className={cn('absolute inline-flex h-full w-full animate-ping rounded-full opacity-70', yours.length ? 'bg-[#ff6b5b]' : 'bg-brand')} />
+            <span className={cn('relative inline-flex h-2.5 w-2.5 rounded-full', yours.length ? 'bg-[#ff6b5b]' : 'bg-brand')} />
+          </span>
+          Incidents en direct
+        </span>
+        <span className="text-[12px] font-semibold text-brand">
+          {yours.length ? `${yours.length} à vous de jouer` : `${live.length} en cours`} →
+        </span>
+      </button>
+      {top.map(({ t, sit }) => (
+        <button key={t.id} onClick={() => onFocus(t.lotId)} className="block w-full border-t border-line px-4 py-2.5 text-left hover:bg-frost/40">
+          <span className="flex items-center justify-between gap-2">
+            <span className="truncate text-[13px] font-semibold">{t.title}</span>
+            {t.urgency === 'urgent' && <span className="shrink-0 text-[10.5px] font-bold text-crit">URGENT</span>}
+          </span>
+          <span className="block truncate text-[11.5px] text-muted">
+            {place(t.lotId)} · {sit.title}
+          </span>
+          <span className="mt-1.5 block">
+            <PhaseBar t={t} compact />
+          </span>
+        </button>
+      ))}
     </div>
   )
 }

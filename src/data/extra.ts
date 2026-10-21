@@ -77,6 +77,27 @@ export interface Quote {
   notes?: string
   /** Déposé par l'artisan depuis son lien d'intervention. */
   source?: 'portail' | 'agence'
+  /** Devis détaillé saisi par l'artisan : HT, TVA et TTC calculés. */
+  lines?: { label: string; qty: number; unit: number; vat: number }[]
+}
+
+export type DayPart = 'matin' | 'apresmidi' | 'soir'
+export const DAY_PART: Record<DayPart, { label: string; hours: string; times: string[] }> = {
+  matin: { label: 'Matin', hours: '8 h – 12 h', times: ['08:00', '09:00', '10:30'] },
+  apresmidi: { label: 'Après-midi', hours: '14 h – 18 h', times: ['14:00', '15:30', '16:30'] },
+  soir: { label: 'Fin de journée', hours: '18 h – 20 h', times: ['18:00', '19:00'] },
+}
+export type Party = 'locataire' | 'agence' | 'artisan'
+export interface IncidentMessage {
+  id: string
+  from: Party
+  /** Destinataire : chacun ne voit que ce qui le concerne. */
+  to: Party | 'tous'
+  text: string
+  date: string
+  at: string
+  /** Position dans l'historique au moment de l'envoi : ordonne messages et étapes clés. */
+  seq?: number
 }
 export interface Intervention {
   providerId?: string
@@ -122,6 +143,10 @@ export interface Ticket {
   resolution?: string
   /** Créneau proposé par l'artisan depuis son lien, à confirmer par l'agence. */
   slotProposal?: { providerId: string; date: string; time: string; note?: string; status: 'proposee' | 'acceptee' | 'refusee'; at: string }
+  /** Disponibilités données par le locataire : l'artisan choisit parmi elles. */
+  tenantSlots?: { date: string; part: DayPart }[]
+  /** Fil d'échanges à trois (locataire, agence, artisan). */
+  thread?: IncidentMessage[]
   /** Fin des travaux déclarée par l'artisan (photos, facture), clôture validée par l'agence. */
   artisanReport?: { providerId: string; date: string; note?: string; photos: number; invoice?: { amount: number; file: string } }
 }
@@ -280,3 +305,23 @@ export const initialNotifs: Notif[] = [
   { id: 'n2', role: 'proprietaire', to: 'o1', title: 'Relevé de gestion disponible', body: 'Votre relevé de septembre est prêt dans votre espace.', at: '10 oct.', read: true, tab: 'accueil' },
   { id: 'n3', role: 'locataire', title: 'Quittance disponible', body: 'Votre quittance de septembre est disponible.', at: '2 oct.', read: true, tab: 'documents' },
 ]
+
+// Disponibilités et échanges de démonstration (dates autour du 15 octobre 2026)
+const seedThread = (id: string, msgs: Omit<IncidentMessage, 'id'>[]) => {
+  const t = tickets.find((x) => x.id === id)
+  if (t) t.thread = msgs.map((m, i) => ({ ...m, id: `${id}-m${i}` }))
+}
+const seedSlots = (id: string, slots: { date: string; part: DayPart }[]) => {
+  const t = tickets.find((x) => x.id === id)
+  if (t) t.tenantSlots = slots
+}
+seedSlots('i3', [{ date: '2026-10-16', part: 'apresmidi' }, { date: '2026-10-19', part: 'matin' }, { date: '2026-10-20', part: 'matin' }, { date: '2026-10-20', part: 'soir' }])
+seedSlots('i4', [{ date: '2026-10-16', part: 'matin' }, { date: '2026-10-16', part: 'apresmidi' }, { date: '2026-10-17', part: 'matin' }])
+seedSlots('i5', [{ date: '2026-10-19', part: 'soir' }, { date: '2026-10-21', part: 'soir' }])
+seedSlots('i2', [{ date: '2026-10-16', part: 'matin' }, { date: '2026-10-19', part: 'matin' }, { date: '2026-10-19', part: 'apresmidi' }])
+seedThread('i3', [{ from: 'locataire', to: 'agence', text: 'Le volet du séjour reste bloqué en bas depuis hier soir, il ne remonte plus du tout.', date: '2026-10-12', at: '19:42' }])
+seedThread('i2', [
+  { from: 'locataire', to: 'agence', text: 'Plus de chauffage ni d’eau chaude depuis ce matin, la chaudière affiche une erreur F28.', date: '2026-10-06', at: '07:58' },
+  { from: 'agence', to: 'locataire', text: 'Bien reçu. Nous demandons des devis aujourd’hui et revenons vers vous avec un créneau.', date: '2026-10-06', at: '09:20' },
+])
+seedThread('i4', [{ from: 'locataire', to: 'agence', text: 'La prise de la cuisine chauffe et sent le brûlé, je ne l’utilise plus.', date: '2026-10-15', at: '08:05' }])
