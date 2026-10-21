@@ -8,13 +8,13 @@ export const ROLES: Record<Role, { label: string; short: string; description: st
   admin: {
     label: 'Associé · administrateur',
     short: 'Administrateur',
-    description: 'Voit et fait tout : biens, argent, messages, équipe et abonnement.',
+    description: 'Voit et fait tout : biens, finances, messages, équipe et abonnement.',
     perms: { argent: true, gestion: true, messages: true, equipe: true },
   },
   gestionnaire: {
     label: 'Gestionnaire',
     short: 'Gestionnaire',
-    description: 'Biens, baux, interventions et échanges. N’a pas accès à l’onglet Argent.',
+    description: 'Biens, baux, interventions et échanges. N’a pas accès à l’onglet Finances.',
     perms: { argent: false, gestion: true, messages: true, equipe: false },
   },
   comptable: {
@@ -28,7 +28,7 @@ export const ROLES: Record<Role, { label: string; short: string; description: st
 export const PERM_LABELS: Record<Perm, string> = {
   gestion: 'Biens, baux, interventions',
   messages: 'Messages propriétaires et locataires',
-  argent: 'Argent : encaissements, reversements, comptabilité',
+  argent: 'Finances : encaissements, reversements, comptabilité',
   equipe: 'Équipe, abonnement et paramètres',
 }
 

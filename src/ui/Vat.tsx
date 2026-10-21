@@ -200,7 +200,7 @@ export function VatDialog({ lot, open, onClose }: { lot: Lot; open: boolean; onC
   )
 }
 
-// ── Vue globale (Argent → TVA) ────────────────────────────────────
+// ── Vue globale (Finances → TVA) ────────────────────────────────────
 const PERIODS = ['2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05']
 
 export function VatOverview() {

@@ -129,7 +129,7 @@ export function IncidentsTab({ lot, onNew }: { lot: Lot; onNew: () => void }) {
 export function PaymentsTab({ lot }: { lot: Lot }) {
   const canMoney = usePerm('argent')
   const echeances = useStore((s) => s.echeances).filter((e) => e.lotId === lot.id).sort((a, b) => b.period.localeCompare(a.period))
-  if (!canMoney) return <section className="card p-6 text-[14px] text-muted">Les paiements sont visibles par les comptes ayant accès à l’onglet Argent.</section>
+  if (!canMoney) return <section className="card p-6 text-[14px] text-muted">Les paiements sont visibles par les comptes ayant accès à l’onglet Finances.</section>
   return (
     <section className="card p-6">
       <Head title="Échéances et paiements" count={echeances.length} />

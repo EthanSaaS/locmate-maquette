@@ -25,7 +25,7 @@ import { TICKET_STAGE } from '../data/extra'
 
 /**
  * Application mobile de l'agence : l'essentiel du bureau dans la poche.
- * Carte (la même qu'à l'ordinateur), messages, argent, factures et relevés.
+ * Carte (la même qu'à l'ordinateur), messages, finances, factures et relevés.
  */
 type Tab = 'accueil' | 'carte' | 'incidents' | 'visites' | 'growth' | 'messages' | 'argent' | 'plus'
 type Overlay = { kind: 'ticket'; id: string; tab?: 'artisan'; constat?: boolean } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
@@ -106,7 +106,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
       ['visites', 'Visites', Building2, canVisit && !canGrowth],
       ['growth', 'Growth', TrendingUp, canGrowth],
       ['messages', 'Messages', MessageCircle, canMsg],
-      ['argent', 'Argent', Wallet, canMoney],
+      ['argent', 'Finances', Wallet, canMoney],
       ['plus', 'Compte', User, !canIncidents],
     ] as const
   ).filter((x) => x[3])
@@ -759,7 +759,7 @@ function ThreadView({ personId, onBack }: { personId: string; onBack: () => void
   )
 }
 
-// ── Argent ────────────────────────────────────────────────────────
+// ── Finances ────────────────────────────────────────────────────────
 function MoneyTab({ open }: { open: (o: Overlay) => void }) {
   const m = useMetrics()
   const bal = useBalances()
@@ -792,7 +792,7 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
   }
   return (
     <>
-      <TopBar title="Argent" sub={`Octobre · relevé du ${fmtDayMonth(last.date)}`} />
+      <TopBar title="Finances" sub={`Octobre · relevé du ${fmtDayMonth(last.date)}`} />
       <div className="rounded-[24px] bg-navy p-5 text-white">
         <div className="text-[12.5px] text-white/60">Compte mandant</div>
         <div className="num mt-0.5 text-[28px] font-bold tracking-[-0.03em]">{eur(bal.total)}</div>

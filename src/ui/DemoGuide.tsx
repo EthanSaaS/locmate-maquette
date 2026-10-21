@@ -21,14 +21,14 @@ const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps
       { t: 'La carte du portefeuille', d: 'Quartier, immeuble, étage, logement : ce qui demande une action ressort en couleur.', to: '/' },
       { t: 'La fiche d’un immeuble', d: 'Façade étage par étage, parties communes, documents.', to: '/immeubles/b-helios' },
       { t: 'La fiche d’un logement', d: 'Bail, loyers, documents, historique. Pas de portail ni de messagerie dans cette offre.', to: '/biens/helios-5B' },
-      { t: 'L’essentiel de l’argent', d: 'Encaissé, reste dû, retards, échéances.', to: '/argent' },
+      { t: 'L’essentiel des finances', d: 'Encaissé, reste dû, retards, échéances.', to: '/argent' },
       { t: 'Importer un relevé', d: 'Comptabilité → importer le relevé : paiements reconnus, doublons écartés, soldes contrôlés.', to: '/argent?vue=compta' },
     ],
   },
   {
     id: 'argent',
     plan: 'centraliser',
-    short: 'Argent',
+    short: 'Finances',
     title: 'Relevés, factures, comptabilité locative',
     steps: [
       { t: 'L’essentiel', d: 'Un paiement reçu ? « Déclarer » : il sera confirmé au prochain relevé.', to: '/argent' },

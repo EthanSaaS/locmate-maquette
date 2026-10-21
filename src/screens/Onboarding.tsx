@@ -243,7 +243,7 @@ export default function Onboarding() {
               )}
 
               {key === 'equipe' && (
-                <StepHead n={step + 1} total={STEPS.length} title="Votre équipe et ses responsabilités" sub="Invitez vos collaborateurs et attribuez-leur un portefeuille. Chacun voit ce dont il a besoin : un gestionnaire n’a pas accès à l’argent, un comptable ne modifie pas les biens.">
+                <StepHead n={step + 1} total={STEPS.length} title="Votre équipe et ses responsabilités" sub="Invitez vos collaborateurs et attribuez-leur un portefeuille. Chacun voit ce dont il a besoin : un gestionnaire n’a pas accès aux finances, un comptable ne modifie pas les biens.">
                   <div className="space-y-3">
                     {invites.map((inv, i) => (
                       <div key={i} className="grid gap-2 rounded-2xl border border-line p-3 md:grid-cols-[1fr_1.2fr_190px_170px_40px]">
