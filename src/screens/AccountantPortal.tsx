@@ -3,7 +3,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FORMAT_LABEL } from '../data/accounting'
 import { PERIOD } from '../data/seed'
-import { SOFTWARE, balanceFile, download, entriesFile, invoicesIndex, ledgerFile, statementFile, type Software } from '../lib/exports'
+import { SOFTWARE, balanceFile, download, entriesFile, invoicesIndex, ledgerByLotFile, ledgerFile, statementFile, type Software } from '../lib/exports'
+import { lotName, useLotAccounts } from '../lib/lotAccounts'
+import { balanceLotsHtml, cacDossierHtml, grandLivreLotsHtml } from '../lib/financeDocs'
+import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { eur, fmtDate, fmtDayMonth, monthLabel } from '../lib/format'
 import { JOURNALS, useLedger } from '../lib/ledger'
 import { useStore } from '../store/store'
@@ -22,6 +25,8 @@ export default function AccountantPortal({ token }: { token: string }) {
   const ledger = useLedger()
   const bal = useBalances()
   const [sw, setSw] = useState<Software>((acc?.software as Software) ?? 'fec')
+  const [doc, setDoc] = useState<null | 'gl' | 'bal' | 'cac'>(null)
+  const lots = useLotAccounts()
   const [q, setQ] = useState('')
   const enabled = planHas(s.agency.plan, 'accountant_portal')
   useEffect(() => {
@@ -165,8 +170,20 @@ export default function AccountantPortal({ token }: { token: string }) {
         </Card>
 
         <Card icon={<Scale size={16} />} title="États et contrôles">
-          <Row k="Balance des comptes" onClick={() => dl(`locmate-balance-${slug}.csv`, balanceFile(ledger.entries), `Balance ${period}`)} />
-          <Row k="Grand livre" onClick={() => dl(`locmate-grand-livre-${slug}.csv`, ledgerFile(ledger.entries), `Grand livre ${period}`)} />
+          <Row k="Grand livre détaillé par lot (PDF)" onClick={() => (setDoc('gl'), s.accountantSeen(token, `Grand livre par lot ${period} (PDF)`))} />
+          <Row k="Grand livre détaillé par lot (CSV)" onClick={() => dl(`locmate-grand-livre-par-lot-${slug}.csv`, ledgerByLotFile(ledger.entries, (id) => { const a = lots.byLot(id); return a ? lotName(a) : '' }, (id) => s.owners.find((o) => o.id === id)?.name ?? ''), `Grand livre par lot ${period}`)} />
+          <Row k="Balance des comptes de lots (PDF)" onClick={() => (setDoc('bal'), s.accountantSeen(token, `Balance des lots ${period} (PDF)`))} />
+          <Row k="Dossier de contrôle CAC (PDF)" onClick={() => (setDoc('cac'), s.accountantSeen(token, `Dossier CAC ${period} (PDF)`))} />
+          <Row k="Balance générale (CSV)" onClick={() => dl(`locmate-balance-${slug}.csv`, balanceFile(ledger.entries), `Balance ${period}`)} />
+          <Row k="Grand livre par compte (CSV)" onClick={() => dl(`locmate-grand-livre-${slug}.csv`, ledgerFile(ledger.entries), `Grand livre ${period}`)} />
+          <HtmlPrintPreview
+            html={doc === 'gl' ? grandLivreLotsHtml(lots.all, s.agency) : doc === 'bal' ? balanceLotsHtml(lots.all, s.agency) : doc === 'cac' ? cacDossierHtml({ accounts: lots.all, j: bal, lines: s.bankLines, invoices: s.invoices, calls: s.fundCalls, entries: ledger.entries, balanced: ledger.balanced, checks: [{ label: 'Écritures équilibrées', ok: ledger.balanced }, { label: 'Compte mandant justifié (écart nul)', ok: Math.abs(bal.gap) < 0.01 }, { label: 'Mouvements bancaires affectés', ok: !s.bankLines.some((l) => l.status !== 'identifie') }, { label: 'Pièces justificatives jointes', ok: !s.invoices.some((i) => !i.file) }] }, s.agency) : ''}
+            name={`locmate-${doc}-${slug}.html`}
+            title={doc === 'gl' ? 'Grand livre par lot' : doc === 'bal' ? 'Balance des comptes de lots' : 'Dossier de contrôle (CAC)'}
+            sub={`${period} · comptabilité tenue par lot`}
+            open={!!doc}
+            onClose={() => setDoc(null)}
+          />
           <div className="mt-2 space-y-1 rounded-xl bg-mist p-3 text-[12.5px]">
             <div className="flex justify-between">
               <span className="text-muted">Fonds détenus pour compte de tiers</span>

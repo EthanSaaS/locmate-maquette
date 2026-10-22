@@ -1,0 +1,130 @@
+/**
+ * Comptabilité par lot : le compte de chaque bien, mois par mois, rattaché à son bail.
+ * Une seule source pour Finances → Biens, la fiche du bien, l'espace propriétaire et les PDF.
+ * Le propriétaire n'est qu'un regroupement de ses lots.
+ */
+import { useMemo } from 'react'
+import type { FundCall, SupplierInvoice } from '../data/accounting'
+import { PERIOD } from '../data/seed'
+import type { Building, Echeance, Lease, Lot, Owner, Tenant } from '../data/types'
+import { useStore } from '../store/store'
+import { dueOf, lotStatement, r2, totalOf } from './finance'
+import { useLedger, type Entry } from './ledger'
+import { useStatementInput } from './selectors'
+
+/** Mouvement lisible du compte du lot (ce que voient l'agence, le propriétaire et le comptable). */
+export interface LotMove {
+  date: string
+  label: string
+  kind: 'loyer' | 'honoraires' | 'charge' | 'reversement' | 'appel' | 'depot' | 'autre'
+  /** + crédite le lot (ce qui revient au propriétaire), − le débite */
+  amount: number
+  piece?: string
+  /** Qui supporte / qui paie, pour les charges */
+  detail?: string
+}
+
+export interface LotAccount {
+  lot: Lot
+  building?: Building
+  owner?: Owner
+  lease?: Lease
+  tenant?: Tenant
+  period: string
+  echeance?: Echeance
+  called: number
+  collected: number
+  unpaid: number
+  fees: number
+  charges: number
+  reversed: number
+  callsPaid: number
+  /** Appels de fonds en cours (à valider + envoyés) */
+  toCall: number
+  calls: FundCall[]
+  invoices: SupplierInvoice[]
+  deposit: number
+  /** Disponible pour le lot : encaissé − honoraires − charges − reversé + appels réglés */
+  available: number
+  /** Solde comptable du compte 467 du lot (grand livre) */
+  ledgerBalance: number
+  entries: Entry[]
+  moves: LotMove[]
+}
+
+export function useLotAccounts() {
+  const input = useStatementInput()
+  const ledger = useLedger()
+  const buildings = useStore((s) => s.buildings)
+  const owners = useStore((s) => s.owners)
+  const tenants = useStore((s) => s.tenants)
+  const invoices = useStore((s) => s.invoices)
+  const fundCalls = useStore((s) => s.fundCalls)
+  return useMemo(() => {
+    const st = (l: Lot) => lotStatement(input, l, PERIOD)
+    const nets = new Map(input.lots.map((l) => [l.id, Math.max(0, st(l).net)]))
+    const all: LotAccount[] = input.lots.map((lot) => {
+      const s = st(lot)
+      const owner = owners.find((o) => o.id === lot.ownerId)
+      const lease = input.leases.find((x) => x.id === lot.leaseId)
+      const tenant = tenants.find((t) => t.id === lot.tenantId)
+      const e = input.echeances.find((x) => x.lotId === lot.id && x.period === PERIOD)
+      // Part du reversement du propriétaire qui revient à ce lot (au prorata des nets)
+      const rev = input.reversements.find((r) => r.ownerId === lot.ownerId && (r.status === 'vire' || r.status === 'en_cours'))
+      const ownerLots = input.lots.filter((x) => x.ownerId === lot.ownerId)
+      const totalNet = ownerLots.reduce((a, x) => a + (nets.get(x.id) ?? 0), 0)
+      const reversed = rev && totalNet ? r2(((rev.amountSent ?? 0) * (nets.get(lot.id) ?? 0)) / totalNet) : 0
+      const calls = fundCalls.filter((c) => c.lotId === lot.id && c.status !== 'annule')
+      const callsPaid = r2(calls.filter((c) => c.status === 'regle').reduce((a, c) => a + c.amount, 0))
+      const toCall = r2(calls.filter((c) => c.status === 'a_valider' || c.status === 'envoye').reduce((a, c) => a + c.amount, 0))
+      const invs = invoices.filter((i) => i.lotId === lot.id)
+      // Charges du propriétaire déjà dans le relevé (dépenses) + factures du lot réglées par le compte mandant ou l'agence hors relevé
+      const extra = r2(invs.filter((i) => !i.expenseId && i.payer === 'proprietaire' && i.funds !== 'proprietaire').reduce((a, i) => a + i.ttc, 0))
+      const charges = r2(s.expenses.reduce((a, x) => a + x.amount, 0) + extra)
+      const fees = r2(s.commission + s.fees.reduce((a, f) => a + f.amount, 0))
+      const available = r2(s.net - extra - reversed + callsPaid)
+      const entries = ledger.entries.filter((x) => x.lotId === lot.id)
+      const code = `467${lot.id.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9)}`
+      const ledgerBalance = r2(entries.filter((x) => x.account === code).reduce((a, x) => a + x.credit - x.debit, 0))
+      const moves: LotMove[] = []
+      if (e) {
+        e.payments.forEach((p) => moves.push({ date: p.date, label: `Loyer encaissé · ${tenant ? `${tenant.firstName} ${tenant.lastName}` : 'locataire'}${p.confirmed === false ? ' (déclaré, à confirmer par relevé)' : ''}`, kind: 'loyer', amount: p.amount }))
+      }
+      if (fees) moves.push({ date: '2026-10-15', label: `Honoraires de gestion · ${String(s.rate).replace('.', ',')} %`, kind: 'honoraires', amount: -fees })
+      s.expenses.forEach((x) => moves.push({ date: x.date, label: x.label, kind: 'charge', amount: -x.amount, detail: 'Supportée par le propriétaire' }))
+      invs.filter((i) => !i.expenseId && i.payer === 'proprietaire' && i.funds !== 'proprietaire').forEach((i) => moves.push({ date: i.date, label: `${i.category} · ${i.supplier}`, kind: 'charge', amount: -i.ttc, piece: i.number, detail: i.funds === 'agence' ? 'Avancée par l’agence' : 'À régler depuis le compte du lot' }))
+      calls.filter((c) => c.status === 'regle').forEach((c) => moves.push({ date: c.paidAt ?? c.createdAt, label: `Appel de fonds ${c.ref} réglé par le propriétaire`, kind: 'appel', amount: c.amount }))
+      if (reversed) moves.push({ date: rev?.transmittedAt ?? rev?.approvedAt ?? '2026-10-13', label: `Reversement au propriétaire${rev?.status === 'en_cours' ? ' (transmis, débit attendu)' : ''}`, kind: 'reversement', amount: -reversed })
+      moves.sort((a, b) => b.date.localeCompare(a.date))
+      return {
+        lot,
+        building: buildings.find((b) => b.id === lot.buildingId),
+        owner,
+        lease,
+        tenant,
+        period: PERIOD,
+        echeance: e,
+        called: e ? totalOf(e) : 0,
+        collected: s.collected,
+        unpaid: e ? Math.max(0, dueOf(e)) : 0,
+        fees,
+        charges,
+        reversed,
+        callsPaid,
+        toCall,
+        calls,
+        invoices: invs,
+        deposit: lease && (lease.status === 'actif' || lease.status === 'preavis') ? lease.deposit : 0,
+        available,
+        ledgerBalance,
+        entries,
+        moves,
+      }
+    })
+    const byLot = (id?: string) => all.find((a) => a.lot.id === id)
+    const byOwner = (id?: string) => all.filter((a) => a.lot.ownerId === id)
+    return { all, byLot, byOwner }
+  }, [input, ledger.entries, buildings, owners, tenants, invoices, fundCalls])
+}
+
+export const lotName = (a: Pick<LotAccount, 'lot' | 'building'>) => `${a.building?.name ?? ''} · ${a.lot.number}`

@@ -8,6 +8,8 @@ import { useMetrics, useStatementInput } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Avatar, Button, Pills, Sheet, Spinner, Status, cn } from '../ui/kit'
 import { useBalances } from './Compta'
+import { useLotAccounts } from '../lib/lotAccounts'
+import { LotAccountSheet } from '../ui/LotAccount'
 
 // ── Comptes et grand livre ────────────────────────────────────────
 export function Comptes() {
@@ -15,8 +17,12 @@ export function Comptes() {
   const leases = useStore((s) => s.leases)
   const tenants = useStore((s) => s.tenants)
   const echeances = useStore((s) => s.echeances)
-  const [kind, setKind] = useState('proprietaires')
+  const [kind, setKind] = useState('lots')
   const [open, setOpen] = useState<string | null>(null)
+  const [lotOpen, setLotOpen] = useState<string>()
+  const accts = useLotAccounts().all
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
   const debtors = useMemo(
     () =>
       tenants
@@ -34,7 +40,7 @@ export function Comptes() {
     return [...map.entries()].filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1])
   }, [invoices])
   const totals = {
-    proprietaires: m.statements.reduce((a, s) => a + (s.rev.status === 'vire' || s.rev.status === 'en_cours' ? 0 : s.st.net), 0),
+    lots: accts.reduce((a, x) => a + x.available, 0),
     locataires: debtors.reduce((a, d) => a + d.bal, 0),
     depots: deposits.reduce((a, l) => a + l.deposit, 0),
     fournisseurs: suppliers.reduce((a, s) => a + s[1], 0),
@@ -45,7 +51,7 @@ export function Comptes() {
       <div className="mb-5 grid gap-3 sm:grid-cols-4">
         {(
           [
-            ['proprietaires', 'Propriétaires', 'créditeurs', totals.proprietaires],
+            ['lots', 'Comptes de lots', 'disponible', totals.lots],
             ['locataires', 'Locataires', 'débiteurs', totals.locataires],
             ['depots', 'Dépôts de garantie', 'détenus', totals.depots],
             ['fournisseurs', 'Fournisseurs', 'à régler', totals.fournisseurs],
@@ -60,6 +66,22 @@ export function Comptes() {
         ))}
       </div>
       <div className="card overflow-hidden">
+        {kind === 'lots' &&
+          accts.map((a) => (
+            <button key={a.lot.id} onClick={() => setLotOpen(a.lot.id)} className="group flex w-full items-center gap-3 border-b border-line px-6 py-3 text-left last:border-0 hover:bg-mist" data-testid="lot-account-row">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14.5px] font-semibold">
+                  {a.building?.name} · {a.lot.number}
+                </span>
+                <span className="block truncate font-mono text-[11.5px] text-faint">
+                  467{a.lot.id.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9)} · {a.owner?.name}
+                  {a.lease ? ` · bail ${a.lease.ref}` : ' · vacant'}
+                </span>
+              </span>
+              <span className={cn('num text-[15px] font-bold', a.available < 0 && 'text-crit')}>{eur(a.available, true)}</span>
+              <ChevronRight size={16} className="text-faint group-hover:text-brand" />
+            </button>
+          ))}
         {kind === 'proprietaires' &&
           m.statements.map(({ owner, st, rev }) => (
             <button key={owner.id} onClick={() => setOpen(owner.id)} className="group flex w-full items-center gap-3 border-b border-line px-6 py-3.5 text-left last:border-0 hover:bg-mist">
@@ -74,18 +96,25 @@ export function Comptes() {
             </button>
           ))}
         {kind === 'locataires' &&
-          debtors.map(({ t, bal }) => (
+          debtors.map(({ t, bal }) => {
+            const lot = lots.find((l) => l.id === t.lotId)
+            const lease = leases.find((l) => l.id === lot?.leaseId)
+            return (
             <div key={t.id} className="flex items-center gap-3 border-b border-line px-6 py-3.5 last:border-0">
               <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={34} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14.5px] font-semibold">
                   {t.firstName} {t.lastName}
                 </span>
-                <span className="block font-mono text-[11.5px] text-faint">411 {t.lastName.toUpperCase()}</span>
+                <span className="block font-mono text-[11.5px] text-faint">
+                  411 {t.lastName.toUpperCase()} · {buildings.find((b) => b.id === lot?.buildingId)?.name} {lot?.number}
+                  {lease ? ` · bail ${lease.ref}` : ''}
+                </span>
               </span>
               <span className="num text-[15px] font-bold text-crit">{eur(bal, true)}</span>
             </div>
-          ))}
+            )
+          })}
         {kind === 'depots' &&
           deposits.slice(0, 40).map((l) => {
             const t = tenants.find((x) => x.id === l.tenantId)!
@@ -114,6 +143,7 @@ export function Comptes() {
             </div>
           ))}
       </div>
+      <LotAccountSheet lotId={lotOpen} onClose={() => setLotOpen(undefined)} />
       <Sheet open={!!owner} onClose={() => setOpen(null)} width={620} title={owner?.owner.name} subtitle="Grand livre · compte 467 · octobre 2026">
         {owner && <Ledger ownerId={owner.owner.id} />}
       </Sheet>

@@ -35,7 +35,7 @@ export interface BankStatement {
   duplicates: number
 }
 
-export type MatchKind = 'loyer' | 'facture' | 'reversement' | 'frais_bancaires' | 'honoraires' | 'depot' | 'remboursement' | 'attente'
+export type MatchKind = 'loyer' | 'facture' | 'reversement' | 'frais_bancaires' | 'honoraires' | 'depot' | 'remboursement' | 'appel_fonds' | 'attente'
 export const MATCH_LABEL: Record<MatchKind, string> = {
   loyer: 'Loyer et charges',
   facture: 'Règlement de facture',
@@ -44,6 +44,7 @@ export const MATCH_LABEL: Record<MatchKind, string> = {
   honoraires: 'Honoraires transférés à l’agence',
   depot: 'Dépôt de garantie',
   remboursement: 'Remboursement',
+  appel_fonds: 'Règlement d’un appel de fonds',
   attente: 'En attente d’affectation',
 }
 
@@ -53,6 +54,7 @@ export interface Match {
   tenantId?: string
   invoiceId?: string
   ownerId?: string
+  fundCallId?: string
   note?: string
 }
 
@@ -104,8 +106,8 @@ export interface SupplierInvoice {
   ownerId?: string
   /** Qui supporte la dépense. */
   payer: 'proprietaire' | 'recuperable' | 'agence'
-  /** Avec quels fonds elle est réglée : compte mandant, ou avance de l'agence remboursée ensuite. */
-  funds: 'mandant' | 'agence'
+  /** Qui la règle tout de suite : le compte du lot (fonds mandant), une avance de l'agence, ou le propriétaire lui-même. */
+  funds: 'mandant' | 'agence' | 'proprietaire'
   status: InvoiceStatus
   paid: number
   file?: string
@@ -115,6 +117,37 @@ export interface SupplierInvoice {
   createdAt: string
   history: { date: string; by: string; label: string }[]
 }
+
+export const FUNDS_LABEL: Record<SupplierInvoice['funds'], string> = { mandant: 'Compte du lot (fonds mandant)', agence: 'Avance de l’agence', proprietaire: 'Payée par le propriétaire' }
+export const BEARER_LABEL: Record<SupplierInvoice['payer'], string> = { proprietaire: 'Propriétaire', recuperable: 'Locataire (charges récupérables)', agence: 'Agence' }
+
+/**
+ * Appel de fonds : demande au propriétaire de couvrir une dépense de son lot
+ * (avance de l'agence à rembourser, ou solde du lot insuffisant). Préparé par LocMate, validé par l'agence,
+ * réglé quand le relevé bancaire montre le versement du propriétaire.
+ */
+export interface FundCall {
+  id: string
+  ref: string
+  ownerId: string
+  lotId: string
+  invoiceId?: string
+  amount: number
+  reason: 'avance_agence' | 'fonds_insuffisants' | 'travaux'
+  label: string
+  status: 'a_valider' | 'envoye' | 'regle' | 'annule'
+  createdAt: string
+  sentAt?: string
+  paidAt?: string
+  bankLineId?: string
+}
+export const FUND_CALL_STATUS: Record<FundCall['status'], { label: string; tone: 'ok' | 'warn' | 'brand' | 'neutral' }> = {
+  a_valider: { label: 'À valider', tone: 'warn' },
+  envoye: { label: 'Envoyé · en attente', tone: 'brand' },
+  regle: { label: 'Réglé', tone: 'ok' },
+  annule: { label: 'Annulé', tone: 'neutral' },
+}
+export const FUND_REASON: Record<FundCall['reason'], string> = { avance_agence: 'Remboursement d’une avance de l’agence', fonds_insuffisants: 'Solde du lot insuffisant pour régler la facture', travaux: 'Provision pour travaux' }
 
 /** Règle mémorisée après une correction : appliquée aux imports suivants, toujours modifiable. */
 export interface MatchRule {

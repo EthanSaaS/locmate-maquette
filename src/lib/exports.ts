@@ -74,6 +74,12 @@ export function ledgerFile(entries: Entry[]) {
   return '﻿' + ['Compte;Libellé du compte;Date;Journal;Pièce;Libellé;Débit;Crédit', ...[...entries].sort((a, b) => a.account.localeCompare(b.account) || a.date.localeCompare(b.date)).map((e) => [e.account, clean(e.accountName), dmy(e.date), e.j, clean(e.piece), clean(e.label), n2(e.debit), n2(e.credit)].join(';'))].join('\r\n')
 }
 
+/** Grand livre détaillé par lot : chaque écriture rattachée à son lot et à son bail (lecture des comptables). */
+export function ledgerByLotFile(entries: Entry[], lotLabel: (id?: string) => string, ownerName: (id?: string) => string) {
+  const rows = [...entries].filter((e) => e.lotId).sort((a, b) => lotLabel(a.lotId).localeCompare(lotLabel(b.lotId)) || a.date.localeCompare(b.date) || a.account.localeCompare(b.account))
+  return '﻿' + ['Lot;Bail;Propriétaire;Date;Journal;Pièce;Compte;Libellé du compte;Libellé;Débit;Crédit', ...rows.map((e) => [clean(lotLabel(e.lotId)), e.leaseId ?? '', clean(ownerName(e.ownerId)), dmy(e.date), e.j, clean(e.piece), e.account, clean(e.accountName), clean(e.label), n2(e.debit), n2(e.credit)].join(';'))].join('\r\n')
+}
+
 export function download(name: string, content: string) {
   try {
     const a = document.createElement('a')

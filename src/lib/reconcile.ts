@@ -5,6 +5,7 @@
  *  - À vérifier : une proposition existe mais doit être confirmée.
  *  - Non identifié : aucune correspondance suffisamment fiable.
  */
+import type { FundCall } from '../data/accounting'
 import type { BankLine, FeeTransfer, Match, MatchRule, SupplierInvoice } from '../data/accounting'
 import { fingerprint, norm } from '../data/accounting'
 import type { Echeance, Owner, Reversement, Tenant } from '../data/types'
@@ -18,6 +19,7 @@ export interface ReconcileState {
   reversements: Reversement[]
   rules: MatchRule[]
   feeTransfers?: FeeTransfer[]
+  fundCalls?: FundCall[]
 }
 
 export interface Proposal {
@@ -41,6 +43,16 @@ function proposeRaw(line: Pick<BankLine, 'label' | 'amount' | 'date'>, s: Reconc
   // 1. Règles mémorisées par l'agence
   const rule = s.rules.find((r) => L.includes(norm(r.pattern)))
   if (rule) return { status: 'identifie', match: rule.match, reason: `Règle mémorisée : « ${rule.label} »` }
+
+  // Versement d'un propriétaire en réponse à un appel de fonds (référence ou nom + montant)
+  if (line.amount > 0) {
+    const calls = (s.fundCalls ?? []).filter((c) => c.status === 'envoye' && Math.abs(c.amount - line.amount) < 0.01)
+    const byRef = calls.find((c) => L.includes(norm(c.ref)))
+    if (byRef) return { status: 'identifie', match: { kind: 'appel_fonds', fundCallId: byRef.id, ownerId: byRef.ownerId }, reason: 'Référence et montant de l’appel de fonds' }
+    const byName = calls.filter((c) => has(line.label, s.owners.find((o) => o.id === c.ownerId)?.name.split(' ').pop()))
+    if (byName.length === 1) return { status: 'identifie', match: { kind: 'appel_fonds', fundCallId: byName[0].id, ownerId: byName[0].ownerId }, reason: 'Propriétaire et montant de l’appel de fonds' }
+    if (calls.length === 1) return { status: 'a_verifier', suggestion: { kind: 'appel_fonds', fundCallId: calls[0].id, ownerId: calls[0].ownerId }, reason: 'Montant identique à un appel de fonds envoyé' }
+  }
 
   if (line.amount > 0) {
     const open = s.echeances.filter((e) => dueOf(e) > 0 || e.payments.some((p) => p.confirmed === false))
@@ -118,7 +130,13 @@ export function demoStatement(s: ReconcileState & { lastLines: BankLine[] }) {
   // Mouvement inconnu
   out.push({ date: '2026-10-15', label: 'VIR SEPA MONACO EVENTS SAM REF 2210', amount: 1250 })
   // Règlement d'une facture à payer
-  const inv = s.invoices.find((i) => i.status === 'a_payer' && i.funds === 'mandant')
+  // Règlement d'une facture à payer (jamais celle d'un lot en attente de fonds du propriétaire)
+  const inv = s.invoices.find((i) => i.status === 'a_payer' && i.funds === 'mandant' && !(s.fundCalls ?? []).some((c) => c.invoiceId === i.id && c.status !== 'regle'))
+  // Versements des propriétaires en réponse aux appels de fonds envoyés
+  ;(s.fundCalls ?? []).filter((c) => c.status === 'envoye').forEach((c) => {
+    const o = s.owners.find((x) => x.id === c.ownerId)
+    out.push({ date: '2026-10-15', label: `VIR SEPA ${(o?.name ?? '').toUpperCase()} ${c.ref}`, amount: c.amount })
+  })
   if (inv) out.push({ date: '2026-10-15', label: `VIR SEPA ${inv.supplier.toUpperCase()} ${inv.number}`, amount: -(inv.ttc - inv.paid) })
   // Débit d'un reversement transmis
   s.reversements.filter((r) => r.status === 'en_cours' && r.amountSent).forEach((r) => {

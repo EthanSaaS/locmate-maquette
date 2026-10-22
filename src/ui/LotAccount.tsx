@@ -1,0 +1,284 @@
+import { ArrowRight, BookOpen, FileText, Send } from 'lucide-react'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { BEARER_LABEL, FUNDS_LABEL, FUND_CALL_STATUS, FUND_REASON, INVOICE_STATUS } from '../data/accounting'
+import { PERIOD } from '../data/seed'
+import { eur, fmtDate, fmtDayMonth, monthLabel } from '../lib/format'
+import { grandLivreLotsHtml, lotStatementHtml } from '../lib/financeDocs'
+import { JOURNALS } from '../lib/ledger'
+import { useLotAccounts, type LotAccount } from '../lib/lotAccounts'
+import { useStore } from '../store/store'
+import { HtmlPrintPreview } from './LeasePrint'
+import { Button, Seg, Sheet, Status, cn } from './kit'
+
+type Tab = 'mouvements' | 'bail' | 'factures' | 'appels' | 'ecritures'
+const KIND_DOT: Record<string, string> = { loyer: 'bg-ok', honoraires: 'bg-brand', charge: 'bg-warn', reversement: 'bg-navy', appel: 'bg-[#7c3aed]', depot: 'bg-mist', autre: 'bg-line-strong' }
+
+/**
+ * Compte d'un lot : ce qui est entré, ce qui est sorti, ce qui reste, mois par mois, rattaché au bail.
+ * Même composant dans Finances → Biens (détaillé) et dans la fiche du bien (léger).
+ */
+export function LotAccountView({ lotId, compact }: { lotId: string; compact?: boolean }) {
+  const a = useLotAccounts().byLot(lotId)
+  const agency = useStore((s) => s.agency)
+  const send = useStore((s) => s.sendFundCalls)
+  const toast = useStore((s) => s.toast)
+  const nav = useNavigate()
+  const [tab, setTab] = useState<Tab>('mouvements')
+  const [pdf, setPdf] = useState<null | 'releve' | 'gl'>(null)
+  if (!a) return null
+  const pending = a.calls.filter((c) => c.status === 'a_valider')
+  return (
+    <div className="space-y-5" data-testid="lot-account">
+      <HtmlPrintPreview html={pdf === 'releve' ? lotStatementHtml(a, agency) : pdf === 'gl' ? grandLivreLotsHtml([a], agency) : ''} name={`compte-lot-${a.lot.id}-${PERIOD}.html`} title={pdf === 'gl' ? `Grand livre · ${a.building?.name} ${a.lot.number}` : `Relevé de compte · ${a.building?.name} ${a.lot.number}`} sub={`${monthLabel(PERIOD)} · comptabilité tenue par lot`} open={!!pdf} onClose={() => setPdf(null)} />
+
+      {/* Chiffres du mois */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Kpi label="Encaissé" value={a.collected} sub={a.unpaid ? `reste dû ${eur(a.unpaid)}` : a.called ? 'loyer soldé' : 'pas de loyer appelé'} tone={a.unpaid ? 'warn' : undefined} />
+        <Kpi label="Honoraires et charges" value={-(a.fees + a.charges)} sub={`${eur(a.fees)} + ${eur(a.charges)}`} />
+        <Kpi label="Reversé" value={-a.reversed} sub={a.reversed ? 'au propriétaire' : 'rien ce mois-ci'} />
+        <Kpi label="Disponible" value={a.available} sub={a.toCall ? `${eur(a.toCall)} appelés` : 'solde du lot'} tone={a.available < 0 ? 'crit' : 'strong'} />
+      </div>
+
+      {/* Cascade du mois */}
+      <div className="rounded-[20px] border border-line bg-white p-4">
+        <div className="mb-2 text-[12px] font-semibold tracking-wide text-faint uppercase">{monthLabel(PERIOD)} · de l’encaissé au disponible</div>
+        {[
+          ['Loyers et charges encaissés', a.collected],
+          ['Honoraires de gestion', -a.fees],
+          ['Charges et factures du lot', -a.charges],
+          ['Reversé au propriétaire', -a.reversed],
+          ...(a.callsPaid ? ([['Appels de fonds réglés', a.callsPaid]] as [string, number][]) : []),
+        ].map(([k, v]) => (
+          <div key={k as string} className="flex items-center justify-between py-1 text-[13.5px]">
+            <span className="text-body">{k}</span>
+            <span className={cn('num font-semibold', (v as number) > 0 ? 'text-ok' : 'text-body')}>{(v as number) > 0 ? '+ ' : (v as number) < 0 ? '− ' : ''}{eur(Math.abs(v as number), true)}</span>
+          </div>
+        ))}
+        <div className="mt-1 flex items-center justify-between border-t border-line pt-2 text-[14.5px] font-bold">
+          <span>Disponible pour le lot</span>
+          <span className={cn('num', a.available < 0 && 'text-crit')}>{eur(a.available, true)}</span>
+        </div>
+      </div>
+
+      {/* Appels de fonds à valider : l'action la plus fréquente, au premier plan */}
+      {pending.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-[20px] bg-warn-bg px-4 py-3" data-testid="lot-calls-pending">
+          <Send size={16} className="text-warn" />
+          <span className="min-w-0 flex-1 text-[13.5px]">
+            <b>{pending.length} appel{pending.length > 1 ? 's' : ''} de fonds à valider</b> · {eur(pending.reduce((s, c) => s + c.amount, 0))} à demander à {a.owner?.name}
+          </span>
+          <Button size="sm" variant="brand" onClick={() => (send(pending.map((c) => c.id)), toast({ title: 'Appel de fonds envoyé', description: `${a.owner?.name} · règlement rapproché au prochain relevé` }))}>
+            Valider et envoyer
+          </Button>
+        </div>
+      )}
+
+      {compact ? (
+        <>
+          <Moves a={a} limit={5} />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="brand" iconRight={<ArrowRight size={15} />} onClick={() => nav(`/argent?vue=biens&lot=${a.lot.id}`)}>
+              Compte détaillé du lot
+            </Button>
+            <Button icon={<FileText size={15} />} onClick={() => setPdf('releve')}>
+              Relevé du lot (PDF)
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Seg
+              value={tab}
+              onChange={setTab}
+              items={[
+                { value: 'mouvements' as const, label: 'Mouvements' },
+                { value: 'bail' as const, label: 'Bail' },
+                { value: 'factures' as const, label: 'Factures', count: a.invoices.filter((i) => i.status !== 'payee').length },
+                { value: 'appels' as const, label: 'Appels de fonds', count: pending.length },
+                { value: 'ecritures' as const, label: 'Écritures' },
+              ]}
+            />
+            <div className="flex gap-2">
+              <Button size="sm" icon={<FileText size={14} />} onClick={() => setPdf('releve')}>
+                Relevé
+              </Button>
+              <Button size="sm" icon={<BookOpen size={14} />} onClick={() => setPdf('gl')}>
+                Grand livre
+              </Button>
+            </div>
+          </div>
+          {tab === 'mouvements' && <Moves a={a} />}
+          {tab === 'bail' && <LeaseBlock a={a} />}
+          {tab === 'factures' && <Invoices a={a} />}
+          {tab === 'appels' && <Calls a={a} />}
+          {tab === 'ecritures' && <Entries a={a} />}
+        </>
+      )}
+    </div>
+  )
+}
+
+function Kpi({ label, value, sub, tone }: { label: string; value: number; sub: string; tone?: 'warn' | 'crit' | 'strong' }) {
+  return (
+    <div className={cn('rounded-2xl px-3.5 py-3', tone === 'strong' ? 'bg-navy text-white' : tone === 'crit' ? 'bg-crit-bg' : 'bg-mist')}>
+      <div className={cn('text-[11.5px] font-semibold', tone === 'strong' ? 'text-white/60' : 'text-muted')}>{label}</div>
+      <div className={cn('num mt-0.5 text-[18px] font-bold tracking-[-0.02em]', tone === 'crit' && 'text-crit')}>{eur(Math.abs(value) < 0.005 ? 0 : value)}</div>
+      <div className={cn('truncate text-[11.5px]', tone === 'strong' ? 'text-white/55' : tone === 'warn' ? 'font-semibold text-warn' : 'text-faint')}>{sub}</div>
+    </div>
+  )
+}
+
+function Moves({ a, limit }: { a: LotAccount; limit?: number }) {
+  const list = limit ? a.moves.slice(0, limit) : a.moves
+  return (
+    <div className="divide-y divide-line rounded-[20px] border border-line bg-white" data-testid="lot-moves">
+      {list.length === 0 && <div className="px-4 py-4 text-[13px] text-muted">Aucun mouvement ce mois-ci.</div>}
+      {list.map((m, i) => (
+        <div key={i} className="flex items-center gap-3 px-4 py-2.5">
+          <span className={cn('h-2 w-2 shrink-0 rounded-full', KIND_DOT[m.kind])} />
+          <span className="w-12 shrink-0 text-[12px] text-faint">{fmtDayMonth(m.date)}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13.5px]">{m.label}</span>
+            {m.detail && <span className="block truncate text-[11.5px] text-muted">{m.detail}</span>}
+          </span>
+          <span className={cn('num shrink-0 text-[13.5px] font-semibold', m.amount < 0 ? 'text-body' : 'text-ok')}>{m.amount > 0 ? '+' : '−'} {eur(Math.abs(m.amount), true)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function LeaseBlock({ a }: { a: LotAccount }) {
+  if (!a.lease || !a.tenant) return <div className="rounded-[20px] border border-line bg-white px-4 py-4 text-[13.5px] text-muted">Lot vacant : aucun bail en cours. Les charges du lot restent imputées à son compte.</div>
+  const e = a.echeance
+  return (
+    <div className="rounded-[20px] border border-line bg-white p-4 text-[13.5px]">
+      <div className="text-[15px] font-bold">
+        {a.tenant.firstName} {a.tenant.lastName}
+      </div>
+      <div className="text-[12.5px] text-muted">
+        Bail {a.lease.ref} · du {fmtDate(a.lease.start)} au {fmtDate(a.lease.end)}
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {[
+          ['Loyer', eur(a.lease.rent, true)],
+          ['Provision sur charges', eur(a.lease.charges, true)],
+          ['Appelé en ' + monthLabel(PERIOD).split(' ')[0], e ? eur(a.called, true) : '—'],
+          ['Encaissé', eur(a.collected, true)],
+          ['Reste dû', a.unpaid ? eur(a.unpaid, true) : 'Soldé'],
+          ['Dépôt de garantie détenu', eur(a.deposit, true)],
+        ].map(([k, v]) => (
+          <div key={k} className="flex justify-between rounded-xl bg-mist px-3 py-2">
+            <span className="text-muted">{k}</span>
+            <span className="num font-semibold">{v}</span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 text-[11.5px] text-faint">Chaque bail a son propre sous-compte locataire ; les baux précédents restent consultables dans le grand livre du lot.</div>
+    </div>
+  )
+}
+
+function Invoices({ a }: { a: LotAccount }) {
+  if (!a.invoices.length) return <div className="rounded-[20px] border border-line bg-white px-4 py-4 text-[13px] text-muted">Aucune facture pour ce lot.</div>
+  return (
+    <div className="divide-y divide-line rounded-[20px] border border-line bg-white">
+      {a.invoices.map((i) => {
+        const call = a.calls.find((c) => c.invoiceId === i.id)
+        return (
+          <div key={i.id} className="px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block text-[13.5px] font-semibold">
+                  {i.category} · {i.supplier}
+                </span>
+                <span className="block text-[12px] text-muted">
+                  {i.number} · {fmtDate(i.date)}
+                  {i.file ? '' : ' · pièce manquante'}
+                </span>
+              </span>
+              <span className="num shrink-0 text-[14px] font-bold">{eur(i.ttc, true)}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px] font-semibold">
+              <span className="rounded-full bg-mist px-2 py-0.5 text-body">Réglée par : {FUNDS_LABEL[i.funds]}</span>
+              <span className="rounded-full bg-mist px-2 py-0.5 text-body">Supportée par : {BEARER_LABEL[i.payer]}</span>
+              <Status tone={INVOICE_STATUS[i.status].tone}>{INVOICE_STATUS[i.status].label}</Status>
+              {call && <Status tone={FUND_CALL_STATUS[call.status].tone}>Appel {call.ref} · {FUND_CALL_STATUS[call.status].label.toLowerCase()}</Status>}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function Calls({ a }: { a: LotAccount }) {
+  if (!a.calls.length) return <div className="rounded-[20px] border border-line bg-white px-4 py-4 text-[13px] text-muted">Aucun appel de fonds pour ce lot.</div>
+  return (
+    <div className="divide-y divide-line rounded-[20px] border border-line bg-white">
+      {a.calls.map((c) => (
+        <div key={c.id} className="flex items-center gap-3 px-4 py-3">
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px] font-semibold">
+              {c.ref} · {c.label}
+            </span>
+            <span className="block text-[12px] text-muted">
+              {FUND_REASON[c.reason]}
+              {c.sentAt ? ` · envoyé le ${fmtDayMonth(c.sentAt)}` : ''}
+              {c.paidAt ? ` · réglé le ${fmtDayMonth(c.paidAt)}` : ''}
+            </span>
+          </span>
+          <Status tone={FUND_CALL_STATUS[c.status].tone}>{FUND_CALL_STATUS[c.status].label}</Status>
+          <span className="num w-24 shrink-0 text-right text-[14px] font-bold">{eur(c.amount, true)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Entries({ a }: { a: LotAccount }) {
+  const es = [...a.entries].sort((x, y) => x.date.localeCompare(y.date))
+  return (
+    <div className="overflow-x-auto rounded-[20px] border border-line bg-white">
+      <table className="w-full min-w-[560px] text-[12.5px]">
+        <thead>
+          <tr className="border-b border-line text-left text-[11px] font-semibold tracking-wide text-faint uppercase">
+            <th className="px-3 py-2">Date</th>
+            <th className="px-3 py-2">Journal</th>
+            <th className="px-3 py-2">Compte</th>
+            <th className="px-3 py-2">Libellé</th>
+            <th className="px-3 py-2 text-right">Débit</th>
+            <th className="px-3 py-2 text-right">Crédit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {es.map((e) => (
+            <tr key={e.id} className="border-b border-line last:border-0">
+              <td className="px-3 py-1.5 whitespace-nowrap text-muted">{fmtDayMonth(e.date)}</td>
+              <td className="px-3 py-1.5 whitespace-nowrap" title={JOURNALS[e.j]}>
+                {e.j}
+              </td>
+              <td className="px-3 py-1.5 font-mono text-[11.5px]">{e.account}</td>
+              <td className="px-3 py-1.5">{e.label}</td>
+              <td className="num px-3 py-1.5 text-right">{e.debit ? eur(e.debit, true) : ''}</td>
+              <td className="num px-3 py-1.5 text-right">{e.credit ? eur(e.credit, true) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="border-t border-line px-3 py-2 text-[12px] text-muted">Solde du compte 467 du lot : <b className="num text-ink">{eur(a.ledgerBalance, true)}</b> (créances appelées comprises)</div>
+    </div>
+  )
+}
+
+/** Panneau latéral : le compte du lot depuis Finances, sans quitter la liste. */
+export function LotAccountSheet({ lotId, onClose }: { lotId?: string; onClose: () => void }) {
+  const a = useLotAccounts().byLot(lotId)
+  return (
+    <Sheet open={!!a} onClose={onClose} width={720} title={a ? `${a.building?.name} · ${a.lot.number}` : ''} subtitle={a ? `${a.owner?.name}${a.tenant ? ` · bail ${a.tenant.firstName} ${a.tenant.lastName}` : ' · vacant'} · ${monthLabel(PERIOD)}` : ''}>
+      {a && <LotAccountView lotId={a.lot.id} />}
+    </Sheet>
+  )
+}

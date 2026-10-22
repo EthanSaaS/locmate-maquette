@@ -36,7 +36,7 @@ export function justify(d: JustifyInput) {
   const last = [...d.statements].filter((s) => s.accountId === 'ba-mandant').sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]
   const bank = last?.closing ?? 0
   const lines: { k: string; v: number; sub: string }[] = [
-    { k: 'Comptes propriétaires · à reverser', v: owners, sub: `${sts.length} comptes` },
+    { k: 'Comptes des lots · à reverser aux propriétaires', v: owners, sub: `${d.input.lots.length} lots · ${sts.length} propriétaires` },
     { k: 'Virements transmis, pas encore débités', v: transit, sub: 'En attente du prochain relevé' },
     { k: 'Dépôts de garantie détenus', v: deposits, sub: `${activeLeases.length} dépôts, jamais reversés` },
     { k: 'Honoraires de gestion à prélever', v: fees, sub: 'Facture d’honoraires à émettre' },

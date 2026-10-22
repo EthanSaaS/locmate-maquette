@@ -10,6 +10,9 @@ import { useStatementInput } from '../lib/selectors'
 import { usePlanHas, useStore } from '../store/store'
 import { Avatar, Symbol, Wordmark, cn } from '../ui/kit'
 import { OwnerVatSummary } from '../ui/Vat'
+import { useLotAccounts } from '../lib/lotAccounts'
+import { lotStatementHtml, ownerMultiHtml } from '../lib/financeDocs'
+import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { TICKET_STAGE } from '../data/extra'
 
 type Tab = 'accueil' | 'finances' | 'documents'
@@ -272,9 +275,11 @@ function FinTab({ ownerId }: { ownerId: string }) {
     <div className="pt-4">
       <div className="text-[24px] font-bold tracking-[-0.025em]">Vos finances</div>
       <div className="mt-1 mb-6 text-[14px] text-muted">Chaque montant, expliqué sans jargon.</div>
+      <ByProperty ownerId={ownerId} />
       <div className="mb-4 rounded-[20px] bg-white p-5 shadow-[var(--shadow-card)]">
         <OwnerVatSummary ownerId={ownerId} compact />
       </div>
+      <div className="mb-2 text-[15px] font-bold">Historique mensuel · tous vos biens</div>
       <div className="space-y-2.5">
         {[...history].reverse().map((h) => {
           const on = open === h.p
@@ -318,6 +323,97 @@ function FinTab({ ownerId }: { ownerId: string }) {
     </div>
   )
 }
+/** Ce mois-ci : le total de tous vos biens, puis chaque bien et ses opérations (filtre par bien). */
+function ByProperty({ ownerId }: { ownerId: string }) {
+  const accts = useLotAccounts().byOwner(ownerId)
+  const owner = useStore((s) => s.owners.find((o) => o.id === ownerId))
+  const agency = useStore((s) => s.agency)
+  const [lot, setLot] = useState<string>('tous')
+  const [pdf, setPdf] = useState(false)
+  if (!accts.length || !owner) return null
+  const one = accts.find((a) => a.lot.id === lot)
+  const list = one ? [one] : accts
+  const sum = (k: 'collected' | 'fees' | 'charges' | 'available') => list.reduce((x, a) => x + a[k], 0)
+  const moves = list.flatMap((a) => a.moves.map((m) => ({ ...m, where: `${a.building?.name} ${a.lot.number}` }))).sort((x, y) => y.date.localeCompare(x.date))
+  const calls = list.flatMap((a) => a.calls.filter((c) => c.status === 'envoye').map((c) => ({ c, where: `${a.building?.name} ${a.lot.number}` })))
+  return (
+    <div className="mb-6" data-testid="owner-by-property">
+      <HtmlPrintPreview html={pdf ? (one ? lotStatementHtml(one, agency) : ownerMultiHtml(owner, accts, agency)) : ''} name={`releve-${one ? one.lot.id : ownerId}-${PERIOD}.html`} title={one ? `Relevé · ${one.building?.name} ${one.lot.number}` : `Relevé de gestion · ${owner.name}`} sub={`${monthLabel(PERIOD)} · ${one ? 'un bien' : `${accts.length} biens`}`} open={pdf} onClose={() => setPdf(false)} />
+      <div className="mb-2 text-[15px] font-bold">{capitalize(monthLabel(PERIOD))} · bien par bien</div>
+      {accts.length > 1 && (
+        <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1" data-testid="owner-lot-filter">
+          {[{ id: 'tous', l: 'Tous mes biens' }, ...accts.map((a) => ({ id: a.lot.id, l: `${a.building?.name} ${a.lot.number}` }))].map((x) => (
+            <button key={x.id} onClick={() => setLot(x.id)} className={cn('h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold', lot === x.id ? 'bg-navy text-white' : 'bg-white text-body shadow-[var(--shadow-card)]')}>
+              {x.l}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="rounded-[20px] bg-navy p-5 text-white">
+        <div className="text-[12.5px] text-white/60">{one ? `${one.building?.name} · ${one.lot.number}` : `${accts.length} bien${accts.length > 1 ? 's' : ''} · total du mois`}</div>
+        <div className="num mt-1 text-[28px] font-bold tracking-[-0.03em]">{eur(sum('available'), true)}</div>
+        <div className="text-[12px] text-white/60">disponible après honoraires et charges</div>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
+          {[
+            ['Encaissé', sum('collected')],
+            ['Honoraires', -sum('fees')],
+            ['Charges', -sum('charges')],
+          ].map(([k, v]) => (
+            <div key={k as string} className="rounded-xl bg-white/10 px-2.5 py-2">
+              <div className="text-white/60">{k}</div>
+              <div className="num font-semibold">{eur(v as number)}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      {!one && accts.length > 1 && (
+        <div className="mt-2 space-y-2">
+          {accts.map((a) => (
+            <button key={a.lot.id} onClick={() => setLot(a.lot.id)} className="flex w-full items-center gap-3 rounded-[18px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-semibold">
+                  {a.building?.name} · {a.lot.number}
+                </span>
+                <span className="block truncate text-[12px] text-muted">{a.tenant ? `Loué · ${eur(a.collected)} encaissés` : 'Vacant'}</span>
+              </span>
+              <span className={cn('num text-[14.5px] font-bold', a.available < 0 && 'text-crit')}>{eur(a.available)}</span>
+              <ChevronDown size={15} className="-rotate-90 text-faint" />
+            </button>
+          ))}
+        </div>
+      )}
+      {calls.length > 0 && (
+        <div className="mt-2 rounded-[18px] bg-warn-bg px-4 py-3 text-[13px]">
+          {calls.map(({ c, where }) => (
+            <div key={c.id}>
+              <b>Appel de fonds {c.ref}</b> · {eur(c.amount, true)} · {where} — {c.label}. Merci d’indiquer la référence sur votre virement.
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="mt-3 overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
+        <div className="flex items-center justify-between px-5 pt-4 pb-2">
+          <span className="text-[14px] font-bold">Opérations{one ? '' : ' de tous vos biens'}</span>
+          <button onClick={() => setPdf(true)} className="flex items-center gap-1 text-[12.5px] font-semibold text-brand">
+            <FileText size={13} /> Relevé PDF
+          </button>
+        </div>
+        {moves.length === 0 && <div className="px-5 pb-4 text-[13px] text-muted">Aucune opération ce mois-ci.</div>}
+        {moves.map((m, i) => (
+          <div key={i} className="flex items-center gap-3 border-t border-line px-5 py-2.5" data-testid="owner-move">
+            <span className="w-11 shrink-0 text-[11.5px] text-faint">{m.date.slice(8)}/{m.date.slice(5, 7)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13.5px]">{m.label}</span>
+              {!one && <span className="block truncate text-[11.5px] text-muted">{m.where}</span>}
+            </span>
+            <span className={cn('num shrink-0 text-[13.5px] font-semibold', m.amount < 0 ? 'text-body' : 'text-ok')}>{m.amount > 0 ? '+' : '−'} {eur(Math.abs(m.amount), true)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Ln({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex justify-between gap-3">

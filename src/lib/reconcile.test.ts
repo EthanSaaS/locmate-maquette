@@ -88,4 +88,18 @@ test('Doublons : même date, montant et libellé → même empreinte', () => {
   assert.equal(fingerprint('2026-10-13', -24.6, 'FRAIS TENUE DE COMPTE OCT'), fingerprint('2026-10-13', -24.6, 'Frais tenue de compte oct.'))
 })
 
+const call = (status: 'envoye' | 'a_valider') => ({ id: 'af1', ref: 'AF-2026-10-001', ownerId: 'o1', lotId: 'lot-x', amount: 512, reason: 'avance_agence' as const, label: 'Plomberie', status, createdAt: '2026-10-01' })
+test('Appel de fonds : versement du propriétaire avec la référence → réglé automatiquement', () => {
+  const p = propose(line('VIR SEPA SCI LES OLIVIERS AF-2026-10-001', 512), base({ fundCalls: [call('envoye')] }))
+  assert.equal(p.status, 'identifie')
+  assert.equal(p.match?.kind, 'appel_fonds')
+  assert.equal(p.match?.fundCallId, 'af1')
+})
+test('Appel de fonds : nom du propriétaire et montant, sans référence → réglé', () => {
+  assert.equal(propose(line('VIR SEPA OLIVIERS', 512), base({ fundCalls: [call('envoye')] })).match?.kind, 'appel_fonds')
+})
+test('Appel de fonds pas encore envoyé : jamais rapproché', () => {
+  assert.notEqual(propose(line('VIR SEPA SCI LES OLIVIERS AF-2026-10-001', 512), base({ fundCalls: [call('a_valider')] })).match?.kind, 'appel_fonds')
+})
+
 console.log(`\n${passed} tests réussis`)

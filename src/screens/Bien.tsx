@@ -7,7 +7,7 @@ import { lotStatement } from '../lib/finance'
 import { eur, fmtDate, monthLabel, pct, relDays } from '../lib/format'
 import { useStatementInput } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
-import { useStore, useCan } from '../store/store'
+import { useStore, useCan, usePerm } from '../store/store'
 import { Avatar, Bar, Button, Pills, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
 import { LeaseReviewSheet } from './sheets'
@@ -16,6 +16,7 @@ import { TaskDialog } from './Pilotage'
 import { AddDocumentDialog, DocumentsTab, ExchangesTab, HistoryTab, IncidentsTab, NewIncidentDialog, PaymentsTab } from '../ui/LotTabs'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { DepartureDialog, ObligationsPanel } from '../ui/Departure'
+import { LotAccountView } from '../ui/LotAccount'
 import { rentalProposalHtml } from '../lib/growthDocs'
 
 export default function Bien() {
@@ -41,6 +42,7 @@ export default function Bien() {
   const canIncidents = useCan('incident_management')
   const canMessages = useCan('messaging')
   const canTeam = useCan('team_management')
+  const canMoney = usePerm('argent')
   // Centraliser : pas de génération de bail, on enregistre le bail existant (import)
   const canLease = useCan('lease_generation')
   const canVisit = useCan('visit')
@@ -119,7 +121,7 @@ export default function Bien() {
             { value: 'apercu', label: 'Vue d’ensemble' },
             { value: 'documents', label: 'Documents', count: counts.docs },
             ...(canIncidents ? [{ value: 'incidents' as const, label: 'Incidents', count: counts.tickets }] : []),
-            { value: 'paiements', label: 'Paiements' },
+            { value: 'paiements', label: canMoney ? 'Comptabilité' : 'Paiements' },
             ...(canMessages ? [{ value: 'echanges' as const, label: 'Échanges' }] : []),
             { value: 'historique', label: 'Historique' },
           ]}
@@ -142,7 +144,22 @@ export default function Bien() {
       </div>
       {tab === 'documents' && <DocumentsTab lot={lot} onAdd={() => setAddDoc(true)} />}
       {tab === 'incidents' && <IncidentsTab lot={lot} onNew={() => setNewIncident(true)} />}
-      {tab === 'paiements' && <PaymentsTab lot={lot} />}
+      {tab === 'paiements' && (
+        <div className="space-y-5">
+          {canMoney && (
+            <section className="card p-6">
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="text-[17px] font-bold">Compte du lot</h2>
+                  <p className="text-[13px] text-muted">La comptabilité est tenue par bien : ce que le lot a encaissé, ce qu’il a payé, ce qui reste.</p>
+                </div>
+              </div>
+              <LotAccountView lotId={lot.id} compact />
+            </section>
+          )}
+          <PaymentsTab lot={lot} />
+        </div>
+      )}
       {tab === 'echanges' && <ExchangesTab lot={lot} />}
       {tab === 'historique' && <HistoryTab lot={lot} />}
       <AddDocumentDialog lot={lot} open={addDoc} onClose={() => setAddDoc(false)} />

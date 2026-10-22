@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowDownLeft, ArrowUpRight, BellRing, BookOpen, Check, ChevronDown, Download, Receipt, RefreshCw, Upload, Search, ChevronRight } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, BellRing, BookOpen, Check, ChevronDown, Download, Receipt, RefreshCw, Upload, Search, ChevronRight, Send } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
@@ -12,18 +12,17 @@ import { Avatar, Count, Pills, Seg, Status, cn } from '../ui/kit'
 import { useBalances } from './Compta'
 import { ComptaHub, type ComptaTab } from './ComptaHub'
 import { ObligationsPanel } from '../ui/Departure'
+import { BiensAccounts, FundCallsView } from './FinanceLots'
 import { BankConnection, Echeances, Impayes } from './Encaissements'
 import { Reversements } from './Finances'
 import { Essentiel } from './Essentiel'
 import { Moteur } from './Moteur'
-import { useAgencyRevenue } from './Agence'
-import { AgencyIncome } from './AgencyIncome'
 
-type Vue = 'essentiel' | 'loyers' | 'proprietaires' | 'agence' | 'compta'
+type Vue = 'essentiel' | 'biens' | 'encaissements' | 'proprietaires' | 'compta'
 type Nav = { vue: Vue; sous?: string; voir?: string }
 
 /** Anciennes adresses (notifications, liens, portail comptable) → nouvelle organisation de Finances. */
-const OLD_SUB: Record<string, [ComptaTab, string?]> = { comptes: ['comptes', 'comptes'], journal: ['comptes', 'journal'], charges: ['comptes', 'charges'], loyers: ['comptes', 'loyers'], releves: ['operations', 'releves'], tva: ['tva'], cloture: ['cloture', 'cloture'], exports: ['cloture', 'exports'] }
+const OLD_SUB: Record<string, [ComptaTab, string?]> = { comptes: ['comptes', 'comptes'], journal: ['comptes', 'journal'], charges: ['comptes', 'charges'], loyers: ['comptes', 'loyers'], releves: ['operations', 'releves'], tva: ['tva'], cloture: ['cloture', 'cloture'], exports: ['cloture', 'exports'], documents: ['cloture', 'documents'], honoraires: ['honoraires'] }
 export function financeNav(p: URLSearchParams): Nav {
   const v = p.get('vue') ?? 'essentiel'
   const sous = p.get('sous') ?? undefined
@@ -31,9 +30,15 @@ export function financeNav(p: URLSearchParams): Nav {
   const espace = p.get('espace')
   switch (v) {
     case 'impayes':
-      return { vue: 'loyers', sous: 'impayes' }
+      return { vue: 'encaissements', sous: 'impayes' }
     case 'echeances':
-      return { vue: 'loyers', sous: 'echeances' }
+      return { vue: 'encaissements', sous: 'echeances' }
+    case 'loyers':
+      return { vue: 'encaissements', sous: sous ?? 'echeances' }
+    case 'appels':
+      return { vue: 'encaissements', sous: 'appels' }
+    case 'agence':
+      return { vue: 'compta', sous: 'honoraires' }
     case 'reversements':
       return { vue: 'proprietaires', sous: 'reversements' }
     case 'calculs':
@@ -48,10 +53,10 @@ export function financeNav(p: URLSearchParams): Nav {
       return { vue: 'compta', sous: sous ?? 'controles', voir }
     }
     default:
-      return { vue: (['essentiel', 'loyers', 'proprietaires', 'agence', 'compta'].includes(v) ? v : 'essentiel') as Vue, sous, voir }
+      return { vue: (['essentiel', 'biens', 'encaissements', 'proprietaires', 'compta'].includes(v) ? v : 'essentiel') as Vue, sous, voir }
   }
 }
-const navParams = (n: Nav) => (n.vue === 'essentiel' ? {} : Object.fromEntries(Object.entries({ vue: n.vue, sous: n.sous, voir: n.voir }).filter(([, x]) => x)) as Record<string, string>)
+const navParams = (n: Nav & { lot?: string }) => (n.vue === 'essentiel' ? {} : Object.fromEntries(Object.entries({ vue: n.vue, sous: n.sous, voir: n.voir, lot: n.lot }).filter(([, x]) => x)) as Record<string, string>)
 
 export default function Argent() {
   const [params, setParams] = useSearchParams()
@@ -65,7 +70,9 @@ export default function Argent() {
   const vatOn = useStore((s) => s.features.tva)
   const [importing, setImporting] = useState(false)
   const today = feed.reduce((a, t) => a + t.amount, 0) + 9120
-  const agency = useAgencyRevenue()
+  const fundCalls = useStore((s) => s.fundCalls)
+  const callsToValidate = fundCalls.filter((c) => c.status === 'a_valider').length
+  const callsOpen = fundCalls.filter((c) => c.status === 'a_valider' || c.status === 'envoye').reduce((a, c) => a + c.amount, 0)
   const go = (n: Nav) => setParams(navParams(n), { replace: true })
   // Accepte les anciens noms de vue (raccourcis du solde, liens internes)
   const set = (v: string) => go(financeNav(new URLSearchParams({ vue: v })))
@@ -97,9 +104,9 @@ export default function Argent() {
             <div className="mt-8 flex flex-wrap gap-5">
               <Quick icon={<BellRing size={19} />} label="Relancer" onClick={() => set('impayes')} badge={m.lateTenants.length} />
               <Quick icon={<RefreshCw size={19} />} label="Reverser" onClick={() => set('reversements')} badge={m.readyVirements} />
-              <Quick icon={<Receipt size={19} />} label="Revenus agence" onClick={() => set('agence')} />
+              <Quick icon={<Send size={19} />} label="Appels de fonds" onClick={() => go({ vue: 'encaissements', sous: 'appels' })} badge={callsToValidate} />
               <Quick icon={<BookOpen size={19} />} label="Comptabilité" onClick={() => set('compta')} />
-              <Quick icon={<Download size={19} />} label="Exporter" onClick={() => go({ vue: 'compta', sous: 'cloture', voir: 'exports' })} />
+              <Quick icon={<Download size={19} />} label="Documents" onClick={() => go({ vue: 'compta', sous: 'cloture', voir: 'documents' })} />
             </div>
           </div>
           <div>
@@ -115,7 +122,7 @@ export default function Argent() {
         <Mini label={`Encaissé en ${monthLabel(PERIOD).split(' ')[0]}`} value={<Count value={m.collected} format={(n) => eur(n)} />} sub={`${pct(m.collectionRate * 100, 0)} des loyers`} onClick={() => set('echeances')} />
         <Mini label="Impayés" value={<Count value={m.unpaid} format={(n) => eur(n)} />} sub={`${m.lateTenants.length} locataires`} alert onClick={() => set('impayes')} />
         <Mini label="À reverser" value={<Count value={m.toReverse} format={(n) => eur(n)} />} sub={`${m.readyVirements} virements prêts`} onClick={() => set('reversements')} />
-        <Mini label="Revenus de l’agence" value={eur(agency.totalHT)} sub="HT · gestion, location, travaux" onClick={() => set('agence')} />
+        <Mini label="Appels de fonds en cours" value={<Count value={callsOpen} format={(n) => eur(n)} />} sub={callsToValidate ? `${callsToValidate} à valider` : 'aucun à valider'} onClick={() => go({ vue: 'encaissements', sous: 'appels' })} />
       </section>
 
       <div className="mt-10 mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -123,11 +130,11 @@ export default function Argent() {
           value={vue}
           onChange={(v) => go({ vue: v })}
           items={[
-            { value: 'essentiel', label: 'L’essentiel' },
-            { value: 'loyers', label: 'Loyers', count: m.lateTenants.length },
+            { value: 'essentiel', label: 'Aujourd’hui' },
+            { value: 'biens', label: 'Biens' },
+            { value: 'encaissements', label: 'Encaissements et appels', count: m.lateTenants.length + callsToValidate },
             { value: 'proprietaires', label: 'Propriétaires', count: m.readyVirements },
-            { value: 'agence', label: 'Agence' },
-            { value: 'compta', label: 'Comptabilité' },
+            { value: 'compta', label: 'Comptabilité et documents' },
           ]}
         />
         <FinanceSearch go={go} />
@@ -135,20 +142,22 @@ export default function Argent() {
 
       <motion.div key={vue} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
         {vue === 'essentiel' && <Essentiel />}
-        {vue === 'loyers' && (
+        {vue === 'biens' && <BiensAccounts />}
+        {vue === 'encaissements' && (
           <>
-            <ObligationsPanel />
+            {cur.sous !== 'appels' && <ObligationsPanel />}
             <div className="mb-5">
               <Seg
-                value={cur.sous === 'impayes' ? 'impayes' : 'echeances'}
-                onChange={(x) => go({ vue: 'loyers', sous: x })}
+                value={cur.sous === 'impayes' || cur.sous === 'appels' ? cur.sous : 'echeances'}
+                onChange={(x) => go({ vue: 'encaissements', sous: x })}
                 items={[
                   { value: 'echeances', label: 'Échéances du mois' },
                   { value: 'impayes', label: 'Impayés', count: m.lateTenants.length },
+                  { value: 'appels', label: 'Appels de fonds', count: callsToValidate },
                 ]}
               />
             </div>
-            {cur.sous === 'impayes' ? <Impayes /> : <Echeances />}
+            {cur.sous === 'impayes' ? <Impayes /> : cur.sous === 'appels' ? <FundCallsView /> : <Echeances />}
           </>
         )}
         {vue === 'proprietaires' && (
@@ -166,7 +175,7 @@ export default function Argent() {
             {cur.sous === 'releves' ? <Moteur /> : <Reversements />}
           </>
         )}
-        {vue === 'agence' && <AgencyIncome />}
+
         {vue === 'compta' && (
           <ComptaHub
             tab={(cur.sous as ComptaTab) ?? 'controles'}
@@ -189,12 +198,15 @@ export default function Argent() {
 
 /** Recherche dans Finances : mène directement au bon écran, sans connaître l'organisation. */
 const DESTS: { label: string; keys: string; to: Nav }[] = [
-  { label: 'Échéances du mois', keys: 'loyers appels quittances echeances', to: { vue: 'loyers', sous: 'echeances' } },
-  { label: 'Impayés et relances', keys: 'retard relance impayes locataires', to: { vue: 'loyers', sous: 'impayes' } },
-  { label: 'Obligations légales (vacance, Journal de Monaco)', keys: 'obligations habitat vacance journal monaco declaration', to: { vue: 'loyers', sous: 'echeances' } },
+  { label: 'Comptes des biens (par lot)', keys: 'biens lots compte lot comptabilite par bien solde disponible', to: { vue: 'biens' } },
+  { label: 'Échéances du mois', keys: 'loyers appels quittances echeances', to: { vue: 'encaissements', sous: 'echeances' } },
+  { label: 'Impayés et relances', keys: 'retard relance impayes locataires', to: { vue: 'encaissements', sous: 'impayes' } },
+  { label: 'Appels de fonds aux propriétaires', keys: 'appels de fonds avance remboursement proprietaires', to: { vue: 'encaissements', sous: 'appels' } },
+  { label: 'Obligations légales (vacance, Journal de Monaco)', keys: 'obligations habitat vacance journal monaco declaration', to: { vue: 'encaissements', sous: 'echeances' } },
+  { label: 'Documents comptables (grand livre par lot, CAC…)', keys: 'documents grand livre balance cac commissaire pdf', to: { vue: 'compta', sous: 'cloture', voir: 'documents' } },
   { label: 'Reversements aux propriétaires', keys: 'reversements virements proprietaires', to: { vue: 'proprietaires', sous: 'reversements' } },
   { label: 'Relevés propriétaires', keys: 'releves comptes rendus gestion proprietaires', to: { vue: 'proprietaires', sous: 'releves' } },
-  { label: 'Revenus de l’agence et honoraires', keys: 'honoraires revenus agence commissions', to: { vue: 'agence' } },
+  { label: 'Revenus de l’agence et honoraires', keys: 'honoraires revenus agence commissions', to: { vue: 'compta', sous: 'honoraires' } },
   { label: 'À contrôler', keys: 'controles revision anomalies a verifier', to: { vue: 'compta', sous: 'controles' } },
   { label: 'Opérations et factures', keys: 'operations factures fournisseurs flux', to: { vue: 'compta', sous: 'operations', voir: 'ops' } },
   { label: 'Fil du compte bancaire', keys: 'banque compte mandant mouvements fil', to: { vue: 'compta', sous: 'operations', voir: 'fil' } },

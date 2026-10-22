@@ -2,7 +2,7 @@ import { motion } from 'motion/react'
 import { AlertTriangle, ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, Clock, FileText, Landmark, Lock, Paperclip, Receipt, Scale, Search, ShieldCheck, Upload, UploadCloud } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CATEGORIES, CATEGORY_DEFAULT_PAYER, INVOICE_STATUS, LINE_STATUS, MATCH_LABEL, FORMAT_LABEL, norm, type BankLine, type Match, type MatchKind, type SupplierInvoice } from '../data/accounting'
+import { CATEGORIES, CATEGORY_DEFAULT_PAYER, INVOICE_STATUS, LINE_STATUS, MATCH_LABEL, FORMAT_LABEL, norm, type BankLine, type Match, type MatchKind, type SupplierInvoice, FUNDS_LABEL, BEARER_LABEL } from '../data/accounting'
 import { PERIOD, TODAY, addDays } from '../data/seed'
 import { dueOf, r2 } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth, monthLabel } from '../lib/format'
@@ -11,6 +11,9 @@ import { useMetrics } from '../lib/selectors'
 import { revStatusMeta } from '../lib/status'
 import { useStore, usePlanHas } from '../store/store'
 import { planHas } from '../lib/access'
+import { useLotAccounts } from '../lib/lotAccounts'
+import { DocumentsCenter } from './FinanceLots'
+import { AgencyIncome } from './AgencyIncome'
 import { BankImportDialog } from '../ui/BankImport'
 import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn, Seg } from '../ui/kit'
 import { VatCenter } from './VatCenter'
@@ -38,9 +41,9 @@ interface Op {
   group: 'encaissement' | 'decaissement' | 'facture'
 }
 
-export type ComptaTab = 'controles' | 'operations' | 'comptes' | 'tva' | 'cloture'
+export type ComptaTab = 'controles' | 'operations' | 'comptes' | 'tva' | 'honoraires' | 'cloture'
 /** Anciennes sous-vues → onglet et vue (liens des contrôles) */
-const SUB_TO: Record<string, [ComptaTab, string?]> = { comptes: ['comptes', 'comptes'], journal: ['comptes', 'journal'], charges: ['comptes', 'charges'], loyers: ['comptes', 'loyers'], releves: ['operations', 'releves'], tva: ['tva'], cloture: ['cloture', 'cloture'], exports: ['cloture', 'exports'] }
+const SUB_TO: Record<string, [ComptaTab, string?]> = { comptes: ['comptes', 'comptes'], journal: ['comptes', 'journal'], charges: ['comptes', 'charges'], loyers: ['comptes', 'loyers'], releves: ['operations', 'releves'], tva: ['tva'], cloture: ['cloture', 'cloture'], exports: ['cloture', 'exports'], documents: ['cloture', 'documents'] }
 
 /**
  * Comptabilité : un seul niveau d'onglets, chacun répond à une question.
@@ -70,7 +73,7 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
   }
   const ops = view([['ops', 'Opérations et factures'], ['fil', 'Fil du compte'], ['releves', 'Relevés importés']], 'ops')
   const cpt = view([['comptes', 'Comptes'], ['journal', 'Journal'], ['charges', 'Régularisation des charges'], ['loyers', 'Indexation des loyers']], 'comptes')
-  const clo = view([['cloture', 'Clôture du mois'], ['exports', 'Exports et cabinet']], 'cloture')
+  const clo = view([['documents', 'Documents (PDF)'], ['cloture', 'Clôture du mois'], ['exports', 'Exports et cabinet']], 'documents')
   return (
     <div>
       <div className="mb-5">
@@ -82,7 +85,8 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
             { value: 'operations' as const, label: 'Opérations et banque' },
             { value: 'comptes' as const, label: 'Journal et comptes' },
             ...(vatOn ? [{ value: 'tva' as const, label: 'TVA' }] : []),
-            { value: 'cloture' as const, label: 'Clôture et exports' },
+            { value: 'honoraires' as const, label: 'Honoraires' },
+            { value: 'cloture' as const, label: 'Clôture et documents' },
           ]}
         />
       </div>
@@ -106,9 +110,11 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
           </>
         )}
         {t === 'tva' && <VatCenter />}
+        {t === 'honoraires' && <AgencyIncome />}
         {t === 'cloture' && (
           <>
             {clo.bar}
+            {clo.cur === 'documents' && <DocumentsCenter />}
             {clo.cur === 'cloture' && <Cloture />}
             {clo.cur === 'exports' && !exportsOn && <PlanNote plan="Connecter" text="Exports FEC, ACD, Quadra, Sage, Pennylane et Dext, et espace sécurisé où votre cabinet comptable récupère écritures, relevés et pièces sans vous les demander." />}
             {clo.cur === 'exports' && exportsOn && (
@@ -368,7 +374,7 @@ function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) {
             { label: 'Appel de loyer', state: 'done' as const, sub: e ? fmtDayMonth(e.due) : '' },
             { label: 'Créance locataire', state: 'done' as const, sub: e ? (dueOf(e) > 0 ? `reste ${eur(dueOf(e))}` : 'soldée') : '' },
             { label: 'Encaissement bancaire', state: 'done' as const, sub: `relevé du ${fmtDayMonth(l.date)}` },
-            { label: 'Compte propriétaire', state: 'done' as const, sub: owner?.name },
+            { label: 'Compte du lot', state: 'done' as const, sub: owner?.name },
             { label: 'Reversement', state: rev?.status === 'vire' ? ('done' as const) : rev?.status === 'en_cours' ? ('wait' as const) : ('todo' as const), sub: rev ? revStatusMeta[rev.status].label : '' },
           ]
         : l.status === 'identifie' && m?.kind === 'facture'
@@ -380,7 +386,7 @@ function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) {
             ]
           : l.status === 'identifie' && m?.kind === 'reversement'
             ? [
-                { label: 'Compte propriétaire', state: 'done' as const, sub: owner?.name },
+                { label: 'Compte du lot', state: 'done' as const, sub: owner?.name },
                 { label: 'Approuvé', state: 'done' as const },
                 { label: 'Transmis à la banque', state: 'done' as const },
                 { label: 'Débit confirmé', state: 'done' as const, sub: `relevé du ${fmtDayMonth(l.date)}` },
@@ -427,7 +433,7 @@ function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) {
   return (
     <Sheet open onClose={onClose} width={560} title={`−${eur(rev.amountSent ?? 0, true)}`} subtitle={`Reversement · ${o?.name}`}>
       <div className="space-y-5">
-        <FlowPath steps={[{ label: 'Compte propriétaire', state: 'done' }, { label: 'Approuvé', state: 'done', sub: rev.approvedAt ? fmtDayMonth(rev.approvedAt) : '' }, { label: 'Transmis à la banque', state: 'done', sub: rev.transmittedAt ? fmtDayMonth(rev.transmittedAt) : '' }, { label: 'Débit confirmé', state: 'wait', sub: 'au prochain relevé' }]} />
+        <FlowPath steps={[{ label: 'Comptes des lots', state: 'done' }, { label: 'Approuvé', state: 'done', sub: rev.approvedAt ? fmtDayMonth(rev.approvedAt) : '' }, { label: 'Transmis à la banque', state: 'done', sub: rev.transmittedAt ? fmtDayMonth(rev.transmittedAt) : '' }, { label: 'Débit confirmé', state: 'wait', sub: 'au prochain relevé' }]} />
         <div className="rounded-2xl bg-frost/60 px-4 py-3 text-[13.5px] text-body">Le virement a été saisi par l’agence dans sa banque. LocMate ne l’exécute pas : il le considérera comme réalisé lorsqu’il apparaîtra au débit d’un relevé importé.</div>
         <Button variant="ghost" onClick={() => (s.setReversementStatus([rev.ownerId], 'annule'), s.toast({ title: 'Virement annulé', description: 'Le montant redevient à reverser' }), onClose())}>
           Annuler ce virement (rejeté ou non exécuté)
@@ -602,7 +608,8 @@ function InvoiceSheet({ id, onClose, place }: { id: string; onClose: () => void;
           <Row k="Nature" v={i.category} />
           <Row k="Bien" v={place(i.lotId)} />
           <Row k="Supportée par" v={payerLabel} />
-          <Row k="Réglée avec" v={i.funds === 'agence' ? 'fonds propres de l’agence' : 'le compte mandant'} />
+          <Row k="Réglée par" v={FUNDS_LABEL[i.funds]} />
+          <Row k="Supportée par" v={BEARER_LABEL[i.payer]} />
         </div>
         <div className="flex flex-wrap gap-2">
           {i.status === 'a_verifier' && (
@@ -677,9 +684,13 @@ function InvoiceImport({ open, onClose }: { open: boolean; onClose: () => void }
   const tenant = s.tenants.find((t) => t.id === lot?.tenantId)
   const dup = s.invoices.find((i) => norm(i.supplier) === norm(f.supplier) && i.number === f.number)
   const vatOk = Math.abs(f.ht + f.vat - f.ttc) < 0.02
+  // Ce que le compte du lot peut couvrir : sinon un appel de fonds sera préparé (à valider)
+  const acct = useLotAccounts().byLot(f.lotId || undefined)
+  const avail = Math.max(0, acct?.available ?? 0)
+  const callAmount = f.payer === 'agence' || f.funds === 'proprietaire' || !lot ? 0 : f.funds === 'agence' ? f.ttc : Math.max(0, Math.round((f.ttc - avail) * 100) / 100)
   const save = () => {
-    s.addInvoice({ supplier: f.supplier, providerId: s.providers.find((p) => norm(p.company) === norm(f.supplier))?.id, number: f.number, date: f.date, due: f.due, ht: f.ht, vat: f.vat, ttc: f.ttc, category: f.category, lotId: f.lotId || undefined, ownerId: owner?.id, payer: f.payer, funds: f.funds, file: f.file, source: 'import', status: vatOk ? 'a_payer' : 'a_verifier' })
-    s.toast({ title: 'Facture comptabilisée', description: `${f.supplier} · ${eur(f.ttc)} · dépense du bien, dette fournisseur et compte propriétaire à jour` })
+    s.addInvoice({ supplier: f.supplier, providerId: s.providers.find((p) => norm(p.company) === norm(f.supplier))?.id, number: f.number, date: f.date, due: f.due, ht: f.ht, vat: f.vat, ttc: f.ttc, category: f.category, lotId: f.lotId || undefined, ownerId: owner?.id, payer: f.payer, funds: f.funds, file: f.file, source: 'import', status: !vatOk ? 'a_verifier' : f.funds === 'mandant' ? 'a_payer' : 'payee', callAmount })
+    s.toast({ title: 'Facture comptabilisée', description: `${f.supplier} · ${eur(f.ttc)} · compte du lot à jour${callAmount ? ` · appel de fonds de ${eur(callAmount)} préparé` : ''}`, action: callAmount ? { label: 'Voir', to: '/argent?vue=encaissements&sous=appels' } : undefined })
     close()
   }
   return (
@@ -782,12 +793,13 @@ function InvoiceImport({ open, onClose }: { open: boolean; onClose: () => void }
               ))}
             </div>
             {CATEGORY_DEFAULT_PAYER[f.category] && <div className="mt-1 text-[11.5px] text-faint">Proposé d’après votre paramétrage « {f.category} → récupérable » (paramètre de l’agence, à valider).</div>}
-            <div className="mt-3 text-[12.5px] font-semibold">Réglée avec</div>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
+            <div className="mt-3 text-[12.5px] font-semibold">Qui la paie tout de suite ?</div>
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
               {(
                 [
-                  ['mandant', 'Le compte mandant'],
-                  ['agence', 'Les fonds de l’agence (avance)'],
+                  ['mandant', 'Le compte du lot'],
+                  ['agence', 'Avance de l’agence'],
+                  ['proprietaire', 'Le propriétaire directement'],
                 ] as const
               ).map(([k, l]) => (
                 <button key={k} onClick={() => setF({ ...f, funds: k })} className={cn('rounded-xl border px-2 py-2 text-[12.5px] font-semibold', f.funds === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
@@ -796,8 +808,19 @@ function InvoiceImport({ open, onClose }: { open: boolean; onClose: () => void }
               ))}
             </div>
           </div>
+          {lot && f.payer !== 'agence' && f.ttc > 0 && (
+            <div className={cn('rounded-2xl px-4 py-3 text-[12.5px]', callAmount ? 'bg-warn-bg text-body' : 'bg-ok-bg text-ok')} data-testid="invoice-call-hint">
+              {f.funds === 'proprietaire'
+                ? 'Payée par le propriétaire : rien ne transite par le compte mandant, la facture est classée dans le dossier du lot.'
+                : f.funds === 'agence'
+                  ? `L’agence avance ${eur(f.ttc)} : un appel de fonds du même montant sera préparé pour ${owner?.name ?? 'le propriétaire'} (à valider avant envoi).`
+                  : callAmount
+                    ? `Le compte du lot dispose de ${eur(avail)} : un appel de fonds de ${eur(callAmount)} sera préparé pour ${owner?.name ?? 'le propriétaire'} (à valider avant envoi).`
+                    : `Le compte du lot dispose de ${eur(avail)} : la facture est couverte.`}
+            </div>
+          )}
           <div className="rounded-2xl bg-mist px-4 py-3 text-[12.5px] text-body">
-            À la validation : dépense ajoutée au dossier du bien, facture « à payer », {f.payer === 'agence' ? 'charge de l’agence' : f.payer === 'recuperable' ? 'refacturation au locataire' : 'imputation au compte du propriétaire'}, écritures générées. Le paiement sera reconnu sur un prochain relevé.
+            À la validation : facture rangée dans le compte du lot, {f.payer === 'agence' ? 'charge de l’agence' : f.payer === 'recuperable' ? 'refacturation au locataire' : 'imputée au lot (propriétaire)'}, écritures générées. {f.funds === 'mandant' ? 'Le règlement sera reconnu sur un prochain relevé.' : ''}
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={reset}>

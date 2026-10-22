@@ -2,9 +2,9 @@ import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
 import * as acc_ from '../data/accounting'
-import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice } from '../data/accounting'
+import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
-import { ownerStatement } from '../lib/finance'
+import { lotStatement, ownerStatement } from '../lib/finance'
 import { justify } from '../lib/justify'
 import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
@@ -152,6 +152,21 @@ const fresh = () => {
   base.reversements.forEach((r) => {
     if (r.status === 'en_cours') Object.assign(r, { amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net, approvedAt: '2026-10-12', transmittedAt: '2026-10-13' })
   })
+  // Appels de fonds de démonstration : une avance de l'agence à valider, une autre envoyée (réglée par le prochain relevé),
+  // et un lot vacant sans fonds pour régler sa facture
+  const fundCalls: FundCall[] = []
+  const unpaid = acc.invoices.filter((i) => i.status === 'a_payer' && i.payer === 'proprietaire' && i.lotId)
+  unpaid.slice(0, 2).forEach((inv, k) => {
+    Object.assign(inv, { funds: 'agence', status: 'payee', paid: inv.ttc, history: [...inv.history, { date: inv.date, by: 'Camille Rinaldi', label: 'Réglée par l’agence (avance à rembourser par le propriétaire)' }] })
+    const lot = base.lots.find((l) => l.id === inv.lotId)!
+    fundCalls.push({ id: `af${k + 1}`, ref: `AF-2026-10-00${k + 1}`, ownerId: lot.ownerId, lotId: lot.id, invoiceId: inv.id, amount: inv.ttc, reason: 'avance_agence', label: `${inv.category} · ${inv.supplier}`, status: k === 0 ? 'envoye' : 'a_valider', createdAt: inv.date, sentAt: k === 0 ? '2026-10-08' : undefined })
+  })
+  const cap7 = base.lots.find((l) => l.id === 'cap-7B')
+  if (cap7) {
+    const inv7: SupplierInvoice = { id: 'fa-cap7b-peinture', supplier: 'Peinture Riviera Démo', number: 'F-2026-0477', date: '2026-10-09', due: '2026-10-30', ht: 533.33, vat: 106.67, ttc: 640, category: 'Peinture et remise en état', lotId: 'cap-7B', ownerId: cap7.ownerId, payer: 'proprietaire', funds: 'mandant', status: 'a_payer', paid: 0, file: 'facture_peinture_riviera_demo_F2026-0477.pdf', source: 'import', createdAt: '2026-10-09', history: [{ date: '2026-10-09', by: 'Camille Rinaldi', label: 'Facture importée · remise en état avant remise en location' }] }
+    acc.invoices.push(inv7)
+    fundCalls.push({ id: 'af3', ref: 'AF-2026-10-003', ownerId: cap7.ownerId, lotId: 'cap-7B', invoiceId: inv7.id, amount: 640, reason: 'fonds_insuffisants', label: 'Peinture et remise en état · Peinture Riviera Démo', status: 'a_valider', createdAt: '2026-10-09' })
+  }
   // Reprise : le solde du relevé du 13 octobre est celui que la comptabilité justifie (écart nul au départ)
   const j = justify({ input, owners: base.owners, leases: base.leases, echeances: base.echeances, reversements: base.reversements, invoices: acc.invoices, lines: acc.lines, statements: acc.statements })
   const oct = acc.statements[1]
@@ -167,6 +182,7 @@ const fresh = () => {
     bankStatements: acc.statements,
     bankLines: acc.lines,
     invoices: acc.invoices,
+    fundCalls,
     matchRules: [] as MatchRule[],
     reviewValidations: [] as ReviewValidation[],
     closures: [] as Closure[],
@@ -343,7 +359,11 @@ interface State extends Data {
   resolveLine: (lineId: string, match: Match | null, opts?: { remember?: string }) => void
   deleteRule: (id: string) => void
   /** Facture fournisseur : un événement unique qui alimente le bien, la dette, le compte propriétaire et les écritures. */
-  addInvoice: (i: Omit<SupplierInvoice, 'id' | 'createdAt' | 'history' | 'paid' | 'status' | 'expenseId'> & { status?: SupplierInvoice['status'] }) => string
+  fundCalls: FundCall[]
+  /** Valide et envoie les appels de fonds préparés (PDF et notification au propriétaire). */
+  sendFundCalls: (ids: string[]) => void
+  cancelFundCall: (id: string) => void
+  addInvoice: (i: Omit<SupplierInvoice, 'id' | 'createdAt' | 'history' | 'paid' | 'status' | 'expenseId'> & { status?: SupplierInvoice['status']; callAmount?: number }) => string
   updateInvoice: (id: string, patch: Partial<SupplierInvoice>, log?: string) => void
   approveReversements: (ownerIds: string[]) => void
   /** L'agence a saisi le virement dans sa banque : en attente de confirmation par le prochain relevé. */
@@ -516,12 +536,20 @@ function applyMatch(lineId: string) {
       st.recordPayment(e.id, { amount: l.amount, date: l.date, mode: 'Virement', confirmed: true, bankLineId: l.id })
     }
   }
+  if (m.kind === 'appel_fonds' && m.fundCallId) {
+    const c = st.fundCalls.find((x) => x.id === m.fundCallId)
+    if (!c) return
+    useStore.setState((s) => ({ fundCalls: s.fundCalls.map((x) => (x.id === c.id ? { ...x, status: 'regle', paidAt: l.date, bankLineId: l.id } : x)) }))
+    st.addEvent({ date: l.date, lotId: c.lotId, ownerId: c.ownerId, kind: 'paiement', label: `Appel de fonds ${c.ref} réglé par le propriétaire · ${l.amount.toLocaleString('fr-FR')} €`, actor: 'LocMate' })
+    return
+  }
   if (m.kind === 'facture' && m.invoiceId) {
     const i = st.invoices.find((x) => x.id === m.invoiceId)
     if (!i) return
     const paid = Math.round((i.paid - l.amount) * 100) / 100
     st.updateInvoice(i.id, { paid, status: paid >= i.ttc - 0.01 ? 'payee' : 'partiel' }, `Règlement rapproché du relevé · ${(-l.amount).toLocaleString('fr-FR')} €`)
   }
+  if (m.kind === 'appel_fonds' && m.fundCallId) useStore.setState((s) => ({ fundCalls: s.fundCalls.map((x) => (x.id === m.fundCallId ? { ...x, status: 'envoye', paidAt: undefined, bankLineId: undefined } : x)) }))
   if (m.kind === 'reversement' && m.ownerId) useStore.setState((s) => ({ reversements: s.reversements.map((r) => (r.ownerId === m.ownerId ? { ...r, status: 'vire', confirmedAt: l.date } : r)) }))
   if (m.kind === 'honoraires') useStore.setState((s) => ({ feeTransfers: s.feeTransfers.map((f) => (f.status === 'transmis' && Math.abs(f.amount + l.amount) < 0.01 ? { ...f, status: 'confirme', confirmedAt: l.date } : f)) }))
 }
@@ -764,7 +792,7 @@ export const useStore = create<State>((set, get) => ({
   },
   previewStatement: (accountId, format, file) => {
     const st = get()
-    const rs = { echeances: st.echeances, tenants: st.tenants, owners: st.owners, invoices: st.invoices, reversements: st.reversements, rules: st.matchRules, feeTransfers: st.feeTransfers }
+    const rs = { echeances: st.echeances, tenants: st.tenants, owners: st.owners, invoices: st.invoices, reversements: st.reversements, rules: st.matchRules, feeTransfers: st.feeTransfers, fundCalls: st.fundCalls }
     const prev = [...st.bankStatements].filter((x) => x.accountId === accountId).sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]
     const known = new Set(st.bankLines.map((l) => l.fingerprint))
     // Un même fichier a toujours le même contenu : le relire ne peut rien créer de plus (démo : contenu mémorisé par fichier)
@@ -822,7 +850,7 @@ export const useStore = create<State>((set, get) => ({
     if (match && opts?.remember) set((s) => ({ matchRules: [...s.matchRules, { id: `rg${++uid}`, pattern: opts.remember!, match: match.kind === 'loyer' ? { kind: 'loyer', tenantId: match.tenantId } : match.kind === 'facture' ? { kind: 'attente' } : { kind: match.kind, ownerId: match.ownerId, note: match.note }, label: `${opts.remember} → ${acc_.MATCH_LABEL[match.kind]}${describe(match)}`, createdAt: seed.TODAY, by, uses: 0 }] }))
   },
   deleteRule: (id) => set((s) => ({ matchRules: s.matchRules.filter((r) => r.id !== id) })),
-  addInvoice: (i) => {
+  addInvoice: ({ callAmount, ...i }) => {
     const st = get()
     const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
     const xid = `x${++uid}`
@@ -830,10 +858,34 @@ export const useStore = create<State>((set, get) => ({
     const lot = st.lots.find((l) => l.id === i.lotId)
     const ownerId = i.ownerId ?? lot?.ownerId ?? ''
     if (i.lotId) set((s) => ({ expenses: [...s.expenses, { id: xid, lotId: i.lotId!, ownerId, label: `${i.category} · ${i.supplier}`, supplier: i.supplier, amount: i.ttc, date: i.date, nature: i.payer, ticketId: i.ticketId }] }))
-    set((s) => ({ invoices: [{ ...i, ownerId, id, expenseId: i.lotId ? xid : undefined, status: i.status ?? 'a_payer', paid: 0, createdAt: seed.TODAY, history: [{ date: seed.TODAY, by, label: `Facture importée et comptabilisée${i.funds === 'agence' ? ' · avancée par l’agence' : ''}` }] }, ...s.invoices] }))
+    set((s) => ({ invoices: [{ ...i, ownerId, id, expenseId: i.lotId ? xid : undefined, status: i.status ?? 'a_payer', paid: i.status === 'payee' ? i.ttc : 0, createdAt: seed.TODAY, history: [{ date: seed.TODAY, by, label: `Facture importée et comptabilisée${i.funds === 'agence' ? ' · avancée par l’agence' : ''}` }] }, ...s.invoices] }))
     if (i.lotId) get().addEvent({ date: seed.TODAY, lotId: i.lotId, ownerId, kind: 'travaux', label: `Facture ${i.supplier} · ${i.ttc.toLocaleString('fr-FR')} € (${i.category})`, actor: by })
+    // Appel de fonds préparé (jamais envoyé sans validation) : avance de l'agence, ou solde du lot insuffisant
+    if (lot && i.payer !== 'agence' && i.funds !== 'proprietaire') {
+      const now = get()
+      const input = { lots: now.lots, echeances: now.echeances, expenses: now.expenses, mandates: now.mandates, leases: now.leases, reversements: now.reversements, corrections: now.corrections }
+      const pending = now.invoices.filter((x) => x.id !== id && x.lotId === lot.id && x.funds === 'mandant' && x.status !== 'payee').reduce((a, x) => a + x.ttc - x.paid, 0)
+      const available = Math.max(0, lotStatement(input, lot, seed.PERIOD).net - pending)
+      // Montant calculé à l'écran à partir du compte du lot quand il est fourni (même chiffre que celui affiché)
+      const amount = callAmount ?? (i.funds === 'agence' ? i.ttc : Math.round((i.ttc - available) * 100) / 100)
+      if (amount > 0.009 && (callAmount !== undefined || i.funds === 'agence' || available < i.ttc)) {
+        const n = now.fundCalls.length + 1
+        set((s) => ({ fundCalls: [...s.fundCalls, { id: `af${++uid}`, ref: `AF-${seed.PERIOD}-${String(n).padStart(3, '0')}`, ownerId, lotId: lot.id, invoiceId: id, amount, reason: i.funds === 'agence' ? 'avance_agence' : 'fonds_insuffisants', label: `${i.category} · ${i.supplier}`, status: 'a_valider', createdAt: seed.TODAY }] }))
+      }
+    }
     return id
   },
+  sendFundCalls: (ids) => {
+    const st = get()
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const calls = st.fundCalls.filter((c) => ids.includes(c.id) && c.status === 'a_valider')
+    set((s) => ({ fundCalls: s.fundCalls.map((c) => (calls.some((x) => x.id === c.id) ? { ...c, status: 'envoye' as const, sentAt: seed.TODAY } : c)) }))
+    calls.forEach((c) => {
+      st.addEvent({ date: seed.TODAY, lotId: c.lotId, ownerId: c.ownerId, kind: 'document', label: `Appel de fonds ${c.ref} envoyé · ${c.amount.toLocaleString('fr-FR')} € (${c.label})`, actor: by })
+      st.notify({ role: 'proprietaire', to: c.ownerId, title: 'Appel de fonds', body: `${c.amount.toLocaleString('fr-FR')} € · ${c.label}`, tab: 'documents' })
+    })
+  },
+  cancelFundCall: (id) => set((s) => ({ fundCalls: s.fundCalls.map((c) => (c.id === id ? { ...c, status: 'annule' as const } : c)) })),
   updateInvoice: (id, patch, log) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
     set((s) => ({ invoices: s.invoices.map((x) => (x.id === id ? { ...x, ...patch, history: log ? [...x.history, { date: seed.TODAY, by, label: log }] : x.history } : x)) }))
