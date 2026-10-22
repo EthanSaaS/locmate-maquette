@@ -22,7 +22,7 @@ const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps
       { t: 'La fiche d’un immeuble', d: 'Façade étage par étage, parties communes, documents.', to: '/immeubles/b-helios' },
       { t: 'La fiche d’un logement', d: 'Bail, loyers, documents, historique. Pas de portail ni de messagerie dans cette offre.', to: '/biens/helios-5B' },
       { t: 'L’essentiel des finances', d: 'Encaissé, reste dû, retards, échéances.', to: '/argent' },
-      { t: 'Importer un relevé', d: 'Comptabilité → importer le relevé : paiements reconnus, doublons écartés, soldes contrôlés.', to: '/argent?vue=compta' },
+      { t: 'Importer un relevé', d: 'Comptabilité → importer le relevé : paiements reconnus, doublons écartés, soldes contrôlés.', to: '/argent?vue=compta&sous=operations' },
     ],
   },
   {
@@ -32,8 +32,8 @@ const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps
     title: 'Relevés, factures, comptabilité locative',
     steps: [
       { t: 'L’essentiel', d: 'Un paiement reçu ? « Déclarer » : il sera confirmé au prochain relevé.', to: '/argent' },
-      { t: 'Importer une facture', d: 'Comptabilité → Flux & opérations → « Importer une facture » : lue, associée au bien, comptabilisée.', to: '/argent?vue=compta' },
-      { t: 'Contrôles & révision', d: 'Seulement les exceptions : mouvements à identifier, pièces manquantes.', to: '/argent?vue=compta&espace=controles' },
+      { t: 'Importer une facture', d: 'Comptabilité → Opérations et banque → « Importer une facture » : lue, associée au bien, comptabilisée.', to: '/argent?vue=compta&sous=operations' },
+      { t: 'À contrôler', d: 'Seulement les exceptions : mouvements à identifier, pièces manquantes.', to: '/argent?vue=compta&sous=controles' },
       { t: 'Reversements', d: 'Approuver, saisir dans sa banque, confirmation par le relevé suivant. Aucun virement exécuté par LocMate.', to: '/argent?vue=reversements' },
       { t: 'Relevés propriétaires', d: 'Encaissé → déductions → net, par propriétaire.', to: '/argent?vue=calculs' },
       { t: 'Revenus de l’agence et TVA', d: 'Honoraires du mois, TVA collectée − déductible = nette.', to: '/argent?vue=agence' },

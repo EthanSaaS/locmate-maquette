@@ -11,7 +11,6 @@ import { echeanceStatusMeta, relanceLevels } from '../lib/status'
 import { useStore } from '../store/store'
 import { Avatar, Bar, Button, Count, Dialog, Pills, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
-import { ObligationsPanel } from '../ui/Departure'
 import { RelanceSheet } from './sheets'
 import { BankImportDialog } from '../ui/BankImport'
 
@@ -236,7 +235,6 @@ export function Echeances() {
 
   return (
     <>
-      <ObligationsPanel />
       <div className="mb-5">
         <Pills
           value={f}

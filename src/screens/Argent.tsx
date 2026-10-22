@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowDownLeft, ArrowUpRight, BellRing, BookOpen, Check, ChevronDown, Download, Receipt, RefreshCw, Upload } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, BellRing, BookOpen, Check, ChevronDown, Download, Receipt, RefreshCw, Upload, Search, ChevronRight } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
@@ -8,9 +8,10 @@ import { BankImportDialog } from '../ui/BankImport'
 import { useMetrics } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Area } from '../ui/charts'
-import { Avatar, Count, Pills, Status, cn } from '../ui/kit'
+import { Avatar, Count, Pills, Seg, Status, cn } from '../ui/kit'
 import { useBalances } from './Compta'
-import { ComptaHub } from './ComptaHub'
+import { ComptaHub, type ComptaTab } from './ComptaHub'
+import { ObligationsPanel } from '../ui/Departure'
 import { BankConnection, Echeances, Impayes } from './Encaissements'
 import { Reversements } from './Finances'
 import { Essentiel } from './Essentiel'
@@ -18,11 +19,44 @@ import { Moteur } from './Moteur'
 import { useAgencyRevenue } from './Agence'
 import { AgencyIncome } from './AgencyIncome'
 
-type Vue = 'essentiel' | 'flux' | 'impayes' | 'echeances' | 'reversements' | 'calculs' | 'agence' | 'compta'
+type Vue = 'essentiel' | 'loyers' | 'proprietaires' | 'agence' | 'compta'
+type Nav = { vue: Vue; sous?: string; voir?: string }
+
+/** Anciennes adresses (notifications, liens, portail comptable) → nouvelle organisation de Finances. */
+const OLD_SUB: Record<string, [ComptaTab, string?]> = { comptes: ['comptes', 'comptes'], journal: ['comptes', 'journal'], charges: ['comptes', 'charges'], loyers: ['comptes', 'loyers'], releves: ['operations', 'releves'], tva: ['tva'], cloture: ['cloture', 'cloture'], exports: ['cloture', 'exports'] }
+export function financeNav(p: URLSearchParams): Nav {
+  const v = p.get('vue') ?? 'essentiel'
+  const sous = p.get('sous') ?? undefined
+  const voir = p.get('voir') ?? undefined
+  const espace = p.get('espace')
+  switch (v) {
+    case 'impayes':
+      return { vue: 'loyers', sous: 'impayes' }
+    case 'echeances':
+      return { vue: 'loyers', sous: 'echeances' }
+    case 'reversements':
+      return { vue: 'proprietaires', sous: 'reversements' }
+    case 'calculs':
+      return { vue: 'proprietaires', sous: 'releves' }
+    case 'flux':
+      return { vue: 'compta', sous: 'operations', voir: 'fil' }
+    case 'compta': {
+      if (espace === 'flux') return { vue: 'compta', sous: 'operations', voir: 'ops' }
+      if (espace === 'controles') return { vue: 'compta', sous: 'controles' }
+      const old = OLD_SUB[sous ?? (espace === 'comptes' ? 'comptes' : '')]
+      if (old) return { vue: 'compta', sous: old[0], voir: voir ?? old[1] }
+      return { vue: 'compta', sous: sous ?? 'controles', voir }
+    }
+    default:
+      return { vue: (['essentiel', 'loyers', 'proprietaires', 'agence', 'compta'].includes(v) ? v : 'essentiel') as Vue, sous, voir }
+  }
+}
+const navParams = (n: Nav) => (n.vue === 'essentiel' ? {} : Object.fromEntries(Object.entries({ vue: n.vue, sous: n.sous, voir: n.voir }).filter(([, x]) => x)) as Record<string, string>)
 
 export default function Argent() {
   const [params, setParams] = useSearchParams()
-  const vue = (params.get('vue') as Vue) ?? 'essentiel'
+  const cur = financeNav(params)
+  const vue = cur.vue
   const nav = useNavigate()
   const m = useMetrics()
   const bal = useBalances()
@@ -32,7 +66,9 @@ export default function Argent() {
   const [importing, setImporting] = useState(false)
   const today = feed.reduce((a, t) => a + t.amount, 0) + 9120
   const agency = useAgencyRevenue()
-  const set = (v: Vue) => setParams(v === 'essentiel' ? {} : { vue: v }, { replace: true })
+  const go = (n: Nav) => setParams(navParams(n), { replace: true })
+  // Accepte les anciens noms de vue (raccourcis du solde, liens internes)
+  const set = (v: string) => go(financeNav(new URLSearchParams({ vue: v })))
   const history = useMemo(() => {
     const base = bal.total - 420000
     return [0, 0.08, 0.12, 0.31, 0.55, 0.71, 0.78, 0.82, 0.86, 0.88, 0.74, 0.79, 0.83, 0.9, 1].map((k) => base + k * 420000)
@@ -63,7 +99,7 @@ export default function Argent() {
               <Quick icon={<RefreshCw size={19} />} label="Reverser" onClick={() => set('reversements')} badge={m.readyVirements} />
               <Quick icon={<Receipt size={19} />} label="Revenus agence" onClick={() => set('agence')} />
               <Quick icon={<BookOpen size={19} />} label="Comptabilité" onClick={() => set('compta')} />
-              <Quick icon={<Download size={19} />} label="Exporter" onClick={() => set('compta')} />
+              <Quick icon={<Download size={19} />} label="Exporter" onClick={() => go({ vue: 'compta', sous: 'cloture', voir: 'exports' })} />
             </div>
           </div>
           <div>
@@ -85,31 +121,123 @@ export default function Argent() {
       <div className="mt-10 mb-6 flex flex-wrap items-center justify-between gap-4">
         <Pills
           value={vue}
-          onChange={set}
+          onChange={(v) => go({ vue: v })}
           items={[
             { value: 'essentiel', label: 'L’essentiel' },
-            { value: 'flux', label: 'Flux' },
-            { value: 'impayes', label: 'Impayés', count: m.lateTenants.length },
-            { value: 'echeances', label: 'Échéances' },
-            { value: 'reversements', label: 'Reversements', count: m.readyVirements },
-            { value: 'calculs', label: 'Relevés propriétaires' },
-            { value: 'agence', label: 'Revenus de l’agence' },
+            { value: 'loyers', label: 'Loyers', count: m.lateTenants.length },
+            { value: 'proprietaires', label: 'Propriétaires', count: m.readyVirements },
+            { value: 'agence', label: 'Agence' },
             { value: 'compta', label: 'Comptabilité' },
           ]}
         />
-        {vue === 'flux' && <BankConnection />}
+        <FinanceSearch go={go} />
       </div>
 
       <motion.div key={vue} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
         {vue === 'essentiel' && <Essentiel />}
-        {vue === 'flux' && <Flux />}
-        {vue === 'impayes' && <Impayes />}
-        {vue === 'echeances' && <Echeances />}
-        {vue === 'reversements' && <Reversements />}
-        {vue === 'calculs' && <Moteur />}
+        {vue === 'loyers' && (
+          <>
+            <ObligationsPanel />
+            <div className="mb-5">
+              <Seg
+                value={cur.sous === 'impayes' ? 'impayes' : 'echeances'}
+                onChange={(x) => go({ vue: 'loyers', sous: x })}
+                items={[
+                  { value: 'echeances', label: 'Échéances du mois' },
+                  { value: 'impayes', label: 'Impayés', count: m.lateTenants.length },
+                ]}
+              />
+            </div>
+            {cur.sous === 'impayes' ? <Impayes /> : <Echeances />}
+          </>
+        )}
+        {vue === 'proprietaires' && (
+          <>
+            <div className="mb-5">
+              <Seg
+                value={cur.sous === 'releves' ? 'releves' : 'reversements'}
+                onChange={(x) => go({ vue: 'proprietaires', sous: x })}
+                items={[
+                  { value: 'reversements', label: 'Reversements', count: m.readyVirements },
+                  { value: 'releves', label: 'Relevés propriétaires' },
+                ]}
+              />
+            </div>
+            {cur.sous === 'releves' ? <Moteur /> : <Reversements />}
+          </>
+        )}
         {vue === 'agence' && <AgencyIncome />}
-        {vue === 'compta' && <ComptaHub />}
+        {vue === 'compta' && (
+          <ComptaHub
+            tab={(cur.sous as ComptaTab) ?? 'controles'}
+            voir={cur.voir}
+            go={(t, w) => go({ vue: 'compta', sous: t, voir: w })}
+            bankFeed={
+              <>
+                <div className="mb-4 flex justify-end">
+                  <BankConnection />
+                </div>
+                <Flux />
+              </>
+            }
+          />
+        )}
       </motion.div>
+    </div>
+  )
+}
+
+/** Recherche dans Finances : mène directement au bon écran, sans connaître l'organisation. */
+const DESTS: { label: string; keys: string; to: Nav }[] = [
+  { label: 'Échéances du mois', keys: 'loyers appels quittances echeances', to: { vue: 'loyers', sous: 'echeances' } },
+  { label: 'Impayés et relances', keys: 'retard relance impayes locataires', to: { vue: 'loyers', sous: 'impayes' } },
+  { label: 'Obligations légales (vacance, Journal de Monaco)', keys: 'obligations habitat vacance journal monaco declaration', to: { vue: 'loyers', sous: 'echeances' } },
+  { label: 'Reversements aux propriétaires', keys: 'reversements virements proprietaires', to: { vue: 'proprietaires', sous: 'reversements' } },
+  { label: 'Relevés propriétaires', keys: 'releves comptes rendus gestion proprietaires', to: { vue: 'proprietaires', sous: 'releves' } },
+  { label: 'Revenus de l’agence et honoraires', keys: 'honoraires revenus agence commissions', to: { vue: 'agence' } },
+  { label: 'À contrôler', keys: 'controles revision anomalies a verifier', to: { vue: 'compta', sous: 'controles' } },
+  { label: 'Opérations et factures', keys: 'operations factures fournisseurs flux', to: { vue: 'compta', sous: 'operations', voir: 'ops' } },
+  { label: 'Fil du compte bancaire', keys: 'banque compte mandant mouvements fil', to: { vue: 'compta', sous: 'operations', voir: 'fil' } },
+  { label: 'Relevés bancaires importés', keys: 'relevé releve bancaire import rapprochement', to: { vue: 'compta', sous: 'operations', voir: 'releves' } },
+  { label: 'Comptes', keys: 'comptes balance grand livre', to: { vue: 'compta', sous: 'comptes', voir: 'comptes' } },
+  { label: 'Journal comptable', keys: 'journal ecritures', to: { vue: 'compta', sous: 'comptes', voir: 'journal' } },
+  { label: 'Régularisation des charges', keys: 'charges regularisation', to: { vue: 'compta', sous: 'comptes', voir: 'charges' } },
+  { label: 'Indexation des loyers', keys: 'indexation revision loyers', to: { vue: 'compta', sous: 'comptes', voir: 'loyers' } },
+  { label: 'TVA', keys: 'tva taxe declaration collectee deductible', to: { vue: 'compta', sous: 'tva' } },
+  { label: 'Clôture du mois', keys: 'cloture mois periode', to: { vue: 'compta', sous: 'cloture', voir: 'cloture' } },
+  { label: 'Exports et cabinet comptable', keys: 'exports fec acd sage quadra pennylane dext cabinet comptable', to: { vue: 'compta', sous: 'cloture', voir: 'exports' } },
+]
+const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+function FinanceSearch({ go }: { go: (n: Nav) => void }) {
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(false)
+  const words = fold(q).split(/\s+/).filter(Boolean)
+  const hits = words.length ? DESTS.filter((d) => words.every((w) => fold(`${d.label} ${d.keys}`).includes(w))).slice(0, 6) : []
+  const pick = (d: (typeof DESTS)[number]) => (go(d.to), setQ(''), setOpen(false))
+  return (
+    <div className="relative w-full sm:w-[280px]" data-testid="finance-search">
+      <Search size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
+      <input
+        value={q}
+        onChange={(e) => (setQ(e.target.value), setOpen(true))}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => e.key === 'Enter' && hits[0] && pick(hits[0])}
+        placeholder="Rechercher : TVA, relevé, exports…"
+        className="h-10 w-full rounded-full border border-line bg-white pr-4 pl-9 text-[13.5px] outline-none focus:border-brand"
+      />
+      <AnimatePresence>
+        {open && hits.length > 0 && (
+          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="absolute top-12 right-0 left-0 z-30 rounded-2xl bg-white p-1.5 shadow-[var(--shadow-float)] ring-1 ring-line">
+            {hits.map((d) => (
+              <button key={d.label} onMouseDown={() => pick(d)} className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13.5px] hover:bg-frost">
+                {d.label}
+                <ChevronRight size={14} className="text-faint" />
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

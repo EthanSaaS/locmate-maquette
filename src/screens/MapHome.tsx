@@ -1,8 +1,8 @@
 import { vacancyReminder } from '../data/obligations'
 import { DoneButton } from '../ui/Motion'
 import { AnimatePresence, motion } from 'motion/react'
-import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X, ChevronDown } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { situation } from '../lib/incidentFlow'
 import { PhaseBar } from '../ui/IncidentKit'
@@ -13,7 +13,7 @@ import { dueOf, lotStatement, paidOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth, pct, relDays, todayLong } from '../lib/format'
 import { useMetrics, useStatementInput } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
-import { useCan, useMe, usePerm, useStore, useTickets } from '../store/store'
+import { useCan, useMe, usePerm, useStore, useTickets, useIncidentCaps } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
 import { Avatar, Button, Count, Status, cn, type Tone } from '../ui/kit'
 import { Crumbs } from '../ui/MonacoMap'
@@ -62,6 +62,14 @@ export default function MapHome() {
   const [importing, setImporting] = useState(false)
   const relancedToday = (tenantId: string) => relances.some((r) => r.tenantId === tenantId && r.date === TODAY)
   const [layer, setLayer] = useState<LayerKey>('occupation')
+  const [todoCat, setTodoCat] = useState<'tout' | 'loyers' | 'incidents' | 'obligations'>('tout')
+  const [liveOpen, setLiveOpen] = useState(false)
+  const [peek, setPeek] = useState<string | null>(null)
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const hoverLot = (lotId: string | null) => {
+    clearTimeout(peekTimer.current)
+    peekTimer.current = setTimeout(() => setPeek(lotId ? lots.find((l) => l.id === lotId)?.buildingId ?? null : null), lotId ? 350 : 500)
+  }
   const canGrowth = useCan('growth_crm')
   const prospects = useStore((s) => s.prospects)
   const prospectsIn = (bId: string) => prospects.filter((p) => p.buildingId === bId && p.stage !== 'perdu' && !p.convertedOwnerId)
@@ -75,7 +83,8 @@ export default function MapHome() {
   const openTicket = (lotId: string) => tickets.find((t) => t.lotId === lotId && t.stage !== 'termine')
   const artisanLinks = useStore((s) => s.artisanLinks)
   // Incidents qui attendent une action de l'agence : ils pulsent sur la carte et remontent dans le suivi en direct
-  const live = useMemo(() => (canIncidents ? tickets.filter((t) => t.stage !== 'termine').map((t) => ({ t, sit: situation(t, { hasLink: artisanLinks.some((l) => l.ticketId === t.id && l.status === 'actif') }) })) : []), [tickets, artisanLinks, canIncidents])
+  const caps = useIncidentCaps()
+  const live = useMemo(() => (canIncidents ? tickets.filter((t) => t.stage !== 'termine').map((t) => ({ t, sit: situation(t, { hasLink: artisanLinks.some((l) => l.ticketId === t.id && l.status === 'actif'), caps }) })) : []), [tickets, artisanLinks, canIncidents, caps.artisanPortal, caps.ownerApproval, caps.insurance]) // eslint-disable-line react-hooks/exhaustive-deps
   const actionLots = new Set(live.filter((x) => x.sit.waiting === 'vous').map((x) => x.t.lotId))
 
   /** Couleur d'un lot selon le calque actif. */
@@ -160,7 +169,7 @@ export default function MapHome() {
     return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
   }
   const alerts = useMemo(() => {
-    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string; sub?: string; oblId?: string }[] = []
+    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string; sub?: string; oblId?: string; legal?: boolean }[] = []
     const bel = tenants.find((t) => t.lastName === 'Bellandi')
     if (bel && echeances.some((e) => e.tenantId === bel.id && statusOf(e) === 'retard')) out.push({ id: 'bel', lotId: bel.lotId!, layer: 'loyers', tone: 'crit', icon: <AlertTriangle size={15} />, title: '2 loyers impayés · 2 700 €' })
     // Virements incomplets rapprochés : le reste dû est détecté sans pointage manuel
@@ -177,10 +186,20 @@ export default function MapHome() {
       .forEach((o) => {
         const r = o.kind === 'declaration_vacance' ? vacancyReminder(o, TODAY) : null
         // Déclaration : en tête de liste pendant tout le délai, jusqu'au clic sur « Fait »
-        out.splice(o.kind === 'declaration_vacance' ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: r?.late || (o.due && daysBetween(TODAY, o.due) <= 3) ? 'crit' : 'warn', icon: <Scale size={15} />, title: r ? r.title : 'Insertion au Journal de Monaco avant le bail', sub: r?.detail, oblId: r ? o.id : undefined })
+        out.splice(o.kind === 'declaration_vacance' ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: r?.late || (o.due && daysBetween(TODAY, o.due) <= 3) ? 'crit' : 'warn', icon: <Scale size={15} />, title: r ? r.title : 'Insertion au Journal de Monaco avant le bail', sub: r?.detail, oblId: r ? o.id : undefined, legal: true })
       })
     return out
   }, [tickets, tenants, echeances, leases, m.ending, relances, obligations])
+
+  // À faire aujourd'hui : déclarations de vacance d'abord, puis les incidents qui attendent l'agence, puis le reste
+  const todo = useMemo(() => {
+    const cat = (x: (typeof alerts)[number]) => (x.layer === 'loyers' ? 'loyers' : x.layer === 'interventions' ? 'incidents' : x.legal ? 'obligations' : 'baux')
+    const inc = live.filter((x) => x.sit.waiting === 'vous').sort((p, q) => Number(q.t.urgency === 'urgent') - Number(p.t.urgency === 'urgent')).map((x) => ({ id: `t-${x.t.id}`, lotId: x.t.lotId, layer: 'interventions' as LayerKey, tone: (x.t.urgency === 'urgent' ? 'crit' : 'warn') as Tone, icon: <Wrench size={15} />, title: x.t.title, sub: x.t.urgency === 'urgent' ? `urgent · ${x.sit.title.toLowerCase()}` : x.sit.title, oblId: undefined as string | undefined, legal: false }))
+    const decl = alerts.filter((x) => x.oblId)
+    const rest = alerts.filter((x) => !x.oblId)
+    return [...decl, ...inc, ...rest].map((x) => ({ ...x, cat: cat(x) }))
+  }, [alerts, live])
+  const shown = todoCat === 'tout' ? todo : todo.filter((x) => x.cat === todoCat)
 
   const focus = (lotId: string, l: LayerKey) => {
     const lot = lots.find((x) => x.id === lotId)!
@@ -213,6 +232,7 @@ export default function MapHome() {
             marker={marker}
             quartierStat={quartierStat}
         padLeft={400}
+            peek={quartier ? null : peek}
           />
 
       {/* Fil d'Ariane et recherche sur la carte */}
@@ -234,69 +254,89 @@ export default function MapHome() {
               <div className="text-[13px] font-medium text-muted">{todayLong()}</div>
               <h1 className="mt-0.5 text-[26px] leading-tight font-bold tracking-[-0.03em]">Bonjour {me.name.split(' ')[0]}.</h1>
             </div>
+            {/* Le solde, en une ligne (clic = Finances) */}
             {canMoney ? (
-              <div className="mx-4 mt-4 shrink-0 rounded-[22px] bg-navy p-4 text-white">
-                <div className="flex items-center gap-2 text-[12.5px] text-white/60">
-                  <Landmark size={13} /> Compte mandant · relevé du {fmtDayMonth(lastStatement.date)}
+              <div role="button" tabIndex={0} onClick={() => nav('/argent')} onKeyDown={(e) => e.key === 'Enter' && nav('/argent')} className="group mx-4 mt-3 shrink-0 cursor-pointer rounded-2xl bg-navy px-4 py-3 text-white" data-testid="map-balance">
+                <div className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <Count value={bal.total} format={(n) => eur(n)} className="block text-[19px] leading-tight font-bold tracking-[-0.02em]" />
+                    <span className="block truncate text-[11.5px] text-white/60">
+                      Compte mandant · {pct(m.collectionRate * 100, 0)} des loyers encaissés
+                    </span>
+                  </span>
+                  <button onClick={(e) => (e.stopPropagation(), setImporting(true))} aria-label="Importer le relevé du jour" title={feed.length ? `${feed.length} loyers rapprochés au dernier import` : 'Importer le relevé du jour'} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[#9fd0ff] hover:bg-white/20">
+                    <Upload size={14} />
+                  </button>
+                  <ChevronRight size={16} className="text-white/50 transition group-hover:translate-x-0.5" />
                 </div>
-                <Count value={bal.total} format={(n) => eur(n)} className="mt-1 block text-[26px] font-bold tracking-[-0.03em]" />
-                <div className="mt-2 flex items-center justify-between text-[12.5px]">
-                  <span className="text-white/60">Loyers d’octobre</span>
-                  <span className="num font-semibold">{pct(m.collectionRate * 100, 0)} encaissés</span>
-                </div>
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/15">
                   <motion.div className="h-full rounded-full bg-gradient-to-r from-[#5b9bff] to-[#9fd0ff]" animate={{ width: `${m.collectionRate * 100}%` }} transition={{ duration: 1 }} />
                 </div>
-                <button onClick={() => setImporting(true)} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-left text-[12.5px] hover:bg-white/15">
-                  <Upload size={14} className="text-[#9fd0ff]" />
-                  <span className="min-w-0 flex-1 truncate">{feed.length ? `${feed.length} loyers rapprochés au dernier import` : 'Importer le relevé du jour'}</span>
-                  <ArrowRight size={14} className="text-white/50" />
-                </button>
               </div>
             ) : (
-              <div className="mx-4 mt-5 rounded-[22px] bg-navy p-5 text-white">
-                <div className="text-[12.5px] text-white/60">Votre journée</div>
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ...(canIncidents ? [[tickets.filter((t) => t.stage !== 'termine').length, 'interventions'] as const] : [[m.ending.length, 'fins de bail'] as const]),
-                      [lots.filter((l) => l.status === 'vacant' || l.status === 'preavis').length, 'à louer'],
-                      [leases.filter((l) => l.status === 'brouillon' || l.status === 'signature').length, 'baux en cours'],
-                    ] as const
-                  ).map(([n, l]) => (
-                    <div key={l} className="rounded-xl bg-white/10 px-3 py-2.5">
-                      <div className="num text-[20px] font-bold">{n}</div>
-                      <div className="text-[11.5px] text-white/60">{l}</div>
-                    </div>
-                  ))}
-                </div>
+              <div className="mx-4 mt-3 shrink-0 rounded-2xl bg-navy px-4 py-3 text-[12.5px] text-white/80">
+                {[canIncidents ? `${tickets.filter((t) => t.stage !== 'termine').length} interventions` : `${m.ending.length} fins de bail`, `${lots.filter((l) => l.status === 'vacant' || l.status === 'preavis').length} à louer`, `${leases.filter((l) => l.status === 'brouillon' || l.status === 'signature').length} baux en cours`].join(' · ')}
               </div>
             )}
-            {live.length > 0 && (
-              <div className="shrink-0">
-                <LiveIncidents live={live} place={place} onFocus={(lotId) => focus(lotId, 'interventions')} />
-              </div>
-            )}
+
+            {/* À faire aujourd'hui : en premier, filtrable */}
             <div className="mt-4 flex shrink-0 items-center justify-between px-6">
-              <span className="text-[14px] font-bold">Sur la carte aujourd’hui</span>
-              <span className="text-[12.5px] text-muted">{alerts.length}</span>
+              <span className="text-[14px] font-bold">À faire aujourd’hui</span>
+              <span className="text-[12.5px] text-muted">{todo.length}</span>
             </div>
-            <div className="mt-1 shrink-0 px-3 pb-4" data-testid="today-list">
-              {alerts.map((a, i) => (
-                <motion.div key={a.id} role="button" tabIndex={0} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 + i * 0.05 }} onClick={() => focus(a.lotId, a.layer)} onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)} className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-white', a.oblId && 'bg-warn-bg/50')} data-testid={a.oblId ? 'map-vacancy' : undefined}>
+            <div className="mt-2 flex shrink-0 flex-wrap gap-1 px-5" data-testid="todo-filter">
+              {(
+                [
+                  ['tout', 'Tout', todo.length],
+                  ['loyers', 'Loyers', todo.filter((a) => a.cat === 'loyers').length],
+                  ['incidents', 'Incidents', todo.filter((a) => a.cat === 'incidents').length],
+                  ['obligations', 'Obligations', todo.filter((a) => a.cat === 'obligations').length],
+                ] as const
+              )
+                .filter(([k, , n]) => k === 'tout' || n > 0)
+                .map(([k, l, n]) => (
+                  <button key={k} onClick={() => setTodoCat(k)} className={cn('h-7 rounded-full px-2.5 text-[12px] font-semibold transition-colors', todoCat === k ? 'bg-navy text-white' : 'bg-white/70 text-body hover:bg-white')}>
+                    {l} <span className={cn('num', todoCat === k ? 'text-white/60' : 'text-faint')}>{n}</span>
+                  </button>
+                ))}
+            </div>
+            <div className="mt-1 shrink-0 px-3 pb-2" data-testid="today-list">
+              {shown.map((a, i) => (
+                <motion.div
+                  key={a.id}
+                  role="button"
+                  tabIndex={0}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.15 + i * 0.04 }}
+                  onClick={() => (setPeek(null), focus(a.lotId, a.layer))}
+                  onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)}
+                  // Survol : la carte s'approche du logement, sans quitter la liste
+                  onMouseEnter={() => hoverLot(a.lotId)}
+                  onMouseLeave={() => hoverLot(null)}
+                  className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-white', a.oblId && 'bg-warn-bg/50')}
+                  data-testid={a.oblId ? 'map-vacancy' : 'map-todo'}
+                >
                   <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', { crit: 'bg-crit-bg text-crit', warn: 'bg-warn-bg text-warn', brand: 'bg-frost text-brand', ok: 'bg-ok-bg text-ok', neutral: 'bg-mist text-muted' }[a.tone])}>{a.icon}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-semibold">{a.title}</span>
-                    <span className="block truncate text-[12px] text-muted">{place(a.lotId)}{a.sub ? ` · ${a.sub}` : ''}</span>
+                    <span className="block truncate text-[12px] text-muted">
+                      {place(a.lotId)}
+                      {a.sub ? ` · ${a.sub}` : ''}
+                    </span>
                   </span>
-                  {a.oblId ? (
-                    <DoneButton onDone={() => completeObligation(a.oblId!, { date: TODAY })} />
-                  ) : (
-                    <ArrowRight size={15} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
-                  )}
+                  {a.oblId ? <DoneButton onDone={() => completeObligation(a.oblId!, { date: TODAY })} /> : <ArrowRight size={15} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />}
                 </motion.div>
               ))}
+              {shown.length === 0 && <div className="px-3 py-4 text-[13px] text-muted">Rien dans cette catégorie aujourd’hui.</div>}
             </div>
+
+            {/* Incidents en direct : repliable, sous les tâches */}
+            {live.length > 0 && (
+              <div className="shrink-0 pb-4">
+                <LiveIncidents live={live} place={place} open={liveOpen} onToggle={() => setLiveOpen(!liveOpen)} onFocus={(lotId) => focus(lotId, 'interventions')} />
+              </div>
+            )}
           </motion.aside>
         )}
       </AnimatePresence>
@@ -819,14 +859,14 @@ function MapSearch({ onPick, onBuilding }: { onPick: (lotId: string) => void; on
 }
 
 /** Suivi des incidents en direct, sur l'accueil : visible sans alourdir, un clic pour agir. */
-function LiveIncidents({ live, place, onFocus }: { live: { t: Ticket; sit: ReturnType<typeof situation> }[]; place: (id: string) => string; onFocus: (lotId: string) => void }) {
+function LiveIncidents({ live, place, onFocus, open, onToggle }: { live: { t: Ticket; sit: ReturnType<typeof situation> }[]; place: (id: string) => string; onFocus: (lotId: string) => void; open: boolean; onToggle: () => void }) {
   const nav = useNavigate()
   const yours = live.filter((x) => x.sit.waiting === 'vous').sort((a, b) => Number(b.t.urgency === 'urgent') - Number(a.t.urgency === 'urgent'))
-  // Deux lignes suffisent ici : la liste complète est dans Incidents
-  const top = (yours.length ? yours : live).slice(0, 2)
+  // Replié par défaut : les incidents qui attendent l'agence sont déjà dans « À faire aujourd'hui »
+  const top = open ? (yours.length ? [...yours, ...live.filter((x) => !yours.includes(x))] : live).slice(0, 4) : []
   return (
     <div className="mx-4 mt-3 overflow-hidden rounded-[22px] border border-line bg-white/80">
-      <button onClick={() => nav('/interventions')} className="flex w-full items-center justify-between px-4 pt-3.5 pb-2 text-left">
+      <button onClick={onToggle} className="flex w-full items-center justify-between px-4 py-3 text-left" data-testid="live-toggle">
         <span className="flex items-center gap-2 text-[13.5px] font-bold">
           <span className="relative flex h-2.5 w-2.5">
             <span className={cn('absolute inline-flex h-full w-full animate-ping rounded-full opacity-70', yours.length ? 'bg-[#ff6b5b]' : 'bg-brand')} />
@@ -834,8 +874,8 @@ function LiveIncidents({ live, place, onFocus }: { live: { t: Ticket; sit: Retur
           </span>
           Incidents en direct
         </span>
-        <span className="text-[12px] font-semibold text-brand">
-          {yours.length ? `${yours.length} à vous de jouer` : `${live.length} en cours`} →
+        <span className="flex items-center gap-1 text-[12px] font-semibold text-muted">
+          {live.length} en cours <ChevronDown size={14} className={cn('transition-transform', open && 'rotate-180')} />
         </span>
       </button>
       {top.map(({ t, sit }) => (
@@ -852,6 +892,11 @@ function LiveIncidents({ live, place, onFocus }: { live: { t: Ticket; sit: Retur
           </span>
         </button>
       ))}
+      {open && (
+        <button onClick={() => nav('/interventions')} className="block w-full border-t border-line px-4 py-2.5 text-left text-[12.5px] font-semibold text-brand hover:bg-frost/40">
+          Tout le suivi des incidents →
+        </button>
+      )}
     </div>
   )
 }

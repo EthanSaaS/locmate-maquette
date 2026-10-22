@@ -64,6 +64,7 @@ export function Map3D({
   padLeft = 0,
   compact = false,
   padBottom = 0,
+  peek = null,
 }: {
   buildings: Building[]
   lotCount: (b: Building) => number
@@ -77,6 +78,8 @@ export function Map3D({
   /** Téléphone : cadrage plus large, repères plus petits, place pour le panneau du bas. */
   compact?: boolean
   padBottom?: number
+  /** Aperçu au survol d'une tâche : la caméra s'approche de l'immeuble sans ouvrir son panneau. */
+  peek?: string | null
 }) {
   const home = compact ? { center: [7.4212, 43.7408] as [number, number], zoom: 13.1, pitch: 45, bearing: -38 } : HOME
   const homePad = { left: padLeft, right: 0, top: compact ? 110 : 60, bottom: 60 + padBottom }
@@ -181,11 +184,11 @@ export function Map3D({
     if (!m || !ready) return
     const features = placed.map(({ b, poly, h }) => {
       const mk = marker(b)
-      const tone = selected === b.id ? 'sel' : mk ? (mk.tone === 'crit' ? 'crit' : mk.tone === 'warn' ? 'warn' : mk.tone === 'prospect' ? 'prospect' : 'brand') : 'dim'
+      const tone = selected === b.id || peek === b.id ? 'sel' : mk ? (mk.tone === 'crit' ? 'crit' : mk.tone === 'warn' ? 'warn' : mk.tone === 'prospect' ? 'prospect' : 'brand') : 'dim'
       return { type: 'Feature', properties: { id: b.id, h, tone, sel: selected === b.id }, geometry: { type: 'Polygon', coordinates: [poly] } }
     })
     ;(m.getSource('managed') as maplibregl.GeoJSONSource)?.setData({ type: 'FeatureCollection', features } as never)
-  }, [placed, marker, selected, ready])
+  }, [placed, marker, selected, ready, peek])
 
   // Caméra
   useEffect(() => {
@@ -194,6 +197,11 @@ export function Map3D({
     const sel = placed.find((p) => p.b.id === selected)
     if (sel) {
       m.flyTo({ center: sel.c, zoom: compact ? 16.6 : 17.2, pitch: 62, bearing: m.getBearing(), duration: 1800, padding: compact ? { left: 0, right: 0, top: 90, bottom: padBottom } : { left: padLeft, right: 460, top: 80, bottom: 80 }, essential: true })
+      return
+    }
+    const pk = peek ? placed.find((p) => p.b.id === peek) : undefined
+    if (pk && !quartier) {
+      m.flyTo({ center: pk.c, zoom: 16.2, pitch: 58, bearing: m.getBearing(), duration: 1100, padding: { left: padLeft, right: 80, top: 80, bottom: 80 }, essential: true })
       return
     }
     if (quartier) {
@@ -209,7 +217,7 @@ export function Map3D({
       return
     }
     m.flyTo({ ...home, duration: 1800, padding: homePad })
-  }, [quartier, selected, ready, padBottom])
+  }, [quartier, selected, ready, padBottom, peek])
 
   // Repères projetés à l'écran
   const showBuildings = !!quartier || zoom >= 15.7

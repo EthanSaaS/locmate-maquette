@@ -101,7 +101,7 @@ export function VatCenter() {
                   </>
                 ) : (
                   <>
-                    {v.agency.deductibleInvoices.length === 0 && <div className="text-[13px] text-muted">Aucune facture payée par l’agence ce mois-ci. Importez-les depuis Flux & opérations en choisissant « Agence ».</div>}
+                    {v.agency.deductibleInvoices.length === 0 && <div className="text-[13px] text-muted">Aucune facture payée par l’agence ce mois-ci. Importez-les depuis Opérations et banque en choisissant « Agence ».</div>}
                     {v.agency.deductibleInvoices.map((i) => (
                       <Line key={i.id} k={`${i.supplier} · ${i.number}`} sub={`${i.category} · ${eur(i.ht, true)} HT`} v={i.vat ? eur(i.vat, true) : 'TVA non lue'} warn={!i.vat} />
                     ))}

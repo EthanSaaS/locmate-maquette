@@ -12,7 +12,7 @@ import { revStatusMeta } from '../lib/status'
 import { useStore, usePlanHas } from '../store/store'
 import { planHas } from '../lib/access'
 import { BankImportDialog } from '../ui/BankImport'
-import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn } from '../ui/kit'
+import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn, Seg } from '../ui/kit'
 import { VatCenter } from './VatCenter'
 import { useVatReturn } from '../lib/vatReturn'
 import { Exports, Journal, Tresorerie, useBalances } from './Compta'
@@ -23,7 +23,6 @@ import { Comptes, Regularisation, Revisions } from './ComptaPlus'
  * on suit des opérations et des documents ; les écritures se font seules, en arrière-plan,
  * et restent consultables pour qui en a besoin.
  */
-type Space = 'flux' | 'controles' | 'comptes'
 type Ref = { type: 'line'; id: string } | { type: 'invoice'; id: string } | { type: 'declared'; echeanceId: string; idx: number } | { type: 'transfer'; ownerId: string }
 interface Op {
   key: string
@@ -39,34 +38,89 @@ interface Op {
   group: 'encaissement' | 'decaissement' | 'facture'
 }
 
-export function ComptaHub() {
-  const [params] = useSearchParams()
-  const [space, setSpace] = useState<Space>((params.get('espace') as Space) ?? 'flux')
-  const [sub, setSub] = useState(params.get('sous') ?? 'comptes')
+export type ComptaTab = 'controles' | 'operations' | 'comptes' | 'tva' | 'cloture'
+/** Anciennes sous-vues → onglet et vue (liens des contrôles) */
+const SUB_TO: Record<string, [ComptaTab, string?]> = { comptes: ['comptes', 'comptes'], journal: ['comptes', 'journal'], charges: ['comptes', 'charges'], loyers: ['comptes', 'loyers'], releves: ['operations', 'releves'], tva: ['tva'], cloture: ['cloture', 'cloture'], exports: ['cloture', 'exports'] }
+
+/**
+ * Comptabilité : un seul niveau d'onglets, chacun répond à une question.
+ * Les vues secondaires (« Voir ») restent dans la page, sans troisième menu.
+ */
+export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: string; go: (t: ComptaTab, voir?: string) => void; bankFeed: ReactNode }) {
   const [open, setOpen] = useState<Ref | null>(null)
   const c = useControls()
-  const SPACES: { k: Space; t: string; d: string; badge?: number }[] = [
-    { k: 'flux', t: 'Flux & opérations', d: 'Mouvements, factures et règlements' },
-    { k: 'controles', t: 'Contrôles & révision', d: 'Ce qui demande votre attention', badge: c.todo },
-    { k: 'comptes', t: 'Comptes & clôture', d: 'Comptes, TVA, clôture et exports' },
-  ]
+  const vatOn = useStore((s) => s.features.tva)
+  const exportsOn = usePlanHas('accountant_portal')
+  const t: ComptaTab = tab === 'tva' && !vatOn ? 'controles' : tab
+  const view = (opts: [string, string][], def: string) => {
+    const cur = opts.some(([k]) => k === voir) ? voir! : def
+    return {
+      cur,
+      bar: (
+        <div className="mb-5 flex flex-wrap items-center gap-1 text-[13px]" data-testid="compta-voir">
+          <span className="mr-1 text-faint">Voir :</span>
+          {opts.map(([k, l]) => (
+            <button key={k} onClick={() => go(t, k)} className={cn('rounded-full px-3 py-1 font-semibold transition-colors', cur === k ? 'bg-frost text-electric' : 'text-muted hover:text-ink')}>
+              {l}
+            </button>
+          ))}
+        </div>
+      ),
+    }
+  }
+  const ops = view([['ops', 'Opérations et factures'], ['fil', 'Fil du compte'], ['releves', 'Relevés importés']], 'ops')
+  const cpt = view([['comptes', 'Comptes'], ['journal', 'Journal'], ['charges', 'Régularisation des charges'], ['loyers', 'Indexation des loyers']], 'comptes')
+  const clo = view([['cloture', 'Clôture du mois'], ['exports', 'Exports et cabinet']], 'cloture')
   return (
     <div>
-      <div className="mb-6 grid gap-2 sm:grid-cols-3">
-        {SPACES.map((x) => (
-          <button key={x.k} onClick={() => setSpace(x.k)} className={cn('rounded-[20px] border p-4 text-left transition', space === x.k ? 'border-navy bg-navy text-white' : 'border-line bg-white hover:border-line-strong')}>
-            <div className="flex items-center justify-between">
-              <span className="text-[15px] font-bold">{x.t}</span>
-              {!!x.badge && <span className={cn('flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[12px] font-bold', space === x.k ? 'bg-white text-navy' : 'bg-warn-bg text-warn')}>{x.badge}</span>}
-            </div>
-            <div className={cn('text-[12.5px]', space === x.k ? 'text-white/60' : 'text-muted')}>{x.d}</div>
-          </button>
-        ))}
+      <div className="mb-5">
+        <Seg
+          value={t}
+          onChange={(x) => go(x)}
+          items={[
+            { value: 'controles' as const, label: 'À contrôler', count: c.todo },
+            { value: 'operations' as const, label: 'Opérations et banque' },
+            { value: 'comptes' as const, label: 'Journal et comptes' },
+            ...(vatOn ? [{ value: 'tva' as const, label: 'TVA' }] : []),
+            { value: 'cloture' as const, label: 'Clôture et exports' },
+          ]}
+        />
       </div>
-      <motion.div key={space} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-        {space === 'flux' && <Flux onOpen={setOpen} />}
-        {space === 'controles' && <Controles onOpen={setOpen} goComptes={(t = 'cloture') => (setSub(t), setSpace('comptes'))} />}
-        {space === 'comptes' && <ComptesCloture v={sub} setV={setSub} />}
+      <motion.div key={t} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+        {t === 'controles' && <Controles onOpen={setOpen} goComptes={(x = 'cloture') => go(...(SUB_TO[x] ?? ['cloture', 'cloture']))} />}
+        {t === 'operations' && (
+          <>
+            {ops.bar}
+            {ops.cur === 'ops' && <Flux onOpen={setOpen} />}
+            {ops.cur === 'fil' && bankFeed}
+            {ops.cur === 'releves' && <Releves />}
+          </>
+        )}
+        {t === 'comptes' && (
+          <>
+            {cpt.bar}
+            {cpt.cur === 'comptes' && <Comptes />}
+            {cpt.cur === 'journal' && <Journal />}
+            {cpt.cur === 'charges' && <Regularisation />}
+            {cpt.cur === 'loyers' && <Revisions />}
+          </>
+        )}
+        {t === 'tva' && <VatCenter />}
+        {t === 'cloture' && (
+          <>
+            {clo.bar}
+            {clo.cur === 'cloture' && <Cloture />}
+            {clo.cur === 'exports' && !exportsOn && <PlanNote plan="Connecter" text="Exports FEC, ACD, Quadra, Sage, Pennylane et Dext, et espace sécurisé où votre cabinet comptable récupère écritures, relevés et pièces sans vous les demander." />}
+            {clo.cur === 'exports' && exportsOn && (
+              <>
+                <CabinetSection />
+                <div className="mt-6">
+                  <Exports />
+                </div>
+              </>
+            )}
+          </>
+        )}
       </motion.div>
       <OpSheet r={open} onClose={() => setOpen(null)} />
     </div>
@@ -819,7 +873,7 @@ function useControls() {
       { key: 'impayees', label: 'Factures sans règlement vérifiées', status: overdue.length ? 'a_verifier' : 'valide', auto: !overdue.length, manual: overdue.length > 0, detail: overdue.length ? `${overdue.length} échue(s) : à payer ou à expliquer` : 'Aucune facture échue', fix: 'echues' },
       { key: 'proprietaires', label: 'Soldes propriétaires justifiés', status: ownersToCheck.length ? 'a_verifier' : 'valide', auto: !ownersToCheck.length, manual: ownersToCheck.length > 0, detail: ownersToCheck.length ? `${ownersToCheck.length} compte(s) débiteur(s) ou bloqué(s)` : `${m.statements.length} comptes cohérents` },
       { key: 'locataires', label: 'Comptes locataires contrôlés', status: declared.length ? 'a_verifier' : 'valide', auto: !declared.length, manual: declared.length > 0, detail: declared.length ? `${declared.length} paiement(s) déclaré(s) non confirmé(s) par relevé` : 'Paiements confirmés par les relevés', fix: 'declares' },
-      { key: 'tva', label: 'TVA contrôlée et validée', status: vatChanged ? 'a_verifier' : 'a_faire', manual: false, detail: vatChanged ? `Montant modifié depuis la validation (nouveaux encaissements) : ${eur(vatRet.agency.net, true)} à revalider` : vat ? `TVA nette de l’agence ${eur(vat.net, true)} · ${vat.status === 'declaree' ? 'déclarée' : 'validée'} le ${fmtDayMonth(vat.declaredAt ?? vat.validatedAt)}` : 'À valider dans Comptes & clôture → TVA (collectée − déductible = nette)', fix: 'tva' },
+      { key: 'tva', label: 'TVA contrôlée et validée', status: vatChanged ? 'a_verifier' : 'a_faire', manual: false, detail: vatChanged ? `Montant modifié depuis la validation (nouveaux encaissements) : ${eur(vatRet.agency.net, true)} à revalider` : vat ? `TVA nette de l’agence ${eur(vat.net, true)} · ${vat.status === 'declaree' ? 'déclarée' : 'validée'} le ${fmtDayMonth(vat.declaredAt ?? vat.validatedAt)}` : 'À valider dans l’onglet TVA (collectée − déductible = nette)', fix: 'tva' },
       { key: 'inhabituel', label: 'Opérations inhabituelles examinées', status: unusual.length ? 'a_verifier' : 'valide', auto: !unusual.length, manual: unusual.length > 0, detail: unusual.length ? `${unusual.length} mouvement(s) supérieur(s) à 10 000 € hors loyers et reversements` : 'Aucune opération inhabituelle' },
       { key: 'journal', label: 'Écritures équilibrées', status: ledger.balanced ? 'valide' : 'bloquant', auto: ledger.balanced, detail: `${ledger.entries.length} écritures · débit ${eur(ledger.debit, true)} = crédit ${eur(ledger.credit, true)}` },
     ]
@@ -975,48 +1029,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
   )
 }
 
-// ── 3. Comptes & clôture ──────────────────────────────────────────
-function ComptesCloture({ v, setV }: { v: string; setV: (v: string) => void }) {
-  const vatOn = useStore((s) => s.features.tva)
-  // Exports aux formats des logiciels et espace du cabinet : offre Connecter
-  const exportsOn = usePlanHas('accountant_portal')
-  return (
-    <>
-      <div className="mb-5">
-        <Pills
-          value={v}
-          onChange={setV}
-          items={[
-            { value: 'comptes', label: 'Comptes' },
-            { value: 'releves', label: 'Banques et relevés' },
-            { value: 'journal', label: 'Journal' },
-            ...(vatOn ? [{ value: 'tva', label: 'TVA' }] : []),
-            { value: 'charges', label: 'Régularisation des charges' },
-            { value: 'loyers', label: 'Indexation des loyers' },
-            { value: 'cloture', label: 'Clôture' },
-            { value: 'exports', label: 'Exports' },
-          ]}
-        />
-      </div>
-      {v === 'comptes' && <Comptes />}
-      {v === 'releves' && <Releves />}
-      {v === 'journal' && <Journal />}
-      {v === 'tva' && vatOn && <VatCenter />}
-      {v === 'charges' && <Regularisation />}
-      {v === 'loyers' && <Revisions />}
-      {v === 'cloture' && <Cloture />}
-      {v === 'exports' && !exportsOn && <PlanNote plan="Connecter" text="Exports FEC, ACD, Quadra, Sage, Pennylane et Dext, et espace sécurisé où votre cabinet comptable récupère écritures, relevés et pièces sans vous les demander." />}
-      {v === 'exports' && exportsOn && (
-        <>
-          <CabinetSection />
-          <div className="mt-6">
-            <Exports />
-          </div>
-        </>
-      )}
-    </>
-  )
-}
+// ── 3. Comptes, TVA, clôture ──────────────────────────────────────
 
 function Releves() {
   const s = useStore()
@@ -1114,7 +1127,7 @@ function Cloture() {
               Finaliser la période
             </Button>
           )}
-          {!c.ready && !closed && <p className="mt-3 text-[13px] text-warn">Terminez d’abord les contrôles de la révision (espace Contrôles & révision).</p>}
+          {!c.ready && !closed && <p className="mt-3 text-[13px] text-warn">Terminez d’abord les contrôles de la révision (onglet À contrôler).</p>}
         </div>
       </div>
       <div className="card p-6">
