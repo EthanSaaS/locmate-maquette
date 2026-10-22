@@ -8,7 +8,8 @@ export type Quartier =
   | 'Monaco-Ville'
   | 'Saint-Roman'
 
-export type Regime = 'libre' | 'protege' | 'loi887'
+/** Régime locatif monégasque. « autre » et « a_confirmer » : le bien existe, mais un bail ne s'active pas tant que le régime n'est pas confirmé. */
+export type Regime = 'libre' | 'protege' | 'loi887' | 'autre' | 'a_confirmer'
 
 /** Régime d'un lot : proposé par LocMate, toujours confirmé par un gestionnaire. */
 export interface RegimeCheck {
@@ -17,7 +18,7 @@ export interface RegimeCheck {
   by?: string
   at?: string
 }
-export type LotStatus = 'loue' | 'vacant' | 'preavis' | 'travaux' | 'signature' | 'preparation'
+export type LotStatus = 'loue' | 'vacant' | 'preavis' | 'travaux' | 'signature' | 'preparation' | 'hors_gestion' | 'brouillon'
 export type LotType = 'Studio' | '2 pièces' | '3 pièces' | '4 pièces' | '5 pièces' | 'Penthouse' | 'Bureau' | 'Parking'
 
 // ── Fiscalité (TVA monégasque) ─────────────────────────────────────
@@ -77,6 +78,8 @@ export interface Lot {
   usage?: LotUsage
   vat?: VatConfig
   /** Caractéristiques collectées pendant une visite (LocMate Visite). */
+  /** Dossier permanent du bien (parcours « Nouveau bien ») : nature, mandat, gestion, documents, audit. */
+  file?: import('../domain/property').PropertyFile
   details?: { bathrooms?: number; bedrooms?: number; toilets?: number; kitchen?: string; furnished?: boolean; condition?: string; equipments?: string[]; deposit?: number; availability?: string; notes?: string; visitId?: string; photos?: number; highlights?: string[]; docsMissing?: string[]; chargesKind?: string; leaseType?: string; leaseDuration?: string; conditions?: string; works?: string; toValidate?: string[]; buildingInfo?: string }
 }
 
@@ -141,7 +144,7 @@ export interface Tenant {
   hue: number
 }
 
-export type LeaseStatus = 'actif' | 'preavis' | 'signature' | 'brouillon' | 'termine'
+export type LeaseStatus = 'actif' | 'preavis' | 'signature' | 'brouillon' | 'termine' | 'a_controler' | 'pret_a_signer' | 'annule'
 
 export interface Lease {
   id: string
@@ -160,6 +163,8 @@ export interface Lease {
   indexation: 'aucune' | 'annuelle'
   status: LeaseStatus
   noticeDate?: string
+  /** Paramétrage métier du bail (parcours « Nouveau bail ») : règles, échéancier, alertes, audit. */
+  terms?: import('../domain/lease').LeaseTerms
 }
 
 export interface Payment {
@@ -241,6 +246,7 @@ export type DocKind =
   | 'Facture'
   | 'Avis d’échéance'
   | 'Fiche de visite'
+  | 'Document du bien'
   | 'Photos'
 
 export interface Doc {

@@ -341,7 +341,7 @@ function Docs({ tenantId }: { tenantId: string }) {
   const all = useStore((s) => s.echeances)
   const rows = all.filter((e) => e.tenantId === tenantId).sort((a, b) => b.period.localeCompare(a.period))
   const balance = rows.filter((e) => e.due <= TODAY).reduce((a, e) => a + totalOf(e) - paidOf(e), 0)
-  const notice = lease ? { libre: 'Selon les conditions prévues au bail', protege: 'À tout moment, avec un préavis de 3 mois (loi n° 1.235, art. 13)', loi887: 'Résiliable chaque année à votre initiative (loi n° 887, art. 3)' }[lease.regime] : ''
+  const notice = lease ? { libre: 'Selon les conditions prévues au bail', protege: 'À tout moment, avec un préavis de 3 mois (loi n° 1.235, art. 13)', loi887: 'Résiliable chaque année à votre initiative (loi n° 887, art. 3)' , autre: 'Selon les conditions prévues au bail', a_confirmer: 'Selon les conditions prévues au bail' }[lease.regime] : ''
   return (
     <div className="pt-4">
       <div className="mb-5 text-[24px] font-bold tracking-[-0.025em]">Mon compte</div>

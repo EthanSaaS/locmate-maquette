@@ -13,6 +13,8 @@ import * as th from '../data/threads'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
 import * as edl from '../data/edl'
+import type { LeaseTerms } from '../domain/lease'
+import { toLotStatus, type PropertyDraft } from '../domain/property'
 import * as obl from '../data/obligations'
 import type { Obligation } from '../data/obligations'
 import type { Edl } from '../data/edl'
@@ -222,6 +224,9 @@ export interface LeaseDraft {
   deposit: number
   paymentDay: number
   indexation: 'aucune' | 'annuelle'
+  /** Parcours « Nouveau bail » : règles complètes, statut initial, bail différé ou de remplacement. */
+  terms?: LeaseTerms
+  status?: Lease['status']
 }
 
 type Data = ReturnType<typeof fresh>
@@ -443,6 +448,12 @@ interface State extends Data {
   recordPayment: (echeanceId: string, p: Payment) => void
   sendRelance: (r: Omit<Relance, 'id'> & { text?: string }) => void
   createLease: (d: LeaseDraft) => string
+  /** Parcours « Nouveau propriétaire » sans quitter la création du bien. */
+  addOwner: (o: { name: string; kind: 'personne' | 'societe'; email?: string; phone?: string; address?: string; rate?: number }) => string
+  /** Parcours « Nouveau bien » : dossier permanent du bien, sans bail. */
+  createProperty: (d: PropertyDraft) => string
+  /** Modification sensible d'un bail : motif obligatoire, ancienne et nouvelle valeur au journal, version incrémentée. */
+  updateLeaseTerms: (leaseId: string, patch: Partial<LeaseTerms>, audit: { action: string; field?: string; before?: string; after?: string; reason?: string }) => boolean
   validateLease: (leaseId: string) => void
   signLease: (leaseId: string) => void
   setReversementStatus: (ownerIds: string[], status: Reversement['status']) => void
@@ -1250,7 +1261,8 @@ export const useStore = create<State>((set, get) => ({
     const tenantId = `t${++uid}`
     const leaseId = `l${++uid}`
     const lot = get().lots.find((l) => l.id === d.lotId)!
-    const end = seed.addMonths(d.start, d.months)
+    // Bail paramétré : dernier jour inclus (36 mois au 15/10/2026 → 14/10/2029), comme l'échéancier
+    const end = d.terms ? seed.addDays(seed.addMonths(d.start, d.months), -1) : seed.addMonths(d.start, d.months)
     const ref = `BL-2026-${String(uid).padStart(4, '0')}`
     const tenant: Tenant = { ...d.tenant, id: tenantId, lotId: d.lotId, hue: 160, insuranceExpiry: seed.addMonths(d.start, 12) }
     const lease: Lease = {
@@ -1268,12 +1280,15 @@ export const useStore = create<State>((set, get) => ({
       deposit: d.deposit,
       paymentDay: d.paymentDay,
       indexation: d.indexation,
-      status: 'signature',
+      status: d.status ?? 'signature',
+      terms: d.terms ? { ...d.terms, audit: [...d.terms.audit, { at: new Date().toISOString(), by: get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi', action: d.status === 'a_controler' ? 'Bail créé · à contrôler' : 'Bail contrôlé et envoyé pour signature' }] } : undefined,
     }
+    // Bail futur (date différée) : le bien garde son bail en cours jusqu'à l'activation
+    const deferred = !!d.terms?.deferred
     set((s) => ({
-      tenants: [...s.tenants, tenant],
+      tenants: [...s.tenants, { ...tenant, insuranceExpiry: d.terms?.insuranceExpiry ?? tenant.insuranceExpiry, lotId: deferred ? null : d.lotId }],
       leases: [...s.leases, lease],
-      lots: s.lots.map((l) => (l.id === d.lotId ? { ...l, status: 'signature', tenantId, leaseId, rent: d.rent, charges: d.charges } : l)),
+      lots: deferred ? s.lots : s.lots.map((l) => (l.id === d.lotId ? { ...l, status: 'signature', tenantId, leaseId, rent: d.rent, charges: d.charges } : l)),
       documents: [{ id: `d${++uid}`, name: `Bail ${ref} — ${tenant.lastName}`, kind: 'Bail', lotId: d.lotId, ownerId: lot.ownerId, tenantId, date: seed.TODAY, size: '248 Ko', status: 'envoye' }, ...s.documents],
     }))
     get().addEvent({ date: seed.TODAY, lotId: d.lotId, tenantId, ownerId: lot.ownerId, kind: 'bail', label: `Bail ${ref} généré et envoyé pour signature électronique`, actor: 'Camille Rinaldi' })
@@ -1283,7 +1298,7 @@ export const useStore = create<State>((set, get) => ({
   validateLease: (leaseId) => {
     const l = get().leases.find((x) => x.id === leaseId)!
     set((s) => ({
-      leases: s.leases.map((x) => (x.id === leaseId ? { ...x, status: 'signature' } : x)),
+      leases: s.leases.map((x) => (x.id === leaseId ? { ...x, status: 'signature', terms: x.terms ? { ...x.terms, audit: [...x.terms.audit, { at: new Date().toISOString(), by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', action: 'Bail contrôlé et envoyé pour signature' }], validatedBy: s.team.find((m) => m.id === s.meId)?.name, validatedAt: new Date().toISOString() } : undefined } : x)),
       documents: s.documents.map((d) => (d.name.includes(l.ref) ? { ...d, status: 'envoye' } : d)),
     }))
     get().addEvent({ date: seed.TODAY, lotId: l.lotId, tenantId: l.tenantId, kind: 'bail', label: `Bail ${l.ref} validé et envoyé pour signature`, actor: 'Camille Rinaldi' })
@@ -1291,14 +1306,80 @@ export const useStore = create<State>((set, get) => ({
 
   signLease: (leaseId) => {
     const l = get().leases.find((x) => x.id === leaseId)!
+    const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
+    // Activation : échéancier validé, dépôt initial à appeler, version 1 ; un bail remplacé est clôturé (historique conservé)
+    const terms = l.terms
+      ? {
+          ...l.terms,
+          schedule: l.terms.schedule.map((x) => ({ ...x, status: 'validee' as const })),
+          depositHistory: l.terms.depositHistory.length ? l.terms.depositHistory : [{ date: l.start, label: 'Dépôt de garantie initial', target: l.deposit, held: 0, toCall: l.deposit, status: 'a_appeler' as const, by }],
+          audit: [...l.terms.audit, { at: new Date().toISOString(), by, action: 'Bail signé et activé' }],
+          version: 1,
+        }
+      : undefined
+    const replaced = l.terms?.replacesLeaseId
     set((s) => ({
-      leases: s.leases.map((x) => (x.id === leaseId ? { ...x, status: 'actif' } : x)),
-      lots: s.lots.map((x) => (x.id === l.lotId ? { ...x, status: 'loue' } : x)),
+      leases: s.leases.map((x) => (x.id === leaseId ? { ...x, status: 'actif', terms } : x.id === replaced ? { ...x, status: 'termine', end: seed.addDays(l.start, -1) } : x)),
+      lots: s.lots.map((x) => (x.id === l.lotId ? { ...x, status: 'loue', tenantId: l.tenantId, leaseId: l.id } : x)),
+      tenants: s.tenants.map((t) => (t.id === l.tenantId ? { ...t, lotId: l.lotId } : t)),
       documents: s.documents.map((d) => (d.name.includes(l.ref) ? { ...d, status: 'signe' } : d)),
     }))
     get().addEvent({ date: seed.TODAY, lotId: l.lotId, tenantId: l.tenantId, kind: 'bail', label: `Bail ${l.ref} signé par toutes les parties`, actor: 'Signature électronique' })
   },
 
+  addOwner: (o) => {
+    const id = `o-new${++uid}`
+    const mandateId = `m-new${uid}`
+    set((s) => ({
+      owners: [...s.owners, { id, kind: o.kind, name: o.name, email: o.email ?? '', phone: o.phone ?? '', address: o.address || 'À compléter', nationality: '—', iban: 'À compléter', mandateId, since: seed.TODAY, hue: (uid * 53) % 360, portal: false, origin: 'Créé depuis la fiche d’un bien' }],
+      mandates: [...s.mandates, { id: mandateId, ref: `MG-2026-${String(uid).padStart(3, '0')}`, ownerId: id, signedAt: seed.TODAY, rate: o.rate ?? 6, base: 'hc_encaisse', fees: [], exceptions: [], reversementDay: 10, vat: 20 }],
+      reversements: [...s.reversements, { ownerId: id, period: seed.PERIOD, status: 'a_verifier', previousBalance: 0, adjustments: [] }],
+    }))
+    return id
+  },
+  createProperty: (d) => {
+    const st = get()
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const at = new Date().toISOString()
+    const buildingRegime = d.regime === 'libre' || d.regime === 'protege' || d.regime === 'loi887' ? d.regime : 'libre'
+    const buildingId = d.buildingId ?? st.addBuilding({ name: d.buildingName, address: d.address, quartier: d.quartier as Building['quartier'], built: d.built, floors: Math.max(d.floors, d.floor), perFloor: 2, regime: buildingRegime, syndic: 'À renseigner' })
+    const lotType = (k: string, rooms: number): Lot['type'] => (k === 'bureau' ? 'Bureau' : k === 'parking' || k === 'cave' ? 'Parking' : k === 'villa' ? '5 pièces' : rooms <= 1 ? 'Studio' : (`${Math.min(5, rooms)} pièces` as Lot['type']))
+    const file = (extra: Partial<NonNullable<Lot['file']>> = {}): NonNullable<Lot['file']> => ({
+      kind: d.kind,
+      dependencies: d.dependencies,
+      internalRef: d.internalRef.trim() || undefined,
+      block: d.block || undefined,
+      door: d.door,
+      mandate: { type: d.mandateType, depositHolder: d.depositHolder, validation: d.validation, feeRate: d.feeRate },
+      technical: d.technical,
+      management: { accountId: d.accountId, chargesMode: d.chargesMode, reportFrequency: d.reportFrequency },
+      docs: d.docs,
+      audit: [{ at, by, action: 'Création du bien' }],
+      createdAt: seed.TODAY,
+      ...extra,
+    })
+    const confirmed = d.regime !== 'a_confirmer' && d.regime !== 'autre'
+    const lotId = st.addLot({ buildingId, number: d.door, floor: d.floor, type: lotType(d.kind, d.rooms), rooms: d.rooms || 1, surface: d.surface, ownerId: d.ownerId, tenantId: null, leaseId: null, rent: d.rent, charges: d.charges, status: toLotStatus(d.initialStatus), annexes: d.dependencies.filter((x) => !x.separate).map((x) => x.label), view: 'Ville', vacantSince: d.initialStatus === 'vacant' ? seed.TODAY : undefined, regime: d.regime, regimeCheck: confirmed ? { status: 'confirme', basis: 'Choisi à la création du bien', by, at: seed.TODAY } : { status: 'suggere', basis: 'Régime à confirmer avant le premier bail' }, details: { bedrooms: d.bedrooms, bathrooms: d.bathrooms, furnished: d.furnished }, file: file() })
+    // Dépendance louée séparément : bien autonome relié au bien principal
+    d.dependencies.filter((x) => x.separate).forEach((x) => {
+      const id = st.addLot({ buildingId, number: x.label, floor: -1, type: 'Parking', rooms: 1, surface: 0, ownerId: d.ownerId, tenantId: null, leaseId: null, rent: 0, charges: 0, status: 'vacant', annexes: [], view: 'Ville', regime: d.regime, file: file({ kind: x.kind === 'parking' || x.kind === 'box' ? 'parking' : x.kind === 'cave' ? 'cave' : 'autre', dependencies: [], parentLotId: lotId, door: x.label, docs: [] }) })
+      set((s) => ({ lots: s.lots.map((l) => (l.id === lotId && l.file ? { ...l, file: { ...l.file, dependencies: l.file.dependencies.map((y) => (y.id === x.id ? { ...y, lotId: id } : y)) } } : l)) }))
+    })
+    set((s) => ({ documents: [...d.docs.map((x) => ({ id: `d${++uid}`, name: x.name, kind: 'Document du bien' as const, lotId, ownerId: d.ownerId || undefined, date: seed.TODAY, size: '—', status: 'recu' as const })), ...s.documents] }))
+    st.addEvent({ date: seed.TODAY, lotId, ownerId: d.ownerId || undefined, kind: 'systeme', label: `Bien créé · ${d.door} · régime ${d.regime === 'protege' ? 'loi n° 1.235' : d.regime === 'loi887' ? 'loi n° 887' : d.regime === 'libre' ? 'secteur libre' : 'à confirmer'}`, actor: by })
+    return lotId
+  },
+  updateLeaseTerms: (leaseId, patch, a) => {
+    const st = get()
+    const l = st.leases.find((x) => x.id === leaseId)
+    if (!l?.terms) return false
+    const active = l.status === 'actif' || l.status === 'preavis' || l.status === 'signature'
+    // Après activation, toute modification sensible exige un motif
+    if (active && !a.reason?.trim()) return false
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ leases: s.leases.map((x) => (x.id === leaseId && x.terms ? { ...x, terms: { ...x.terms, ...patch, audit: [...x.terms.audit, { at: new Date().toISOString(), by, ...a }], version: x.terms.version + (active ? 1 : 0) } } : x)) }))
+    return true
+  },
   setReversementStatus: (ownerIds, status) =>
     set((s) => ({
       reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status } : r)),

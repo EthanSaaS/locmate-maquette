@@ -8,6 +8,8 @@ export const lotStatusMeta: Record<LotStatus, { label: string; tone: Tone }> = {
   travaux: { label: 'Travaux', tone: 'neutral' },
   signature: { label: 'En signature', tone: 'brand' },
   preparation: { label: 'En préparation', tone: 'warn' },
+  hors_gestion: { label: 'Hors gestion', tone: 'neutral' },
+  brouillon: { label: 'Brouillon', tone: 'neutral' },
 }
 
 export const echeanceStatusMeta: Record<EcheanceStatus, { label: string; tone: Tone }> = {
@@ -23,12 +25,17 @@ export const leaseStatusMeta: Record<LeaseStatus, { label: string; tone: Tone }>
   signature: { label: 'Signature en cours', tone: 'brand' },
   brouillon: { label: 'À valider', tone: 'warn' },
   termine: { label: 'Terminé', tone: 'neutral' },
+  a_controler: { label: 'À contrôler', tone: 'warn' },
+  pret_a_signer: { label: 'Prêt à signer', tone: 'brand' },
+  annule: { label: 'Annulé', tone: 'neutral' },
 }
 
 export const regimeMeta: Record<Regime, { label: string; short: string }> = {
   libre: { label: 'Secteur libre', short: 'Libre' },
   protege: { label: 'Loi n° 1.235 · secteur protégé', short: 'Loi 1.235' },
   loi887: { label: 'Loi n° 887 · conditions d’occupation', short: 'Loi 887' },
+  autre: { label: 'Autre régime (à préciser)', short: 'Autre' },
+  a_confirmer: { label: 'Régime à confirmer', short: 'À confirmer' },
 }
 
 export const revStatusMeta: Record<Reversement['status'], { label: string; tone: Tone }> = {

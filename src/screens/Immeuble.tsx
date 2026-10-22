@@ -65,7 +65,7 @@ export default function Immeuble() {
     if (filter === 'vacants') return l.status === 'vacant' || l.status === 'preavis' ? 'brand' : 'faint'
     if (ticketOf(l)?.urgency === 'urgent') return 'crit'
     if (late(l) && canMoney) return 'warn'
-    return { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand', preparation: 'warn' }[l.status]
+    return { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand', preparation: 'warn', hors_gestion: 'neutral', brouillon: 'neutral' }[l.status]
   }
 
   const floors = Array.from({ length: b.floors }, (_, i) => b.floors - i)

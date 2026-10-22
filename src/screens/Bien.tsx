@@ -6,7 +6,9 @@ import { PERIOD, TODAY, daysBetween } from '../data/seed'
 import { lotStatement } from '../lib/finance'
 import { eur, fmtDate, monthLabel, pct, relDays } from '../lib/format'
 import { useStatementInput } from '../lib/selectors'
-import { lotStatusMeta, regimeMeta } from '../lib/status'
+import { leaseStatusMeta, lotStatusMeta, regimeMeta } from '../lib/status'
+import { FREQ_LABEL, INDEX_LABEL } from '../domain/lease'
+import type { Lease } from '../data/types'
 import { useStore, useCan, usePerm } from '../store/store'
 import { Avatar, Bar, Button, Pills, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
@@ -31,6 +33,8 @@ export default function Bien() {
   const events = useStore((s) => s.events)
   const openTenant = useStore((s) => s.openTenant)
   const signLease = useStore((s) => s.signLease)
+  const validateLease = useStore((s) => s.validateLease)
+  const me = useStore((s) => s.team.find((m) => m.id === s.meId))
   const toast = useStore((s) => s.toast)
   const input = useStatementInput()
   const [why, setWhy] = useState(false)
@@ -90,6 +94,10 @@ export default function Bien() {
         {free ? (
           <Button variant="brand" size="lg" icon={<FileSignature size={17} />} onClick={() => nav(leaseTo)}>
             {canLease ? 'Louer ce bien' : 'Importer le bail signé'}
+          </Button>
+        ) : lease?.status === 'a_controler' ? (
+          <Button variant="brand" size="lg" disabled={!(me?.role === 'admin' || me?.role === 'gestionnaire') || lease.regime === 'autre' || lease.regime === 'a_confirmer'} onClick={() => (validateLease(lease.id), toast({ title: 'Bail contrôlé', description: 'Envoyé pour signature (simulation)' }))}>
+            Contrôler et envoyer pour signature
           </Button>
         ) : lease?.status === 'signature' ? (
           <Button variant="brand" size="lg" onClick={() => (signLease(lease.id), toast({ title: 'Bail signé par toutes les parties', description: 'Simulation · le bien passe au statut « Loué »' }))}>
@@ -207,6 +215,14 @@ export default function Bien() {
                 )}
               </AnimatePresence>
             </section>
+          ) : lot.tenantId && lease ? (
+            <section className="card p-7">
+              <div className="text-[14px] font-medium text-muted">Bail {lease.ref}</div>
+              <div className="mt-2 text-[20px] font-bold tracking-[-0.02em]">{lease.status === 'actif' ? 'Bail actif, premier appel à venir.' : 'Bail en préparation.'}</div>
+              <p className="mt-2 text-[14.5px] text-muted">
+                {lease.terms?.schedule[0] ? `Premier appel : ${eur(lease.terms.schedule[0].total, true)} pour la période du ${fmtDate(lease.terms.schedule[0].parts[0].from)}${lease.terms.schedule[0].prorata ? ' (prorata au jour près)' : ''}.` : `Effet le ${fmtDate(lease.start)}.`}
+              </p>
+            </section>
           ) : (
             <section className="luminous rounded-[18px] border border-line p-8">
               <div className="text-[20px] font-bold tracking-[-0.02em]">Ce bien est prêt à être loué.</div>
@@ -240,6 +256,7 @@ export default function Bien() {
               <div className="mt-5 text-[13px] text-muted">
                 {regimeMeta[lease.regime].label} · paiement le {lease.paymentDay} du mois
               </div>
+              {lease.terms && <LeaseRules lease={lease} />}
             </section>
           )}
         </div>
@@ -379,5 +396,71 @@ function PreparationCard({ lotId }: { lotId: string }) {
         </div>
       </div>
     </section>
+  )
+}
+
+/** Règles du bail créées par le parcours « Nouveau bail » : indexation, dépôt, alertes, journal. */
+function LeaseRules({ lease }: { lease: Lease }) {
+  const t = lease.terms!
+  const [open, setOpen] = useState(false)
+  const ix = t.indexation
+  const next = t.alerts.filter((a) => a.date >= TODAY).sort((a, b) => a.date.localeCompare(b.date))[0]
+  return (
+    <div className="mt-5 border-t border-line pt-4 text-[13.5px]" data-testid="lease-rules">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between font-semibold">
+        <span>
+          Règles du bail · {leaseStatusMeta[lease.status].label} · version {t.version}
+        </span>
+        <ChevronDown size={16} className={cn('transition', open && 'rotate-180')} />
+      </button>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="rounded-xl bg-mist px-3 py-2">
+          <div className="text-[11.5px] text-muted">Appels</div>
+          <div className="font-semibold">{FREQ_LABEL[t.frequency]}{t.frequencyChanges.length ? ` → ${FREQ_LABEL[t.frequencyChanges[0].frequency].toLowerCase()} le ${fmtDate(t.frequencyChanges[0].from)}` : ''}</div>
+        </div>
+        <div className="rounded-xl bg-mist px-3 py-2">
+          <div className="text-[11.5px] text-muted">Indexation</div>
+          <div className="font-semibold">{ix.kind === 'aucune' ? 'Aucune' : `${INDEX_LABEL[ix.kind]} · ${fmtDate(ix.firstRevision)}${ix.floorPct !== undefined ? ` · plancher ${ix.floorPct} %` : ''}`}</div>
+        </div>
+        <div className="rounded-xl bg-mist px-3 py-2">
+          <div className="text-[11.5px] text-muted">Dépôt</div>
+          <div className="font-semibold">{t.deposit.months} mois · {t.deposit.holder === 'agence' ? 'agence' : t.deposit.holder === 'proprietaire' ? 'propriétaire' : 'tiers'}</div>
+        </div>
+        <div className="rounded-xl bg-mist px-3 py-2">
+          <div className="text-[11.5px] text-muted">Prochaine alerte</div>
+          <div className="font-semibold">{next ? `${next.label} · ${fmtDate(next.date)}` : '—'}</div>
+        </div>
+      </div>
+      {open && (
+        <div className="mt-3 space-y-3 text-[12.5px]">
+          <div>
+            <div className="mb-1 font-semibold">Dépôt de garantie</div>
+            {t.depositHistory.map((d, i) => (
+              <div key={i} className="flex justify-between gap-2 py-0.5">
+                <span>{d.label}{d.reason ? ` · ${d.reason}` : ''}</span>
+                <span className="num shrink-0">cible {eur(d.target)} · à appeler {eur(d.toCall)}</span>
+              </div>
+            ))}
+          </div>
+          <div>
+            <div className="mb-1 font-semibold">Alertes ({t.alerts.length})</div>
+            {t.alerts.map((a) => (
+              <div key={a.id} className="flex justify-between gap-2 py-0.5">
+                <span>{a.label}</span>
+                <span className="shrink-0 text-muted">{fmtDate(a.date)}</span>
+              </div>
+            ))}
+          </div>
+          <div>
+            <div className="mb-1 font-semibold">Journal</div>
+            {t.audit.map((a, i) => (
+              <div key={i} className="py-0.5 text-muted">
+                {fmtDate(a.at.slice(0, 10))} · {a.by} · {a.action}{a.field ? ` (${a.field} : ${a.before} → ${a.after})` : ''}{a.reason ? ` · motif : ${a.reason}` : ''}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
