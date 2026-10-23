@@ -51,6 +51,12 @@ export interface PropertyFile {
   internalRef?: string
   block?: string
   door?: string
+  /** N° de lot de copropriété (désignation du bail). */
+  lotCopro?: string
+  /** Composition de l'appartement, reprise dans le bail. */
+  composition?: string
+  /** Cave et parking loués avec le bien : numéro, lot, étage, bloc. */
+  annexDetails?: { cave?: { numero: string; lot: string; etage: number | null; bloc: string } | null; parking?: { numero: string; lot: string; etage: number | null; bloc: string } | null }
   mandate: { type: MandateType; depositHolder: 'agence' | 'proprietaire'; validation: string[]; feeRate?: number }
   technical: { meter?: string; electricity?: string; water?: string; vacancyInfo?: string }
   management: { accountId: string; chargesMode: 'provisions_regularisation' | 'forfait' | 'reel'; reportFrequency: 'mensuel' | 'trimestriel' | 'annuel' }
@@ -106,6 +112,9 @@ export interface PropertyDraft {
   reportFrequency: PropertyFile['management']['reportFrequency']
   rent: number
   charges: number
+  /** Désignation au bail : n° de lot de copropriété et composition (saisis une seule fois, repris par le bail). */
+  lotCopro?: string
+  composition?: string
 }
 
 /** Champs « bloquants » (création impossible) et « à compléter » (création possible, rappel dans la fiche). */

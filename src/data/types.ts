@@ -80,7 +80,7 @@ export interface Lot {
   /** Caractéristiques collectées pendant une visite (LocMate Visite). */
   /** Dossier permanent du bien (parcours « Nouveau bien ») : nature, mandat, gestion, documents, audit. */
   file?: import('../domain/property').PropertyFile
-  details?: { bathrooms?: number; bedrooms?: number; toilets?: number; kitchen?: string; furnished?: boolean; condition?: string; equipments?: string[]; deposit?: number; availability?: string; notes?: string; visitId?: string; photos?: number; highlights?: string[]; docsMissing?: string[]; chargesKind?: string; leaseType?: string; leaseDuration?: string; conditions?: string; works?: string; toValidate?: string[]; buildingInfo?: string }
+  details?: { bathrooms?: number; bedrooms?: number; toilets?: number; kitchen?: string; furnished?: boolean; condition?: string; equipments?: string[]; deposit?: number; availability?: string; notes?: string; visitId?: string; photos?: number; highlights?: string[]; docsMissing?: string[]; chargesKind?: string; leaseType?: string; leaseDuration?: string; conditions?: string; works?: string; toValidate?: string[]; buildingInfo?: string; lotCopro?: string; composition?: string; block?: string; annexDetails?: { cave?: { numero: string; lot: string; etage: number | null; bloc: string } | null; parking?: { numero: string; lot: string; etage: number | null; bloc: string } | null } }
 }
 
 export interface Owner {
@@ -142,6 +142,8 @@ export interface Tenant {
   insuranceExpiry: string
   lotId: string | null
   hue: number
+  /** Adresse avant l'entrée dans les lieux (« Demeurant » du bail). */
+  address?: string
 }
 
 export type LeaseStatus = 'actif' | 'preavis' | 'signature' | 'brouillon' | 'termine' | 'a_controler' | 'pret_a_signer' | 'annule'
@@ -165,6 +167,8 @@ export interface Lease {
   noticeDate?: string
   /** Paramétrage métier du bail (parcours « Nouveau bail ») : règles, échéancier, alertes, audit. */
   terms?: import('../domain/lease').LeaseTerms
+  /** Contrat généré depuis un modèle versionné (secteur libre : CIM-2025) : données saisies conservées pour réimprimer ou renouveler. */
+  contract?: import('../contracts/libre').LeaseContractRecord
 }
 
 export interface Payment {

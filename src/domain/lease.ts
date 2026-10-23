@@ -14,8 +14,8 @@ export type Frequency = 'mensuelle' | 'trimestrielle' | 'semestrielle' | 'annuel
 export const FREQ_MONTHS: Record<Frequency, number> = { mensuelle: 1, trimestrielle: 3, semestrielle: 6, annuelle: 12 }
 export const FREQ_LABEL: Record<Frequency, string> = { mensuelle: 'Mensuelle', trimestrielle: 'Trimestrielle', semestrielle: 'Semestrielle', annuelle: 'Annuelle' }
 
-export type IndexKind = 'aucune' | 'ICC' | 'BT01' | 'HABITAT' | 'AUTRE' | 'PERSO'
-export const INDEX_LABEL: Record<IndexKind, string> = { aucune: 'Pas d’indexation', ICC: 'ICC (coût de la construction)', BT01: 'BT / BT01', HABITAT: 'Indice Habitat (loi n° 1.235)', AUTRE: 'Autre indice existant', PERSO: 'Indice personnalisé' }
+export type IndexKind = 'aucune' | 'IRL' | 'ICC' | 'BT01' | 'HABITAT' | 'AUTRE' | 'PERSO'
+export const INDEX_LABEL: Record<IndexKind, string> = { aucune: 'Pas d’indexation', IRL: 'IRL (révision des loyers)', ICC: 'ICC (coût de la construction)', BT01: 'BT / BT01', HABITAT: 'Indice Habitat (loi n° 1.235)', AUTRE: 'Autre indice existant', PERSO: 'Indice personnalisé' }
 export type IndexMethod = 'meme_trimestre' | 'moyenne_annuelle'
 export const METHOD_LABEL: Record<IndexMethod, string> = { meme_trimestre: 'Même trimestre d’une année à l’autre', moyenne_annuelle: 'Moyenne annuelle (si le bail le prévoit)' }
 

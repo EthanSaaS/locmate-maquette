@@ -57,6 +57,8 @@ export interface AgencyProfile {
   email: string
   carte: string
   rci: string
+  /** Gérant en exercice, cité dans les baux (« elle même représentée par son gérant en exercice »). */
+  manager?: string
   bank: string
   mandantIban: string
   guarantee: string

@@ -14,6 +14,7 @@ import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
 import * as edl from '../data/edl'
 import type { LeaseTerms } from '../domain/lease'
+import { DEFAULT_PARAMS, type ContractParams, type LeaseContractRecord } from '../contracts/libre'
 import { toLotStatus, type PropertyDraft } from '../domain/property'
 import * as obl from '../data/obligations'
 import type { Obligation } from '../data/obligations'
@@ -136,6 +137,7 @@ const freshBase = () => ({
     email: 'contact@maison-albane.mc',
     carte: seed.AGENCY.carte,
     rci: 'RCI 18 S 00000 (démo)',
+    manager: 'Mme Camille Rinaldi',
     bank: 'Banque démo Monaco',
     mandantIban: 'MC58 0000 0000 0000 0000 0000 000',
     guarantee: 'Garantie financière · organisme démo',
@@ -227,6 +229,12 @@ export interface LeaseDraft {
   /** Parcours « Nouveau bail » : règles complètes, statut initial, bail différé ou de remplacement. */
   terms?: LeaseTerms
   status?: Lease['status']
+  /** Contrat généré depuis le modèle versionné (secteur libre). */
+  contract?: LeaseContractRecord
+  /** Renouvellement : le locataire existe déjà, il n'est pas recréé. */
+  existingTenantId?: string
+  /** Adresse actuelle du preneur (« Demeurant »). */
+  tenantAddress?: string
 }
 
 type Data = ReturnType<typeof fresh>
@@ -377,6 +385,10 @@ interface State extends Data {
   /** Barème de l'agence (honoraires de location, forfaits, travaux, commissions) : une seule source pour revenus et TVA. */
   agencyScale: { locationRate: number; tenantShare: number; forfait: number; worksRate: number; worksThreshold: number; negotiatorRate: number; technicalRate: number }
   setAgencyScale: (patch: Partial<State['agencyScale']>) => void
+  /** Paramètres du modèle de bail (secteur libre), modifiables sans redéploiement. */
+  contractParams: ContractParams
+  setContractParams: (patch: Partial<ContractParams>) => void
+  updateAgency: (patch: Partial<AgencyProfile>) => void
   accountants: AccountantAccess[]
   accountantQuestions: AccountantQuestion[]
   inviteAccountant: (a: { cabinet: string; name: string; email: string; software: string }) => string
@@ -925,6 +937,9 @@ export const useStore = create<State>((set, get) => ({
   },
   agencyScale: { locationRate: 10, tenantShare: 50, forfait: 450, worksRate: 3, worksThreshold: 1500, negotiatorRate: 30, technicalRate: 10 },
   setAgencyScale: (patch) => set((s) => ({ agencyScale: { ...s.agencyScale, ...patch } })),
+  contractParams: { ...DEFAULT_PARAMS },
+  setContractParams: (patch) => set((s) => ({ contractParams: { ...s.contractParams, ...patch } })),
+  updateAgency: (patch) => set((s) => ({ agency: { ...s.agency, ...patch } })),
   transmitFees: (period, amount) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
     set((s) => ({ feeTransfers: [...s.feeTransfers.filter((f) => f.period !== period || f.status === 'confirme'), { id: `ft${++uid}`, period, amount: Math.round(amount * 100) / 100, status: 'transmis', at: seed.TODAY, by }] }))
@@ -1258,13 +1273,14 @@ export const useStore = create<State>((set, get) => ({
   },
 
   createLease: (d) => {
-    const tenantId = `t${++uid}`
+    const tenantId = d.existingTenantId ?? `t${++uid}`
     const leaseId = `l${++uid}`
     const lot = get().lots.find((l) => l.id === d.lotId)!
     // Bail paramétré : dernier jour inclus (36 mois au 15/10/2026 → 14/10/2029), comme l'échéancier
     const end = d.terms ? seed.addDays(seed.addMonths(d.start, d.months), -1) : seed.addMonths(d.start, d.months)
     const ref = `BL-2026-${String(uid).padStart(4, '0')}`
-    const tenant: Tenant = { ...d.tenant, id: tenantId, lotId: d.lotId, hue: 160, insuranceExpiry: seed.addMonths(d.start, 12) }
+    const prev = d.existingTenantId ? get().tenants.find((t) => t.id === d.existingTenantId) : undefined
+    const tenant: Tenant = { ...(prev ?? {}), ...d.tenant, id: tenantId, lotId: d.lotId, hue: prev?.hue ?? 160, insuranceExpiry: prev?.insuranceExpiry ?? seed.addMonths(d.start, 12), address: d.tenantAddress ?? prev?.address }
     const lease: Lease = {
       id: leaseId,
       ref,
@@ -1281,15 +1297,16 @@ export const useStore = create<State>((set, get) => ({
       paymentDay: d.paymentDay,
       indexation: d.indexation,
       status: d.status ?? 'signature',
+      contract: d.contract,
       terms: d.terms ? { ...d.terms, audit: [...d.terms.audit, { at: new Date().toISOString(), by: get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi', action: d.status === 'a_controler' ? 'Bail créé · à contrôler' : 'Bail contrôlé et envoyé pour signature' }] } : undefined,
     }
     // Bail futur (date différée) : le bien garde son bail en cours jusqu'à l'activation
     const deferred = !!d.terms?.deferred
     set((s) => ({
-      tenants: [...s.tenants, { ...tenant, insuranceExpiry: d.terms?.insuranceExpiry ?? tenant.insuranceExpiry, lotId: deferred ? null : d.lotId }],
+      tenants: [...s.tenants.filter((t) => t.id !== tenantId), { ...tenant, insuranceExpiry: d.terms?.insuranceExpiry ?? tenant.insuranceExpiry, lotId: deferred || prev ? (prev?.lotId ?? null) : d.lotId }],
       leases: [...s.leases, lease],
       lots: deferred ? s.lots : s.lots.map((l) => (l.id === d.lotId ? { ...l, status: 'signature', tenantId, leaseId, rent: d.rent, charges: d.charges } : l)),
-      documents: [{ id: `d${++uid}`, name: `Bail ${ref} — ${tenant.lastName}`, kind: 'Bail', lotId: d.lotId, ownerId: lot.ownerId, tenantId, date: seed.TODAY, size: '248 Ko', status: 'envoye' }, ...s.documents],
+      documents: [{ id: `d${++uid}`, name: `Bail ${ref} — ${tenant.lastName || tenant.firstName}`, kind: 'Bail', lotId: d.lotId, ownerId: lot.ownerId, tenantId, leaseId, date: seed.TODAY, size: d.contract ? '8 pages · .docx' : '248 Ko', status: d.contract && d.status === 'a_controler' ? 'a_valider' : d.contract ? 'genere' : 'envoye' }, ...s.documents],
     }))
     get().addEvent({ date: seed.TODAY, lotId: d.lotId, tenantId, ownerId: lot.ownerId, kind: 'bail', label: `Bail ${ref} généré et envoyé pour signature électronique`, actor: 'Camille Rinaldi' })
     return leaseId
@@ -1359,7 +1376,7 @@ export const useStore = create<State>((set, get) => ({
       ...extra,
     })
     const confirmed = d.regime !== 'a_confirmer' && d.regime !== 'autre'
-    const lotId = st.addLot({ buildingId, number: d.door, floor: d.floor, type: lotType(d.kind, d.rooms), rooms: d.rooms || 1, surface: d.surface, ownerId: d.ownerId, tenantId: null, leaseId: null, rent: d.rent, charges: d.charges, status: toLotStatus(d.initialStatus), annexes: d.dependencies.filter((x) => !x.separate).map((x) => x.label), view: 'Ville', vacantSince: d.initialStatus === 'vacant' ? seed.TODAY : undefined, regime: d.regime, regimeCheck: confirmed ? { status: 'confirme', basis: 'Choisi à la création du bien', by, at: seed.TODAY } : { status: 'suggere', basis: 'Régime à confirmer avant le premier bail' }, details: { bedrooms: d.bedrooms, bathrooms: d.bathrooms, furnished: d.furnished }, file: file() })
+    const lotId = st.addLot({ buildingId, number: d.door, floor: d.floor, type: lotType(d.kind, d.rooms), rooms: d.rooms || 1, surface: d.surface, ownerId: d.ownerId, tenantId: null, leaseId: null, rent: d.rent, charges: d.charges, status: toLotStatus(d.initialStatus), annexes: d.dependencies.filter((x) => !x.separate).map((x) => x.label), view: 'Ville', vacantSince: d.initialStatus === 'vacant' ? seed.TODAY : undefined, regime: d.regime, regimeCheck: confirmed ? { status: 'confirme', basis: 'Choisi à la création du bien', by, at: seed.TODAY } : { status: 'suggere', basis: 'Régime à confirmer avant le premier bail' }, details: { bedrooms: d.bedrooms, bathrooms: d.bathrooms, furnished: d.furnished, lotCopro: d.lotCopro || undefined, composition: d.composition || undefined, block: d.block || undefined }, file: file() })
     // Dépendance louée séparément : bien autonome relié au bien principal
     d.dependencies.filter((x) => x.separate).forEach((x) => {
       const id = st.addLot({ buildingId, number: x.label, floor: -1, type: 'Parking', rooms: 1, surface: 0, ownerId: d.ownerId, tenantId: null, leaseId: null, rent: 0, charges: 0, status: 'vacant', annexes: [], view: 'Ville', regime: d.regime, file: file({ kind: x.kind === 'parking' || x.kind === 'box' ? 'parking' : x.kind === 'cave' ? 'cave' : 'autre', dependencies: [], parentLotId: lotId, door: x.label, docs: [] }) })

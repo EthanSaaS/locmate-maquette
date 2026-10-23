@@ -8,6 +8,7 @@ import { useMe, usePerm, useStore } from '../store/store'
 import { Avatar, Button, Dialog, Field, Input, Select, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
 import { REGIME_LABEL, USAGE_LABEL, VAT_RULES, VAT_SOURCE } from '../lib/vat'
+import { CIM_2025, DEFAULT_PARAMS, PARAM_LABELS, type ContractParams } from '../contracts/libre'
 
 export default function Settings() {
   const nav = useNavigate()
@@ -23,6 +24,7 @@ export default function Settings() {
       <PlanMatrix />
       <Team />
       <Trials />
+      <LeaseTemplateSettings />
 
       <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-[22px] border border-line p-7 text-left">
         <span>
@@ -77,6 +79,7 @@ function AgencyCard() {
             ['Adresse', a.address],
             ['Carte professionnelle', a.carte],
             ['Immatriculation', a.rci],
+            ['Gérant (cité dans les baux)', a.manager ?? '—'],
             ['Compte mandant', `${a.bank} · ${a.mandantIban.slice(0, 9)}…`],
             ['Garantie', a.guarantee],
           ].map(([k, v]) => (
@@ -312,5 +315,74 @@ function AutomationLog() {
         ))}
       </div>
     </div>
+  )
+}
+
+/** Modèle de bail secteur libre : version du modèle et montants réglementaires, modifiables sans redéploiement. */
+function LeaseTemplateSettings() {
+  const params = useStore((s) => s.contractParams)
+  const setParams = useStore((s) => s.setContractParams)
+  const agency = useStore((s) => s.agency)
+  const updateAgency = useStore((s) => s.updateAgency)
+  const toast = useStore((s) => s.toast)
+  const me = useMe()
+  const admin = me.role === 'admin'
+  const [open, setOpen] = useState(false)
+  const keys = Object.keys(PARAM_LABELS) as (keyof ContractParams)[]
+  return (
+    <section className="mt-12" data-testid="lease-template-settings">
+      <h2 className="mb-1 text-[17px] font-bold">Modèle de bail · habitation, secteur libre</h2>
+      <p className="mb-4 text-[14px] text-muted">
+        {CIM_2025.name} · version {CIM_2025.version}. Le texte juridique ne se modifie pas ici ; seuls les montants et délais ci-dessous, repris tels quels dans les nouveaux baux.
+      </p>
+      <div className="card p-6">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Gérant de l’agence (cité dans les baux)">
+            <Input value={agency.manager ?? ''} disabled={!admin} onChange={(e) => updateAgency({ manager: e.target.value })} placeholder="Ex. Mme Camille Rinaldi" />
+          </Field>
+          <Field label="N° RCI de l’agence">
+            <Input value={agency.rci} disabled={!admin} onChange={(e) => updateAgency({ rci: e.target.value })} />
+          </Field>
+        </div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          {keys.map((k) => {
+            const meta = PARAM_LABELS[k]
+            const v = params[k]
+            return (
+              <label key={k} className="flex items-center justify-between gap-3 rounded-2xl bg-mist px-4 py-3 text-[13.5px]">
+                <span className="min-w-0">
+                  <span className="block font-semibold">{meta.label}</span>
+                  <span className="block text-[12px] text-muted">Clause {meta.clause}{meta.unit ? ` · ${meta.unit}` : ''}</span>
+                </span>
+                {typeof v === 'boolean' ? (
+                  <input type="checkbox" checked={v} disabled={!admin} onChange={(e) => setParams({ [k]: e.target.checked })} className="accent-[#1f6bff]" aria-label={meta.label} />
+                ) : typeof v === 'number' ? (
+                  <input type="number" step="0.01" value={v} disabled={!admin} onChange={(e) => setParams({ [k]: +e.target.value })} className="h-9 w-24 rounded-xl border border-line-strong bg-white px-2 text-right text-[13.5px] outline-none" aria-label={meta.label} />
+                ) : (
+                  <input value={v} disabled={!admin} onChange={(e) => setParams({ [k]: e.target.value })} className="h-9 w-44 rounded-xl border border-line-strong bg-white px-2 text-[13.5px] outline-none" aria-label={meta.label} />
+                )}
+              </label>
+            )
+          })}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button size="sm" icon={<RotateCcw size={14} />} disabled={!admin} onClick={() => (setParams({ ...DEFAULT_PARAMS }), toast({ title: 'Valeurs du modèle rétablies' }))}>
+            Rétablir les valeurs du modèle
+          </Button>
+          <button onClick={() => setOpen(!open)} className="text-[13px] font-semibold text-brand">
+            {open ? 'Masquer' : 'Voir'} les corrections de forme appliquées au modèle
+          </button>
+          {!admin && <span className="text-[12.5px] text-faint">Modifiable par un administrateur.</span>}
+        </div>
+        {open && (
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-body">
+            {CIM_2025.corrections.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-4 text-[12px] text-faint">Montants et références à faire valider juridiquement (tarifs de la Chambre Immobilière Monégasque, clause pénale, plancher d’indexation, loi AMSF).</p>
+      </div>
+    </section>
   )
 }

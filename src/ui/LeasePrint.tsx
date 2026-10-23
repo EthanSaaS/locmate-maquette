@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Download, Printer, X } from 'lucide-react'
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AGENCY, TODAY, addDays, addMonths } from '../data/seed'
 import { RULES, TEXTS, type TextId } from '../data/legal'
@@ -181,7 +181,7 @@ ${art('Élection de domicile', `<p>Pour l’exécution des présentes, le baille
 }
 
 /** Aperçu A4 plein écran, avec impression et téléchargement. */
-export function HtmlPrintPreview({ html, name, title, sub, open, onClose }: { html: string; name: string; title: string; sub: string; open: boolean; onClose: () => void }) {
+export function HtmlPrintPreview({ html, name, title, sub, open, onClose, extra }: { html: string; name: string; title: string; sub: string; open: boolean; onClose: () => void; extra?: ReactNode }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const toast = useStore((s) => s.toast)
 
@@ -217,9 +217,11 @@ export function HtmlPrintPreview({ html, name, title, sub, open, onClose }: { ht
               <div className="truncate text-[12.5px] text-muted">{sub}</div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Button variant="secondary" icon={<Download size={16} />} onClick={download}>
-                <span className="hidden sm:inline">Télécharger</span>
-              </Button>
+              {extra ?? (
+                <Button variant="secondary" icon={<Download size={16} />} onClick={download}>
+                  <span className="hidden sm:inline">Télécharger</span>
+                </Button>
+              )}
               <Button variant="brand" icon={<Printer size={16} />} onClick={print}>
                 Imprimer
               </Button>

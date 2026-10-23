@@ -19,6 +19,7 @@ import { AddDocumentDialog, DocumentsTab, ExchangesTab, HistoryTab, IncidentsTab
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { DepartureDialog, ObligationsPanel } from '../ui/Departure'
 import { LotAccountView } from '../ui/LotAccount'
+import { ContractPreview } from '../ui/ContractPreview'
 import { rentalProposalHtml } from '../lib/growthDocs'
 
 export default function Bien() {
@@ -257,6 +258,16 @@ export default function Bien() {
                 {regimeMeta[lease.regime].label} · paiement le {lease.paymentDay} du mois
               </div>
               {lease.terms && <LeaseRules lease={lease} />}
+              {lease.regime === 'libre' && (lease.status === 'actif' || lease.status === 'preavis' || lease.status === 'signature') && (
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+                  <Button size="sm" icon={<FileSignature size={14} />} onClick={() => nav(`/bail?lot=${lot.id}&from=${lease.id}`)} data-testid="renew-lease">
+                    Renouveler le bail
+                  </Button>
+                  <Button size="sm" onClick={() => nav(`/bail?lot=${lot.id}&from=${lease.id}&mode=dup`)}>
+                    Dupliquer pour un nouveau locataire
+                  </Button>
+                </div>
+              )}
             </section>
           )}
         </div>
@@ -313,7 +324,7 @@ export default function Bien() {
         </div>
       </div>
       )}
-      <LeaseReviewSheetReadonly open={doc} leaseId={lease?.id ?? null} onClose={() => setDoc(false)} />
+      {lease?.contract ? <ContractPreview open={doc} leaseId={lease.id} onClose={() => setDoc(false)} /> : <LeaseReviewSheetReadonly open={doc} leaseId={lease?.id ?? null} onClose={() => setDoc(false)} />}
     </Page>
   )
 }

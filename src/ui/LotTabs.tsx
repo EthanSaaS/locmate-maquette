@@ -1,5 +1,6 @@
 import { Camera, Check, MessageCircle, Plus, Upload, Wrench } from 'lucide-react'
-import { useState } from 'react'
+import { ContractPreview } from './ContractPreview'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TICKET_STAGE, type Ticket } from '../data/extra'
 import { TODAY } from '../data/seed'
@@ -21,15 +22,19 @@ export function DocumentsTab({ lot, onAdd }: { lot: Lot; onAdd: () => void }) {
   const docs = useStore((s) => s.documents).filter((d) => d.lotId === lot.id)
   const toast = useStore((s) => s.toast)
   const [edl, setEdl] = useState<string>()
+  const [contract, setContract] = useState<string>()
+  const leases = useStore((s) => s.leases)
+  const withContract = useMemo(() => new Set(leases.filter((l) => l.contract).map((l) => l.id)), [leases])
   return (
     <section className="card p-6">
       <EdlPreview id={edl} open={!!edl} onClose={() => setEdl(undefined)} />
+      <ContractPreview leaseId={contract} open={!!contract} onClose={() => setContract(undefined)} />
       <Head title="Documents" count={docs.length} action={<Button size="sm" icon={<Plus size={14} />} onClick={onAdd}>Ajouter</Button>} />
       <div className="mt-3 divide-y divide-line">
         {docs.length === 0 && <Empty text="Aucun document pour ce logement." />}
         {docs.map((d) => (
-          <button key={d.id} onClick={() => (d.edlId ? setEdl(d.edlId) : toast({ title: 'Document ouvert', description: `${d.name} · simulation` }))} className="flex w-full items-center gap-3 py-3 text-left hover:bg-mist/40">
-            <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand">PDF</span>
+          <button key={d.id} onClick={() => (d.edlId ? setEdl(d.edlId) : d.leaseId && withContract.has(d.leaseId) ? setContract(d.leaseId) : toast({ title: 'Document ouvert', description: `${d.name} · simulation` }))} className="flex w-full items-center gap-3 py-3 text-left hover:bg-mist/40">
+            <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand">{d.leaseId && withContract.has(d.leaseId) ? 'DOCX' : 'PDF'}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold">{d.name}</span>
               <span className="block text-[12px] text-muted">

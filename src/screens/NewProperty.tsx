@@ -461,6 +461,14 @@ export default function NewProperty() {
                             <Input type="number" value={d.bathrooms} onChange={(e) => set('bathrooms', +e.target.value)} />
                           </L>
                         </div>
+                        <div className="mt-3 grid gap-3 md:grid-cols-[180px_1fr]">
+                          <L t="N° de lot (copropriété)">
+                            <Input value={d.lotCopro ?? ''} onChange={(e) => set('lotCopro', e.target.value)} placeholder="Ex. 142" />
+                          </L>
+                          <L t="Composition (reprise dans le bail)">
+                            <Input value={d.composition ?? ''} onChange={(e) => set('composition', e.target.value)} placeholder="Ex. entrée, séjour, cuisine, deux chambres, salle de bains, WC" />
+                          </L>
+                        </div>
                         <label className="mt-3 flex items-center gap-2 text-[14px]">
                           <input type="checkbox" checked={d.furnished} onChange={(e) => set('furnished', e.target.checked)} className="accent-[#1f6bff]" /> Meublé
                         </label>

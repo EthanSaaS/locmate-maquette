@@ -10,6 +10,7 @@ import { regimeMeta } from '../lib/status'
 import { REGIME_INFO } from '../domain/property'
 import { FREQ_LABEL, INDEX_LABEL, METHOD_LABEL, NATURE_LABEL, RENEWAL_LABEL, addDays, addMonths, depositTarget, depositTopUp, generateSchedule, noticeDates, registrationAid, reviseRent, scheduleAlerts, suggestedTerms, type DepositAdjustment, type DepositRule, type ExtraLine, type Frequency, type IndexKind, type IndexMethod, type IndexationRule, type LeaseNature, type LeaseTerms, type Renewal } from '../domain/lease'
 import { FROM_LEASE } from './NewProperty'
+import BailLibre from './BailLibre'
 import { Button, Input, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { LeaseDoc, type LeaseDocData } from '../ui/LeaseDoc'
 import { LeasePrintPreview } from '../ui/LeasePrint'
@@ -70,7 +71,11 @@ export default function BailFlow() {
   const mandate = mandates.find((m) => m.ownerId === owner.id)!
   const activeLease = leases.find((x) => x.id === lot.leaseId && (x.status === 'actif' || x.status === 'preavis' || x.status === 'signature'))
   const [occupied, setOccupied] = useState<'' | 'remplacement' | 'differe'>('')
+  // Secteur libre (habitation) : parcours guidé sur le modèle CIM 2025
+  // Décidé au choix du bien : un régime confirmé pendant l'envoi ne doit pas changer d'écran en cours de route
+  const [libreGo, setLibreGo] = useState((!!params.get('lot') && !activeLease) || !!params.get('from'))
   const inherited: Regime = lot.regime ?? building.regime
+  const libre = useMemo(() => inherited === 'libre' && lot.type !== 'Bureau' && lot.type !== 'Parking', [lotId]) // eslint-disable-line react-hooks/exhaustive-deps
   const [regime, setRegime] = useState<Regime>(inherited)
   const [regimeOk, setRegimeOk] = useState(lot.regimeCheck?.status === 'confirme')
   const [nature, setNature] = useState<LeaseNature>(lot.type === 'Bureau' ? 'bureau_commercial' : lot.type === 'Parking' ? 'parking_cave' : 'habitation')
@@ -294,6 +299,9 @@ export default function BailFlow() {
   const doc = <LeaseDoc d={docData} />
   const first = schedule[0]
   const fmtFreq = (f: Frequency) => FREQ_LABEL[f].toLowerCase()
+
+  if (libre && libreGo)
+    return <BailLibre lotId={lotId} fromLeaseId={params.get('from') ?? undefined} mode={params.get('mode') === 'dup' ? 'dup' : 'renew'} importing={importing} replacesLeaseId={occupied === 'remplacement' ? activeLease?.id : undefined} deferred={occupied === 'differe'} onBack={() => (params.get('lot') ? nav(-1) : setLibreGo(false))} />
 
   if (send === 'done')
     return (
@@ -977,7 +985,7 @@ export default function BailFlow() {
               <button onClick={() => (step === 0 ? nav(-1) : go(step - 1))} className="flex items-center gap-1.5 text-[14.5px] font-medium text-muted hover:text-ink">
                 <ArrowLeft size={16} /> Retour
               </button>
-              <Button variant="dark" size="lg" iconRight={<ArrowRight size={17} />} disabled={!valid[step]} onClick={() => go(step + 1)}>
+              <Button variant="dark" size="lg" iconRight={<ArrowRight size={17} />} disabled={!valid[step]} onClick={() => (step === 0 && libre ? setLibreGo(true) : go(step + 1))}>
                 Continuer
               </Button>
             </div>
@@ -1036,7 +1044,7 @@ export default function BailFlow() {
   )
 }
 
-function Q({ eyebrow, title, sub, children }: { eyebrow: string; title: string; sub?: string; children: ReactNode }) {
+export function Q({ eyebrow, title, sub, children }: { eyebrow: string; title: string; sub?: string; children: ReactNode }) {
   return (
     <div>
       <div className="text-[13.5px] font-semibold text-brand">{eyebrow}</div>
@@ -1046,7 +1054,7 @@ function Q({ eyebrow, title, sub, children }: { eyebrow: string; title: string; 
     </div>
   )
 }
-function Auto({ children }: { children: ReactNode }) {
+export function Auto({ children }: { children: ReactNode }) {
   return (
     <div className="mt-5 flex items-start gap-2.5 text-[13.5px] leading-relaxed text-body [&_b]:font-semibold [&_b]:text-ink">
       <Sparkles size={15} className="mt-0.5 shrink-0 text-brand" />
@@ -1054,7 +1062,7 @@ function Auto({ children }: { children: ReactNode }) {
     </div>
   )
 }
-function Lbl({ t, children, className }: { t: string; children: ReactNode; className?: string }) {
+export function Lbl({ t, children, className }: { t: string; children: ReactNode; className?: string }) {
   return (
     <label className={cn('block', className)}>
       <span className="mb-2 block text-[13px] font-semibold text-body">{t}</span>
