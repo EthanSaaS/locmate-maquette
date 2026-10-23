@@ -325,6 +325,8 @@ function LeaseTemplateSettings() {
   const agency = useStore((s) => s.agency)
   const updateAgency = useStore((s) => s.updateAgency)
   const toast = useStore((s) => s.toast)
+  const avisLead = useStore((s) => s.avisLeadDays)
+  const setAvisLead = useStore((s) => s.setAvisLeadDays)
   const me = useMe()
   const admin = me.role === 'admin'
   const [open, setOpen] = useState(false)
@@ -365,6 +367,13 @@ function LeaseTemplateSettings() {
             )
           })}
         </div>
+        <label className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-mist px-4 py-3 text-[13.5px]">
+          <span>
+            <span className="block font-semibold">Avis d’échéance</span>
+            <span className="block text-[12px] text-muted">Affichés dans « À faire aujourd’hui » ce nombre de jours avant chaque période</span>
+          </span>
+          <input type="number" min={1} max={60} value={avisLead} disabled={!admin} onChange={(e) => setAvisLead(+e.target.value)} className="h-9 w-24 rounded-xl border border-line-strong bg-white px-2 text-right text-[13.5px] outline-none" aria-label="Délai des avis d’échéance" />
+        </label>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button size="sm" icon={<RotateCcw size={14} />} disabled={!admin} onClick={() => (setParams({ ...DEFAULT_PARAMS }), toast({ title: 'Valeurs du modèle rétablies' }))}>
             Rétablir les valeurs du modèle

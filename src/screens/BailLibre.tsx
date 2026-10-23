@@ -625,6 +625,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                       </div>
                     ))}
                   </div>
+                  {!errorCount && <Reminders data={data} />}
                   {!authorized && <div className="mt-4 rounded-2xl bg-warn-bg px-4 py-3 text-[13px]">Votre rôle ne permet pas de valider un bail : il sera enregistré « à contrôler » pour un administrateur ou un gestionnaire.</div>}
                   <div className="mt-8 flex flex-wrap gap-3">
                     <Button size="lg" icon={<FileText size={17} />} onClick={() => setPrint('preview')} data-testid="libre-preview">
@@ -871,6 +872,31 @@ function PreneurCard({ i, p, count, errFor, onChange, onRemove }: { i: number; p
         </div>
       </Others>
       {p.civilite && !p.morale && p.nom && <Status tone="ok" className="mt-3">{`${p.civilite} ${p.prenom} ${p.nom}`}</Status>}
+    </div>
+  )
+}
+
+/** Ce que LocMate rappellera dans « À faire aujourd'hui », calculé avec les règles de ce bail. */
+function Reminders({ data }: { data: LibreLease }) {
+  const params = useStore((s) => s.contractParams)
+  const avisLead = useStore((s) => s.avisLeadDays)
+  const t = termsFromContract(data, params, { by: '', ownerIds: [] })
+  const first = t.schedule[0]
+  const rows = [
+    ...(first ? [{ label: `Premier avis d’échéance (${fmtAmount(first.total)} €${first.prorata ? ', prorata' : ''})`, date: addDays(first.parts[0].from, -avisLead) }] : []),
+    ...t.alerts.filter((a) => a.kind === 'indexation' || a.kind === 'preavis_decision').slice(0, 3).map((a) => ({ label: a.kind === 'indexation' ? a.label : 'Bail à échéance : décision sur le préavis', date: a.date })),
+  ]
+  return (
+    <div className="mt-5 rounded-[20px] border border-line bg-white/85 p-4" data-testid="libre-reminders">
+      <div className="text-[13px] font-semibold text-body">LocMate vous préviendra dans « À faire aujourd’hui »</div>
+      <div className="mt-2 space-y-1.5 text-[13.5px]">
+        {rows.map((r) => (
+          <div key={r.label + r.date} className="flex justify-between gap-3">
+            <span>{r.label}</span>
+            <span className="shrink-0 font-semibold">dès le {fmtDate(r.date)}</span>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

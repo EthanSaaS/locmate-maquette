@@ -1,7 +1,7 @@
 import { vacancyReminder } from '../data/obligations'
 import { DoneButton } from '../ui/Motion'
 import { AnimatePresence, motion } from 'motion/react'
-import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, UserPlus, Users, Wallet, Wrench, X, ChevronDown } from 'lucide-react'
+import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, ShieldCheck, UserPlus, Users, Wallet, Wrench, X, ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { situation } from '../lib/incidentFlow'
@@ -20,6 +20,7 @@ import { Crumbs } from '../ui/MonacoMap'
 import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
 import { RelanceSheet } from './sheets'
+import { LeaseTaskSheet, useLeaseTasks, type TaskSheetState } from '../ui/LeaseTasks'
 import { copyText, relanceText } from './Messages'
 import { TICKET_STAGE } from '../data/extra'
 import { stageOf, type Prospect } from '../data/growth'
@@ -62,7 +63,9 @@ export default function MapHome() {
   const [importing, setImporting] = useState(false)
   const relancedToday = (tenantId: string) => relances.some((r) => r.tenantId === tenantId && r.date === TODAY)
   const [layer, setLayer] = useState<LayerKey>('occupation')
-  const [todoCat, setTodoCat] = useState<'tout' | 'loyers' | 'incidents' | 'obligations'>('tout')
+  const [todoCat, setTodoCat] = useState<'tout' | 'loyers' | 'incidents' | 'obligations' | 'baux'>('tout')
+  const leaseTodo = useLeaseTasks()
+  const [taskSheet, setTaskSheet] = useState<TaskSheetState>(null)
   const [liveOpen, setLiveOpen] = useState(false)
   const [peek, setPeek] = useState<string | null>(null)
   const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -169,7 +172,7 @@ export default function MapHome() {
     return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
   }
   const alerts = useMemo(() => {
-    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string; sub?: string; oblId?: string; legal?: boolean }[] = []
+    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string; sub?: string; oblId?: string; legal?: boolean; task?: TaskSheetState; group?: boolean }[] = []
     const bel = tenants.find((t) => t.lastName === 'Bellandi')
     if (bel && echeances.some((e) => e.tenantId === bel.id && statusOf(e) === 'retard')) out.push({ id: 'bel', lotId: bel.lotId!, layer: 'loyers', tone: 'crit', icon: <AlertTriangle size={15} />, title: '2 loyers impayés · 2 700 €' })
     // Virements incomplets rapprochés : le reste dû est détecté sans pointage manuel
@@ -179,7 +182,20 @@ export default function MapHome() {
       .slice(0, 2)
       .forEach((e) => out.push({ id: 'p' + e.id, lotId: e.lotId, layer: 'loyers', tone: 'warn', icon: <Wallet size={15} />, title: `Paiement partiel · reste ${eur(dueOf(e))}` }))
     leases.filter((l) => l.status === 'brouillon').slice(0, 1).forEach((l) => out.push({ id: l.id, lotId: l.lotId, layer: 'echeances', tone: 'warn', icon: <FileSignature size={15} />, title: 'Bail préparé à valider' }))
-    m.ending.slice(0, 1).forEach((l) => out.push({ id: 'e' + l.id, lotId: l.lotId, layer: 'echeances', tone: 'brand', icon: <CalendarClock size={15} />, title: `Fin de bail ${relDays(l.end)}` }))
+    // Tâches de bail, au moment fixé par les règles de chaque bail (lib/leaseTasks)
+    leaseTodo
+      .filter((t) => t.kind === 'echeance')
+      .forEach((t) => out.push({ id: t.key, lotId: t.lotId, layer: 'echeances', tone: t.late ? 'crit' : 'warn', icon: <CalendarClock size={15} />, title: `Bail à échéance le ${fmtDate(t.date)}`, sub: t.late ? 'délai de préavis dépassé' : `préavis avant le ${fmtDate(t.deadline!)}`, task: { kind: 'echeance', key: t.key } }))
+    for (const [kind, label, Icon] of [
+      ['indexation', 'Indexations à appliquer', TrendingUp],
+      ['avis', 'Avis d’échéance à envoyer', Send],
+      ['assurance', 'Attestations d’assurance à demander', ShieldCheck],
+    ] as const) {
+      const g = leaseTodo.filter((t) => t.kind === kind)
+      if (!g.length) continue
+      const late = g.filter((t) => t.late).length
+      out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: late ? 'crit' : 'brand', icon: <Icon size={15} />, title: `${label} · ${g.length}`, sub: kind === 'avis' ? `période du ${fmtDate(g[0].date)}` : late ? `${late} en retard` : `à partir du ${fmtDate(g[0].date)}`, task: { kind }, group: true })
+    }
     // Obligations légales après un départ (lois n° 887 et n° 1.235) : les retards d'abord
     obligations
       .filter((o) => o.status === 'a_faire')
@@ -189,11 +205,11 @@ export default function MapHome() {
         out.splice(o.kind === 'declaration_vacance' ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: r?.late || (o.due && daysBetween(TODAY, o.due) <= 3) ? 'crit' : 'warn', icon: <Scale size={15} />, title: r ? r.title : 'Insertion au Journal de Monaco avant le bail', sub: r?.detail, oblId: r ? o.id : undefined, legal: true })
       })
     return out
-  }, [tickets, tenants, echeances, leases, m.ending, relances, obligations])
+  }, [tickets, tenants, echeances, leases, m.ending, relances, obligations, leaseTodo])
 
   // À faire aujourd'hui : déclarations de vacance d'abord, puis les incidents qui attendent l'agence, puis le reste
   const todo = useMemo(() => {
-    const cat = (x: (typeof alerts)[number]) => (x.layer === 'loyers' ? 'loyers' : x.layer === 'interventions' ? 'incidents' : x.legal ? 'obligations' : 'baux')
+    const cat = (x: (typeof alerts)[number]) => (x.layer === 'loyers' ? 'loyers' : x.layer === 'interventions' ? 'incidents' : x.legal || x.oblId ? 'obligations' : 'baux')
     const inc = live.filter((x) => x.sit.waiting === 'vous').sort((p, q) => Number(q.t.urgency === 'urgent') - Number(p.t.urgency === 'urgent')).map((x) => ({ id: `t-${x.t.id}`, lotId: x.t.lotId, layer: 'interventions' as LayerKey, tone: (x.t.urgency === 'urgent' ? 'crit' : 'warn') as Tone, icon: <Wrench size={15} />, title: x.t.title, sub: x.t.urgency === 'urgent' ? `urgent · ${x.sit.title.toLowerCase()}` : x.sit.title, oblId: undefined as string | undefined, legal: false }))
     const decl = alerts.filter((x) => x.oblId)
     const rest = alerts.filter((x) => !x.oblId)
@@ -235,6 +251,7 @@ export default function MapHome() {
             peek={quartier ? null : peek}
           />
 
+      <LeaseTaskSheet state={taskSheet} onClose={() => setTaskSheet(null)} onSwitch={setTaskSheet} />
       {/* Fil d'Ariane et recherche sur la carte */}
       <div className="absolute top-[88px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2">
         <MapSearch onPick={(lotId) => focus(lotId, layer)} onBuilding={(id) => { const bb = buildings.find((x) => x.id === id)!; setQuartier(bb.quartier); setBId(id); setLotId(null) }} />
@@ -291,6 +308,7 @@ export default function MapHome() {
                   ['loyers', 'Loyers', todo.filter((a) => a.cat === 'loyers').length],
                   ['incidents', 'Incidents', todo.filter((a) => a.cat === 'incidents').length],
                   ['obligations', 'Obligations', todo.filter((a) => a.cat === 'obligations').length],
+                  ['baux', 'Baux', todo.filter((a) => a.cat === 'baux').length],
                 ] as const
               )
                 .filter(([k, , n]) => k === 'tout' || n > 0)
@@ -309,20 +327,19 @@ export default function MapHome() {
                   initial={{ opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.15 + i * 0.04 }}
-                  onClick={() => (setPeek(null), focus(a.lotId, a.layer))}
+                  onClick={() => (setPeek(null), 'task' in a && a.task ? setTaskSheet(a.task) : focus(a.lotId, a.layer))}
                   onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)}
                   // Survol : la carte s'approche du logement, sans quitter la liste
-                  onMouseEnter={() => hoverLot(a.lotId)}
+                  onMouseEnter={() => !('group' in a && a.group) && hoverLot(a.lotId)}
                   onMouseLeave={() => hoverLot(null)}
                   className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-white', a.oblId && 'bg-warn-bg/50')}
-                  data-testid={a.oblId ? 'map-vacancy' : 'map-todo'}
+                  data-testid={a.oblId ? 'map-vacancy' : 'task' in a && a.task ? `map-task-${a.task.kind}` : 'map-todo'}
                 >
                   <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', { crit: 'bg-crit-bg text-crit', warn: 'bg-warn-bg text-warn', brand: 'bg-frost text-brand', ok: 'bg-ok-bg text-ok', neutral: 'bg-mist text-muted' }[a.tone])}>{a.icon}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-semibold">{a.title}</span>
                     <span className="block truncate text-[12px] text-muted">
-                      {place(a.lotId)}
-                      {a.sub ? ` · ${a.sub}` : ''}
+                      {'group' in a && a.group ? a.sub : `${place(a.lotId)}${a.sub ? ` · ${a.sub}` : ''}`}
                     </span>
                   </span>
                   {a.oblId ? <DoneButton onDone={() => completeObligation(a.oblId!, { date: TODAY })} /> : <ArrowRight size={15} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />}

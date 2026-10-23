@@ -389,6 +389,16 @@ interface State extends Data {
   contractParams: ContractParams
   setContractParams: (patch: Partial<ContractParams>) => void
   updateAgency: (patch: Partial<AgencyProfile>) => void
+  /** Tâches de bail traitées (échéance, indexation, avis d'échéance, assurance) : clé → qui, quand, décision. */
+  leaseTasksDone: Record<string, { at: string; by: string; note?: string }>
+  markLeaseTask: (key: string, note?: string) => void
+  /** Délai d'envoi des avis d'échéance avant chaque période. */
+  avisLeadDays: number
+  setAvisLeadDays: (n: number) => void
+  /** Envoi des avis d'échéance au locataire via l'app (messagerie), puis tâche traitée. */
+  sendAvis: (items: { key: string; tenantId: string; lotId: string; text: string; amount: number }[]) => void
+  /** Indexation validée : nouveau loyer, historique du bail, courrier au locataire via l'app. */
+  applyIndexation: (p: { key: string; leaseId: string; date: string; oldRent: number; newRent: number; refValue: number; indexValue: number; letter: string }) => void
   accountants: AccountantAccess[]
   accountantQuestions: AccountantQuestion[]
   inviteAccountant: (a: { cabinet: string; name: string; email: string; software: string }) => string
@@ -940,6 +950,39 @@ export const useStore = create<State>((set, get) => ({
   contractParams: { ...DEFAULT_PARAMS },
   setContractParams: (patch) => set((s) => ({ contractParams: { ...s.contractParams, ...patch } })),
   updateAgency: (patch) => set((s) => ({ agency: { ...s.agency, ...patch } })),
+  leaseTasksDone: {},
+  markLeaseTask: (key, note) => set((s) => ({ leaseTasksDone: { ...s.leaseTasksDone, [key]: { at: new Date().toISOString(), by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', note } } })),
+  avisLeadDays: 20,
+  setAvisLeadDays: (n) => set({ avisLeadDays: Math.max(1, Math.min(60, n)) }),
+  sendAvis: (items) => {
+    for (const it of items) {
+      get().postMessage(it.tenantId, 'locataire', { from: 'agence', type: 'info', text: it.text, date: seed.TODAY, at: 'À l’instant', meta: { amount: it.amount, doc: 'Avis d’échéance' } })
+      get().markLeaseTask(it.key, 'Avis envoyé via l’app')
+    }
+    if (items.length) get().addEvent({ date: seed.TODAY, lotId: items[0].lotId, kind: 'bail', label: `${items.length} avis d’échéance envoyé${items.length > 1 ? 's' : ''} via l’app`, actor: get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi' })
+  },
+  applyIndexation: (p) => {
+    const st = get()
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const l = st.leases.find((x) => x.id === p.leaseId)!
+    set((s) => ({
+      leases: s.leases.map((x) => {
+        if (x.id !== p.leaseId) return x
+        const terms = x.terms
+          ? {
+              ...x.terms,
+              indexation: { ...x.terms.indexation, refValue: p.indexValue, history: [...x.terms.indexation.history, { date: p.date, status: 'appliquee' as const, oldRent: p.oldRent, newRent: p.newRent, indexValue: p.indexValue, by }] },
+              audit: [...x.terms.audit, { at: new Date().toISOString(), by, action: 'Indexation appliquée et envoyée au locataire', field: 'loyer', before: String(p.oldRent), after: String(p.newRent) }],
+            }
+          : undefined
+        return { ...x, rent: p.newRent, terms }
+      }),
+      lots: s.lots.map((x) => (x.id === l.lotId ? { ...x, rent: p.newRent } : x)),
+    }))
+    get().postMessage(l.tenantId, 'locataire', { from: 'agence', type: 'info', text: p.letter, date: seed.TODAY, at: 'À l’instant', meta: { amount: p.newRent, doc: 'Révision annuelle du loyer' } })
+    get().markLeaseTask(p.key, `Indexation appliquée : ${p.oldRent} → ${p.newRent}`)
+    get().addEvent({ date: seed.TODAY, lotId: l.lotId, tenantId: l.tenantId, kind: 'bail', label: `Loyer indexé au ${p.date} : ${p.oldRent} € → ${p.newRent} € (courrier envoyé via l’app)`, actor: by })
+  },
   transmitFees: (period, amount) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
     set((s) => ({ feeTransfers: [...s.feeTransfers.filter((f) => f.period !== period || f.status === 'confirme'), { id: `ft${++uid}`, period, amount: Math.round(amount * 100) / 100, status: 'transmis', at: seed.TODAY, by }] }))
