@@ -1,10 +1,16 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronRight, Search } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowDownLeft, ArrowUpRight, BellRing, BookOpen, ChevronRight, Download, RefreshCw, Search, Send, Upload } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMetrics } from '../lib/selectors'
 import { useStore } from '../store/store'
-import { Pills, Seg } from '../ui/kit'
+import { Count, Pills, Seg, cn } from '../ui/kit'
+import { Area } from '../ui/charts'
+import { BankImportDialog } from '../ui/BankImport'
+import { PERIOD } from '../data/seed'
+import { eur, fmtDayMonth, monthLabel, pct } from '../lib/format'
+import { useBalances } from './Compta'
+import { Essentiel } from './Essentiel'
 import { MonthEnd, type MonthTab } from './ComptaHub'
 import { Regularisation } from './ComptaPlus'
 import { ObligationsPanel } from '../ui/Departure'
@@ -12,12 +18,11 @@ import { FundCallsView } from './FinanceLots'
 import { Echeances, Impayes } from './Encaissements'
 import { Reversements } from './Finances'
 import { Moteur } from './Moteur'
-import { FinanceHome } from './FinanceHome'
 import { Operations, type OpState } from './Operations'
 
 /**
  * Finances, pensé pour l'agent gestionnaire : cinq entrées, chacune répond à une question.
- * Accueil (où en est l'argent, que faire) · Opérations (tout est-il classé ?) · Loyers (qui a payé ?)
+ * Accueil (solde du compte mandant façon Revolut, raccourcis, l'essentiel du mois) · Opérations (tout est-il classé ?) · Loyers (qui a payé ?)
  * · Propriétaires (combien reverser ?) · Fin de mois (contrôler, clôturer, exporter pour le comptable).
  * La banque n'est qu'un bandeau des Opérations ; la comptabilité se fait seule, en arrière-plan.
  */
@@ -84,18 +89,61 @@ export default function Argent() {
   const m = useMetrics()
   const fundCalls = useStore((s) => s.fundCalls)
   const callsToValidate = fundCalls.filter((c) => c.status === 'a_valider').length
+  const bal = useBalances()
+  const lastStatement = useStore((s) => s.lastStatement)
+  const [importing, setImporting] = useState(false)
+  const callsOpen = fundCalls.filter((c) => c.status === 'a_valider' || c.status === 'envoye').reduce((a, c) => a + c.amount, 0)
+  const history = useMemo(() => {
+    const base = bal.total - 420000
+    return [0, 0.08, 0.12, 0.31, 0.55, 0.71, 0.78, 0.82, 0.86, 0.88, 0.74, 0.79, 0.83, 0.9, 1].map((k) => base + k * 420000)
+  }, [bal.total])
   const go = (n: Nav) => setParams(navParams({ ...n, lot: n.voir === 'biens' ? (params.get('lot') ?? undefined) : undefined }), { replace: true })
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] px-5 pt-[104px] pb-20 md:px-10">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[40px]">Finances</h1>
-          <p className="mt-2 text-[15px] text-muted">Les loyers, les dépenses et l’argent des propriétaires. La comptabilité se tient toute seule.</p>
+    <div className="mx-auto w-full max-w-[1080px] px-5 pt-[104px] pb-20 md:px-10">
+      {/* Solde */}
+      <section className="luminous relative overflow-hidden rounded-[32px] border border-white p-8 shadow-[0_30px_80px_-40px_rgba(10,79,224,0.45)] md:p-10" data-testid="finance-hero">
+        <div className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-end">
+          <div>
+            <div className="flex items-center gap-2 text-[13.5px] font-semibold text-muted">
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-ok" />
+              Compte mandant · solde au relevé du {fmtDayMonth(lastStatement.date)}
+            </div>
+            <Count value={bal.total} format={(n) => eur(n, true)} className="mt-3 block text-[44px] leading-none font-bold tracking-[-0.045em] md:text-[56px]" />
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className={cn('num inline-flex items-center gap-1 rounded-full px-3 py-1 text-[13px] font-semibold', bal.delta >= 0 ? 'bg-ok-bg text-ok' : 'bg-white text-body')}>
+                {bal.delta >= 0 ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />} {bal.delta >= 0 ? '+' : '−'}{eur(Math.abs(bal.delta))} au dernier relevé
+              </span>
+              <button onClick={() => setImporting(true)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-semibold text-brand shadow-sm hover:bg-frost">
+                <Upload size={13} /> Importer un relevé
+              </button>
+              <span className={cn('text-[13px]', Math.abs(bal.gap) < 0.01 ? 'text-muted' : 'font-semibold text-warn')}>{Math.abs(bal.gap) < 0.01 ? 'Solde justifié en comptabilité, écart 0,00 €' : `Écart de justification : ${eur(bal.gap, true)}`}</span>
+            </div>
+            <div className="mt-8 flex flex-wrap gap-5">
+              <Quick icon={<BellRing size={19} />} label="Relancer" onClick={() => go({ vue: 'loyers', sous: 'impayes' })} badge={m.lateTenants.length} />
+              <Quick icon={<RefreshCw size={19} />} label="Reverser" onClick={() => go({ vue: 'proprietaires', sous: 'reversements' })} badge={m.readyVirements} />
+              <Quick icon={<Send size={19} />} label="Appels de fonds" onClick={() => go({ vue: 'loyers', sous: 'appels' })} badge={callsToValidate} />
+              <Quick icon={<BookOpen size={19} />} label="Comptabilité" onClick={() => go({ vue: 'operations' })} />
+              <Quick icon={<Download size={19} />} label="Documents" onClick={() => go({ vue: 'mois', sous: 'documents' })} />
+            </div>
+          </div>
+          <div>
+            <Area data={history} labels={['1 oct.', '', '', '', '', '', '', '', '', '', '', '', '', '', 'auj.']} format={(n) => eur(n)} height={180} />
+          </div>
         </div>
-        <FinanceSearch go={go} />
-      </div>
-      <div className="mb-6" data-testid="finance-nav">
+      </section>
+
+      <BankImportDialog open={importing} onClose={() => setImporting(false)} />
+
+      {/* Synthèse */}
+      <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Mini label={`Encaissé en ${monthLabel(PERIOD).split(' ')[0]}`} value={<Count value={m.collected} format={(n) => eur(n)} />} sub={`${pct(m.collectionRate * 100, 0)} des loyers`} onClick={() => go({ vue: 'loyers', sous: 'echeances' })} />
+        <Mini label="Impayés" value={<Count value={m.unpaid} format={(n) => eur(n)} />} sub={`${m.lateTenants.length} locataires`} alert onClick={() => go({ vue: 'loyers', sous: 'impayes' })} />
+        <Mini label="À reverser" value={<Count value={m.toReverse} format={(n) => eur(n)} />} sub={`${m.readyVirements} virements prêts`} onClick={() => go({ vue: 'proprietaires', sous: 'reversements' })} />
+        <Mini label="Appels de fonds en cours" value={<Count value={callsOpen} format={(n) => eur(n)} />} sub={callsToValidate ? `${callsToValidate} à valider` : 'aucun à valider'} onClick={() => go({ vue: 'loyers', sous: 'appels' })} />
+      </section>
+
+      <div className="mt-10 mb-6 flex flex-wrap items-center justify-between gap-4" data-testid="finance-nav">
         <Pills
           value={vue}
           onChange={(v) => go({ vue: v })}
@@ -107,10 +155,11 @@ export default function Argent() {
             { value: 'mois', label: 'Fin de mois' },
           ]}
         />
+        <FinanceSearch go={go} />
       </div>
 
       <motion.div key={vue} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-        {vue === 'accueil' && <FinanceHome go={(v, sous, filtre) => go({ vue: v, sous, filtre })} />}
+        {vue === 'accueil' && <Essentiel />}
         {vue === 'operations' && <Operations key={cur.filtre ?? 'tout'} initial={(cur.filtre as OpState) ?? 'tout'} voir={cur.voir} go={(voir) => go({ vue: 'operations', voir })} />}
         {vue === 'loyers' && (
           <>
@@ -201,6 +250,29 @@ function FinanceSearch({ go }: { go: (n: Nav) => void }) {
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+
+function Quick({ icon, label, onClick, badge }: { icon: ReactNode; label: string; onClick: () => void; badge?: number }) {
+  return (
+    <button onClick={onClick} className="group flex flex-col items-center gap-2">
+      <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-white text-electric shadow-[0_10px_24px_-12px_rgba(10,79,224,0.55)] transition group-hover:-translate-y-0.5 group-hover:bg-brand group-hover:text-white">
+        {icon}
+        {!!badge && <span className="num absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-navy px-1 text-[11px] font-bold text-white">{badge}</span>}
+      </span>
+      <span className="text-[12.5px] font-semibold text-body">{label}</span>
+    </button>
+  )
+}
+
+function Mini({ label, value, sub, alert, onClick }: { label: string; value: ReactNode; sub: string; alert?: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="card card-hover p-5 text-left">
+      <div className="text-[13px] text-muted">{label}</div>
+      <div className={cn('num mt-1.5 text-[22px] font-bold tracking-[-0.025em]', alert && 'text-crit')}>{value}</div>
+      <div className="mt-0.5 text-[12.5px] text-muted">{sub}</div>
+    </button>
   )
 }
 
