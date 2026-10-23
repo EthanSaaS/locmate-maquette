@@ -26,7 +26,7 @@ import { Comptes, Regularisation, Revisions } from './ComptaPlus'
  * on suit des opérations et des documents ; les écritures se font seules, en arrière-plan,
  * et restent consultables pour qui en a besoin.
  */
-type Ref = { type: 'line'; id: string } | { type: 'invoice'; id: string } | { type: 'declared'; echeanceId: string; idx: number } | { type: 'transfer'; ownerId: string }
+export type Ref = { type: 'line'; id: string } | { type: 'invoice'; id: string } | { type: 'declared'; echeanceId: string; idx: number } | { type: 'transfer'; ownerId: string }
 interface Op {
   key: string
   date: string
@@ -353,7 +353,7 @@ function History({ items }: { items: { date: string; by: string; label: string }
 }
 
 // ── Détail d'une opération ────────────────────────────────────────
-function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) {
+export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) {
   const s = useStore()
   if (!r) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
   const place = (id?: string) => {
@@ -659,7 +659,7 @@ const SAMPLES = [
   { file: 'entretien_parties_communes_oct.jpg', supplier: 'Nettoyage Riviera Démo', number: 'NR-10-26', ht: 520, vat: 104, ttc: 624, category: 'Entretien courant', text: 'Entretien mensuel des parties communes' },
 ]
 
-function InvoiceImport({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useStore()
   const ref = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<'drop' | 'read' | 'form'>('drop')
@@ -846,7 +846,7 @@ const Lab = ({ l, c, children }: { l: string; c?: string; children: ReactNode })
 type CheckStatus = 'a_faire' | 'a_verifier' | 'valide' | 'bloquant'
 const CHECK: Record<CheckStatus, { label: string; tone: 'neutral' | 'warn' | 'ok' | 'crit' }> = { a_faire: { label: 'À faire', tone: 'neutral' }, a_verifier: { label: 'À vérifier', tone: 'warn' }, valide: { label: 'Validé', tone: 'ok' }, bloquant: { label: 'Bloquant', tone: 'crit' } }
 
-function useControls() {
+export function useControls() {
   const s = useStore()
   const m = useMetrics()
   const ledger = useLedger()
@@ -881,7 +881,7 @@ function useControls() {
       { key: 'echues', n: overdue.length, text: `${overdue.length} facture${overdue.length > 1 ? 's' : ''} échue${overdue.length > 1 ? 's' : ''} non payée${overdue.length > 1 ? 's' : ''}`, refs: overdue.map((i) => ({ type: 'invoice' as const, id: i.id })) },
       { key: 'declares', n: declared.length, text: `${declared.length} paiement${declared.length > 1 ? 's' : ''} déclaré${declared.length > 1 ? 's' : ''}, en attente de relevé`, refs: declared.map((o) => o.ref) },
       { key: 'ecart', n: Math.abs(gap) > 0.01 ? 1 : 0, text: `Écart bancaire de ${eur(gap, true)} à vérifier`, refs: [] },
-      { key: 'cabinet', n: !planHas(s.agency.plan, 'accountant_portal') ? 0 : s.accountantQuestions.filter((x) => x.status === 'ouverte').length, text: `${s.accountantQuestions.filter((x) => x.status === 'ouverte').length} question(s) du cabinet comptable`, refs: [] },
+      { key: 'cabinet', n: 0, text: `${s.accountantQuestions.filter((x) => x.status === 'ouverte').length} question(s) du cabinet comptable`, refs: [] },
       { key: 'comptes', n: ownersToCheck.length, text: `${ownersToCheck.length} compte${ownersToCheck.length > 1 ? 's' : ''} propriétaire${ownersToCheck.length > 1 ? 's' : ''} à contrôler`, refs: [] },
     ].filter((a) => a.n > 0)
     const val = (k: string) => s.reviewValidations.find((v) => v.key === k && v.period === PERIOD)
@@ -1054,7 +1054,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
 
 // ── 3. Comptes, TVA, clôture ──────────────────────────────────────
 
-function Releves() {
+export function Releves() {
   const s = useStore()
   const [open, setOpen] = useState(false)
   return (
@@ -1275,6 +1275,55 @@ function PlanNote({ plan, text }: { plan: string; text: string }) {
         <div className="text-[15px] font-bold">Inclus dans l’offre {plan}</div>
         <div className="mt-1 text-[13.5px] leading-relaxed text-muted">{text}</div>
       </div>
+    </div>
+  )
+}
+
+// ── Fin de mois (Finances) : contrôles, honoraires, TVA, clôture, documents pour le comptable ──
+export type MonthTab = 'controles' | 'honoraires' | 'tva' | 'cloture' | 'documents'
+export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void }) {
+  const [open, setOpen] = useState<Ref | null>(null)
+  const c = useControls()
+  const vatOn = useStore((s) => s.features.tva)
+  const t: MonthTab = tab === 'tva' && !vatOn ? 'controles' : tab
+  return (
+    <div>
+      <div className="mb-5">
+        <Seg
+          value={t}
+          onChange={go}
+          items={[
+            { value: 'controles' as const, label: 'Contrôles du mois', count: c.todo },
+            { value: 'honoraires' as const, label: 'Honoraires de l’agence' },
+            ...(vatOn ? [{ value: 'tva' as const, label: 'TVA' }] : []),
+            { value: 'cloture' as const, label: 'Clôturer le mois' },
+            { value: 'documents' as const, label: 'Documents pour le comptable' },
+          ]}
+        />
+      </div>
+      <motion.div key={t} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+        {t === 'controles' && <Controles onOpen={setOpen} goComptes={(x = 'cloture') => go(x === 'tva' ? 'tva' : x === 'documents' || x === 'exports' ? 'documents' : 'cloture')} />}
+        {t === 'honoraires' && <AgencyIncome />}
+        {t === 'tva' && <VatCenter />}
+        {t === 'cloture' && <Cloture />}
+        {t === 'documents' && <AccountantDocs />}
+      </motion.div>
+      <OpSheet r={open} onClose={() => setOpen(null)} />
+    </div>
+  )
+}
+
+/** Ce que le comptable demande, en un clic : documents PDF par lot, puis fichiers d'écritures. Aucun espace dédié au cabinet. */
+function AccountantDocs() {
+  const exportsOn = usePlanHas('accountant_portal')
+  return (
+    <div className="space-y-6" data-testid="accountant-docs">
+      <div className="rounded-[22px] border border-line bg-white p-6">
+        <h2 className="text-[17px] font-bold">Documents pour votre comptable</h2>
+        <p className="mt-1 text-[13.5px] text-muted">Téléchargez ce que votre cabinet demande à chaque clôture : grand livre et balance par lot, relevés, rapprochement, honoraires, puis le fichier des écritures à importer dans son logiciel.</p>
+      </div>
+      <DocumentsCenter />
+      {exportsOn ? <Exports /> : <PlanNote plan="Connecter" text="Fichiers d’écritures prêts à importer (FEC, ACD, Quadra, Sage, Pennylane, Dext)." />}
     </div>
   )
 }

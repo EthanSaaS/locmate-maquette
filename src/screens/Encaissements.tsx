@@ -3,7 +3,7 @@ import { ArrowRight, Check, FileText, Landmark, Link2, Send, ShieldCheck, Upload
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
-import type { EcheanceStatus } from '../data/types'
+import type { Echeance, EcheanceStatus } from '../data/types'
 import { dueOf, paidOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { useMetrics } from '../lib/selectors'
@@ -12,6 +12,7 @@ import { useStore } from '../store/store'
 import { Avatar, Bar, Button, Count, Dialog, Pills, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
 import { RelanceSheet } from './sheets'
+import { PaymentDialog } from './Essentiel'
 import { BankImportDialog } from '../ui/BankImport'
 
 type Vue = 'flux' | 'echeances' | 'impayes'
@@ -323,6 +324,9 @@ export function Impayes() {
   const buildings = useStore((s) => s.buildings)
   const nav = useNavigate()
   const [relance, setRelance] = useState<string | null>(null)
+  // Règlement reçu hors relevé (chèque, espèces, virement vu par le locataire) : « déclaré » jusqu'au prochain relevé
+  const [pay, setPay] = useState<Echeance | null>(null)
+  const oldest = (tenantId: string) => echeances.filter((e) => e.tenantId === tenantId && e.due <= TODAY && dueOf(e) > 0).sort((a, b) => a.due.localeCompare(b.due))[0] ?? null
   const files = useMemo(() => {
     const ids = [...new Set(echeances.filter((e) => e.due <= TODAY && statusOf(e) === 'retard').map((e) => e.tenantId))]
     return ids
@@ -366,6 +370,9 @@ export function Impayes() {
               <Button variant="brand" size="sm" icon={<Send size={14} />} onClick={() => setRelance(t.id)} disabled={level >= 3}>
                 {level >= 3 ? 'Toutes les relances envoyées' : relanceLevels[level].label}
               </Button>
+              <Button size="sm" icon={<Check size={14} />} onClick={() => setPay(oldest(t.id))}>
+                Enregistrer un règlement
+              </Button>
               {t.lastName === 'Bellandi' && (
                 <Button size="sm" onClick={() => nav('/messages?id=m4')}>
                   Échéancier demandé
@@ -376,6 +383,7 @@ export function Impayes() {
         ))}
       </div>
       <RelanceSheet tenantId={relance} onClose={() => setRelance(null)} />
+      <PaymentDialog e={pay} label={pay ? `${tenants.find((x) => x.id === pay.tenantId)?.firstName ?? ''} ${tenants.find((x) => x.id === pay.tenantId)?.lastName ?? ''} · ${place(pay.lotId)}` : ''} onClose={() => setPay(null)} />
     </>
   )
 }

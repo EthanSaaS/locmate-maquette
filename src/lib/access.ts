@@ -135,7 +135,7 @@ export const FEATURES: Record<FeatureKey, { label: string; plan: PlanId | 'hors_
   artisan_portal: { label: 'Portail artisan : devis, dates, comptes rendus et factures', plan: 'connecter', roles: ['admin', 'gestionnaire'] },
   quote_approval: { label: 'Validation des devis par les propriétaires', plan: 'connecter', roles: ['admin', 'gestionnaire'] },
   insurance_claims: { label: 'Dossiers sinistres et espace assureur', plan: 'connecter', roles: ['admin', 'gestionnaire'] },
-  accountant_portal: { label: 'Espace et exports pour le cabinet comptable', plan: 'connecter', roles: ['admin', 'comptable'] },
+  accountant_portal: { label: 'Exports pour le cabinet comptable', plan: 'connecter', roles: ['admin', 'comptable'] },
   team_management: { label: 'Portefeuilles, tâches et responsabilités', plan: 'connecter', roles: ['admin'] },
   advanced_workflows: { label: 'Workflows de coordination', plan: 'connecter', roles: ['admin'] },
   coordination_dashboard: { label: 'Tableau de bord de coordination des interventions', plan: 'connecter', roles: ['admin', 'gestionnaire'] },

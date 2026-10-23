@@ -22,7 +22,7 @@ const COMPARE: { label: string; plans: PlanId[] }[] = [
   { label: 'Portail artisan : devis, dates, comptes rendus, factures', plans: ['connecter'] },
   { label: 'Validation des devis par les propriétaires', plans: ['connecter'] },
   { label: 'Dossiers sinistres et espace assureur', plans: ['connecter'] },
-  { label: 'Espace et exports pour le cabinet comptable', plans: ['connecter'] },
+  { label: 'Exports pour le cabinet comptable', plans: ['connecter'] },
   { label: 'Portefeuilles et tâches par collaborateur', plans: ['connecter'] },
 ]
 
