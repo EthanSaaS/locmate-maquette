@@ -18,7 +18,7 @@ export interface RegimeCheck {
   by?: string
   at?: string
 }
-export type LotStatus = 'loue' | 'vacant' | 'preavis' | 'travaux' | 'signature' | 'preparation' | 'hors_gestion' | 'brouillon'
+export type LotStatus = 'loue' | 'vacant' | 'preavis' | 'travaux' | 'signature' | 'preparation' | 'hors_gestion' | 'brouillon' | 'vente'
 export type LotType = 'Studio' | '2 pièces' | '3 pièces' | '4 pièces' | '5 pièces' | 'Penthouse' | 'Bureau' | 'Parking'
 
 // ── Fiscalité (TVA monégasque) ─────────────────────────────────────
@@ -53,6 +53,8 @@ export interface Building {
   hue: number
   /** Consignes d'accès : transmises seulement aux intervenants autorisés, au cas par cas. */
   access?: { digicode?: string; notes?: string }
+  /** Équipements communs, renseignés une fois pour tous les lots de l'immeuble (fiche du bien). */
+  info?: import('../domain/sheet').BuildingInfo
 }
 
 export interface Lot {
@@ -80,6 +82,8 @@ export interface Lot {
   /** Caractéristiques collectées pendant une visite (LocMate Visite). */
   /** Dossier permanent du bien (parcours « Nouveau bien ») : nature, mandat, gestion, documents, audit. */
   file?: import('../domain/property').PropertyFile
+  /** Fiche du bien : source unique des données reprises par le bail (voir domain/sheet.ts). */
+  sheet?: import('../domain/sheet').PropertySheet
   details?: { bathrooms?: number; bedrooms?: number; toilets?: number; kitchen?: string; furnished?: boolean; condition?: string; equipments?: string[]; deposit?: number; availability?: string; notes?: string; visitId?: string; photos?: number; highlights?: string[]; docsMissing?: string[]; chargesKind?: string; leaseType?: string; leaseDuration?: string; conditions?: string; works?: string; toValidate?: string[]; buildingInfo?: string; lotCopro?: string; composition?: string; block?: string; annexDetails?: { cave?: { numero: string; lot: string; etage: number | null; bloc: string } | null; parking?: { numero: string; lot: string; etage: number | null; bloc: string } | null } }
 }
 
@@ -266,6 +270,8 @@ export interface Doc {
   /** Document produit par un état des lieux LocMate (consultable et réimprimable). */
   edlId?: string
   leaseId?: string
+  /** Catégorie de la fiche du bien (plan, règlement, diagnostic…), voir config/sectors.json. */
+  docType?: string
 }
 
 export interface HistoryEvent {

@@ -21,6 +21,7 @@ import { DepartureDialog, ObligationsPanel } from '../ui/Departure'
 import { LotAccountView } from '../ui/LotAccount'
 import { ContractPreview } from '../ui/ContractPreview'
 import { rentalProposalHtml } from '../lib/growthDocs'
+import { LeaseCta, PropertySheetTab, useSheet } from '../ui/PropertySheet'
 
 export default function Bien() {
   const { id } = useParams()
@@ -41,7 +42,12 @@ export default function Bien() {
   const [why, setWhy] = useState(false)
   const [doc, setDoc] = useState(false)
   const [sp] = useSearchParams()
-  const [tab, setTab] = useState<'apercu' | 'documents' | 'incidents' | 'paiements' | 'echanges' | 'historique'>((sp.get('tab') as 'incidents') ?? 'apercu')
+  const [tab, setTab] = useState<'apercu' | 'fiche' | 'documents' | 'incidents' | 'paiements' | 'echanges' | 'historique'>((sp.get('tab') as 'incidents') ?? 'apercu')
+  const sheet = useSheet(id)
+  const importing = sp.get('import') === '1'
+  // Un champ manquant renvoie directement à l'endroit à corriger, dans l'onglet « Fiche du bien »
+  const [jump, setJump] = useState<{ id: string; n: number } | null>(null)
+  const jumpTo = (fid: string) => (setTab('fiche'), setJump((j) => ({ id: fid, n: (j?.n ?? 0) + 1 })))
   const [addDoc, setAddDoc] = useState(false)
   const [newIncident, setNewIncident] = useState(false)
   const canIncidents = useCan('incident_management')
@@ -63,7 +69,8 @@ export default function Bien() {
   const ticketCount = useStore((s) => s.tickets.filter((t) => t.lotId === id && t.stage !== 'termine').length)
   const counts = { docs: docCount, tickets: ticketCount }
 
-  if (!lot || !b || !owner) return <Page>Bien introuvable.</Page>
+  if (!lot || !b || !sheet) return <Page>Bien introuvable.</Page>
+  const res = sheet.res
   const st = lotStatement(input, lot, PERIOD)
   const evs = events.filter((e) => e.lotId === lot.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
   const free = lot.status === 'vacant' || lot.status === 'travaux' || lot.status === 'preparation'
@@ -84,7 +91,13 @@ export default function Bien() {
 
       <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
+          <div className="flex flex-wrap items-center gap-2">
+            <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
+            <Status tone={res.sector ? 'neutral' : 'warn'}>{res.sectorDef ? res.sectorDef.name : 'Secteur à compléter'}</Status>
+            <button onClick={() => setTab('fiche')} className="rounded-full bg-frost px-2.5 py-1 text-[12px] font-semibold text-electric hover:bg-ice" data-testid="sheet-chip">
+              Fiche complète à {res.pct} %
+            </button>
+          </div>
           <h1 className="mt-4 text-[36px] leading-[1.08] font-bold tracking-[-0.03em] md:text-[44px]">
             {b.name} · {lot.number}
           </h1>
@@ -92,10 +105,8 @@ export default function Bien() {
             {b.address}, {b.quartier} · {lot.type} · {lot.surface} m² · {lot.floor > 0 ? `${lot.floor === 1 ? '1er' : `${lot.floor}e`} étage` : lot.floor === 0 ? 'rez-de-chaussée' : 'sous-sol'}
           </p>
         </div>
-        {free ? (
-          <Button variant="brand" size="lg" icon={<FileSignature size={17} />} onClick={() => nav(leaseTo)}>
-            {canLease ? 'Louer ce bien' : 'Importer le bail signé'}
-          </Button>
+        {free || (lot.status === 'loue' && !lease) ? (
+          <LeaseCta lotId={lot.id} res={res} onJump={jumpTo} size="lg" importing={importing || (lot.status === 'loue' && !lease)} />
         ) : lease?.status === 'a_controler' ? (
           <Button variant="brand" size="lg" disabled={!(me?.role === 'admin' || me?.role === 'gestionnaire') || lease.regime === 'autre' || lease.regime === 'a_confirmer'} onClick={() => (validateLease(lease.id), toast({ title: 'Bail contrôlé', description: 'Envoyé pour signature (simulation)' }))}>
             Contrôler et envoyer pour signature
@@ -128,6 +139,7 @@ export default function Bien() {
           onChange={setTab}
           items={[
             { value: 'apercu', label: 'Vue d’ensemble' },
+            { value: 'fiche', label: 'Fiche du bien' },
             { value: 'documents', label: 'Documents', count: counts.docs },
             ...(canIncidents ? [{ value: 'incidents' as const, label: 'Incidents', count: counts.tickets }] : []),
             { value: 'paiements', label: canMoney ? 'Comptabilité' : 'Paiements' },
@@ -151,6 +163,7 @@ export default function Bien() {
           )}
         </div>
       </div>
+      {tab === 'fiche' && <PropertySheetTab lotId={lot.id} jump={jump} importing={importing || (lot.status === 'loue' && !lease)} />}
       {tab === 'documents' && <DocumentsTab lot={lot} onAdd={() => setAddDoc(true)} />}
       {tab === 'incidents' && <IncidentsTab lot={lot} onNew={() => setNewIncident(true)} />}
       {tab === 'paiements' && (
@@ -226,11 +239,21 @@ export default function Bien() {
             </section>
           ) : (
             <section className="luminous rounded-[18px] border border-line p-8">
-              <div className="text-[20px] font-bold tracking-[-0.02em]">Ce bien est prêt à être loué.</div>
-              <p className="mt-2 max-w-md text-[15px] text-muted">{canLease ? 'LocMate connaît déjà le bien, le propriétaire et le mandat. Le bail se prépare en quelques minutes.' : 'Une fois le bail signé, importez-le : loyers, échéances et alertes se mettent en place. Génération assistée des baux : offre Automatiser.'}</p>
-              <Button variant="brand" className="mt-6" icon={<FileSignature size={16} />} onClick={() => nav(leaseTo)}>
-                {canLease ? 'Louer ce bien' : 'Importer le bail signé'}
-              </Button>
+              <div className="text-[20px] font-bold tracking-[-0.02em]">{!canLease ? 'Ce bien est prêt à être loué.' : res.gate === 'ok' || res.gate === 'not_habitation' ? 'Ce bien est prêt à être loué.' : res.gate === 'no_template' ? 'Bail à préparer hors modèle.' : 'Fiche à compléter avant le bail.'}</div>
+              <p className="mt-2 max-w-md text-[15px] text-muted">
+                {!canLease
+                  ? 'Une fois le bail signé, importez-le : loyers, échéances et alertes se mettent en place. Génération assistée des baux : offre Automatiser.'
+                  : res.gate === 'ok'
+                    ? 'La fiche du bien est complète : le bail reprend la désignation, les conditions financières et l’indexation sans ressaisie.'
+                    : res.gate === 'no_template'
+                      ? `Aucun modèle de bail n’est encore configuré pour le ${res.sectorDef?.name.toLowerCase()}. Un bail déjà signé peut être enregistré.`
+                      : res.gate === 'no_sector'
+                        ? 'Le secteur du bien n’est pas renseigné : il décide du modèle de bail.'
+                        : `${res.leaseMissing.length} information${res.leaseMissing.length > 1 ? 's' : ''} du bail manque${res.leaseMissing.length > 1 ? 'nt' : ''} encore dans la fiche (fiche complète à ${res.pct} %).`}
+              </p>
+              <div className="mt-6">
+                <LeaseCta lotId={lot.id} res={res} onJump={jumpTo} />
+              </div>
             </section>
           )}
 
@@ -274,13 +297,31 @@ export default function Bien() {
 
         <div className="space-y-5">
           <section className="card p-3">
-            <Person label="Propriétaire" name={owner.name} sub={owner.kind === 'societe' ? `Représentée par ${owner.representative}` : owner.email} hue={owner.hue} square={owner.kind === 'societe'} onClick={() => nav(`/proprietaires/${owner.id}`)} />
+            {owner ? (
+              <Person label="Propriétaire" name={owner.name} sub={owner.kind === 'societe' ? `Représentée par ${owner.representative}` : owner.email} hue={owner.hue} square={owner.kind === 'societe'} onClick={() => nav(`/proprietaires/${owner.id}`)} />
+            ) : (
+              <button onClick={() => jumpTo('owner')} className="flex w-full items-center gap-3.5 rounded-2xl p-4 text-left hover:bg-frost/50">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-line-strong text-faint">?</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12.5px] text-faint">Propriétaire</span>
+                  <span className="block text-[15px] font-semibold">À choisir dans la fiche</span>
+                </span>
+              </button>
+            )}
             {tenant && <Person label="Locataire" name={`${tenant.firstName} ${tenant.lastName}`} sub={tenant.email} hue={tenant.hue} onClick={() => openTenant(tenant.id)} />}
           </section>
 
           <section className="card p-7">
-            <h2 className="text-[17px] font-bold">Le bien</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-[17px] font-bold">Le bien</h2>
+              <button onClick={() => setTab('fiche')} className="text-[13.5px] font-semibold text-brand">
+                Compléter la fiche
+              </button>
+            </div>
+            <Bar value={res.pct} className="mt-3" />
+            <div className="mt-1.5 text-[12.5px] text-muted">Fiche complète à {res.pct} % · {res.ready ? 'prête pour un bail' : 'pas encore prête pour un bail'}</div>
             <div className="mt-4 space-y-3 text-[14.5px]">
+              <Row k="Secteur" v={res.sectorDef ? res.sectorDef.name : 'À compléter'} />
               <Row k="Immeuble" v={`${b.name} (${b.built})`} />
               <Row k="Surface" v={`${lot.surface} m²`} />
               <Row k="Vue" v={lot.view} />

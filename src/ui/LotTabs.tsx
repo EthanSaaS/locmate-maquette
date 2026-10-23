@@ -241,7 +241,7 @@ function Head({ title, count, action }: { title: string; count: number; action?:
 const Empty = ({ text }: { text: string }) => <div className="py-4 text-[13.5px] text-faint">{text}</div>
 
 // ── Ajouts depuis la fiche du logement ────────────────────────────
-export function AddDocumentDialog({ lot, open, onClose }: { lot: Lot; open: boolean; onClose: () => void }) {
+export function AddDocumentDialog({ lot, open, onClose, preset }: { lot: Lot; open: boolean; onClose: () => void; preset?: { docType: string; label: string } }) {
   const addDocument = useStore((s) => s.addDocument)
   const addEvent = useStore((s) => s.addEvent)
   const toast = useStore((s) => s.toast)
@@ -249,9 +249,11 @@ export function AddDocumentDialog({ lot, open, onClose }: { lot: Lot; open: bool
   const [name, setName] = useState('')
   const [file, setFile] = useState(false)
   const kinds: DocKind[] = ['Bail', 'État des lieux', 'Quittance', 'Facture', 'Devis', 'Attestation assurance']
+  // Pièce attendue par la fiche du bien (plan, règlement, diagnostic…) : catégorie déjà choisie
+  const presetKind: DocKind = preset ? ({ ancien_bail: 'Bail', edl: 'État des lieux', assurance_locataire: 'Attestation assurance', photos: 'Photos', entretien: 'Facture' } as Record<string, DocKind>)[preset.docType] ?? 'Document du bien' : kind
   const save = () => {
-    const n = name.trim() || `${kind} · lot ${lot.number}`
-    addDocument({ name: n, kind, lotId: lot.id, ownerId: lot.ownerId, tenantId: lot.tenantId ?? undefined, date: TODAY, size: '420 Ko', status: 'recu' })
+    const n = name.trim() || `${preset?.label ?? kind} · lot ${lot.number}`
+    addDocument({ name: n, kind: presetKind, docType: preset?.docType, lotId: lot.id, ownerId: lot.ownerId, tenantId: lot.tenantId ?? undefined, date: TODAY, size: '420 Ko', status: 'recu' })
     addEvent({ date: TODAY, lotId: lot.id, kind: 'document', label: `Document ajouté : ${n}`, actor: 'Camille Rinaldi' })
     toast({ title: 'Document ajouté', description: `${n} · rattaché au lot ${lot.number}` })
     setName('')
@@ -263,9 +265,9 @@ export function AddDocumentDialog({ lot, open, onClose }: { lot: Lot; open: bool
       <h2 className="text-[22px] font-bold tracking-[-0.02em]">Ajouter un document</h2>
       <p className="mt-1.5 text-[14px] text-muted">Rattaché au lot {lot.number}, visible aussi depuis le propriétaire et le locataire concernés.</p>
       <div className="mt-5 space-y-4">
-        <Pills value={kind} onChange={setKind} items={kinds.map((k) => ({ value: k, label: k }))} />
+        {preset ? <div className="rounded-2xl bg-mist px-4 py-3 text-[14px] font-semibold">{preset.label}</div> : <Pills value={kind} onChange={setKind} items={kinds.map((k) => ({ value: k, label: k }))} />}
         <Field label="Nom (facultatif)">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${kind} · lot ${lot.number}`} />
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${preset?.label ?? kind} · lot ${lot.number}`} />
         </Field>
         <button onClick={() => setFile(true)} className={cn('flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed py-6 text-[13.5px] font-semibold', file ? 'border-ok/40 bg-ok-bg/50 text-ok' : 'border-ice bg-mist text-body')}>
           {file ? <Check size={16} /> : <Upload size={16} className="text-brand" />} {file ? 'Fichier prêt' : 'Déposer le fichier · démo'}

@@ -55,7 +55,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
   const fromLease = useStore((s) => s.leases.find((l) => l.id === fromLeaseId))
   const fromTenant = useStore((s) => s.tenants.find((t) => t.id === fromLease?.tenantId))
   const createLease = useStore((s) => s.createLease)
-  const updateLot = useStore((s) => s.updateLot)
+  const editProperty = useStore((s) => s.editProperty)
   const updateAgency = useStore((s) => s.updateAgency)
   const toast = useStore((s) => s.toast)
   const me = useMe()
@@ -64,15 +64,19 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
   const renewing = !!fromLease && mode !== 'dup'
 
   const initial = (): LibreLease => {
+    // Source unique : la fiche du bien (désignation, état, conditions financières de référence, indexation)
+    const sh = lot.sheet ?? {}
+    const fi = sh.finance ?? {}
     const det = lot.details ?? {}
-    const bloc = det.block ?? lot.file?.block ?? ''
+    const bloc = sh.bloc ?? ''
     const bedrooms = det.bedrooms ?? Math.max(lot.rooms - 1, 0)
-    const compo = det.composition ?? lot.file?.composition ?? ['entrée', 'séjour', 'cuisine', bedrooms ? `${intWords(bedrooms)} chambre${bedrooms > 1 ? 's' : ''}` : '', det.bathrooms && det.bathrooms > 1 ? `${intWords(det.bathrooms)} salles de bains` : 'salle de bains', 'WC'].filter(Boolean).join(', ')
+    const compo = sh.composition ?? ['entrée', 'séjour', 'cuisine', bedrooms ? `${intWords(bedrooms)} chambre${bedrooms > 1 ? 's' : ''}` : '', 'salle de bains', 'WC'].filter(Boolean).join(', ')
     const start = det.availability && det.availability > TODAY ? det.availability : firstOfNextMonth(TODAY)
-    const ann = det.annexDetails ?? lot.file?.annexDetails
+    const periodicite: Periodicite = fi.periodicite ?? 'trimestre'
+    const n = PERIODS_PER_YEAR[periodicite]
     const base: LibreLease = {
       templateId: 'CIM-2025',
-      agence: { avec: true, nom: agency.name, adresse: agency.address, rci: agency.rci.replace(/^RCI\s*/i, '').replace(/\s*\(démo\)$/, ''), gerant: agency.manager ?? '' },
+      agence: { avec: sh.agency !== false, nom: agency.name, adresse: agency.address, rci: agency.rci.replace(/^RCI\s*/i, '').replace(/\s*\(démo\)$/, ''), gerant: agency.manager ?? '' },
       bailleur: owner.name,
       preneurs: [blankPreneur()],
       bien: {
@@ -80,22 +84,22 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
         immeubleRue: building.address.replace(/,?\s*98000\s*Monaco$/i, ''),
         pieces: lot.rooms,
         numero: lot.number,
-        lot: det.lotCopro ?? lot.file?.lotCopro ?? '',
+        lot: sh.lotCopro ?? '',
         etage: lot.floor,
         bloc,
         composition: compo,
-        cave: ann?.cave ?? annexFrom(lot.annexes.find((a) => /cave/i.test(a)), bloc, -1),
-        parking: ann?.parking ?? annexFrom(lot.annexes.find((a) => /parking|box/i.test(a)), bloc, -2),
-        etat: 'bon',
+        cave: sh.hasCave === false ? null : (sh.cave ?? annexFrom(lot.annexes.find((a) => /cave/i.test(a)), bloc, -1)),
+        parking: sh.hasParking === false ? null : (sh.parking ?? annexFrom(lot.annexes.find((a) => /parking|box/i.test(a)), bloc, -2)),
+        etat: sh.etat ?? 'bon',
         clause21: true,
       },
       debut: start,
       fin: defaultEnd(start),
-      loyer: { annuel: lot.rent * 12, mode: 'hors_charges', periodicite: 'trimestre', jour: 1, paiement: 'virement' },
-      charges: { mode: 'provisions', parPeriode: lot.charges * 3, annuelles: lot.charges * 12 },
-      depot: { montant: 0, destinataire: lot.file?.mandate.depositHolder === 'proprietaire' ? 'bailleur' : 'agence' },
-      indexation: { indice: 'IRL', ...suggestQuarter(start), valeur: 0, premiere: defaultFirstIndexation(start), plancher: params.plancherParDefaut },
-      electromenager: { present: true, etat: 'bon' },
+      loyer: { annuel: fi.annuel ?? lot.rent * 12, mode: fi.mode ?? 'hors_charges', periodicite, jour: fi.jour ?? 1, paiement: fi.paiement ?? 'virement' },
+      charges: { mode: fi.chargesMode ?? 'provisions', parPeriode: fi.chargesParPeriode ?? Math.round((lot.charges * 12) / n), annuelles: fi.chargesAnnuelles ?? lot.charges * 12 },
+      depot: { montant: fi.depot ?? 0, destinataire: fi.depotDest ?? 'agence' },
+      indexation: { indice: fi.indice === 'ICC' ? 'ICC' : 'IRL', ...(fi.trimestre && fi.annee ? { trimestre: fi.trimestre, annee: fi.annee } : suggestQuarter(start)), valeur: fi.valeur ?? 0, premiere: fi.premiere && fi.premiere > start ? fi.premiere : defaultFirstIndexation(start), plancher: params.plancherParDefaut },
+      electromenager: { present: sh.appliances?.present ?? true, etat: sh.appliances?.etat ?? 'bon' },
       signature: { lieu: 'Monaco', date: TODAY, exemplaires: 3 },
     }
     if (importing) {
@@ -225,7 +229,8 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
     })
     // Fin exacte du contrat et données du bien saisies une seule fois : reportées dans la fiche
     useStore.setState((s) => ({ leases: s.leases.map((l) => (l.id === id ? { ...l, end: data.fin } : l)) }))
-    updateLot(lotId, { details: { ...(lot.details ?? {}), lotCopro: data.bien.lot, composition: data.bien.composition, block: data.bien.bloc, annexDetails: { cave: data.bien.cave, parking: data.bien.parking } } })
+    // Ce qui a été précisé pendant le bail revient dans la fiche du bien (saisi une seule fois)
+    editProperty(lotId, { sheet: { lotCopro: data.bien.lot, composition: data.bien.composition, bloc: data.bien.bloc, hasCave: !!data.bien.cave, cave: data.bien.cave ?? undefined, hasParking: !!data.bien.parking, parking: data.bien.parking ?? undefined, etat: data.bien.etat || undefined } })
     if (!agency.manager && data.agence.gerant) updateAgency({ manager: data.agence.gerant })
     const ref = useStore.getState().leases.find((l) => l.id === id)!.ref
     try {
@@ -355,6 +360,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
 
               {step === 1 && (
                 <Q eyebrow={`Nouveau bail · ${STEP_TITLES[1]}`} title="Quel logement est loué ?" sub={HELP[1]}>
+                  {lot.sheet?.furnished && <div className="mb-3 rounded-2xl bg-warn-bg px-4 py-3 text-[13px]">La fiche indique un logement <b>meublé</b> : le modèle CIM 2025 ne comporte pas de clause propre au meublé. À vérifier avant signature (point à valider juridiquement).</div>}
                   <div className="grid grid-cols-2 gap-3">
                     <F id="immeuble" label="Immeuble" err={errFor('immeuble')}>
                       <Input value={data.bien.immeubleNom} onChange={(e) => set((d) => void (d.bien.immeubleNom = e.target.value))} />

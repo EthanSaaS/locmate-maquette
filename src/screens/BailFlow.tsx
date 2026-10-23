@@ -11,6 +11,7 @@ import { REGIME_INFO } from '../domain/property'
 import { FREQ_LABEL, INDEX_LABEL, METHOD_LABEL, NATURE_LABEL, RENEWAL_LABEL, addDays, addMonths, depositTarget, depositTopUp, generateSchedule, noticeDates, registrationAid, reviseRent, scheduleAlerts, suggestedTerms, type DepositAdjustment, type DepositRule, type ExtraLine, type Frequency, type IndexKind, type IndexMethod, type IndexationRule, type LeaseNature, type LeaseTerms, type Renewal } from '../domain/lease'
 import { FROM_LEASE } from './NewProperty'
 import BailLibre from './BailLibre'
+import { useSheet } from '../ui/PropertySheet'
 import { Button, Input, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { LeaseDoc, type LeaseDocData } from '../ui/LeaseDoc'
 import { LeasePrintPreview } from '../ui/LeasePrint'
@@ -45,7 +46,77 @@ const iso = () => new Date().toISOString()
  * Nouveau bail : contrat paramétré, parties reliées, échéancier calculé, indexation et dépôt initialisés,
  * alertes créées, document prêt à être contrôlé. Les règles viennent du domaine (domain/lease), jamais de l'écran.
  */
+/**
+ * Garde-fou avant tout bail : le secteur doit être renseigné et disposer d'un modèle, et la fiche du bien être prête
+ * (sauf renouvellement ou duplication d'un bail existant, qui reprend son contrat). Sinon, aucun document n'est généré.
+ */
 export default function BailFlow() {
+  const [params] = useSearchParams()
+  const nav = useNavigate()
+  const lotParam = params.get('lot')
+  const sheet = useSheet(lotParam ?? undefined)
+  const canLease = useStore((s) => s.lots.some((l) => l.id === lotParam && l.ownerId))
+  if (lotParam && sheet) {
+    const { res, ctx } = sheet
+    const fromLease = !!params.get('from')
+    const blocked = res.gate === 'no_sector' || res.gate === 'no_template' || (res.gate === 'not_ready' && !fromLease) || !canLease
+    if (blocked) return <LeaseGate lotId={lotParam} res={res} name={`${ctx.building.name} · ${ctx.lot.number}`} onBack={() => nav(-1)} />
+  }
+  return <BailFlowInner />
+}
+
+function LeaseGate({ lotId, res, name, onBack }: { lotId: string; res: NonNullable<ReturnType<typeof useSheet>>['res']; name: string; onBack: () => void }) {
+  const nav = useNavigate()
+  const title = res.gate === 'no_template' ? 'Modèle de bail non disponible pour ce secteur' : res.gate === 'no_sector' ? 'Secteur à compléter' : 'La fiche du bien n’est pas encore prête'
+  const sub =
+    res.gate === 'no_template'
+      ? `Le ${res.sectorDef?.name.toLowerCase()} (${res.sectorDef?.law}) n’a pas encore de modèle de bail dans LocMate : aucun document inadapté n’est généré. Un bail déjà signé peut être enregistré.`
+      : res.gate === 'no_sector'
+        ? 'Choisissez le secteur du bien dans sa fiche : il décide des informations demandées et du modèle de bail.'
+        : 'Le bail reprend la fiche du bien sans ressaisie. Il manque encore :'
+  return (
+    <div className="luminous flex min-h-full flex-col">
+      <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
+        <div className="flex items-center gap-2.5">
+          <Symbol size={32} />
+          <Wordmark className="text-[18px]" />
+        </div>
+        <div className="flex-1" />
+        <button onClick={onBack} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Fermer">
+          <X size={19} />
+        </button>
+      </header>
+      <div className="mx-auto w-full max-w-[620px] flex-1 px-5 pt-10 pb-16" data-testid="lease-gate">
+        <div className="text-[13.5px] font-semibold text-brand">Nouveau bail · {name}</div>
+        <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{title}</h1>
+        <p className="mt-3 text-[15px] text-muted">{sub}</p>
+        {res.gate !== 'no_template' && res.gate !== 'no_sector' && (
+          <div className="card mt-6 divide-y divide-line px-5" data-testid="lease-gate-missing">
+            {res.leaseMissing.slice(0, 10).map((i) => (
+              <button key={i.id} onClick={() => nav(`/biens/${lotId}?tab=fiche`)} className="flex w-full items-center gap-3 py-3 text-left text-[14px] hover:text-brand">
+                <span className={cn('h-2 w-2 shrink-0 rounded-full', i.status === 'error' ? 'bg-crit' : 'bg-warn')} />
+                <span className="flex-1">{i.msg ?? i.label}</span>
+              </button>
+            ))}
+            {res.leaseMissing.length === 0 && <div className="py-3 text-[14px]">Propriétaire à choisir dans la fiche.</div>}
+          </div>
+        )}
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Button variant="brand" size="lg" onClick={() => nav(`/biens/${lotId}?tab=fiche`)}>
+            {res.gate === 'no_template' ? 'Retour à la fiche du bien' : 'Compléter la fiche du bien'}
+          </Button>
+          {res.gate === 'no_template' && (
+            <Button size="lg" onClick={() => nav('/import')}>
+              Enregistrer un bail déjà signé
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function BailFlowInner() {
   const [params] = useSearchParams()
   const nav = useNavigate()
   const lots = useStore((s) => s.lots)
@@ -61,11 +132,14 @@ export default function BailFlow() {
   const importing = params.get('import') === '1'
 
   // Biens libres d'abord ; un bien occupé reste sélectionnable (remplacement ou bail futur)
-  const choices = [...lots].filter((l) => l.status !== 'hors_gestion').sort((a, b) => Number(!!b.tenantId === false) - Number(!!a.tenantId === false)).slice(0, 40)
+  const choices = [...lots].filter((l) => l.status !== 'hors_gestion' && l.ownerId).sort((a, b) => Number(!!b.tenantId === false) - Number(!!a.tenantId === false)).slice(0, 40)
   const [step, setStep] = useState(0)
   const [dir, setDir] = useState(1)
   const [lotId, setLotId] = useState(params.get('lot') ?? 'cap-7B')
   const lot = lots.find((l) => l.id === lotId)!
+  // Bien choisi dans la liste : même garde-fou que depuis la fiche
+  const sel = useSheet(lotId)
+  const selBlocked = !!sel && !params.get('from') && (sel.res.gate === 'no_sector' || sel.res.gate === 'no_template' || sel.res.gate === 'not_ready')
   const building = buildings.find((b) => b.id === lot.buildingId)!
   const owner = owners.find((o) => o.id === lot.ownerId)!
   const mandate = mandates.find((m) => m.ownerId === owner.id)!
@@ -187,7 +261,7 @@ export default function BailFlow() {
   ].filter(Boolean)
   const blockingMissing = missing.filter((m) => !m.startsWith('Visa'))
   const valid = [
-    !activeLease || occupied !== '',
+    (!activeLease || occupied !== '') && !selBlocked,
     regime !== 'a_confirmer' && (regime === 'libre' || regime === 'autre' || nature !== 'habitation' || ((regime === 'protege' || regime === 'loi887') && !!cat && published)),
     ok && /.+@.+\..+/.test(email),
     rent > 0 && !!start && months > 0 && (!switchTo.on || !!switchTo.from),
@@ -394,6 +468,17 @@ export default function BailFlow() {
                           Annuler
                         </button>
                       </div>
+                    </div>
+                  )}
+                  {selBlocked && sel && (
+                    <div className="card mt-4 flex flex-wrap items-center gap-3 p-4 ring-1 ring-warn/40" data-testid="lease-gate-inline">
+                      <span className="min-w-0 flex-1 text-[14px]">
+                        <b>{sel.res.gate === 'no_template' ? 'Modèle de bail non disponible pour ce secteur.' : sel.res.gate === 'no_sector' ? 'Secteur à compléter.' : 'Fiche du bien à compléter avant le bail.'}</b>{' '}
+                        <span className="text-muted">{sel.res.gate === 'not_ready' ? `${sel.res.leaseMissing.length} information${sel.res.leaseMissing.length > 1 ? 's' : ''} manque${sel.res.leaseMissing.length > 1 ? 'nt' : ''}.` : ''}</span>
+                      </span>
+                      <Button size="sm" onClick={() => nav(`/biens/${lotId}?tab=fiche`)}>
+                        Ouvrir la fiche
+                      </Button>
                     </div>
                   )}
                   <Auto>

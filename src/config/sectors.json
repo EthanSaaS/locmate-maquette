@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "note": "Configuration par secteur de la fiche du bien. Chaque secteur indique, champ par champ, s'il est obligatoire (required), facultatif (optional) ou masqué (hidden) ; un champ absent garde son réglage par défaut. Modifiable dans Paramètres › Fiche du bien, sans redéploiement. Les règles des secteurs protégé et libéralisé sont à définir par l'agence : aucune n'est présumée.",
+  "sectors": {
+    "libre": {
+      "label": "Libre",
+      "name": "Secteur libre",
+      "law": "Droit commun monégasque : hors lois n° 1.235 et n° 887 (à valider)",
+      "help": "Loyer et conditions fixés librement entre les parties.",
+      "template": "CIM-2025",
+      "fields": { "habitatRef": "hidden" },
+      "rules": {
+        "duree": "Fixée par le modèle de bail CIM 2025 et ses paramètres",
+        "loyer": "Fixé librement entre les parties",
+        "indexation": "Clause d'indexation du modèle CIM 2025 (paramètres : plancher)",
+        "conge": "Fixé par le modèle de bail CIM 2025",
+        "depot": "Paramètre du modèle CIM 2025 (nombre de mois)",
+        "autres": ""
+      }
+    },
+    "protege": {
+      "label": "Protégé",
+      "name": "Secteur protégé",
+      "law": "Loi n° 1.235 (références à valider)",
+      "help": "Logements soumis à la loi n° 1.235. Les règles propres à ce secteur sont à définir par l'agence.",
+      "template": null,
+      "fields": { "habitatRef": "optional", "indexation": "optional", "depot": "optional" },
+      "rules": { "duree": "", "loyer": "", "indexation": "", "conge": "", "depot": "", "autres": "" }
+    },
+    "loi887": {
+      "label": "Libéralisé",
+      "name": "Secteur libéralisé",
+      "law": "Loi n° 887 (références à valider)",
+      "help": "Logements soumis à la loi n° 887. Les règles propres à ce secteur sont à définir par l'agence.",
+      "template": null,
+      "fields": { "habitatRef": "optional", "indexation": "optional", "depot": "optional" },
+      "rules": { "duree": "", "loyer": "", "indexation": "", "conge": "", "depot": "", "autres": "" }
+    }
+  },
+  "docTypes": [
+    { "id": "plan", "label": "Plan" },
+    { "id": "photos", "label": "Photos" },
+    { "id": "reglement", "label": "Règlement de copropriété" },
+    { "id": "ancien_bail", "label": "Anciens baux" },
+    { "id": "edl", "label": "États des lieux (entrée et sortie)" },
+    { "id": "assurance_locataire", "label": "Attestation d'assurance du locataire", "whenLeased": true },
+    { "id": "entretien", "label": "Factures d'entretien annuelles (chaudière, climatisation, ramonage, volets)" },
+    { "id": "amsf", "label": "Pièces du dossier de conformité AMSF" }
+  ],
+  "diagnostics": []
+}

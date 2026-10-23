@@ -1,13 +1,14 @@
 import { motion } from 'motion/react'
-import { ChevronRight, Search } from 'lucide-react'
+import { ChevronRight, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { LotStatus } from '../data/types'
 import { eur } from '../lib/format'
 import { lotStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
-import { Avatar, Pills, Status, cn } from '../ui/kit'
+import { Avatar, Button, Pills, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
+import { evaluateSheet, type Sector } from '../domain/sheet'
 
 type F = 'tous' | LotStatus
 
@@ -17,6 +18,23 @@ export default function Biens() {
   const lots = useStore((s) => s.lots)
   const buildings = useStore((s) => s.buildings)
   const tenants = useStore((s) => s.tenants)
+  const leases = useStore((s) => s.leases)
+  const owners = useStore((s) => s.owners)
+  const mandates = useStore((s) => s.mandates)
+  const agency = useStore((s) => s.agency)
+  const documents = useStore((s) => s.documents)
+  const config = useStore((s) => s.sectorConfig)
+  // Complétude de chaque fiche (même calcul que dans la fiche du bien)
+  const sheets = useMemo(() => {
+    const m = new Map<string, { pct: number; sector: Sector | null; ready: boolean }>()
+    for (const l of lots) {
+      const b = buildings.find((x) => x.id === l.buildingId)
+      if (!b) continue
+      const r = evaluateSheet({ lot: l, building: b, owner: owners.find((o) => o.id === l.ownerId), mandate: mandates.find((x) => x.ownerId === l.ownerId), agency, lease: leases.find((x) => x.id === l.leaseId && ['actif', 'preavis', 'signature'].includes(x.status)), lots, docs: documents.filter((d) => d.lotId === l.id), config })
+      m.set(l.id, { pct: r.pct, sector: r.sector, ready: r.ready })
+    }
+    return m
+  }, [lots, buildings, owners, mandates, agency, leases, documents, config])
   const [q, setQ] = useState('')
   const [quartier, setQuartier] = useState('tous')
   const [limit, setLimit] = useState(20)
@@ -38,14 +56,22 @@ export default function Biens() {
       .map((l) => ({ l, b: buildings.find((x) => x.id === l.buildingId)!, t: tenants.find((x) => x.id === l.tenantId) }))
       .filter(({ l, b, t }) => (f === 'tous' || l.status === f) && (quartier === 'tous' || b.quartier === quartier) && (!q || n(`${b.name} ${l.number} ${b.quartier} ${t?.firstName} ${t?.lastName}`).includes(n(q))))
       .sort((a, b) => {
-        const order = { preparation: 0, vacant: 1, signature: 2, preavis: 3, travaux: 4, loue: 5 , hors_gestion: 9, brouillon: 10 }
+        const order = { preparation: 0, vacant: 1, signature: 2, preavis: 3, travaux: 4, loue: 5 , hors_gestion: 9, brouillon: 10, vente: 8 }
         return order[a.l.status] - order[b.l.status] || a.b.name.localeCompare(b.b.name) || a.l.floor - b.l.floor
       })
   }, [lots, buildings, tenants, f, q, quartier])
 
   return (
     <Page>
-      <PageHead title="Biens" subtitle={`${lots.length} biens dans ${buildings.length} immeubles, suivis en continu par LocMate.`} />
+      <PageHead
+        title="Biens"
+        subtitle={`${lots.length} biens dans ${buildings.length} immeubles, suivis en continu par LocMate.`}
+        right={
+          <Button variant="brand" icon={<Plus size={16} />} onClick={() => nav('/nouveau-bien')}>
+            Nouveau bien
+          </Button>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map((t) => {
@@ -82,8 +108,11 @@ export default function Biens() {
               <div className="truncate text-[15px] font-semibold">
                 {b.name} · {l.number}
               </div>
-              <div className="truncate text-[13px] text-muted">
-                {b.quartier} · {l.type} · {l.surface} m²
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                <span className="truncate">
+                  {b.quartier} · {l.type} · {l.surface} m²
+                </span>
+                {sheets.get(l.id)?.sector ? <span className="text-[12px] text-faint">· fiche {sheets.get(l.id)!.pct} %</span> : <Status tone="warn">Secteur à compléter</Status>}
               </div>
             </div>
             <div className="hidden min-w-0 items-center gap-2.5 md:flex">

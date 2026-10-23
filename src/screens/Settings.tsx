@@ -8,6 +8,7 @@ import { useMe, usePerm, useStore } from '../store/store'
 import { Avatar, Button, Dialog, Field, Input, Select, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
 import { REGIME_LABEL, USAGE_LABEL, VAT_RULES, VAT_SOURCE } from '../lib/vat'
+import { SectorSettings } from '../ui/SectorSettings'
 import { CIM_2025, DEFAULT_PARAMS, PARAM_LABELS, type ContractParams } from '../contracts/libre'
 
 export default function Settings() {
@@ -24,6 +25,7 @@ export default function Settings() {
       <PlanMatrix />
       <Team />
       <Trials />
+      <SectorSettings />
       <LeaseTemplateSettings />
 
       <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-[22px] border border-line p-7 text-left">

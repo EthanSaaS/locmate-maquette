@@ -65,8 +65,11 @@ export interface StatementInput {
   corrections?: Correction[]
 }
 
+const NO_MANDATE: Mandate = { id: '', ref: '', ownerId: '', signedAt: '', rate: 0, base: 'hc_encaisse', fees: [], exceptions: [], reversementDay: 10, vat: 20 }
+
 export function lotStatement(s: StatementInput, lot: Lot, period: string): LotStatement {
-  const mandate = s.mandates.find((m) => m.ownerId === lot.ownerId)!
+  // Bien sans propriétaire (fiche minimale) : pas de mandat, donc pas d'honoraires
+  const mandate = s.mandates.find((m) => m.ownerId === lot.ownerId) ?? NO_MANDATE
   const e = s.echeances.find((x) => x.lotId === lot.id && x.period === period)
   const called = e ? totalOf(e) : 0
   const collected = e ? paidOf(e) : 0

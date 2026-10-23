@@ -462,7 +462,7 @@ function MapTab({ open }: { open: (o: Overlay) => void }) {
   const ticketOf = (id: string) => tickets.find((t) => t.lotId === id && t.stage !== 'termine')
 
   const lotTone = (l: Lot): string => {
-    if (layer === 'occupation') return { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand', preparation: 'warn', hors_gestion: 'neutral', brouillon: 'neutral' }[l.status]
+    if (layer === 'occupation') return { loue: 'ok', vacant: 'brand', preavis: 'warn', travaux: 'neutral', signature: 'brand', preparation: 'warn', hors_gestion: 'neutral', brouillon: 'neutral', vente: 'neutral' }[l.status]
     if (layer === 'loyers') {
       const e = cur(l.id)
       if (!e) return 'faint'

@@ -1,6 +1,5 @@
 /** Tests du moteur de bail — npx tsx src/domain/lease.test.ts */
 import assert from 'node:assert/strict'
-import { checkProperty, type PropertyDraft } from './property'
 import { daysIncl, depositTarget, depositTopUp, generateSchedule, noticeDates, periodBounds, registrationAid, reviseRent, scheduleAlerts, suggestedTerms } from './lease'
 
 let n = 0
@@ -104,20 +103,6 @@ t('Alertes calculées : indexation, préavis, fin, assurance, changement de fré
 t('Aide à l’enregistrement : base annuelle loyer + charges × taux paramétré ; taux non confirmé → pas de calcul', () => {
   assert.equal(registrationAid(3000, 300, 1), 396)
   assert.equal(registrationAid(3000, 300, null), null)
-})
-
-console.log('Bien')
-const draft = (p: Partial<PropertyDraft> = {}): PropertyDraft => ({ kind: 'appartement', dependencies: [], address: '17 boulevard des Moulins', quartier: 'Monte-Carlo', buildingName: 'Le Test', built: 1990, floors: 8, block: '', floor: 3, door: '3B', internalRef: '', initialStatus: 'vacant', ownerId: 'o1', mandateType: 'gestion_complete', depositHolder: 'agence', validation: [], surface: 80, rooms: 3, bedrooms: 2, bathrooms: 1, furnished: false, annexes: [], technical: {}, regime: 'libre', docs: [], accountId: 'ba-mandant', chargesMode: 'provisions_regularisation', reportFrequency: 'mensuel', rent: 0, charges: 0, ...p })
-t('Champs bloquants : adresse hors Monaco, porte, propriétaire en gestion', () => {
-  assert.deepEqual(checkProperty(draft({ quartier: null }), []).blocking, ['Adresse à Monaco (quartier non reconnu)'])
-  assert.ok(checkProperty(draft({ ownerId: '' }), []).blocking.some((x) => x.startsWith('Propriétaire')))
-  assert.equal(checkProperty(draft({ ownerId: '', initialStatus: 'hors_gestion' }), []).blocking.length, 0)
-})
-t('Référence interne unique si renseignée ; régime à confirmer = à compléter, pas bloquant', () => {
-  assert.ok(checkProperty(draft({ internalRef: 'MA-12' }), ['ma-12']).blocking.includes('Référence interne déjà utilisée'))
-  const c = checkProperty(draft({ regime: 'a_confirmer' }), [])
-  assert.equal(c.blocking.length, 0)
-  assert.ok(c.toComplete.some((x) => x.startsWith('Régime')))
 })
 
 console.log(`\n${n} tests réussis`)

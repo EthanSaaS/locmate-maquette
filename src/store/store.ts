@@ -15,7 +15,9 @@ import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Ro
 import * as edl from '../data/edl'
 import type { LeaseTerms } from '../domain/lease'
 import { DEFAULT_PARAMS, type ContractParams, type LeaseContractRecord } from '../contracts/libre'
-import { toLotStatus, type PropertyDraft } from '../domain/property'
+import type { AuditEntry } from '../domain/property'
+import { DEFAULT_SECTOR_CONFIG, annexLabels, lotTypeOf, migrateSheet, sectorOf, type BuildingInfo, type PropertySheet, type Sector, type SectorConfig, type SheetKind } from '../domain/sheet'
+import { withBuildingInfo, withSheets } from '../data/sheetSeed'
 import * as obl from '../data/obligations'
 import type { Obligation } from '../data/obligations'
 import type { Edl } from '../data/edl'
@@ -102,8 +104,8 @@ export const edlDrafts = {
 }
 
 const freshBase = () => ({
-  buildings: structuredClone(seed.buildings) as Building[],
-  lots: structuredClone(seed.lots) as Lot[],
+  buildings: withBuildingInfo(structuredClone(seed.buildings) as Building[]),
+  lots: withSheets(structuredClone(seed.lots) as Lot[], seed.leases as Lease[]),
   owners: structuredClone(seed.owners) as Owner[],
   mandates: structuredClone(seed.mandates) as Mandate[],
   tenants: structuredClone([...seed.tenants]) as Tenant[],
@@ -213,6 +215,27 @@ export interface BankTx {
   tenantId: string
   lotId: string
   status: 'matched' | 'manual'
+}
+
+/** Fiche minimale d'un nouveau bien : le reste se complète dans la fiche. */
+export interface NewPropertyInput {
+  sector: Sector
+  kind: SheetKind
+  address: string
+  quartier: Quartier
+  buildingId?: string
+  buildingName: string
+  built?: number
+  number?: string
+  floor?: number
+  ownerId?: string
+  status?: Lot['status']
+  rooms?: number
+  surface?: number
+  /** Informations supplémentaires lues dans un bail importé. */
+  sheet?: Partial<PropertySheet>
+  rent?: number
+  charges?: number
 }
 
 export interface LeaseDraft {
@@ -472,8 +495,19 @@ interface State extends Data {
   createLease: (d: LeaseDraft) => string
   /** Parcours « Nouveau propriétaire » sans quitter la création du bien. */
   addOwner: (o: { name: string; kind: 'personne' | 'societe'; email?: string; phone?: string; address?: string; rate?: number }) => string
-  /** Parcours « Nouveau bien » : dossier permanent du bien, sans bail. */
-  createProperty: (d: PropertyDraft) => string
+  /** Parcours « Nouveau bien » : fiche minimale (secteur, type, immeuble, adresse), complétée ensuite dans la fiche. */
+  createProperty: (d: NewPropertyInput) => string
+  /** Configuration de la fiche par secteur (champs obligatoires, facultatifs, masqués ; modèle de bail ; règles à définir). */
+  sectorConfig: SectorConfig
+  setSectorConfig: (c: SectorConfig) => void
+  resetSectorConfig: () => void
+  /**
+   * Toute modification de la fiche du bien passe ici (sauvegarde immédiate) : champs de la fiche, champs du lot, immeuble.
+   * Les modifications importantes (secteur, propriétaire, loyer de référence) sont historisées.
+   */
+  editProperty: (lotId: string, p: { sheet?: Partial<PropertySheet>; lot?: Partial<Pick<Lot, 'number' | 'floor' | 'surface' | 'rooms' | 'status' | 'view' | 'ownerId' | 'regime'>>; building?: Partial<Pick<Building, 'name' | 'syndic'>>; info?: Partial<BuildingInfo> }) => void
+  /** Duplication d'une fiche pour un lot voisin du même immeuble : seul ce qui diffère est à modifier. */
+  duplicateProperty: (lotId: string, p: { number: string; floor: number; lotCopro?: string }) => string
   /** Modification sensible d'un bail : motif obligatoire, ancienne et nouvelle valeur au journal, version incrémentée. */
   updateLeaseTerms: (leaseId: string, patch: Partial<LeaseTerms>, audit: { action: string; field?: string; before?: string; after?: string; reason?: string }) => boolean
   validateLease: (leaseId: string) => void
@@ -1401,33 +1435,63 @@ export const useStore = create<State>((set, get) => ({
     const st = get()
     const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
     const at = new Date().toISOString()
-    const buildingRegime = d.regime === 'libre' || d.regime === 'protege' || d.regime === 'loi887' ? d.regime : 'libre'
-    const buildingId = d.buildingId ?? st.addBuilding({ name: d.buildingName, address: d.address, quartier: d.quartier as Building['quartier'], built: d.built, floors: Math.max(d.floors, d.floor), perFloor: 2, regime: buildingRegime, syndic: 'À renseigner' })
-    const lotType = (k: string, rooms: number): Lot['type'] => (k === 'bureau' ? 'Bureau' : k === 'parking' || k === 'cave' ? 'Parking' : k === 'villa' ? '5 pièces' : rooms <= 1 ? 'Studio' : (`${Math.min(5, rooms)} pièces` as Lot['type']))
-    const file = (extra: Partial<NonNullable<Lot['file']>> = {}): NonNullable<Lot['file']> => ({
-      kind: d.kind,
-      dependencies: d.dependencies,
-      internalRef: d.internalRef.trim() || undefined,
-      block: d.block || undefined,
-      door: d.door,
-      mandate: { type: d.mandateType, depositHolder: d.depositHolder, validation: d.validation, feeRate: d.feeRate },
-      technical: d.technical,
-      management: { accountId: d.accountId, chargesMode: d.chargesMode, reportFrequency: d.reportFrequency },
-      docs: d.docs,
-      audit: [{ at, by, action: 'Création du bien' }],
-      createdAt: seed.TODAY,
-      ...extra,
-    })
-    const confirmed = d.regime !== 'a_confirmer' && d.regime !== 'autre'
-    const lotId = st.addLot({ buildingId, number: d.door, floor: d.floor, type: lotType(d.kind, d.rooms), rooms: d.rooms || 1, surface: d.surface, ownerId: d.ownerId, tenantId: null, leaseId: null, rent: d.rent, charges: d.charges, status: toLotStatus(d.initialStatus), annexes: d.dependencies.filter((x) => !x.separate).map((x) => x.label), view: 'Ville', vacantSince: d.initialStatus === 'vacant' ? seed.TODAY : undefined, regime: d.regime, regimeCheck: confirmed ? { status: 'confirme', basis: 'Choisi à la création du bien', by, at: seed.TODAY } : { status: 'suggere', basis: 'Régime à confirmer avant le premier bail' }, details: { bedrooms: d.bedrooms, bathrooms: d.bathrooms, furnished: d.furnished, lotCopro: d.lotCopro || undefined, composition: d.composition || undefined, block: d.block || undefined }, file: file() })
-    // Dépendance louée séparément : bien autonome relié au bien principal
-    d.dependencies.filter((x) => x.separate).forEach((x) => {
-      const id = st.addLot({ buildingId, number: x.label, floor: -1, type: 'Parking', rooms: 1, surface: 0, ownerId: d.ownerId, tenantId: null, leaseId: null, rent: 0, charges: 0, status: 'vacant', annexes: [], view: 'Ville', regime: d.regime, file: file({ kind: x.kind === 'parking' || x.kind === 'box' ? 'parking' : x.kind === 'cave' ? 'cave' : 'autre', dependencies: [], parentLotId: lotId, door: x.label, docs: [] }) })
-      set((s) => ({ lots: s.lots.map((l) => (l.id === lotId && l.file ? { ...l, file: { ...l.file, dependencies: l.file.dependencies.map((y) => (y.id === x.id ? { ...y, lotId: id } : y)) } } : l)) }))
-    })
-    set((s) => ({ documents: [...d.docs.map((x) => ({ id: `d${++uid}`, name: x.name, kind: 'Document du bien' as const, lotId, ownerId: d.ownerId || undefined, date: seed.TODAY, size: '—', status: 'recu' as const })), ...s.documents] }))
-    st.addEvent({ date: seed.TODAY, lotId, ownerId: d.ownerId || undefined, kind: 'systeme', label: `Bien créé · ${d.door} · régime ${d.regime === 'protege' ? 'loi n° 1.235' : d.regime === 'loi887' ? 'loi n° 887' : d.regime === 'libre' ? 'secteur libre' : 'à confirmer'}`, actor: by })
+    const buildingId = d.buildingId ?? st.addBuilding({ name: d.buildingName.trim(), address: d.address.trim(), quartier: d.quartier, built: d.built ?? 2000, floors: Math.max(d.floor ?? 1, 4), perFloor: 2, regime: d.sector, syndic: 'À renseigner' })
+    const here = st.lots.filter((l) => l.buildingId === buildingId)
+    // Numéro non saisi : numéro provisoire, signalé « à confirmer » dans la fiche
+    const number = d.number?.trim().toUpperCase() || `L${here.length + 1}`
+    const rooms = d.rooms ?? (d.kind === 'studio' ? 1 : d.kind === 'parking' || d.kind === 'cave' ? 1 : 3)
+    const sheet: PropertySheet = { kind: d.kind, ...(d.number?.trim() ? {} : { numberProvisional: true }), agency: true, ...d.sheet, history: [{ at, by, action: 'Création de la fiche', field: 'Secteur', after: DEFAULT_SECTOR_CONFIG.sectors[d.sector].name }] }
+    const status = d.status ?? 'vacant'
+    const lotId = st.addLot({ buildingId, number, floor: d.floor ?? 0, type: lotTypeOf(d.kind, rooms), rooms, surface: d.surface ?? 0, ownerId: d.ownerId ?? '', tenantId: null, leaseId: null, rent: d.rent ?? (sheet.finance?.annuel ? Math.round(sheet.finance.annuel / 12) : 0), charges: d.charges ?? 0, status, annexes: annexLabels(sheet, []), view: 'Ville', vacantSince: status === 'vacant' ? seed.TODAY : undefined, regime: d.sector, regimeCheck: { status: 'confirme', basis: 'Choisi à la création de la fiche', by, at: seed.TODAY }, sheet })
+    if (d.sheet?.migratedFrom) st.addDocument({ name: d.sheet.migratedFrom, kind: 'Bail', docType: 'ancien_bail', lotId, ownerId: d.ownerId, date: seed.TODAY, size: '1,2 Mo', status: 'recu' })
+    st.addEvent({ date: seed.TODAY, lotId, ownerId: d.ownerId || undefined, kind: 'systeme', label: `Fiche du bien créée · ${number} · ${DEFAULT_SECTOR_CONFIG.sectors[d.sector].name}`, actor: by })
     return lotId
+  },
+  sectorConfig: structuredClone(DEFAULT_SECTOR_CONFIG),
+  setSectorConfig: (c) => set({ sectorConfig: c }),
+  resetSectorConfig: () => set({ sectorConfig: structuredClone(DEFAULT_SECTOR_CONFIG) }),
+  editProperty: (lotId, p) => {
+    const st = get()
+    const lot = st.lots.find((l) => l.id === lotId)
+    if (!lot) return
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const at = new Date().toISOString()
+    const prev = lot.sheet ?? {}
+    const sheet: PropertySheet = { ...prev, ...p.sheet, ...(p.sheet?.finance ? { finance: { ...prev.finance, ...p.sheet.finance } } : {}) }
+    const log: AuditEntry[] = []
+    const cfg = st.sectorConfig
+    const b = st.buildings.find((x) => x.id === lot.buildingId)
+    if (p.lot?.regime !== undefined && p.lot.regime !== lot.regime) {
+      const was = sectorOf(lot, b)
+      const now = p.lot.regime === 'libre' || p.lot.regime === 'protege' || p.lot.regime === 'loi887' ? p.lot.regime : null
+      log.push({ at, by, action: 'Secteur modifié', field: 'Secteur', before: was ? cfg.sectors[was].name : 'À compléter', after: now ? cfg.sectors[now].name : 'À compléter' })
+    }
+    if (p.lot?.ownerId !== undefined && p.lot.ownerId !== lot.ownerId) log.push({ at, by, action: 'Propriétaire modifié', field: 'Propriétaire', before: st.owners.find((o) => o.id === lot.ownerId)?.name ?? '—', after: st.owners.find((o) => o.id === p.lot!.ownerId)?.name ?? '—' })
+    if (p.sheet?.finance && 'annuel' in p.sheet.finance && p.sheet.finance.annuel !== prev.finance?.annuel) log.push({ at, by, action: 'Loyer de référence modifié', field: 'Loyer annuel', before: prev.finance?.annuel ? `${prev.finance.annuel} €` : '—', after: p.sheet.finance.annuel ? `${p.sheet.finance.annuel} €` : '—' })
+    if (log.length) sheet.history = [...(prev.history ?? []), ...log]
+    if (p.lot?.number) sheet.numberProvisional = undefined
+    const patch: Partial<Lot> = { ...p.lot, sheet }
+    if (p.lot?.regime) patch.regimeCheck = { status: 'confirme', basis: 'Secteur choisi dans la fiche du bien', by, at: seed.TODAY }
+    if (p.sheet && ('hasCave' in p.sheet || 'cave' in p.sheet || 'hasParking' in p.sheet || 'parking' in p.sheet)) patch.annexes = annexLabels(sheet, lot.annexes)
+    if (p.sheet?.kind || p.lot?.rooms) patch.type = lotTypeOf(sheet.kind, p.lot?.rooms ?? lot.rooms)
+    // Bien sans bail : le loyer affiché suit le loyer de référence de la fiche
+    if (!lot.leaseId && p.sheet?.finance && ('annuel' in p.sheet.finance || 'chargesAnnuelles' in p.sheet.finance)) Object.assign(patch, { rent: Math.round((sheet.finance?.annuel ?? 0) / 12), charges: Math.round((sheet.finance?.chargesAnnuelles ?? 0) / 12) })
+    set((s) => ({
+      lots: s.lots.map((l) => (l.id === lotId ? { ...l, ...patch } : l)),
+      buildings: p.building || p.info ? s.buildings.map((x) => (x.id === lot.buildingId ? { ...x, ...p.building, ...(p.info ? { info: { ...x.info, ...p.info } } : {}) } : x)) : s.buildings,
+    }))
+    log.forEach((e) => st.addEvent({ date: seed.TODAY, lotId, ownerId: lot.ownerId || undefined, kind: 'systeme', label: `${e.action} : ${e.before} → ${e.after}`, actor: by }))
+  },
+  duplicateProperty: (lotId, p) => {
+    const st = get()
+    const src = st.lots.find((l) => l.id === lotId)!
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const s0 = src.sheet ?? {}
+    // Repris : composition, caractéristiques, équipements, conditions de référence. Propres au lot : numéros, annexes, documents, historique.
+    const sheet: PropertySheet = { ...structuredClone(s0), ref: undefined, lotCopro: p.lotCopro?.trim() || undefined, numberProvisional: undefined, hasCave: undefined, cave: undefined, hasParking: undefined, parking: undefined, pno: undefined, migratedFrom: undefined, history: [{ at: new Date().toISOString(), by, action: `Fiche dupliquée depuis le lot ${src.number}` }] }
+    const id = st.addLot({ buildingId: src.buildingId, number: p.number.trim().toUpperCase(), floor: p.floor, type: src.type, rooms: src.rooms, surface: src.surface, ownerId: src.ownerId, tenantId: null, leaseId: null, rent: s0.finance?.annuel ? Math.round(s0.finance.annuel / 12) : src.rent, charges: s0.finance?.chargesAnnuelles ? Math.round(s0.finance.chargesAnnuelles / 12) : src.charges, status: 'vacant', annexes: [], view: src.view, vacantSince: seed.TODAY, regime: src.regime, regimeCheck: src.regimeCheck, sheet })
+    st.addEvent({ date: seed.TODAY, lotId: id, ownerId: src.ownerId || undefined, kind: 'systeme', label: `Fiche créée par duplication du lot ${src.number}`, actor: by })
+    return id
   },
   updateLeaseTerms: (leaseId, patch, a) => {
     const st = get()
@@ -1450,7 +1514,7 @@ export const useStore = create<State>((set, get) => ({
 
   addLot: (l) => {
     const id = `new-${++uid}`
-    set((s) => ({ lots: [...s.lots, { ...l, id, seed: uid * 7 }], newLotId: id }))
+    set((s) => ({ lots: [...s.lots, { ...l, sheet: l.sheet ?? migrateSheet({ ...l, id, seed: 0 } as Lot), id, seed: uid * 7 }], newLotId: id }))
     return id
   },
   addBuilding: (b) => {
