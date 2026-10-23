@@ -9,6 +9,7 @@ import { useStore } from '../store/store'
 import { Avatar, Button, Dialog, Pills, Sheet, Textarea, cn } from '../ui/kit'
 import { LeaseDoc, type LeaseDocData } from '../ui/LeaseDoc'
 import { LeasePrintPreview } from '../ui/LeasePrint'
+import { TenantStatementButton } from '../ui/AccountDocs'
 
 /** Relancer un locataire : ouvre sa conversation, où la relance se prépare et s'envoie. */
 export function RelanceSheet({ tenantId, onClose }: { tenantId: string | null; onClose: () => void; onSent?: () => void }) {
@@ -49,11 +50,14 @@ export function TenantSheet() {
             <div className={cn('rounded-2xl p-5', balance > 0 ? 'bg-crit-bg' : 'bg-ok-bg')}>
               <div className={cn('text-[13px] font-medium', balance > 0 ? 'text-crit' : 'text-ok')}>Situation</div>
               <div className={cn('num mt-1 text-[26px] font-bold tracking-[-0.02em]', balance > 0 ? 'text-crit' : 'text-ok')}>{balance > 0 ? `${eur(balance, true)} dus` : 'À jour de ses loyers'}</div>
-              {balance > 0 && (
-                <Button variant="brand" size="sm" className="mt-4" icon={<Send size={14} />} onClick={() => setRelance(t.id)}>
-                  Relancer
-                </Button>
-              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {balance > 0 && (
+                  <Button variant="brand" size="sm" icon={<Send size={14} />} onClick={() => setRelance(t.id)}>
+                    Relancer
+                  </Button>
+                )}
+                <TenantStatementButton tenantId={t.id} />
+              </div>
             </div>
             {lease && (
               <div className="card divide-y divide-line">

@@ -17,6 +17,8 @@ import { AgencyIncome } from './AgencyIncome'
 import { BankImportDialog } from '../ui/BankImport'
 import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn, Seg } from '../ui/kit'
 import { VatCenter } from './VatCenter'
+import { YearEndCard } from '../ui/AccountDocs'
+import { allocate, SPLIT_LABEL, type SplitMethod } from '../lib/allocation'
 import { useVatReturn } from '../lib/vatReturn'
 import { Exports, Journal, Tresorerie, useBalances } from './Compta'
 import { Comptes, Regularisation, Revisions } from './ComptaPlus'
@@ -606,11 +608,22 @@ function InvoiceSheet({ id, onClose, place }: { id: string; onClose: () => void;
           <Row k="Montant TTC" v={eur(i.ttc, true)} />
           <Row k="Échéance" v={i.due ? fmtDate(i.due) : '—'} />
           <Row k="Nature" v={i.category} />
-          <Row k="Bien" v={place(i.lotId)} />
+          <Row k="Bien" v={i.split ? `${s.buildings.find((b) => b.id === i.split!.buildingId)?.name} · ${i.split.parts.length} lots` : place(i.lotId)} />
           <Row k="Supportée par" v={payerLabel} />
           <Row k="Réglée par" v={FUNDS_LABEL[i.funds]} />
           <Row k="Supportée par" v={BEARER_LABEL[i.payer]} />
         </div>
+        {i.split && (
+          <div className="rounded-2xl border border-line p-4 text-[13px]" data-testid="invoice-split-detail">
+            <div className="mb-1.5 font-semibold">Répartition · {SPLIT_LABEL[i.split.method].toLowerCase()}</div>
+            {i.split.parts.map((p) => (
+              <div key={p.lotId} className="flex justify-between gap-3 py-0.5">
+                <span className="text-muted">{place(p.lotId)}</span>
+                <span className="num">{eur(p.amount, true)}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {i.status === 'a_verifier' && (
             <Button variant="brand" icon={<Check size={14} />} onClick={() => s.updateInvoice(i.id, { status: 'a_payer' }, 'Facture vérifiée et comptabilisée')}>
@@ -653,6 +666,7 @@ const Row = ({ k, v }: { k: string; v: ReactNode }) => (
 )
 
 // ── Importer une facture ──────────────────────────────────────────
+const COMMON = ['Entretien courant', 'Ascenseur', 'Énergie (parties communes)', 'Frais de copropriété']
 const SAMPLES = [
   { file: 'facture_plomberie_demo_F2026-1187.pdf', supplier: 'Plomberie Démo SARL', number: 'F2026-1187', ht: 200, vat: 40, ttc: 240, category: 'Plomberie', text: 'Remplacement flexible et joint sous évier' },
   { file: 'clim_cote_azur_FA-0932.pdf', supplier: 'Clim Côte d’Azur Démo', number: 'FA-0932', ht: 375, vat: 75, ttc: 450, category: 'Chauffage et climatisation', text: 'Recharge et entretien climatisation' },
@@ -664,7 +678,12 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
   const ref = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<'drop' | 'read' | 'form'>('drop')
   const [f, setF] = useState({ file: '', supplier: '', number: '', date: TODAY, due: addDays(TODAY, 30), ht: 0, vat: 0, ttc: 0, category: 'Autre', lotId: '', payer: 'proprietaire' as SupplierInvoice['payer'], funds: 'mandant' as SupplierInvoice['funds'], reason: '' })
-  const reset = () => (setStep('drop'), setF({ ...f, file: '', supplier: '', number: '', ht: 0, vat: 0, ttc: 0, lotId: '', reason: '' }))
+  // Facture commune à l'immeuble : répartie entre les lots gérés (tantièmes, surface ou parts égales)
+  const [scope, setScope] = useState<'lot' | 'immeuble'>('lot')
+  const [buildingId, setBuildingId] = useState('')
+  const [method, setMethod] = useState<SplitMethod>('tantiemes')
+  const [excluded, setExcluded] = useState<string[]>([])
+  const reset = () => (setStep('drop'), setScope('lot'), setExcluded([]), setF({ ...f, file: '', supplier: '', number: '', ht: 0, vat: 0, ttc: 0, lotId: '', reason: '' }))
   const close = () => (reset(), onClose())
   const read = (sample: (typeof SAMPLES)[number], realName?: string) => {
     setStep('read')
@@ -676,6 +695,8 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
       const lotId = prevInv?.lotId ?? past?.lotId ?? ''
       const payer = CATEGORY_DEFAULT_PAYER[sample.category] ?? 'proprietaire'
       setF((x) => ({ ...x, file: realName ?? sample.file, supplier: sample.supplier, number: sample.number, ht: sample.ht, vat: sample.vat, ttc: sample.ttc, category: sample.category, lotId, payer, reason: lotId ? (prevInv ? `Bien proposé : dernière facture de ${sample.supplier}` : `Bien proposé : ${sample.supplier} est intervenu sur un incident de ce logement`) : 'Bien à choisir : fournisseur sans historique' }))
+      // Parties communes : proposée comme facture de l'immeuble, à répartir
+      if (COMMON.includes(sample.category)) (setScope('immeuble'), setBuildingId(s.lots.find((l) => l.id === lotId)?.buildingId ?? 'b-helios'))
       setStep('form')
     }, 1300)
   }
@@ -688,7 +709,14 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
   const acct = useLotAccounts().byLot(f.lotId || undefined)
   const avail = Math.max(0, acct?.available ?? 0)
   const callAmount = f.payer === 'agence' || f.funds === 'proprietaire' || !lot ? 0 : f.funds === 'agence' ? f.ttc : Math.max(0, Math.round((f.ttc - avail) * 100) / 100)
+  const bLots = s.lots.filter((l) => l.buildingId === buildingId && l.ownerId)
+  const parts = scope === 'immeuble' && f.ttc > 0 ? allocate(f.ttc, bLots.filter((l) => !excluded.includes(l.id)), method) : []
   const save = () => {
+    if (scope === 'immeuble') {
+      s.addInvoice({ supplier: f.supplier, providerId: s.providers.find((p) => norm(p.company) === norm(f.supplier))?.id, number: f.number, date: f.date, due: f.due, ht: f.ht, vat: f.vat, ttc: f.ttc, category: f.category, payer: f.payer, funds: f.funds, file: f.file, source: 'import', status: !vatOk ? 'a_verifier' : f.funds === 'mandant' ? 'a_payer' : 'payee', split: { buildingId, method, parts: parts.map(({ estimated, ...p }) => p) } })
+      s.toast({ title: 'Facture répartie et comptabilisée', description: `${f.supplier} · ${eur(f.ttc)} sur ${parts.length} lots (${SPLIT_LABEL[method].toLowerCase()})` })
+      return close()
+    }
     s.addInvoice({ supplier: f.supplier, providerId: s.providers.find((p) => norm(p.company) === norm(f.supplier))?.id, number: f.number, date: f.date, due: f.due, ht: f.ht, vat: f.vat, ttc: f.ttc, category: f.category, lotId: f.lotId || undefined, ownerId: owner?.id, payer: f.payer, funds: f.funds, file: f.file, source: 'import', status: !vatOk ? 'a_verifier' : f.funds === 'mandant' ? 'a_payer' : 'payee', callAmount })
     s.toast({ title: 'Facture comptabilisée', description: `${f.supplier} · ${eur(f.ttc)} · compte du lot à jour${callAmount ? ` · appel de fonds de ${eur(callAmount)} préparé` : ''}`, action: callAmount ? { label: 'Voir', to: '/argent?vue=encaissements&sous=appels' } : undefined })
     close()
@@ -760,7 +788,46 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
           </div>
           {!vatOk && <div className="text-[12.5px] text-warn">HT + TVA ne correspond pas au TTC : la facture sera enregistrée « à vérifier ».</div>}
           <div className="rounded-[18px] border border-line p-4">
-            <div className="text-[13px] font-semibold">À quoi correspond cette dépense ?</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[13px] font-semibold">À quoi correspond cette dépense ?</div>
+              <Seg value={scope} onChange={(v) => (setScope(v), v === 'immeuble' && !buildingId && setBuildingId(lot?.buildingId ?? s.buildings[0].id))} items={[{ value: 'lot' as const, label: 'Un bien' }, { value: 'immeuble' as const, label: 'Tout l’immeuble' }]} />
+            </div>
+            {scope === 'immeuble' ? (
+              <div className="mt-2" data-testid="invoice-split">
+                <Select value={buildingId} onChange={(e) => (setBuildingId(e.target.value), setExcluded([]))} aria-label="Immeuble">
+                  {s.buildings.filter((b) => s.lots.filter((l) => l.buildingId === b.id).length > 1).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                  <span className="text-muted">Répartir selon</span>
+                  {(Object.keys(SPLIT_LABEL) as SplitMethod[]).map((k) => (
+                    <button key={k} onClick={() => setMethod(k)} className={cn('h-8 rounded-full border px-3 font-semibold', method === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                      {SPLIT_LABEL[k]}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 max-h-[180px] overflow-y-auto rounded-xl border border-line">
+                  {bLots.map((l) => {
+                    const p = parts.find((x) => x.lotId === l.id)
+                    return (
+                      <label key={l.id} className="flex items-center gap-2.5 border-b border-line px-3 py-2 text-[13px] last:border-0">
+                        <input type="checkbox" checked={!excluded.includes(l.id)} onChange={(e) => setExcluded(e.target.checked ? excluded.filter((x) => x !== l.id) : [...excluded, l.id])} className="accent-[#1f6bff]" />
+                        <span className="min-w-0 flex-1 truncate">
+                          Lot {l.number} <span className="text-muted">· {s.owners.find((o) => o.id === l.ownerId)?.name}</span>
+                        </span>
+                        <span className="text-[11.5px] text-faint">{p ? `${p.weight}${method === 'surface' ? ' m²' : method === 'tantiemes' ? ' t.' : ''}${p.estimated ? ' (estimé)' : ''}` : ''}</span>
+                        <span className="num w-20 text-right font-semibold">{p ? eur(p.amount, true) : '—'}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+                {method === 'tantiemes' && parts.some((p) => p.estimated) && <div className="mt-1 text-[11.5px] text-warn">Tantièmes non renseignés pour certains lots : estimés d’après la surface. Complétez-les dans la fiche du bien.</div>}
+                <div className="mt-1 text-[11.5px] text-faint">Chaque lot supporte sa quote-part ; un appel de fonds est préparé pour les lots dont le solde ne suffit pas (à valider).</div>
+              </div>
+            ) : (
             <div className="mt-2">
               <Select value={f.lotId} onChange={(e) => setF({ ...f, lotId: e.target.value, reason: '' })}>
                 <option value="">Choisir le bien…</option>
@@ -778,6 +845,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
                 </div>
               )}
             </div>
+            )}
             <div className="mt-3 text-[12.5px] font-semibold">Qui supporte la dépense ?</div>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
               {(
@@ -787,7 +855,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
                   ['agence', 'Agence'],
                 ] as const
               ).map(([k, l]) => (
-                <button key={k} disabled={k === 'recuperable' && !tenant} onClick={() => setF({ ...f, payer: k })} className={cn('rounded-xl border px-2 py-2 text-[12.5px] font-semibold disabled:opacity-40', f.payer === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                <button key={k} disabled={k === 'recuperable' && !tenant && scope === 'lot'} onClick={() => setF({ ...f, payer: k })} className={cn('rounded-xl border px-2 py-2 text-[12.5px] font-semibold disabled:opacity-40', f.payer === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
                   {l}
                 </button>
               ))}
@@ -808,7 +876,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
               ))}
             </div>
           </div>
-          {lot && f.payer !== 'agence' && f.ttc > 0 && (
+          {scope === 'lot' && lot && f.payer !== 'agence' && f.ttc > 0 && (
             <div className={cn('rounded-2xl px-4 py-3 text-[12.5px]', callAmount ? 'bg-warn-bg text-body' : 'bg-ok-bg text-ok')} data-testid="invoice-call-hint">
               {f.funds === 'proprietaire'
                 ? 'Payée par le propriétaire : rien ne transite par le compte mandant, la facture est classée dans le dossier du lot.'
@@ -826,7 +894,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
             <Button variant="ghost" onClick={reset}>
               Recommencer
             </Button>
-            <Button variant="brand" icon={<Check size={15} />} disabled={!f.supplier || !f.ttc || (!f.lotId && f.payer !== 'agence')} onClick={save}>
+            <Button variant="brand" icon={<Check size={15} />} disabled={!f.supplier || !f.ttc || (scope === 'immeuble' ? parts.length === 0 : !f.lotId && f.payer !== 'agence')} onClick={save}>
               Valider et comptabiliser
             </Button>
           </div>
@@ -1162,6 +1230,9 @@ function Cloture() {
           </div>
         ))}
         <div className="mt-4 text-[12px] text-faint">{JOURNALS.BQ}, {JOURNALS.AC.toLowerCase()} et autres journaux : verrouillés après clôture, corrections uniquement par écriture d’extourne tracée.</div>
+      </div>
+      <div className="lg:col-span-2">
+        <YearEndCard />
       </div>
     </div>
   )

@@ -5,7 +5,7 @@
  * Plan de comptes d'exemple, à valider avec l'expert-comptable de l'agence.
  */
 import { useMemo } from 'react'
-import { PERIOD } from '../data/seed'
+import { PERIOD, TODAY } from '../data/seed'
 import type { BankLine, SupplierInvoice } from '../data/accounting'
 import { lotStatement, r2 } from './finance'
 import { useStatementInput } from './selectors'
@@ -55,6 +55,7 @@ export function useLedger() {
   const vatReturns = useStore((s) => s.vatReturns)
   const fundCalls = useStore((s) => s.fundCalls)
   const buildings = useStore((s) => s.buildings)
+  const settlements = useStore((s) => s.depositSettlements)
   return useMemo(() => {
     const out: Entry[] = []
     let n = 0
@@ -126,6 +127,14 @@ export function useLedger() {
         // Payée directement par le propriétaire : aucune somme ne transite par le compte mandant (information seulement)
         if (i.funds === 'proprietaire') return
         const credit = i.funds === 'agence' ? ACCOUNTS.advances : acF(i.supplier)
+        // Facture commune répartie : chaque lot supporte sa quote-part
+        if (i.split && i.payer !== 'agence') {
+          i.split.parts.forEach((p) => {
+            const pl = input.lots.find((l) => l.id === p.lotId)
+            push(`facture-${i.id}`, i.date, 'AC', i.number, `${i.category} · ${i.supplier} · quote-part`, [[i.payer === 'recuperable' ? acT(pl?.tenantId ?? undefined) : acL(p.lotId), p.amount, 0], [credit, 0, p.amount]], metaLot(p.lotId))
+          })
+          return
+        }
         if (i.payer === 'agence') push(`facture-${i.id}`, i.date, 'AG', i.number, `${i.category} · ${i.supplier}`, [[ACCOUNTS.agencyCosts, i.ttc, 0], [acF(i.supplier), 0, i.ttc]], meta)
         else push(`facture-${i.id}`, i.date, 'AC', i.number, `${i.category} · ${i.supplier}`, [[i.payer === 'recuperable' ? acT(lot?.tenantId ?? undefined) : lot ? acL(lot.id) : acO(i.ownerId), i.ttc, 0], [credit, 0, i.ttc]], meta)
       })
@@ -158,7 +167,16 @@ export function useLedger() {
       push(ev, l.date, 'BQ', l.id.toUpperCase(), label, l.amount > 0 ? [[ACCOUNTS.bank, a, 0], [counter, 0, a]] : [[counter, a, 0], [ACCOUNTS.bank, 0, a]], m.kind === 'facture' && inv?.lotId ? metaLot(inv.lotId) : {})
     })
 
-    // 6. TVA de l'agence validée : liquidation de la période (collectée − déductible = à décaisser)
+    // 6. Dépôts de garantie : décompte (retenues imputées au locataire ou au lot) puis restitution
+    settlements.forEach((d) => {
+      if (d.status === 'brouillon') return
+      const meta = metaLot(d.lotId)
+      d.deductions.filter((x) => x.amount > 0).forEach((x, k) => push(`depot-${d.id}`, d.sentAt ?? d.departure, 'OD', `DG-${d.id.slice(-6)}-${k}`, `Retenue sur dépôt · ${x.label}`, [[ACCOUNTS.deposits, x.amount, 0], [x.source === 'loyers' ? acT(d.tenantId) : acL(d.lotId), 0, x.amount]], meta))
+      const refund = r2(d.held - d.deductions.reduce((a, x) => a + (x.amount || 0), 0))
+      if (d.status === 'restitue' && refund > 0) push(`depot-${d.id}`, d.refundedAt ?? TODAY, 'BQ', `DG-${d.id.slice(-6)}-R`, `Restitution du dépôt de garantie · ${T(d.tenantId)?.lastName ?? ''}`, [[ACCOUNTS.deposits, refund, 0], [ACCOUNTS.bank, 0, refund]], meta)
+    })
+
+    // 7. TVA de l'agence validée : liquidation de la période (collectée − déductible = à décaisser)
     vatReturns.forEach((v) => push(`tva-${v.period}`, v.validatedAt, 'AG', `TVA-${v.period}`, `TVA de l’agence · ${v.period}`, [[ACCOUNTS.vatOut, v.collected, 0], [ACCOUNTS.vatIn, 0, v.deductible], [ACCOUNTS.vatDue, 0, v.net]]))
 
     out.sort((a, b) => b.date.localeCompare(a.date))
@@ -166,5 +184,5 @@ export function useLedger() {
     const credit = r2(out.reduce((a, e) => a + e.credit, 0))
     const balance = (prefix: string) => r2(out.filter((e) => e.account.startsWith(prefix)).reduce((a, e) => a + e.debit - e.credit, 0))
     return { entries: out, debit, credit, balanced: Math.abs(debit - credit) < 0.01, balance, byEvent: (id: string) => out.filter((e) => e.eventId === id) }
-  }, [input, tenants, owners, invoices, lines, vatReturns, fundCalls, buildings])
+  }, [input, tenants, owners, invoices, lines, vatReturns, fundCalls, buildings, settlements])
 }

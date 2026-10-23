@@ -22,6 +22,8 @@ import { LotAccountView } from '../ui/LotAccount'
 import { ContractPreview } from '../ui/ContractPreview'
 import { rentalProposalHtml } from '../lib/growthDocs'
 import { LeaseCta, PropertySheetTab, useSheet } from '../ui/PropertySheet'
+import { DepositDialog, useDepositsToSettle } from '../ui/Deposit'
+import { refundOf, STATUS_LABEL as DEPOSIT_STATUS } from '../lib/deposits'
 
 export default function Bien() {
   const { id } = useParams()
@@ -68,6 +70,8 @@ export default function Bien() {
   const docCount = useStore((s) => s.documents.filter((d) => d.lotId === id).length)
   const ticketCount = useStore((s) => s.tickets.filter((t) => t.lotId === id && t.stage !== 'termine').length)
   const counts = { docs: docCount, tickets: ticketCount }
+  const depositsTodo = useDepositsToSettle()
+  const [deposit, setDeposit] = useState<string | null>(null)
 
   if (!lot || !b || !sheet) return <Page>Bien introuvable.</Page>
   const res = sheet.res
@@ -130,6 +134,22 @@ export default function Bien() {
       </div>
       {lot.tenantId && <DepartureDialog lot={lot} open={departure} onClose={() => setDeparture(false)} />}
       <ObligationsPanel lotId={lot.id} compact />
+      {depositsTodo
+        .filter((x) => x.lease.lotId === lot.id)
+        .map(({ lease: old, settlement }) => (
+          <section key={old.id} className="mb-6 flex flex-wrap items-center gap-4 rounded-[20px] border border-brand/20 bg-frost/50 px-5 py-4" data-testid="deposit-banner">
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-semibold text-brand">Dépôt de garantie · bail terminé le {fmtDate(old.end)}</div>
+              <div className="text-[15px] font-bold">
+                {settlement ? `${eur(Math.max(0, refundOf(settlement)))} à restituer · ${DEPOSIT_STATUS[settlement.status].label.toLowerCase()}` : `${eur(old.deposit)} détenus · décompte à préparer`}
+              </div>
+            </div>
+            <Button variant="brand" onClick={() => setDeposit(old.id)}>
+              {settlement ? 'Voir le décompte' : 'Préparer le décompte'}
+            </Button>
+          </section>
+        ))}
+      <DepositDialog leaseId={deposit} open={!!deposit} onClose={() => setDeposit(null)} />
 
       {lot.status === 'preparation' && <PreparationCard lotId={lot.id} />}
 

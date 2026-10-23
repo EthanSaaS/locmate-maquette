@@ -12,6 +12,7 @@ import { Avatar, Symbol, Wordmark, cn } from '../ui/kit'
 import { OwnerVatSummary } from '../ui/Vat'
 import { useLotAccounts } from '../lib/lotAccounts'
 import { lotStatementHtml, ownerMultiHtml } from '../lib/financeDocs'
+import { OwnerYearButton } from '../ui/AccountDocs'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { TICKET_STAGE } from '../data/extra'
 
@@ -382,6 +383,12 @@ function ByProperty({ ownerId }: { ownerId: string }) {
           ))}
         </div>
       )}
+      {list.some((a) => a.deposit > 0) && (
+        <div className="mt-2 flex items-center justify-between rounded-[18px] bg-white px-4 py-3 text-[13px] shadow-[var(--shadow-card)]" data-testid="owner-deposits">
+          <span className="text-muted">Dépôts de garantie détenus pour vos locataires</span>
+          <span className="num font-semibold">{eur(list.reduce((x, a) => x + a.deposit, 0))}</span>
+        </div>
+      )}
       {calls.length > 0 && (
         <div className="mt-2 rounded-[18px] bg-warn-bg px-4 py-3 text-[13px]">
           {calls.map(({ c, where }) => (
@@ -428,13 +435,21 @@ function DocTab({ ownerId }: { ownerId: string }) {
   const documents = useStore((s) => s.documents)
   const docs = [
     { name: 'Relevé d’octobre 2026', date: '2026-10-20' },
-    ...documents.filter((d) => d.ownerId === ownerId && (d.kind === 'Compte-rendu de gestion' || d.kind === 'Mandat')).map((d) => ({ name: d.name, date: d.date })),
+    ...documents.filter((d) => d.ownerId === ownerId && (d.kind === 'Compte-rendu de gestion' || d.kind === 'Mandat' || d.docType === 'depot')).map((d) => ({ name: d.name, date: d.date })),
     { name: 'Relevé de septembre 2026', date: '2026-09-20' },
     { name: 'Relevé d’août 2026', date: '2026-08-20' },
   ]
   return (
     <div className="pt-4">
       <div className="mb-6 text-[24px] font-bold tracking-[-0.025em]">Documents</div>
+      <OwnerYearButton ownerId={ownerId} className="mb-2.5 flex w-full items-center gap-3.5 rounded-[20px] bg-navy px-5 py-4 text-left text-white">
+        <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-white/15 text-[10px] font-bold">PDF</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold">Récapitulatif annuel {PERIOD.slice(0, 4)}</span>
+          <span className="block text-[12.5px] text-white/60">Loyers, honoraires, charges et travaux, bien par bien</span>
+        </span>
+        <Download size={17} className="text-white/60" />
+      </OwnerYearButton>
       <div className="space-y-2.5">
         {docs.map((d, i) => (
           <button key={i} onClick={() => toast({ title: 'Document téléchargé', description: 'Simulation' })} className="flex w-full items-center gap-3.5 rounded-[20px] bg-white px-5 py-4 text-left shadow-[var(--shadow-card)]">

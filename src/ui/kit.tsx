@@ -142,17 +142,49 @@ export function Avatar({ name, size = 36, hue = 220, square }: { name: string; s
   )
 }
 
+// ── Changement d'onglet sans saut de page ─────────────────────────
+/**
+ * Quand on change d'onglet, l'ancien contenu disparaît et la page raccourcit un instant : le navigateur remontait alors en haut.
+ * On fige la hauteur le temps de la transition (la position reste où elle est), puis, si la barre d'onglets est basse
+ * dans l'écran, on la remonte en douceur juste sous l'en-tête pour montrer le nouvel onglet.
+ */
+function scrollerOf(el: HTMLElement): HTMLElement {
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY
+    if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n
+  }
+  return (document.scrollingElement as HTMLElement) ?? document.documentElement
+}
+export function keepTabInView(bar: HTMLElement | null) {
+  if (!bar) return
+  const sc = scrollerOf(bar)
+  const inner = (sc === document.scrollingElement ? document.body : sc.firstElementChild) as HTMLElement | null
+  if (inner) inner.style.minHeight = `${sc.scrollHeight}px`
+  const before = sc.scrollTop
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      sc.scrollTop = before
+      const viewTop = sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top
+      const offset = bar.getBoundingClientRect().top - viewTop
+      if (offset > sc.clientHeight * 0.45) sc.scrollTo({ top: Math.max(0, sc.scrollTop + offset - 92), behavior: 'smooth' })
+      // Contenu plus court que l'écran : on garde juste assez de hauteur pour ne pas faire sauter la page (réinitialisé au changement de page)
+      setTimeout(() => inner && (inner.style.minHeight = `${sc.scrollTop + sc.clientHeight}px`), 700)
+    }),
+  )
+}
+
 // ── Pilules de filtre (style KYC Flow) ────────────────────────────
 export function Pills<T extends string>({ value, onChange, items, dark }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode; count?: number }[]; dark?: boolean }) {
   const pill = useId()
+  const bar = useRef<HTMLDivElement>(null)
   return (
-    <div className="flex flex-wrap gap-2">
+    <div ref={bar} className="flex flex-wrap gap-2">
       {items.map((it) => {
         const on = it.value === value
         return (
           <button
             key={it.value}
-            onClick={() => onChange(it.value)}
+            onClick={() => it.value !== value && (keepTabInView(bar.current), onChange(it.value))}
             className={cn(
               'relative inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13.5px] font-semibold transition-colors duration-200',
               on ? (dark ? 'border-white text-navy' : 'border-navy text-white') : dark ? 'border-white/15 text-white/70 hover:text-white' : 'border-line bg-white text-body hover:border-line-strong',
@@ -171,12 +203,13 @@ export function Pills<T extends string>({ value, onChange, items, dark }: { valu
 /** Second niveau de navigation : sélecteur discret, sous les onglets principaux. */
 export function Seg<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode; count?: number }[] }) {
   const pill = useId()
+  const bar = useRef<HTMLDivElement>(null)
   return (
-    <div className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-mist p-1">
+    <div ref={bar} className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-mist p-1">
       {items.map((it) => {
         const on = it.value === value
         return (
-          <button key={it.value} onClick={() => onChange(it.value)} className={cn('relative inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors', on ? 'text-ink' : 'text-muted hover:text-ink')}>
+          <button key={it.value} onClick={() => it.value !== value && (keepTabInView(bar.current), onChange(it.value))} className={cn('relative inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors', on ? 'text-ink' : 'text-muted hover:text-ink')}>
             {on && <motion.span layoutId={pill} className="absolute inset-0 rounded-full bg-white shadow-sm" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
             <span className="relative">{it.label}</span>
             {!!it.count && <span className="num relative rounded-full bg-warn-bg px-1.5 text-[11px] font-bold text-warn">{it.count}</span>}

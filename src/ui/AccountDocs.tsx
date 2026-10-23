@@ -1,0 +1,162 @@
+/**
+ * Documents de compte, ouverts là où on en a besoin (fiche locataire, application du locataire, relevés de gestion,
+ * espace propriétaire, clôture) : relevé de compte du locataire, récapitulatif annuel du propriétaire, à-nouveaux.
+ */
+import { CalendarCheck, FileText, Lock, Send } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { PERIOD, TODAY } from '../data/seed'
+import { ownerYear, yearEnd } from '../lib/annual'
+import { refundOf, STATUS_LABEL } from '../lib/deposits'
+import { ownerYearHtml, tenantStatementHtml, yearEndHtml } from '../lib/financeDocs'
+import { eur } from '../lib/format'
+import { useLotAccounts, lotName } from '../lib/lotAccounts'
+import { useStatementInput } from '../lib/selectors'
+import { tenantAccountRows } from '../lib/tenantAccount'
+import { DEMO_MODE } from '../lib/access'
+import { useStore } from '../store/store'
+import { Button, cn } from './kit'
+import { HtmlPrintPreview } from './LeasePrint'
+
+const YEAR = PERIOD.slice(0, 4)
+
+/** Données du relevé de compte d'un locataire (lignes, solde, dépôt). */
+export function useTenantAccount(tenantId: string | undefined) {
+  const echeances = useStore((s) => s.echeances)
+  const tenants = useStore((s) => s.tenants)
+  const leases = useStore((s) => s.leases)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const settlements = useStore((s) => s.depositSettlements)
+  return useMemo(() => {
+    const tenant = tenants.find((t) => t.id === tenantId)
+    if (!tenant) return null
+    const lease = [...leases].filter((l) => l.tenantId === tenantId).sort((a, b) => b.start.localeCompare(a.start))[0]
+    const lot = lots.find((l) => l.id === (lease?.lotId ?? tenant.lotId))
+    const where = lot ? `${buildings.find((b) => b.id === lot.buildingId)?.name} · ${lot.number}` : ''
+    const settlement = settlements.find((d) => d.tenantId === tenantId)
+    const rows = tenantAccountRows(echeances.filter((e) => e.tenantId === tenantId), settlement, TODAY)
+    const deposit = lease?.deposit ? { held: lease.deposit, status: settlement ? `${STATUS_LABEL[settlement.status].label} · ${eur(Math.max(0, refundOf(settlement)))} à restituer` : lease.status === 'termine' ? 'Décompte en préparation' : 'Détenu pendant le bail' } : undefined
+    return { tenant, lease, where, rows, balance: rows.at(-1)?.balance ?? 0, deposit, settlement }
+  }, [tenantId, echeances, tenants, leases, lots, buildings, settlements])
+}
+
+/** « Relevé de compte » : aperçu imprimable, et envoi au locataire dans son application (côté agence). */
+export function TenantStatementButton({ tenantId, children, size = 'sm', send = true, className }: { tenantId: string; children?: ReactNode; size?: 'sm' | 'md'; send?: boolean; className?: string }) {
+  const acc = useTenantAccount(tenantId)
+  const agency = useStore((s) => s.agency)
+  const postMessage = useStore((s) => s.postMessage)
+  const toast = useStore((s) => s.toast)
+  const [open, setOpen] = useState(false)
+  if (!acc) return null
+  return (
+    <>
+      {children ? (
+        <button onClick={() => setOpen(true)} className={className} data-testid="tenant-statement">
+          {children}
+        </button>
+      ) : (
+        <Button size={size} icon={<FileText size={14} />} onClick={() => setOpen(true)} data-testid="tenant-statement">
+          Relevé de compte
+        </Button>
+      )}
+      <HtmlPrintPreview
+        html={open ? tenantStatementHtml({ tenant: acc.tenant, where: acc.where, rows: acc.rows, deposit: acc.deposit }, agency) : ''}
+        name={`releve-compte-${acc.tenant.lastName.toLowerCase()}.html`}
+        title="Relevé de compte locataire"
+        sub={`${acc.tenant.firstName} ${acc.tenant.lastName} · solde ${acc.balance > 0.009 ? `${eur(acc.balance)} dû` : 'à jour'}`}
+        open={open}
+        onClose={() => setOpen(false)}
+        extra={
+          send ? (
+            <Button size="sm" icon={<Send size={14} />} onClick={() => (postMessage(tenantId, 'locataire', { from: 'agence', type: 'info', text: `Votre relevé de compte au ${new Date(`${TODAY}T12:00:00`).toLocaleDateString('fr-FR')} : ${acc.balance > 0.009 ? `${acc.balance.toLocaleString('fr-FR')} € restent à régler` : 'votre compte est à jour'}. Il est aussi dans « Mon compte ».`, date: TODAY, at: 'À l’instant', meta: { amount: Math.max(0, acc.balance), doc: 'Relevé de compte' } }), toast({ title: 'Relevé envoyé au locataire', description: 'Dans son application · messagerie' }), setOpen(false))}>
+              Envoyer au locataire
+            </Button>
+          ) : undefined
+        }
+      />
+    </>
+  )
+}
+
+/** Récapitulatif annuel d'un propriétaire (agence et espace propriétaire). */
+export function OwnerYearButton({ ownerId, children, className }: { ownerId: string; children?: ReactNode; className?: string }) {
+  const input = useStatementInput()
+  const owner = useStore((s) => s.owners.find((o) => o.id === ownerId))
+  const buildings = useStore((s) => s.buildings)
+  const settlements = useStore((s) => s.depositSettlements)
+  const agency = useStore((s) => s.agency)
+  const [open, setOpen] = useState(false)
+  const y = useMemo(() => (open ? ownerYear(input, ownerId, YEAR, settlements) : null), [open, input, ownerId, settlements])
+  if (!owner) return null
+  return (
+    <>
+      {children ? (
+        <button onClick={() => setOpen(true)} className={className} data-testid="owner-year">
+          {children}
+        </button>
+      ) : (
+        <Button size="sm" icon={<CalendarCheck size={14} />} onClick={() => setOpen(true)} data-testid="owner-year">
+          Récapitulatif annuel {YEAR}
+        </Button>
+      )}
+      <HtmlPrintPreview html={y ? ownerYearHtml(owner, y, (l) => `${buildings.find((b) => b.id === l.lot.buildingId)?.name} · ${l.lot.number}`, agency) : ''} name={`recapitulatif-${YEAR}-${ownerId}.html`} title={`Récapitulatif annuel ${YEAR}`} sub={owner.name} open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
+/** Fin de mois › Clôturer : l'exercice, ses à-nouveaux et sa clôture (après décembre). */
+export function YearEndCard() {
+  const accts = useLotAccounts().all
+  const leases = useStore((s) => s.leases)
+  const settlements = useStore((s) => s.depositSettlements)
+  const tenants = useStore((s) => s.tenants)
+  const invoices = useStore((s) => s.invoices)
+  const lines = useStore((s) => s.bankLines)
+  const closedPeriods = useStore((s) => s.closedPeriods)
+  const closedYears = useStore((s) => s.closedYears)
+  const closeYear = useStore((s) => s.closeYear)
+  const agency = useStore((s) => s.agency)
+  const toast = useStore((s) => s.toast)
+  const input = useStatementInput()
+  const [open, setOpen] = useState(false)
+  const closed = closedYears.includes(YEAR)
+  const december = closedPeriods.includes(`${YEAR}-12`)
+  const y = useMemo(() => yearEnd({ lots: accts.map((a) => ({ lot: a.lot, available: a.available })), leases, settlements, tenants, input, invoices, lines }), [accts, leases, settlements, tenants, input, invoices, lines])
+  const monthsClosed = closedPeriods.filter((p) => p.startsWith(YEAR)).length
+  return (
+    <section className="card mt-5 p-6" data-testid="year-end">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-[17px] font-bold">Exercice {YEAR}</h2>
+          <p className="mt-0.5 text-[13.5px] text-muted">{closed ? `Clôturé : les soldes sont repris au 1er janvier ${+YEAR + 1}.` : `${monthsClosed} mois clôturé${monthsClosed > 1 ? 's' : ''}. La clôture de l’exercice se fait après celle de décembre : elle verrouille l’année et reprend les soldes sur ${+YEAR + 1}.`}</p>
+        </div>
+        <span className={cn('rounded-full px-3 py-1 text-[12px] font-semibold', closed ? 'bg-ok-bg text-ok' : 'bg-mist text-muted')}>{closed ? 'Exercice clôturé' : 'Exercice en cours'}</span>
+      </div>
+      <div className="mt-4 grid gap-2 text-[13px] sm:grid-cols-4">
+        {[
+          ['Comptes des lots', y.lotsTotal],
+          ['Dépôts de garantie', y.deposits],
+          ['Locataires débiteurs', y.tenantsTotal],
+          ['Fournisseurs à payer', y.suppliersTotal],
+        ].map(([k, v]) => (
+          <div key={k as string} className="rounded-xl bg-mist px-3 py-2">
+            <div className="text-[11.5px] text-muted">{k}</div>
+            <div className="num font-bold">{eur(v as number)}</div>
+          </div>
+        ))}
+      </div>
+      {Math.abs(y.suspense) > 0.009 && <p className="mt-2 text-[12.5px] text-warn">Compte d’attente : {eur(y.suspense, true)} de mouvements non affectés, à régulariser avant la clôture.</p>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button size="sm" icon={<FileText size={14} />} onClick={() => setOpen(true)}>
+          Aperçu des à-nouveaux
+        </Button>
+        {!closed && (
+          <Button size="sm" variant={december ? 'brand' : 'ghost'} icon={<Lock size={14} />} disabled={!december && !DEMO_MODE} onClick={() => (closeYear(YEAR), toast({ title: `Exercice ${YEAR} clôturé`, description: `À-nouveaux repris au 1er janvier ${+YEAR + 1}${december ? '' : ' · clôture anticipée (démonstration)'}` }))}>
+            {december ? `Clôturer l’exercice ${YEAR}` : 'Simuler la clôture de l’exercice (démo)'}
+          </Button>
+        )}
+      </div>
+      <HtmlPrintPreview html={open ? yearEndHtml(YEAR, y, (lot) => lotName({ lot, building: accts.find((a) => a.lot.id === lot.id)?.building }), agency) : ''} name={`cloture-${YEAR}.html`} title={`Clôture ${YEAR} · à-nouveaux`} sub="Soldes repris sur l’exercice suivant" open={open} onClose={() => setOpen(false)} />
+    </section>
+  )
+}

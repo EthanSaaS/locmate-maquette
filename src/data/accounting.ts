@@ -114,6 +114,8 @@ export interface SupplierInvoice {
   source: 'import' | 'incident' | 'reprise'
   ticketId?: string
   expenseId?: string
+  /** Facture commune à l'immeuble : répartie entre les lots (tantièmes, surface ou parts égales). */
+  split?: import('../lib/allocation').InvoiceSplit
   createdAt: string
   history: { date: string; by: string; label: string }[]
 }

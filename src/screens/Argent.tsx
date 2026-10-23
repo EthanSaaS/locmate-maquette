@@ -19,6 +19,7 @@ import { Echeances, Impayes } from './Encaissements'
 import { Reversements } from './Finances'
 import { Moteur } from './Moteur'
 import { Operations, type OpState } from './Operations'
+import { DepositsView, useDepositsToSettle } from '../ui/Deposit'
 
 /**
  * Finances, pensé pour l'agent gestionnaire : cinq entrées, chacune répond à une question.
@@ -89,6 +90,7 @@ export default function Argent() {
   const m = useMetrics()
   const fundCalls = useStore((s) => s.fundCalls)
   const callsToValidate = fundCalls.filter((c) => c.status === 'a_valider').length
+  const depositsTodo = useDepositsToSettle().length
   const bal = useBalances()
   const lastStatement = useStore((s) => s.lastStatement)
   const [importing, setImporting] = useState(false)
@@ -150,7 +152,7 @@ export default function Argent() {
           items={[
             { value: 'accueil', label: 'Accueil' },
             { value: 'operations', label: 'Opérations' },
-            { value: 'loyers', label: 'Loyers', count: m.lateTenants.length + callsToValidate },
+            { value: 'loyers', label: 'Loyers', count: m.lateTenants.length + callsToValidate + depositsTodo },
             { value: 'proprietaires', label: 'Propriétaires', count: m.readyVirements },
             { value: 'mois', label: 'Fin de mois' },
           ]}
@@ -158,7 +160,7 @@ export default function Argent() {
         <FinanceSearch go={go} />
       </div>
 
-      <motion.div key={vue} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+      <motion.div key={vue} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
         {vue === 'accueil' && <Essentiel />}
         {vue === 'operations' && <Operations key={cur.filtre ?? 'tout'} initial={(cur.filtre as OpState) ?? 'tout'} voir={cur.voir} go={(voir) => go({ vue: 'operations', voir })} />}
         {vue === 'loyers' && (
@@ -166,17 +168,18 @@ export default function Argent() {
             {(cur.sous ?? 'echeances') === 'echeances' && <ObligationsPanel />}
             <div className="mb-5">
               <Seg
-                value={cur.sous === 'impayes' || cur.sous === 'appels' || cur.sous === 'charges' ? cur.sous : 'echeances'}
+                value={cur.sous === 'impayes' || cur.sous === 'appels' || cur.sous === 'charges' || cur.sous === 'depots' ? cur.sous : 'echeances'}
                 onChange={(x) => go({ vue: 'loyers', sous: x })}
                 items={[
                   { value: 'echeances', label: 'Loyers du mois' },
                   { value: 'impayes', label: 'Retards et relances', count: m.lateTenants.length },
                   { value: 'appels', label: 'Appels de fonds', count: callsToValidate },
+                  { value: 'depots', label: 'Dépôts de garantie', count: depositsTodo },
                   { value: 'charges', label: 'Régularisation des charges' },
                 ]}
               />
             </div>
-            {cur.sous === 'impayes' ? <Impayes /> : cur.sous === 'appels' ? <FundCallsView /> : cur.sous === 'charges' ? <Regularisation /> : <Echeances />}
+            {cur.sous === 'impayes' ? <Impayes /> : cur.sous === 'appels' ? <FundCallsView /> : cur.sous === 'charges' ? <Regularisation /> : cur.sous === 'depots' ? <DepositsView /> : <Echeances />}
           </>
         )}
         {vue === 'proprietaires' && (
@@ -209,6 +212,7 @@ const DESTS: { label: string; keys: string; to: Nav }[] = [
   { label: 'Retards et relances', keys: 'retard relance impayes locataires', to: { vue: 'loyers', sous: 'impayes' } },
   { label: 'Appels de fonds aux propriétaires', keys: 'appels de fonds avance remboursement proprietaires', to: { vue: 'loyers', sous: 'appels' } },
   { label: 'Régularisation des charges', keys: 'charges regularisation', to: { vue: 'loyers', sous: 'charges' } },
+  { label: 'Dépôts de garantie', keys: 'depot garantie restitution caution registre', to: { vue: 'loyers', sous: 'depots' } },
   { label: 'Obligations légales (vacance, Journal de Monaco)', keys: 'obligations habitat vacance journal monaco declaration', to: { vue: 'loyers', sous: 'echeances' } },
   { label: 'Reversements aux propriétaires', keys: 'reversements virements proprietaires', to: { vue: 'proprietaires', sous: 'reversements' } },
   { label: 'Relevés de gestion des propriétaires', keys: 'releves comptes rendus gestion proprietaires crg', to: { vue: 'proprietaires', sous: 'releves' } },

@@ -13,6 +13,8 @@ import { isTaxable, vatInvoiced, vatOf } from '../lib/vat'
 import { TICKET_STAGE, DAY_PART, type DayPart } from '../data/extra'
 import { Composer, PhaseBar, Thread } from '../ui/IncidentKit'
 import { nextDays, phaseOf } from '../lib/incidentFlow'
+import { TenantStatementButton, useTenantAccount } from '../ui/AccountDocs'
+import { refundOf } from '../lib/deposits'
 
 type Tab = 'accueil' | 'messages' | 'demandes' | 'documents'
 
@@ -330,6 +332,40 @@ function SlotPicker({ x, onSave }: { x: Ticket; onSave: (slots: { date: string; 
   )
 }
 
+/** Dépôt de garantie : détenu pendant le bail, puis décompte et restitution à la fin. */
+function DepositCard({ tenantId }: { tenantId: string }) {
+  const acc = useTenantAccount(tenantId)
+  if (!acc?.deposit) return null
+  const d = acc.settlement
+  return (
+    <div className="mt-4 rounded-[20px] bg-white p-5 shadow-[var(--shadow-card)]" data-testid="tenant-deposit">
+      <div className="flex items-center justify-between">
+        <span className="text-[13px] text-faint">Dépôt de garantie</span>
+        <span className="num text-[15px] font-bold">{eur(acc.deposit.held)}</span>
+      </div>
+      {!d || d.status === 'brouillon' ? (
+        <div className="mt-1 text-[12.5px] text-muted">{acc.lease?.status === 'termine' ? 'Votre décompte est en préparation : vous le recevrez ici.' : 'Conservé par l’agence pendant toute la durée du bail, puis restitué à votre départ.'}</div>
+      ) : (
+        <>
+          <div className="mt-3 space-y-1 text-[12.5px]">
+            {d.deductions.map((x) => (
+              <div key={x.id} className="flex justify-between gap-3">
+                <span className="text-muted">{x.label}</span>
+                <span className="num">− {eur(x.amount)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex justify-between border-t border-line pt-2 text-[14px] font-bold">
+            <span>{refundOf(d) >= 0 ? 'À vous restituer' : 'Reste à régler'}</span>
+            <span className="num">{eur(Math.abs(refundOf(d)))}</span>
+          </div>
+          <div className="mt-1 text-[12px] text-muted">{d.status === 'restitue' ? `Virement effectué le ${fmtDate(d.refundedAt ?? '')}` : `Au plus tard le ${fmtDate(d.deadline)}`}</div>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Docs({ tenantId }: { tenantId: string }) {
   const toast = useStore((s) => s.toast)
   const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
@@ -349,7 +385,11 @@ function Docs({ tenantId }: { tenantId: string }) {
         <div className="text-[13px] text-white/70">Mon solde</div>
         <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">{balance > 0 ? `${eur(balance, true)} à régler` : 'À jour'}</div>
         <div className="mt-1 text-[12.5px] text-white/70">Mis à jour à chaque règlement reçu par l’agence</div>
+        <TenantStatementButton tenantId={tenantId} send={false} className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-white/20 px-3 text-[12.5px] font-semibold text-white hover:bg-white/30">
+          <FileText size={13} /> Mon relevé de compte
+        </TenantStatementButton>
       </div>
+      <DepositCard tenantId={tenantId} />
 
       {lease && (
         <div className="mt-4 rounded-[20px] bg-white p-5 shadow-[var(--shadow-card)]">

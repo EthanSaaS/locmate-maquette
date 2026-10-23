@@ -65,6 +65,7 @@ export function DepartureDialog({ lot, open, onClose, defaultDate }: { lot: Lot;
             <ul className="mt-1 space-y-0.5 text-muted">
               <li>· Bail terminé, locataire retiré du bien, plus d’appel de loyer après {new Date(date + 'T12:00:00').toLocaleDateString('fr-FR', { month: 'long' })}</li>
               <li>· Logement passé « à louer » sur la carte, propriétaire prévenu</li>
+              {lease && lease.deposit > 0 && <li className="text-ink">· Dépôt de garantie de {lease.deposit.toLocaleString('fr-FR')} € : décompte à préparer depuis la fiche du bien (retenues proposées d’après l’état des lieux de sortie)</li>}
               {needsLegalSteps(regime) ? (
                 <>
                   <li className="text-ink">

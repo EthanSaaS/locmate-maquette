@@ -375,6 +375,9 @@ function Identification({ ctx, res, flash }: SP) {
         <Fld id="lotCopro" {...p(res, flash)}>
           <Input value={s.lotCopro ?? ''} onChange={(e) => ed({ sheet: { lotCopro: e.target.value || undefined } })} placeholder="Ex. 142" aria-label="N° de lot de copropriété" className="h-10" />
         </Fld>
+        <Fld id="tantiemes" {...p(res, flash)}>
+          <Input type="number" value={s.tantiemes ?? ''} onChange={(e) => ed({ sheet: { tantiemes: num(e.target.value) } })} placeholder="Ex. 84" suffix="/ 1000" aria-label="Tantièmes du lot" className="h-10" />
+        </Fld>
         <Fld id="ref" {...p(res, flash)}>
           <div className="flex gap-1.5">
             <Input value={s.ref ?? ''} onChange={(e) => ed({ sheet: { ref: e.target.value || undefined } })} placeholder="Ex. CAP-7B" aria-label="Référence interne" className="h-10" />

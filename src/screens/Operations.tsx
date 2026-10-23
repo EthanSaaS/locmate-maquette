@@ -5,12 +5,12 @@
  * Aucune connexion bancaire, aucun virement exécuté : les relevés sont importés par l'agence.
  */
 import { ArrowDownLeft, ArrowUpRight, Check, FileText, Landmark, Paperclip, Receipt, Search, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { MATCH_LABEL, norm, type Match } from '../data/accounting'
 import { eur, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
-import { Button, Sheet, Status, cn, Seg } from '../ui/kit'
+import { Button, Sheet, Status, cn, Seg, keepTabInView } from '../ui/kit'
 
 const pill = 'h-9 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold text-body outline-none hover:border-line-strong focus:border-brand'
 import { useBalances } from './Compta'
@@ -32,6 +32,9 @@ export interface OpRow {
   who: string
   label: string
   lotId?: string
+  /** Facture commune : lots concernés et immeuble. */
+  lotIds?: string[]
+  where?: string
   category: string
   amount: number
   hasFile: boolean | null
@@ -50,6 +53,7 @@ export function useOperations(): OpRow[] {
   const owners = useStore((s) => s.owners)
   const reversements = useStore((s) => s.reversements)
   const fundCalls = useStore((s) => s.fundCalls)
+  const buildings = useStore((s) => s.buildings)
   return useMemo(() => {
     const T = (id?: string) => tenants.find((t) => t.id === id)
     const O = (id?: string) => owners.find((o) => o.id === id)
@@ -89,7 +93,7 @@ export function useOperations(): OpRow[] {
       if (i.status === 'payee' && paidByLine.has(i.id)) continue
       const incomplete = i.status === 'a_verifier' || i.status === 'anomalie' || i.number === 'À compléter' || (i.payer !== 'agence' && !i.ownerId)
       const state: OpState = incomplete ? 'atraiter' : !i.file ? 'justif' : i.status === 'a_payer' || i.status === 'partiel' ? 'attente' : 'ok'
-      out.push({ key: i.id, ref: { type: 'invoice', id: i.id }, date: i.date, dir: 'doc', who: i.supplier, label: `Facture ${i.number}`, lotId: i.lotId, category: i.category, amount: -i.ttc, hasFile: !!i.file, state, stateLabel: incomplete ? 'À compléter' : !i.file ? 'Justificatif manquant' : state === 'attente' ? 'À payer' : 'Payée' })
+      out.push({ key: i.id, ref: { type: 'invoice', id: i.id }, date: i.date, dir: 'doc', who: i.supplier, label: i.split ? `Facture ${i.number} · répartie sur ${i.split.parts.length} lots` : `Facture ${i.number}`, lotId: i.lotId, lotIds: i.split?.parts.map((p) => p.lotId), where: i.split ? `${buildings.find((b) => b.id === i.split!.buildingId)?.name ?? 'Immeuble'} · ${i.split.parts.length} lots` : undefined, category: i.category, amount: -i.ttc, hasFile: !!i.file, state, stateLabel: incomplete ? 'À compléter' : !i.file ? 'Justificatif manquant' : state === 'attente' ? 'À payer' : 'Payée' })
     }
     for (const e of echeances)
       e.payments.forEach((p, idx) => {
@@ -100,7 +104,7 @@ export function useOperations(): OpRow[] {
     for (const r of reversements.filter((x) => x.status === 'en_cours'))
       out.push({ key: `rv-${r.ownerId}`, ref: { type: 'transfer', ownerId: r.ownerId }, date: r.transmittedAt ?? '', dir: 'out', who: O(r.ownerId)?.name ?? '', label: 'Virement saisi dans votre banque', category: 'Reversement propriétaire', amount: -(r.amountSent ?? 0), hasFile: null, state: 'attente', stateLabel: 'En attente du relevé' })
     return out.sort((a, b) => b.date.localeCompare(a.date))
-  }, [lines, invoices, echeances, tenants, owners, reversements, fundCalls])
+  }, [lines, invoices, echeances, tenants, owners, reversements, fundCalls, buildings])
 }
 
 export function Operations({ initial = 'tout', voir, go }: { initial?: OpState | 'tout'; voir?: string; go: (voir?: string) => void }) {
@@ -121,13 +125,14 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
   const [limit, setLimit] = useState(40)
   const [open, setOpen] = useState<Ref | null>(null)
   const [sel, setSel] = useState<Set<string>>(new Set())
+  const filters = useRef<HTMLDivElement>(null)
   const [dialog, setDialog] = useState<'' | 'releve' | 'facture' | 'releves' | 'regles'>('')
   const place = (id?: string) => {
     const l = lots.find((x) => x.id === id)
     return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
   }
   const count = (s: OpState) => rows.filter((r) => r.state === s).length
-  const list = rows.filter((r) => (f === 'tout' || r.state === f) && (dir === 'tout' || (dir === 'in' ? r.amount > 0 : r.amount < 0)) && (!lot || r.lotId === lot) && (!q || norm(`${r.who} ${r.label} ${r.category} ${place(r.lotId)}`).includes(norm(q))))
+  const list = rows.filter((r) => (f === 'tout' || r.state === f) && (dir === 'tout' || (dir === 'in' ? r.amount > 0 : r.amount < 0)) && (!lot || r.lotId === lot || !!r.lotIds?.includes(lot)) && (!q || norm(`${r.who} ${r.label} ${r.category} ${place(r.lotId)} ${r.where ?? ''}`).includes(norm(q))))
   const withSug = list.filter((r) => r.suggestion)
   const chosen = withSug.filter((r) => sel.has(r.key))
   const lotOptions = useMemo(() => [...new Set(rows.map((r) => r.lotId).filter(Boolean) as string[])].map((id) => ({ id, name: place(id) })).sort((a, b) => a.name.localeCompare(b.name)), [rows]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -190,9 +195,9 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
         <BiensAccounts />
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="op-filters">
+          <div ref={filters} className="mb-3 flex flex-wrap items-center gap-2" data-testid="op-filters">
             {(['tout', 'atraiter', 'justif', 'attente', 'ok'] as const).map((k) => (
-              <button key={k} onClick={() => (setF(k), setSel(new Set()))} className={cn('flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition', f === k ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body hover:border-line-strong')}>
+              <button key={k} onClick={() => (keepTabInView(filters.current), setF(k), setSel(new Set()))} className={cn('flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition', f === k ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body hover:border-line-strong')}>
                 {k === 'tout' ? 'Toutes' : k === 'ok' ? 'Classées' : OP_STATE[k].label}
                 {k !== 'tout' && k !== 'ok' && count(k) > 0 && <span className={cn('num rounded-full px-1.5 text-[11.5px]', f === k ? 'bg-white/20' : k === 'justif' ? 'bg-crit-bg text-crit' : k === 'atraiter' ? 'bg-warn-bg text-warn' : 'bg-frost text-electric')}>{count(k)}</span>}
               </button>
@@ -254,7 +259,7 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
                     {r.suggestion ? <span className="font-semibold text-brand">Proposé : {r.suggestion.text}</span> : r.label}
                   </span>
                 </span>
-                <span className="hidden truncate text-[13px] text-body lg:block">{place(r.lotId) || <span className="text-faint">—</span>}</span>
+                <span className="hidden truncate text-[13px] text-body lg:block">{place(r.lotId) || r.where || <span className="text-faint">—</span>}</span>
                 <span className="hidden truncate text-[13px] lg:block">{r.category || <span className="text-faint">À choisir</span>}</span>
                 <span className={cn('num text-right text-[14.5px] font-bold', r.amount > 0 && 'text-ok')}>
                   {r.amount > 0 ? '+' : '−'}

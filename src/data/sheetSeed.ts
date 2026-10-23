@@ -13,7 +13,7 @@ export const WITHOUT_SECTOR = ['terrazzani-2A', 'caroline-2B', 'moneghetti-2A']
 
 const COMPLETE: Record<string, PropertySheet> = {
   'cap-7B': {
-    kind: 'appartement', ref: 'CAP-7B', lotCopro: '142', bloc: '', escalier: '', composition: 'entrée, séjour, cuisine, deux chambres, salle de bains, WC',
+    kind: 'appartement', ref: 'CAP-7B', lotCopro: '142', tantiemes: 84, bloc: '', escalier: '', composition: 'entrée, séjour, cuisine, deux chambres, salle de bains, WC',
     outdoor: { kinds: ['Terrasse'], surface: 18 }, orientation: 'Sud-est, vue mer', clim: true, boiler: { present: true, info: 'Chaudière gaz à condensation (2022)' }, fireplace: false, shutters: ['Volets roulants'],
     hasCave: true, cave: { numero: '7', lot: '301', etage: -1, bloc: '' }, hasParking: true, parking: { numero: '31', lot: '512', etage: -2, bloc: '' }, others: [],
     etat: 'bon', furnished: false, appliances: { present: true, list: ['Réfrigérateur', 'Lave-vaisselle', 'Four', 'Plaques de cuisson', 'Hotte'], etat: 'bon' }, sanitary: ['Baignoire', 'Lavabo', 'WC suspendu'], keys: { keys: 3, badges: 2 },
@@ -21,7 +21,7 @@ const COMPLETE: Record<string, PropertySheet> = {
     finance: { annuel: 126000, mode: 'hors_charges', chargesMode: 'provisions', chargesParPeriode: 1260, chargesAnnuelles: 5040, periodicite: 'trimestre', jour: 1, paiement: 'virement', depot: 32760, depotDest: 'agence', indice: 'IRL', trimestre: 2, annee: 2026, valeur: 145.17, premiere: '2027-11-01', honoraires: 10 },
   },
   'helios-8A': {
-    kind: 'appartement', ref: 'HELI-8A', lotCopro: '208', bloc: 'A', escalier: '', composition: 'entrée, séjour, cuisine, trois chambres, deux salles de bains, WC',
+    kind: 'appartement', ref: 'HELI-8A', lotCopro: '208', tantiemes: 112, bloc: 'A', escalier: '', composition: 'entrée, séjour, cuisine, trois chambres, deux salles de bains, WC',
     outdoor: { kinds: ['Balcon'], surface: 9 }, orientation: 'Ouest, vue ville', clim: true, fireplace: false, shutters: ['Persiennes'],
     hasCave: true, cave: { numero: '4', lot: '410', etage: -1, bloc: 'A' }, hasParking: true, parking: { numero: '4', lot: '604', etage: -2, bloc: 'A' }, others: [],
     etat: 'neuf', furnished: false, appliances: { present: true, list: ['Réfrigérateur', 'Lave-linge', 'Four'], etat: 'parfait' }, sanitary: ['Douche à l’italienne', 'Baignoire', 'Deux lavabos'], keys: { keys: 4, badges: 2 },

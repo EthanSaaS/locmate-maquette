@@ -18,6 +18,9 @@ import { DEFAULT_PARAMS, type ContractParams, type LeaseContractRecord } from '.
 import type { AuditEntry } from '../domain/property'
 import { DEFAULT_SECTOR_CONFIG, annexLabels, lotTypeOf, migrateSheet, sectorOf, type BuildingInfo, type PropertySheet, type Sector, type SectorConfig, type SheetKind } from '../domain/sheet'
 import { withBuildingInfo, withSheets } from '../data/sheetSeed'
+import { OLD_LEASE, OLD_TENANT } from '../data/depositSeed'
+import { refundOf, type DepositSettlement } from '../lib/deposits'
+import type { InvoiceSplit } from '../lib/allocation'
 import * as obl from '../data/obligations'
 import type { Obligation } from '../data/obligations'
 import type { Edl } from '../data/edl'
@@ -108,8 +111,8 @@ const freshBase = () => ({
   lots: withSheets(structuredClone(seed.lots) as Lot[], seed.leases as Lease[]),
   owners: structuredClone(seed.owners) as Owner[],
   mandates: structuredClone(seed.mandates) as Mandate[],
-  tenants: structuredClone([...seed.tenants]) as Tenant[],
-  leases: structuredClone(seed.leases) as Lease[],
+  tenants: structuredClone([...seed.tenants, OLD_TENANT]) as Tenant[],
+  leases: structuredClone([...seed.leases, { ...OLD_LEASE, ownerId: seed.lots.find((l) => l.id === OLD_LEASE.lotId)?.ownerId ?? '' }]) as Lease[],
   echeances: structuredClone(seed.echeances) as Echeance[],
   expenses: structuredClone(seed.expenses) as Expense[],
   operations: structuredClone(seed.operations) as Operation[],
@@ -520,6 +523,16 @@ interface State extends Data {
   updateLease: (id: string, patch: Partial<Lease>) => void
   closedPeriods: string[]
   closePeriod: (p: string, entries?: number) => void
+  /** Exercices clôturés : écritures verrouillées, à-nouveaux repris sur l'exercice suivant. */
+  closedYears: string[]
+  closeYear: (year: string) => void
+  /** Dépôts de garantie : décomptes de restitution (fin de bail). */
+  depositSettlements: DepositSettlement[]
+  saveDepositSettlement: (d: DepositSettlement) => void
+  /** Décompte envoyé au locataire (application) et au propriétaire ; document archivé dans le bien. */
+  sendDepositSettlement: (id: string) => void
+  /** Restitution faite par l'agence dans sa banque (LocMate n'exécute rien) : confirmée ensuite par le relevé. */
+  markDepositRefunded: (id: string, date: string) => void
   addLease: (l: Omit<Lease, 'id' | 'ref'>) => string
   newLotId: string | null
   addTenant: (t: Omit<Tenant, 'id' | 'hue'>) => string
@@ -551,6 +564,32 @@ interface State extends Data {
   reverseCorrection: (id: string, reason: string) => void
   checkOpening: (id: string) => void
   resetDemo: () => void
+}
+
+/**
+ * Facture commune à l'immeuble : une dépense sur le compte de chaque lot (sa part), et un appel de fonds préparé
+ * pour chaque lot dont le solde ne couvre pas sa part (jamais envoyé sans validation).
+ */
+function addSplitInvoice(get: () => State, set: (fn: (s: State) => Partial<State>) => void, i: Omit<SupplierInvoice, 'id' | 'createdAt' | 'history' | 'paid' | 'status' | 'expenseId'> & { status?: SupplierInvoice['status']; split: InvoiceSplit }, id: string, by: string) {
+  const parts = i.split.parts.map((p) => ({ ...p, expenseId: `x${++uid}` }))
+  set((s) => ({
+    expenses: [...s.expenses, ...parts.map((p) => ({ id: p.expenseId!, lotId: p.lotId, ownerId: p.ownerId, label: `${i.category} · ${i.supplier} (quote-part)`, supplier: i.supplier, amount: p.amount, date: i.date, nature: i.payer }))],
+    invoices: [{ ...i, lotId: undefined, ownerId: undefined, split: { ...i.split, parts }, id, status: i.status ?? 'a_payer', paid: i.status === 'payee' ? i.ttc : 0, createdAt: seed.TODAY, history: [{ date: seed.TODAY, by, label: `Facture commune répartie sur ${parts.length} lots (${i.split.method === 'tantiemes' ? 'tantièmes' : i.split.method === 'surface' ? 'surface' : 'parts égales'})` }] }, ...s.invoices],
+  }))
+  if (i.payer !== 'agence' && i.funds !== 'proprietaire') {
+    const now = get()
+    const input = { lots: now.lots, echeances: now.echeances, expenses: now.expenses, mandates: now.mandates, leases: now.leases, reversements: now.reversements, corrections: now.corrections }
+    let n = now.fundCalls.length
+    const calls = parts.flatMap((p) => {
+      const lot = now.lots.find((l) => l.id === p.lotId)
+      if (!lot) return []
+      const available = Math.max(0, lotStatement(input, lot, seed.PERIOD).net + p.amount)
+      const amount = i.funds === 'agence' ? p.amount : Math.round((p.amount - available) * 100) / 100
+      return amount > 0.009 ? [{ id: `af${++uid}`, ref: `AF-${seed.PERIOD}-${String(++n).padStart(3, '0')}`, ownerId: p.ownerId, lotId: p.lotId, invoiceId: id, amount, reason: (i.funds === 'agence' ? 'avance_agence' : 'fonds_insuffisants') as FundCall['reason'], label: `${i.category} · ${i.supplier} (quote-part)`, status: 'a_valider' as const, createdAt: seed.TODAY }] : []
+    })
+    if (calls.length) set((s) => ({ fundCalls: [...s.fundCalls, ...calls] }))
+  }
+  return id
 }
 
 let toastId = 0
@@ -922,6 +961,7 @@ export const useStore = create<State>((set, get) => ({
     const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
     const xid = `x${++uid}`
     const id = `fa-${xid}`
+    if (i.split) return addSplitInvoice(get, set, { ...i, split: i.split }, id, by)
     const lot = st.lots.find((l) => l.id === i.lotId)
     const ownerId = i.ownerId ?? lot?.ownerId ?? ''
     if (i.lotId) set((s) => ({ expenses: [...s.expenses, { id: xid, lotId: i.lotId!, ownerId, label: `${i.category} · ${i.supplier}`, supplier: i.supplier, amount: i.ttc, date: i.date, nature: i.payer, ticketId: i.ticketId }] }))
@@ -1531,6 +1571,42 @@ export const useStore = create<State>((set, get) => ({
   newLotId: null,
   updateLease: (id, patch) => set((s) => ({ leases: s.leases.map((l) => (l.id === id ? { ...l, ...patch } : l)), lots: patch.rent ? s.lots.map((x) => (x.leaseId === id ? { ...x, rent: patch.rent! } : x)) : s.lots })),
   closedPeriods: [],
+  closedYears: [],
+  closeYear: (year) => {
+    const st = get()
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ closedYears: [...new Set([...s.closedYears, year])], documents: [{ id: `d${++uid}`, name: `Clôture ${year} · à-nouveaux au 1er janvier ${+year + 1}`, kind: 'Document du bien' as const, date: seed.TODAY, size: '180 Ko', status: 'genere' as const }, ...s.documents] }))
+    st.addEvent({ date: seed.TODAY, kind: 'systeme', label: `Exercice ${year} clôturé · à-nouveaux repris sur ${+year + 1}`, actor: by })
+  },
+  depositSettlements: [],
+  saveDepositSettlement: (d) => set((s) => ({ depositSettlements: s.depositSettlements.some((x) => x.id === d.id) ? s.depositSettlements.map((x) => (x.id === d.id ? d : x)) : [d, ...s.depositSettlements] })),
+  sendDepositSettlement: (id) => {
+    const st = get()
+    const d = st.depositSettlements.find((x) => x.id === id)
+    if (!d) return
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    const lot = st.lots.find((l) => l.id === d.lotId)
+    const b = st.buildings.find((x) => x.id === lot?.buildingId)
+    const where = `${b?.name ?? ''} ${lot?.number ?? ''}`.trim()
+    const refund = refundOf(d)
+    const date = new Date(`${d.deadline}T12:00:00`).toLocaleDateString('fr-FR')
+    set((s) => ({
+      depositSettlements: s.depositSettlements.map((x) => (x.id === id ? { ...x, status: 'envoye' as const, sentAt: seed.TODAY, history: [...x.history, { date: seed.TODAY, by, label: 'Décompte envoyé au locataire et au propriétaire' }] } : x)),
+      documents: [{ id: `d${++uid}`, name: `Décompte du dépôt de garantie · ${where}`, kind: 'Document du bien' as const, docType: 'depot', lotId: d.lotId, tenantId: d.tenantId, ownerId: d.ownerId, date: seed.TODAY, size: '96 Ko', status: 'envoye' as const }, ...s.documents],
+    }))
+    get().postMessage(d.tenantId, 'locataire', { from: 'agence', type: 'info', text: refund >= 0 ? `Voici le décompte de votre dépôt de garantie (${where}) : ${refund.toLocaleString('fr-FR')} € vous seront restitués au plus tard le ${date}. Le détail est dans « Mon compte ».` : `Voici le décompte de votre dépôt de garantie (${where}) : les retenues dépassent le dépôt, il reste ${(-refund).toLocaleString('fr-FR')} € à régler. Le détail est dans « Mon compte ».`, date: seed.TODAY, at: 'À l’instant', meta: { amount: Math.abs(refund), doc: 'Décompte du dépôt de garantie' } })
+    st.notify({ role: 'proprietaire', to: d.ownerId, title: 'Dépôt de garantie : décompte envoyé', body: `${where} · ${refund >= 0 ? `${refund.toLocaleString('fr-FR')} € à restituer au locataire` : 'retenues supérieures au dépôt'}`, tab: 'finances' })
+    st.addEvent({ date: seed.TODAY, lotId: d.lotId, tenantId: d.tenantId, ownerId: d.ownerId, kind: 'document', label: `Décompte du dépôt de garantie envoyé · ${refund >= 0 ? `${refund.toLocaleString('fr-FR')} € à restituer` : 'reste dû par le locataire'}`, actor: by })
+  },
+  markDepositRefunded: (id, date) => {
+    const st = get()
+    const d = st.depositSettlements.find((x) => x.id === id)
+    if (!d) return
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    set((s) => ({ depositSettlements: s.depositSettlements.map((x) => (x.id === id ? { ...x, status: 'restitue' as const, refundedAt: date, history: [...x.history, { date, by, label: 'Restitution saisie dans la banque de l’agence · confirmée au prochain relevé' }] } : x)) }))
+    get().postMessage(d.tenantId, 'locataire', { from: 'agence', type: 'info', text: `Le virement de restitution de votre dépôt de garantie (${refundOf(d).toLocaleString('fr-FR')} €) a été effectué le ${new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR')}.`, date, at: 'À l’instant', meta: { amount: refundOf(d), doc: 'Restitution du dépôt de garantie' } })
+    st.addEvent({ date, lotId: d.lotId, tenantId: d.tenantId, ownerId: d.ownerId, kind: 'document', label: `Dépôt de garantie restitué · ${refundOf(d).toLocaleString('fr-FR')} €`, actor: by })
+  },
   closePeriod: (p, entries) => set((s) => ({ closedPeriods: [...s.closedPeriods, p], closures: [...s.closures, { period: p, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', entries: entries ?? 0 }] })),
 
   addTenant: (t) => {

@@ -87,6 +87,8 @@ export interface PropertySheet {
   kind?: SheetKind
   ref?: string
   lotCopro?: string
+  /** Tantièmes du lot (règlement de copropriété) : servent à répartir les factures communes de l'immeuble. */
+  tantiemes?: number
   habitatRef?: string
   /** Numéro attribué automatiquement à la création (fiche minimale) : à confirmer. */
   numberProvisional?: boolean
@@ -218,6 +220,7 @@ export const FIELDS: FieldDef[] = [
       return c.lots.some((l) => l.id !== c.lot.id && l.buildingId === c.lot.buildingId && l.sheet?.lotCopro && norm(l.sheet.lotCopro) === norm(v)) ? { s: 'error', msg: `Le lot n° ${v} est déjà attribué à un autre bien de l’immeuble` } : OK
     },
   },
+  { id: 'tantiemes', section: 'identification', label: 'Tantièmes du lot', def: 'optional', help: 'Quote-part du lot dans les charges de l’immeuble (règlement de copropriété). Sert à répartir les factures communes.', check: (c) => (sh(c).tantiemes === undefined ? EMPTY : sh(c).tantiemes! > 0 ? OK : { s: 'error', msg: 'Les tantièmes doivent être strictement positifs' }) },
   { id: 'habitatRef', section: 'identification', label: 'Référence Direction de l’Habitat', def: 'optional', help: 'Numéro du logement auprès de la Direction de l’Habitat, si le secteur le prévoit.', check: (c) => answered(sh(c).habitatRef) },
   // 2. Immeuble
   { id: 'building', section: 'immeuble', label: 'Nom de l’immeuble', bail: true, def: 'locked', check: (c) => answered(c.building.name) },

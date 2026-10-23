@@ -7,7 +7,10 @@ import type { BankLine, FundCall, SupplierInvoice } from '../data/accounting'
 import { BEARER_LABEL, FUNDS_LABEL, FUND_REASON, MATCH_LABEL } from '../data/accounting'
 import { PERIOD, TODAY } from '../data/seed'
 import type { AgencyProfile } from '../data/team'
-import type { Owner } from '../data/types'
+import type { Owner, Tenant } from '../data/types'
+import type { AccountRow } from './tenantAccount'
+import { SOURCE_LABEL, refundOf, type DepositSettlement } from './deposits'
+import type { OwnerYearLot, ownerYear, yearEnd } from './annual'
 import { eur, fmtDate, monthLabel } from './format'
 import type { Entry } from './ledger'
 import { JOURNALS } from './ledger'
@@ -145,4 +148,47 @@ export function ownerMultiHtml(owner: Owner, accounts: LotAccount[], agency: Age
 <table class="t"><tr><th>Bien</th><th class="n">Encaissé</th><th class="n">Honoraires</th><th class="n">Charges</th><th class="n">Reversé</th><th class="n">Disponible</th></tr>${accounts.map((a) => `<tr><td>${esc(lotTitle(a))}</td><td class="n">${n2(a.collected)}</td><td class="n">${n2(a.fees)}</td><td class="n">${n2(a.charges)}</td><td class="n">${n2(a.reversed)}</td><td class="n">${n2(a.available)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${n2(sum('collected'))}</td><td class="n">${n2(sum('fees'))}</td><td class="n">${n2(sum('charges'))}</td><td class="n">${n2(sum('reversed'))}</td><td class="n">${n2(sum('available'))}</td></tr></table>
 ${accounts.map((a) => `<div class="lot"><h3>${esc(lotTitle(a))}</h3><table class="t"><tr><th>Date</th><th>Opération</th><th class="n">Montant</th></tr>${a.moves.map((m) => `<tr><td>${esc(fmtDate(m.date))}</td><td>${esc(m.label)}</td><td class="n ${m.amount < 0 ? 'neg' : 'pos'}">${n2(m.amount)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Aucune opération</td></tr>'}</table></div>`).join('')}`
   return page('Relevé de gestion', `${owner.name} · ${month}`, agency, body, 'Document de démonstration')
+}
+
+// ── Relevé de compte du locataire ─────────────────────────────────
+export function tenantStatementHtml(d: { tenant: Tenant; where: string; rows: AccountRow[]; deposit?: { held: number; status?: string } }, agency: AgencyProfile) {
+  const bal = d.rows.at(-1)?.balance ?? 0
+  const body = `<h1>Relevé de compte locataire</h1><p class="muted">${esc(`${d.tenant.civility} ${d.tenant.firstName} ${d.tenant.lastName}`)} · ${esc(d.where)}</p>
+  <div class="kpis"><div><span>Total appelé</span><b>${eur(d.rows.reduce((a, r) => a + r.debit, 0), true)}</b></div><div><span>Total réglé</span><b>${eur(d.rows.reduce((a, r) => a + r.credit, 0), true)}</b></div><div><span>Solde au ${esc(fmtDate(TODAY))}</span><b class="${bal > 0.009 ? 'neg' : 'pos'}">${bal > 0.009 ? `${eur(bal, true)} dû` : bal < -0.009 ? `${eur(-bal, true)} en votre faveur` : 'À jour'}</b></div><div><span>Dépôt de garantie</span><b>${d.deposit ? eur(d.deposit.held, true) : '—'}</b>${d.deposit?.status ? `<span>${esc(d.deposit.status)}</span>` : ''}</div></div>
+  <table class="t"><tr><th>Date</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Solde</th></tr>${d.rows.map((r) => `<tr><td>${esc(fmtDate(r.date))}</td><td>${esc(r.label)}${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : ''}</td><td class="n">${n2(r.debit)}</td><td class="n">${n2(r.credit)}</td><td class="n">${eur(r.balance, true)}</td></tr>`).join('')}<tr class="tot"><td colspan="4">Solde</td><td class="n">${eur(bal, true)}</td></tr></table>
+  <p class="muted">Les règlements « déclarés » sont pris en compte dès leur saisie et confirmés au prochain relevé bancaire.</p>`
+  return page('Relevé de compte locataire', `${d.tenant.lastName.toUpperCase()} · ${d.where}`, agency, body, 'Document de démonstration')
+}
+
+// ── Décompte de restitution du dépôt de garantie ──────────────────
+export function depositSettlementHtml(s: DepositSettlement, tenant: Tenant | undefined, where: string, agency: AgencyProfile) {
+  const refund = refundOf(s)
+  const body = `<h1>Décompte du dépôt de garantie</h1><p class="muted">${esc(tenant ? `${tenant.civility} ${tenant.firstName} ${tenant.lastName}` : '')} · ${esc(where)} · départ le ${esc(fmtDate(s.departure))}</p>
+  <table class="t"><tr><th>Libellé</th><th class="n">Montant</th></tr><tr class="sub"><td>Dépôt de garantie versé à l’entrée</td><td class="n">${eur(s.held, true)}</td></tr>${s.deductions.map((d) => `<tr><td>${esc(d.label)}<br><span class="muted">${esc(SOURCE_LABEL[d.source])}</span></td><td class="n neg">− ${eur(d.amount, true)}</td></tr>`).join('')}<tr class="tot"><td>${refund >= 0 ? 'À vous restituer' : 'Reste dû par vous'}</td><td class="n">${eur(Math.abs(refund), true)}</td></tr></table>
+  <p>${refund >= 0 ? `Restitution au plus tard le <b>${esc(fmtDate(s.deadline))}</b>.` : 'Le solde restant dû vous sera réclamé séparément.'} ${esc(s.deadlineBasis)}.</p>
+  <p class="muted">Les retenues pour dégradations s’appuient sur l’état des lieux de sortie comparé à l’état des lieux d’entrée, et sur les devis ou factures correspondants.</p>`
+  return page('Décompte du dépôt de garantie', `${tenant?.lastName.toUpperCase() ?? ''} · ${where}`, agency, body, 'Document de démonstration · règles à valider juridiquement')
+}
+
+// ── Récapitulatif annuel du propriétaire ──────────────────────────
+export function ownerYearHtml(owner: Owner, y: ReturnType<typeof ownerYear>, where: (l: OwnerYearLot) => string, agency: AgencyProfile) {
+  const months = y.periods.length ? `${monthLabel(y.periods[0])} à ${monthLabel(y.periods.at(-1)!)}` : '—'
+  const body = `<h1>Récapitulatif annuel ${esc(y.year)}</h1><p class="muted">${esc(owner.name)} · période disponible : ${esc(months)}</p>
+  <div class="kpis"><div><span>Loyers encaissés</span><b>${eur(y.totals.rents, true)}</b></div><div><span>Honoraires de gestion</span><b>${eur(y.totals.fees, true)}</b></div><div><span>Charges et travaux</span><b>${eur(y.totals.expenses, true)}</b></div><div><span>Net revenant au propriétaire</span><b class="pos">${eur(y.totals.net, true)}</b></div></div>
+  <table class="t"><tr><th>Bien</th><th class="n">Loyers</th><th class="n">Provisions de charges</th><th class="n">Honoraires</th><th class="n">Charges et travaux</th><th class="n">Net</th><th class="n">Dépôt détenu</th></tr>${y.lots.map((l) => `<tr><td>${esc(where(l))}</td><td class="n">${n2(l.rents)}</td><td class="n">${n2(l.chargesCollected)}</td><td class="n">${n2(l.fees)}</td><td class="n">${n2(l.expenses)}</td><td class="n">${n2(l.net)}</td><td class="n">${n2(l.deposit)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${n2(y.totals.rents)}</td><td class="n">${n2(y.totals.chargesCollected)}</td><td class="n">${n2(y.totals.fees)}</td><td class="n">${n2(y.totals.expenses)}</td><td class="n">${n2(y.totals.net)}</td><td class="n">${n2(y.totals.deposit)}</td></tr></table>
+  ${y.totals.repairsFromDeposit ? `<p>Retenues sur dépôts de garantie affectées aux réparations : <b>${eur(y.totals.repairsFromDeposit, true)}</b>.</p>` : ''}
+  <p class="muted">Les dépôts de garantie ne sont pas des revenus : ils sont détenus pour le compte des locataires. Ce récapitulatif sert de base à vos déclarations ; leur traitement fiscal (notamment pour un résident fiscal français) est à valider avec votre conseiller.</p>`
+  return page(`Récapitulatif annuel ${y.year}`, owner.name, agency, body, 'Document de démonstration · traitement fiscal à valider')
+}
+
+// ── Clôture annuelle : à-nouveaux ─────────────────────────────────
+export function yearEndHtml(year: string, y: ReturnType<typeof yearEnd>, lotName: (lot: OwnerYearLot['lot']) => string, agency: AgencyProfile) {
+  const next = String(+year + 1)
+  const body = `<h1>Clôture de l’exercice ${esc(year)} · à-nouveaux au 1er janvier ${esc(next)}</h1>
+  <div class="kpis"><div><span>Comptes des lots</span><b>${eur(y.lotsTotal, true)}</b></div><div><span>Dépôts de garantie détenus</span><b>${eur(y.deposits, true)}</b></div><div><span>Locataires débiteurs</span><b>${eur(y.tenantsTotal, true)}</b></div><div><span>Fournisseurs à payer</span><b>${eur(y.suppliersTotal, true)}</b></div></div>
+  <h3>Comptes des lots</h3><table class="t"><tr><th>Lot</th><th class="n">Solde repris</th></tr>${y.lots.map((x) => `<tr><td>${esc(lotName(x.lot))}</td><td class="n">${eur(x.available, true)}</td></tr>`).join('')}</table>
+  <h3>Locataires débiteurs</h3><table class="t"><tr><th>Locataire</th><th class="n">Solde dû</th></tr>${y.tenants.map((t) => `<tr><td>${esc(t.name)}</td><td class="n">${eur(t.amount, true)}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">Aucun</td></tr>'}</table>
+  <h3>Fournisseurs à payer</h3><table class="t"><tr><th>Fournisseur</th><th class="n">Reste à payer</th></tr>${y.suppliers.map((s) => `<tr><td>${esc(s.name)} · ${esc(s.number)}</td><td class="n">${eur(s.amount, true)}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">Aucun</td></tr>'}</table>
+  <p>Compte d’attente (mouvements non affectés) : <b>${eur(y.suspense, true)}</b>${Math.abs(y.suspense) > 0.009 ? ' · à régulariser avant la clôture' : ''}.</p>`
+  return page(`Clôture ${year}`, `À-nouveaux ${next}`, agency, body)
 }

@@ -60,6 +60,7 @@ export function useLotAccounts() {
   const tenants = useStore((s) => s.tenants)
   const invoices = useStore((s) => s.invoices)
   const fundCalls = useStore((s) => s.fundCalls)
+  const settlements = useStore((s) => s.depositSettlements)
   return useMemo(() => {
     const st = (l: Lot) => lotStatement(input, l, PERIOD)
     const nets = new Map(input.lots.map((l) => [l.id, Math.max(0, st(l).net)]))
@@ -77,12 +78,15 @@ export function useLotAccounts() {
       const calls = fundCalls.filter((c) => c.lotId === lot.id && c.status !== 'annule')
       const callsPaid = r2(calls.filter((c) => c.status === 'regle').reduce((a, c) => a + c.amount, 0))
       const toCall = r2(calls.filter((c) => c.status === 'a_valider' || c.status === 'envoye').reduce((a, c) => a + c.amount, 0))
-      const invs = invoices.filter((i) => i.lotId === lot.id)
+      const invs = invoices.filter((i) => i.lotId === lot.id || i.split?.parts.some((p) => p.lotId === lot.id))
       // Charges du propriétaire déjà dans le relevé (dépenses) + factures du lot réglées par le compte mandant ou l'agence hors relevé
-      const extra = r2(invs.filter((i) => !i.expenseId && i.payer === 'proprietaire' && i.funds !== 'proprietaire').reduce((a, i) => a + i.ttc, 0))
+      const extra = r2(invs.filter((i) => !i.expenseId && !i.split && i.payer === 'proprietaire' && i.funds !== 'proprietaire').reduce((a, i) => a + i.ttc, 0))
+      // Retenues sur dépôt de garantie affectées au lot (réparations, régularisation) : reviennent au compte du lot
+      const fromDeposit = settlements.filter((d) => d.lotId === lot.id && d.status !== 'brouillon').flatMap((d) => d.deductions.filter((x) => x.source !== 'loyers' && x.amount > 0).map((x) => ({ d, x })))
+      const depositIn = r2(fromDeposit.reduce((a, { x }) => a + x.amount, 0))
       const charges = r2(s.expenses.reduce((a, x) => a + x.amount, 0) + extra)
       const fees = r2(s.commission + s.fees.reduce((a, f) => a + f.amount, 0))
-      const available = r2(s.net - extra - reversed + callsPaid)
+      const available = r2(s.net - extra - reversed + callsPaid + depositIn)
       const entries = ledger.entries.filter((x) => x.lotId === lot.id)
       const code = `467${lot.id.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9)}`
       const ledgerBalance = r2(entries.filter((x) => x.account === code).reduce((a, x) => a + x.credit - x.debit, 0))
@@ -92,7 +96,8 @@ export function useLotAccounts() {
       }
       if (fees) moves.push({ date: '2026-10-15', label: `Honoraires de gestion · ${String(s.rate).replace('.', ',')} %`, kind: 'honoraires', amount: -fees })
       s.expenses.forEach((x) => moves.push({ date: x.date, label: x.label, kind: 'charge', amount: -x.amount, detail: 'Supportée par le propriétaire' }))
-      invs.filter((i) => !i.expenseId && i.payer === 'proprietaire' && i.funds !== 'proprietaire').forEach((i) => moves.push({ date: i.date, label: `${i.category} · ${i.supplier}`, kind: 'charge', amount: -i.ttc, piece: i.number, detail: i.funds === 'agence' ? 'Avancée par l’agence' : 'À régler depuis le compte du lot' }))
+      fromDeposit.forEach(({ d, x }) => moves.push({ date: d.sentAt ?? d.departure, label: `Retenue sur dépôt de garantie · ${x.label}`, kind: 'depot', amount: x.amount }))
+      invs.filter((i) => !i.expenseId && !i.split && i.payer === 'proprietaire' && i.funds !== 'proprietaire').forEach((i) => moves.push({ date: i.date, label: `${i.category} · ${i.supplier}`, kind: 'charge', amount: -i.ttc, piece: i.number, detail: i.funds === 'agence' ? 'Avancée par l’agence' : 'À régler depuis le compte du lot' }))
       calls.filter((c) => c.status === 'regle').forEach((c) => moves.push({ date: c.paidAt ?? c.createdAt, label: `Appel de fonds ${c.ref} réglé par le propriétaire`, kind: 'appel', amount: c.amount }))
       if (reversed) moves.push({ date: rev?.transmittedAt ?? rev?.approvedAt ?? '2026-10-13', label: `Reversement au propriétaire${rev?.status === 'en_cours' ? ' (transmis, débit attendu)' : ''}`, kind: 'reversement', amount: -reversed })
       moves.sort((a, b) => b.date.localeCompare(a.date))
@@ -124,7 +129,7 @@ export function useLotAccounts() {
     const byLot = (id?: string) => all.find((a) => a.lot.id === id)
     const byOwner = (id?: string) => all.filter((a) => a.lot.ownerId === id)
     return { all, byLot, byOwner }
-  }, [input, ledger.entries, buildings, owners, tenants, invoices, fundCalls])
+  }, [input, ledger.entries, buildings, owners, tenants, invoices, fundCalls, settlements])
 }
 
 export const lotName = (a: Pick<LotAccount, 'lot' | 'building'>) => `${a.building?.name ?? ''} · ${a.lot.number}`

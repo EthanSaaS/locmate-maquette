@@ -13,6 +13,7 @@ import { Avatar, Bar, Button, Count, Dialog, Pills, Status, cn } from '../ui/kit
 import { Page } from '../ui/Shell'
 import { RelanceSheet } from './sheets'
 import { PaymentDialog } from './Essentiel'
+import { TenantStatementButton } from '../ui/AccountDocs'
 import { BankImportDialog } from '../ui/BankImport'
 
 type Vue = 'flux' | 'echeances' | 'impayes'
@@ -366,13 +367,14 @@ export function Impayes() {
                 </div>
               ))}
             </div>
-            <div className="mt-5 flex gap-2">
+            <div className="mt-5 flex flex-wrap gap-2">
               <Button variant="brand" size="sm" icon={<Send size={14} />} onClick={() => setRelance(t.id)} disabled={level >= 3}>
                 {level >= 3 ? 'Toutes les relances envoyées' : relanceLevels[level].label}
               </Button>
               <Button size="sm" icon={<Check size={14} />} onClick={() => setPay(oldest(t.id))}>
                 Enregistrer un règlement
               </Button>
+              <TenantStatementButton tenantId={t.id} />
               {t.lastName === 'Bellandi' && (
                 <Button size="sm" onClick={() => nav('/messages?id=m4')}>
                   Échéancier demandé

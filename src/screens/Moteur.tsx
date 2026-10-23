@@ -9,6 +9,7 @@ import { useStore } from '../store/store'
 import { revStatusMeta } from '../lib/status'
 import { Pills } from '../ui/kit'
 import { Button, Dialog, Field, Input, Select, Status, Textarea, cn } from '../ui/kit'
+import { OwnerYearButton } from '../ui/AccountDocs'
 
 const PERIODS = ['2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05']
 
@@ -144,6 +145,7 @@ export function Moteur() {
                 <Button size="sm" icon={<Download size={14} />} onClick={() => toast({ title: 'Relevé exporté', description: 'PDF et CSV avec le détail des calculs · simulation' })}>
                   PDF
                 </Button>
+                <OwnerYearButton ownerId={ownerId} />
                 <Button size="sm" variant="brand" onClick={() => (notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: 'Relevé envoyé', description: `${owner.name} · dans son espace propriétaire` }))}>
                   Envoyer au propriétaire
                 </Button>

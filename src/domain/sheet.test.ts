@@ -15,7 +15,7 @@ const mandate = { id: 'm1', ref: 'MG-1', ownerId: 'o1', signedAt: '2025-01-01', 
 const agency = { name: 'Agence', address: '1 rue', rci: 'RCI 1', manager: 'Mme A' } as AgencyProfile
 /** Fiche complète d'un appartement du secteur libre, sans cave ni parking, avec agence, loué vide. */
 const full: PropertySheet = {
-  kind: 'appartement', ref: 'TEST-3B', lotCopro: '142', bloc: '', escalier: '', composition: 'entrée, séjour, cuisine, deux chambres, salle de bains, WC',
+  kind: 'appartement', ref: 'TEST-3B', lotCopro: '142', tantiemes: 120, bloc: '', escalier: '', composition: 'entrée, séjour, cuisine, deux chambres, salle de bains, WC',
   outdoor: { kinds: [] }, orientation: 'Sud', clim: true, fireplace: false, shutters: [], hasCave: false, hasParking: false, others: [],
   etat: 'bon', furnished: false, appliances: { present: false, list: [], etat: 'bon' }, sanitary: ['Baignoire'], keys: { keys: 2 },
   agency: true, mandateType: 'gestion_complete', pno: { insurer: 'X', policy: '1', expiry: '2027-01-01' },
