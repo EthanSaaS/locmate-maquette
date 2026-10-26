@@ -154,7 +154,7 @@ export function Moteur() {
             <div className="grid gap-5 px-6 py-5 md:grid-cols-[1fr_1.3fr]">
               <div className="rounded-2xl bg-navy p-5 text-white">
                 <div className="text-[13px] text-white/60">Net à reverser</div>
-                <div className="num mt-1 text-[32px] leading-none font-bold tracking-[-0.03em]">{eur(st.net, true)}</div>
+                <div className="num mt-1 text-[32px] leading-none font-extrabold tracking-[-0.035em]">{eur(st.net, true)}</div>
                 <div className="mt-2 text-[12px] text-white/60">{rev ? revStatusMeta[rev.status].label : ''} · versement le {mandate.reversementDay} du mois</div>
                 <div className="mt-3 flex items-center gap-2 text-[12px] text-white/70">
                   {okCount === checks.length ? <CheckCircle2 size={13} className="text-[#7ee2b8]" /> : <XCircle size={13} className="text-[#ffb4a8]" />}

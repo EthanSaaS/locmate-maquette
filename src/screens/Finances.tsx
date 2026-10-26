@@ -56,7 +56,7 @@ function Loyers() {
 
   return (
     <>
-      <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">
+      <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">
         {capitalize(month)} : {pct(m.collectionRate * 100, 0)} des loyers encaissés.
       </h1>
       <p className="mt-3 text-[15px] text-muted">
@@ -208,7 +208,7 @@ export function Reversements() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{ready.length ? `${ready.length} reversements approuvés · ${eur(total)}.` : 'Aucun reversement en attente.'}</h1>
+          <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">{ready.length ? `${ready.length} reversements approuvés · ${eur(total)}.` : 'Aucun reversement en attente.'}</h1>
           <p className="mt-3 max-w-[620px] text-[15px] text-muted">Chaque montant est calculé à partir du mandat et expliqué ligne par ligne. Vous saisissez les virements dans votre banque ; LocMate les confirme au relevé suivant.</p>
         </div>
         <div className="flex flex-wrap gap-2">

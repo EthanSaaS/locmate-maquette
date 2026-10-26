@@ -21,7 +21,7 @@ export default function Compta() {
   const vue = (params.get('vue') as Vue) ?? 'tresorerie'
   return (
     <Page width={1160}>
-      <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Comptabilité</h1>
+      <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Comptabilité</h1>
       <p className="mt-3 max-w-[680px] text-[15px] text-muted">Comptabilité mandant tenue automatiquement à partir des opérations. Chaque solde est justifié et chaque écriture est traçable.</p>
       <div className="mt-8 mb-8">
         <Pills

@@ -521,7 +521,7 @@ export default function Onboarding() {
                   <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
                     <Sparkles size={15} /> Configuration terminée
                   </div>
-                  <h2 className="mt-2 text-[32px] font-bold tracking-[-0.03em]">{a.name} est prêt.</h2>
+                  <h2 className="mt-2 text-[32px] font-extrabold tracking-[-0.035em]">{a.name} est prêt.</h2>
                   <div className="mt-6 space-y-2">
                     {[
                       ['Offre', `${PLANS[plan].label} · ${lots} lots · ${eurPlain(priceFor(plan, lots))} HT / mois`, true],

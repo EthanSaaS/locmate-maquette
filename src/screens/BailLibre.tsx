@@ -249,7 +249,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
         <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} className="btn-brand flex h-20 w-20 items-center justify-center rounded-full text-white">
           <Check size={36} strokeWidth={2.5} />
         </motion.div>
-        <h1 className="mt-8 text-[32px] font-bold tracking-[-0.03em]">{done.status === 'signature' ? 'Bail généré, prêt à signer.' : 'Bail généré, à contrôler.'}</h1>
+        <h1 className="mt-8 text-[32px] font-extrabold tracking-[-0.035em]">{done.status === 'signature' ? 'Bail généré, prêt à signer.' : 'Bail généré, à contrôler.'}</h1>
         <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">
           Le contrat {done.ref} (modèle CIM 2025) est enregistré dans le dossier du bien et du locataire, avec les données saisies pour le réimprimer ou le renouveler.
           {done.status !== 'signature' && ' Un administrateur ou un gestionnaire doit le valider avant signature.'}

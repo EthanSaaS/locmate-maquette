@@ -258,7 +258,7 @@ function Q({ eyebrow, title, sub, children }: { eyebrow: string; title: string; 
   return (
     <div>
       <div className="text-[14px] font-semibold text-brand">{eyebrow}</div>
-      <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{title}</h1>
+      <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">{title}</h1>
       {sub && <p className="mt-3 text-[15px] leading-relaxed text-muted">{sub}</p>}
       <div className="mt-8">{children}</div>
     </div>

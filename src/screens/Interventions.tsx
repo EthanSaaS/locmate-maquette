@@ -58,7 +58,7 @@ export default function Interventions() {
       <ActivityTabs />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Incidents</h1>
+          <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Incidents</h1>
           <p className="mt-2 max-w-[640px] text-[15px] text-muted">{caps.artisanPortal ? 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, prévient le locataire, l’artisan et le propriétaire, et garde tout dans l’historique du bien.' : 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, tient le locataire informé et garde tout dans l’historique du bien.'}</p>
         </div>
         <Pills value={view} onChange={setView} items={[{ value: 'incidents', label: 'Suivi' }, { value: 'prestataires', label: 'Prestataires', count: s.providers.length }]} />

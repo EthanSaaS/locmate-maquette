@@ -88,7 +88,7 @@ function LeaseGate({ lotId, res, name, onBack }: { lotId: string; res: NonNullab
       </header>
       <div className="mx-auto w-full max-w-[620px] flex-1 px-5 pt-10 pb-16" data-testid="lease-gate">
         <div className="text-[14px] font-semibold text-brand">Nouveau bail · {name}</div>
-        <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{title}</h1>
+        <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">{title}</h1>
         <p className="mt-3 text-[15px] text-muted">{sub}</p>
         {res.gate !== 'no_template' && res.gate !== 'no_sector' && (
           <div className="card mt-6 divide-y divide-line px-5" data-testid="lease-gate-missing">
@@ -384,7 +384,7 @@ function BailFlowInner() {
           <motion.span className="absolute inset-0 rounded-full border-2 border-brand" initial={{ scale: 1, opacity: 0.6 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ duration: 1.3, repeat: 1 }} />
           <Check size={36} strokeWidth={2.5} />
         </motion.div>
-        <h1 className="mt-8 text-[32px] font-bold tracking-[-0.03em]">{finalStatus === 'signature' ? 'Bail contrôlé, envoyé pour signature.' : 'Bail enregistré, à contrôler.'}</h1>
+        <h1 className="mt-8 text-[32px] font-extrabold tracking-[-0.035em]">{finalStatus === 'signature' ? 'Bail contrôlé, envoyé pour signature.' : 'Bail enregistré, à contrôler.'}</h1>
         <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted">
           {finalStatus === 'signature' ? `${tenantName} et ${owner.name} reçoivent le contrat ${ref}. Il deviendra actif à la signature : l’échéancier, le dépôt et les ${alerts.length} alertes sont prêts.` : `Le contrat ${ref} attend la validation d’un utilisateur autorisé${regimeBlocks ? ' et la confirmation du régime' : ''} avant tout envoi.`}
         </p>
@@ -1133,7 +1133,7 @@ export function Q({ eyebrow, title, sub, children }: { eyebrow: string; title: s
   return (
     <div>
       <div className="text-[14px] font-semibold text-brand">{eyebrow}</div>
-      <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{title}</h1>
+      <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">{title}</h1>
       {sub && <p className="mt-3 text-[15px] leading-relaxed text-muted">{sub}</p>}
       <div className="mt-8">{children}</div>
     </div>

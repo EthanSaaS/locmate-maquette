@@ -189,7 +189,7 @@ export default function Signup() {
                   <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} className="btn-brand mx-auto mt-6 flex h-20 w-20 items-center justify-center rounded-full text-white">
                     <Check size={36} strokeWidth={2.5} />
                   </motion.div>
-                  <h1 className="mt-7 text-[32px] font-bold tracking-[-0.03em]">Bienvenue chez LocMate, {first || 'Sophie'}.</h1>
+                  <h1 className="mt-7 text-[32px] font-extrabold tracking-[-0.035em]">Bienvenue chez LocMate, {first || 'Sophie'}.</h1>
                   <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-muted">
                     Votre abonnement {p.label} pour {lots} lots est enregistré. Une confirmation est envoyée à {email || 'votre adresse'}. Prenons dix minutes pour configurer {agency || 'votre agence'}.
                   </p>

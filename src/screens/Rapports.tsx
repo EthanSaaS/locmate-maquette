@@ -34,7 +34,7 @@ export default function Rapports() {
     <Page width={1200}>
       <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Rapports</h1>
+          <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Rapports</h1>
           <p className="mt-3 text-[15px] text-muted">La santé de votre portefeuille et de votre activité de gestion, au dernier relevé importé.</p>
         </div>
         <Button icon={<Download size={16} />} onClick={() => toast({ title: 'Rapport mensuel généré', description: 'PDF prêt à partager · simulation' })}>
@@ -71,7 +71,7 @@ export default function Rapports() {
           <h2 className="self-start text-[17px] font-bold">Occupation</h2>
           <div className="mt-4">
             <Ring value={m.occupancy} size={170} stroke={14}>
-              <span className="num text-[32px] font-bold tracking-[-0.03em]">{pct(m.occupancy * 100)}</span>
+              <span className="num text-[32px] font-extrabold tracking-[-0.035em]">{pct(m.occupancy * 100)}</span>
               <span className="text-[13px] text-muted">des biens loués</span>
             </Ring>
           </div>

@@ -86,7 +86,7 @@ export function Owner() {
         <div className="flex items-center gap-5">
           <Avatar name={owner.name} hue={owner.hue} size={68} square={owner.kind === 'societe'} />
           <div>
-            <h1 className="text-[32px] leading-tight font-bold tracking-[-0.03em]">{owner.name}</h1>
+            <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.035em]">{owner.name}</h1>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-muted">
               <span className="flex items-center gap-1.5"><Mail size={14} /> {owner.email}</span>
               <span className="flex items-center gap-1.5"><Phone size={14} /> {owner.phone}</span>

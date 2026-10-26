@@ -332,7 +332,7 @@ export function PageHead({ eyebrow, title, subtitle, right }: { eyebrow?: ReactN
     <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
       <div className="max-w-[720px]">
         {eyebrow && <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-brand">{eyebrow}</div>}
-        <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em] text-ink">{title}</h1>
+        <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em] text-ink">{title}</h1>
         {subtitle && <p className="mt-3 text-[15px] leading-relaxed text-muted">{subtitle}</p>}
       </div>
       {right}

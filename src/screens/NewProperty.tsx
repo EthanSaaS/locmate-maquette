@@ -191,7 +191,7 @@ export default function NewProperty() {
           {mode === 'choix' ? (
             <motion.div key="choix" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
               <div className="text-[14px] font-semibold text-brand">Nouveau bien</div>
-              <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em] sm:text-[32px]">Comment voulez-vous l’ajouter ?</h1>
+              <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em] sm:text-[32px]">Comment voulez-vous l’ajouter ?</h1>
               <div className="mt-10 grid gap-4 md:grid-cols-2">
                 <Choice icon={<FileText size={22} />} title="À partir du bail" sub="Déposez le bail en cours : LocMate lit le bien, le bailleur et les conditions, et remplit la fiche." badge="Le plus rapide" onClick={() => setMode('bail')} />
                 <Choice icon={<PenLine size={22} />} title="Saisie manuelle" sub="Quatre informations suffisent pour créer la fiche. Vous la complétez ensuite, à votre rythme." onClick={() => setMode('manuel')} />
@@ -212,7 +212,7 @@ export default function NewProperty() {
               <button onClick={() => (setMode('choix'), setScan('drop'))} className="mb-6 flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
                 <ArrowLeft size={16} /> Retour
               </button>
-              <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Déposez le bail en cours.</h1>
+              <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Déposez le bail en cours.</h1>
               <p className="mt-3 text-[15px] text-muted">PDF scanné ou numérique. Vous vérifierez tout avant de créer la fiche.</p>
               {scan === 'drop' ? (
                 <button onClick={runScan} className="mt-8 flex w-full flex-col items-center rounded-[28px] border-2 border-dashed border-ice bg-white/70 py-14 hover:border-brand hover:bg-white">
@@ -253,7 +253,7 @@ export default function NewProperty() {
                 <ArrowLeft size={16} /> Retour
               </button>
               <div className="text-[14px] font-semibold text-brand">Nouveau bien · l’essentiel</div>
-              <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Quatre informations, et la fiche est créée.</h1>
+              <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Quatre informations, et la fiche est créée.</h1>
               <p className="mt-2 text-[15px] text-muted">Le reste se complète dans la fiche, à votre rythme : tout est enregistré automatiquement.</p>
               {mode === 'bail' && (
                 <p className="mt-4 flex items-start gap-2 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">

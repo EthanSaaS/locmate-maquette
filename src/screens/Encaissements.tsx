@@ -26,7 +26,7 @@ export default function Encaissements() {
     <Page width={1160}>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Encaissements</h1>
+          <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Encaissements</h1>
           <p className="mt-3 max-w-[620px] text-[15px] text-muted">
             <Count value={m.collected} format={(n) => eur(n)} className="font-semibold text-ink" /> encaissés sur {eur(m.called)} en {monthLabel(PERIOD).split(' ')[0]}. Les virements sont lus dans le relevé bancaire que vous importez, puis rapprochés automatiquement.
           </p>
@@ -164,7 +164,7 @@ function Flux() {
       <div className="space-y-5">
         <div className="card p-6">
           <div className="text-[14px] text-muted">Rapprochés automatiquement</div>
-          <div className="num mt-1 text-[32px] font-bold tracking-[-0.03em]">97 %</div>
+          <div className="num mt-1 text-[32px] font-extrabold tracking-[-0.035em]">97 %</div>
           <div className="text-[13px] text-muted">des virements depuis 3 mois</div>
         </div>
         <div className="card p-6">
@@ -345,7 +345,7 @@ export function Impayes() {
     <>
       {/* Une ligne par locataire : on compare d'un coup d'œil le montant dû et l'avancement des relances */}
       <section className="card overflow-hidden">
-        <div className="hidden grid-cols-[minmax(0,1.6fr)_120px_minmax(0,1.3fr)_minmax(0,1.6fr)] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-muted md:grid">
+        <div className="hidden grid-cols-[minmax(0,1.5fr)_110px_minmax(0,1fr)_auto] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-muted md:grid">
           <span>Locataire</span>
           <span className="text-right">Dû</span>
           <span>Relances</span>
@@ -353,7 +353,7 @@ export function Impayes() {
         </div>
         {files.length === 0 && <div className="px-6 py-10 text-center text-[14px] text-muted">Aucun retard. Tout est encaissé.</div>}
         {files.map(({ t, total, n, level }) => (
-          <motion.div layout key={t.id} className="grid grid-cols-1 items-center gap-4 border-b border-line px-6 py-4 last:border-0 md:grid-cols-[minmax(0,1.6fr)_120px_minmax(0,1.3fr)_minmax(0,1.6fr)]" data-testid="late-row">
+          <motion.div layout key={t.id} className="grid grid-cols-1 items-center gap-4 border-b border-line px-6 py-4 last:border-0 md:grid-cols-[minmax(0,1.5fr)_110px_minmax(0,1fr)_auto]" data-testid="late-row">
             <div className="flex min-w-0 items-center gap-3">
               <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={40} />
               <div className="min-w-0">
@@ -363,6 +363,11 @@ export function Impayes() {
                 <div className="truncate text-[13px] text-muted">
                   {place(t.lotId!)} · {n > 1 ? `${n} échéances` : '1 échéance'}
                 </div>
+                {t.lastName === 'Bellandi' && (
+                  <button onClick={() => nav('/messages?id=m4')} className="text-[12px] font-semibold text-brand">
+                    Échéancier demandé →
+                  </button>
+                )}
               </div>
             </div>
             <div className="num text-right text-[15px] font-bold text-crit">{eur(total)}</div>
@@ -374,19 +379,16 @@ export function Impayes() {
               </div>
               <div className="mt-1.5 text-[12px] text-muted">{level ? `${relanceLevels[level - 1].label} envoyé` : 'Aucune relance'}</div>
             </div>
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2 md:flex-nowrap">
               <Button variant="brand" size="sm" icon={<Send size={14} />} onClick={() => setRelance(t.id)} disabled={level >= 3}>
                 {level >= 3 ? 'Relances envoyées' : relanceLevels[level].label}
               </Button>
-              <Button size="sm" icon={<Check size={14} />} onClick={() => setPay(oldest(t.id))}>
-                Enregistrer un règlement
+              <Button size="sm" icon={<Check size={14} />} onClick={() => setPay(oldest(t.id))} title="Enregistrer un règlement">
+                Règlement reçu
               </Button>
-              <TenantStatementButton tenantId={t.id} />
-              {t.lastName === 'Bellandi' && (
-                <Button size="sm" variant="ghost" onClick={() => nav('/messages?id=m4')}>
-                  Échéancier demandé
-                </Button>
-              )}
+              <TenantStatementButton tenantId={t.id} className="h-8 rounded-xl px-2.5 text-[13px] font-semibold text-brand hover:bg-frost">
+                Relevé
+              </TenantStatementButton>
             </div>
           </motion.div>
         ))}

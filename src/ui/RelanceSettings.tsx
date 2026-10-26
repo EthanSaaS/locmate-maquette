@@ -20,7 +20,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; la
 
 function Mode({ mode, onChange }: { mode: 'auto' | 'validation'; onChange: () => void }) {
   return (
-    <button onClick={onChange} className={cn('h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold', mode === 'auto' ? 'bg-frost text-electric' : 'bg-mist text-muted')}>
+    <button onClick={onChange} className={cn('h-8 w-[104px] shrink-0 rounded-full text-[12px] font-semibold', mode === 'auto' ? 'bg-frost text-electric' : 'bg-mist text-muted')}>
       {mode === 'auto' ? 'Automatique' : 'À valider'}
     </button>
   )
@@ -65,7 +65,7 @@ export function RelanceSettings({ compact }: { compact?: boolean }) {
           {rent.map((r) => (
             <Row key={r.level} title={r.label} sub={`Locataire · ${r.channel === 'app' ? 'message dans l’application' : 'courrier, envoyé hors de LocMate'} · jours après l’échéance`}>
               <Days value={r.day} label={r.label} onChange={(day) => toggleRule(r.level, { day })} />
-              {r.channel === 'app' ? <Mode mode={r.mode} onChange={() => toggleRule(r.level, { mode: r.mode === 'auto' ? 'validation' : 'auto' })} /> : <span className="h-8 shrink-0 rounded-full bg-mist px-3 pt-1.5 text-[12px] font-semibold text-muted">À valider</span>}
+              {r.channel === 'app' ? <Mode mode={r.mode} onChange={() => toggleRule(r.level, { mode: r.mode === 'auto' ? 'validation' : 'auto' })} /> : <span className="flex h-8 w-[104px] shrink-0 items-center justify-center rounded-full bg-mist text-[12px] font-semibold text-muted">À valider</span>}
               <Toggle on={r.enabled} label={r.label} onChange={() => toggleRule(r.level, { enabled: !r.enabled })} />
             </Row>
           ))}
@@ -77,6 +77,7 @@ export function RelanceSettings({ compact }: { compact?: boolean }) {
           <div className="card">
             <Row title="Préparer les avis d’échéance" sub="Locataire · à vérifier puis envoyer, jours avant chaque période">
               <Days value={-avisLead} sign={-1} label="Avis d’échéance" onChange={(n) => setAvisLead(-n)} />
+              <span className="hidden w-[164px] shrink-0 sm:block" />
             </Row>
           </div>
         </section>
