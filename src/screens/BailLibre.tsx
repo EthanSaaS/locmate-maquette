@@ -294,7 +294,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
         </button>
       </header>
 
-      <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-10 px-4 pb-12 sm:px-6 md:px-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className={cn('mx-auto grid w-full max-w-[1280px] flex-1 gap-10 px-4 pb-12 sm:px-6 md:px-10', step < 5 && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')}>
         <div className="flex min-w-0 flex-col pt-4 lg:pt-10">
           {draft && (
             <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-brand/30 bg-white/85 px-4 py-3 text-[14px]" data-testid="libre-draft">
@@ -593,59 +593,77 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 5 && (
-                <Q eyebrow="Nouveau bail · Contrôle" title={errorCount ? 'Encore quelques informations.' : 'Tout est prêt.'} sub={HELP[5]}>
-                  {issues.length > 0 ? (
-                    <div className="space-y-2" data-testid="libre-issues">
-                      {issues.map((i, k) => (
-                        <div key={k} className={cn('flex items-start gap-3 rounded-2xl px-4 py-3 text-[14px]', i.level === 'error' ? 'bg-crit-bg' : 'bg-warn-bg')}>
-                          <AlertTriangle size={16} className={cn('mt-0.5 shrink-0', i.level === 'error' ? 'text-crit' : 'text-warn')} />
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-[12px] font-semibold tracking-wide text-muted uppercase">{STEP_TITLES[i.step]}</span>
-                            {i.message}
-                          </span>
-                          <button onClick={() => fix(i)} className="shrink-0 text-[13px] font-semibold text-brand hover:underline">
-                            Corriger
-                          </button>
+                <div>
+                  <div className="text-[13px] font-semibold text-brand">Nouveau bail · Contrôle</div>
+                  <h1 className="mt-1 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Relisez, puis générez le contrat.</h1>
+                  <div className="mt-6 grid items-start gap-5 lg:grid-cols-[1.2fr_1fr]">
+                    <section className="card p-5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h2 className="text-[17px] font-bold">Points à régler</h2>
+                        <span className="text-[13px] text-muted">
+                          {errorCount} bloquant{errorCount > 1 ? 's' : ''} · {warnCount} à vérifier
+                        </span>
+                      </div>
+                      {issues.length > 0 ? (
+                        <div className="mt-2 divide-y divide-[#eef1f6]" data-testid="libre-issues">
+                          {issues.map((i, k) => (
+                            <div key={k} className="flex items-center gap-3 py-2.5 text-[14px]">
+                              <Status tone={i.level === 'error' ? 'crit' : 'warn'}>{i.level === 'error' ? 'À corriger' : 'À vérifier'}</Status>
+                              <span className="min-w-0 flex-1">
+                                {i.message} <span className="text-[12px] text-muted">· {STEP_TITLES[i.step]}</span>
+                              </span>
+                              <button onClick={() => fix(i)} className="shrink-0 text-[13px] font-semibold text-brand hover:underline">
+                                {i.level === 'error' ? 'Corriger' : 'Vérifier'}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#e4f6ec] px-4 py-3 text-[14px] font-medium text-[#0f7a4a]" data-testid="libre-ok">
+                          <Check size={16} strokeWidth={3} /> Aucun point à corriger. Aucun texte à compléter ne reste dans le contrat.
+                        </div>
+                      )}
+                      {!authorized && <div className="mt-3 rounded-xl bg-[#fff4e0] px-4 py-3 text-[13px]">Votre rôle ne permet pas de valider un bail : il sera enregistré « à contrôler » pour un administrateur ou un gestionnaire.</div>}
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <Button onClick={() => setPrint('preview')} data-testid="libre-preview">
+                          Aperçu du contrat
+                        </Button>
+                        <Button variant="brand" loading={busy} disabled={errorCount > 0} onClick={generate} data-testid="libre-generate">
+                          Générer le bail
+                        </Button>
+                      </div>
+                      <p className="mt-2 text-[12px] text-[#6b7487]">Le contrat est généré au format Word et imprimable, rangé dans le dossier du bien et du locataire.</p>
+                    </section>
+                    {!errorCount ? (
+                      <Reminders data={data} />
+                    ) : (
+                      <section className="card p-5 text-[14px] text-muted">
+                        <h2 className="text-[17px] font-bold text-ink">Ce que LocMate rappellera</h2>
+                        <p className="mt-1">Les rappels (avis d’échéance, indexation, préavis, assurance) apparaîtront une fois les points bloquants corrigés.</p>
+                      </section>
+                    )}
+                  </div>
+                  <section className="card mt-5 p-5" data-testid="libre-summary">
+                    <h2 className="mb-2 text-[17px] font-bold">Récapitulatif</h2>
+                    <div className="grid gap-x-6 gap-y-2 text-[14px] sm:grid-cols-2">
+                      {[
+                        ['Bailleur', `${data.bailleur}${data.agence.avec ? ` · représenté par ${data.agence.nom}` : ' · sans agence'}`],
+                        [data.preneurs.length > 1 ? 'Preneurs' : 'Preneur', data.preneurs.map((p) => (p.morale ? p.raisonSociale : `${p.civilite} ${p.prenom} ${p.nom}`)).join(', ')],
+                        ['Bien', `${data.bien.immeubleNom} · n° ${data.bien.numero} (lot ${data.bien.lot || '…'})${data.bien.cave ? ' · cave' : ''}${data.bien.parking ? ' · parking' : ''}`],
+                        ['Durée', `${data.debut ? fmtDate(data.debut) : '…'} → ${data.fin ? fmtDate(data.fin) : '…'}`],
+                        ['Loyer annuel', `${fmtAmount(data.loyer.annuel)} € ${data.loyer.mode === 'hors_charges' ? 'hors charges' : 'charges comprises'}`],
+                        ['Dépôt de garantie', `${fmtAmount(data.depot.montant)} €`],
+                        ['Indexation', `${data.indexation.indice || '…'} · ${data.indexation.trimestre === 1 ? '1er' : `${data.indexation.trimestre}e`} trim. ${data.indexation.annee} · ${data.indexation.valeur ? String(data.indexation.valeur).replace('.', ',') : '…'}${data.indexation.plancher ? ` · plancher ${String(params.plancherPct).replace('.', ',')} %` : ''}`],
+                        ['Modèle', 'CIM 2025 · texte juridique non modifiable'],
+                      ].map(([k, v]) => (
+                        <div key={k} className="flex justify-between gap-3 border-b border-[#eef1f6] py-1.5">
+                          <span className="text-muted">{k}</span>
+                          <span className="text-right font-semibold">{v}</span>
                         </div>
                       ))}
                     </div>
-                  ) : (
-                    <div className="flex items-center gap-2 rounded-2xl bg-ok-bg px-4 py-3 text-[14px] font-medium text-ok" data-testid="libre-ok">
-                      <Check size={16} strokeWidth={3} /> Aucun point à corriger. Aucun texte à compléter ne reste dans le contrat.
-                    </div>
-                  )}
-                  <div className="mt-5 grid gap-2 rounded-2xl bg-white/85 p-4 text-[14px] sm:grid-cols-2" data-testid="libre-summary">
-                    {[
-                      ['Bailleur', `${data.bailleur}${data.agence.avec ? ` · représenté par ${data.agence.nom}` : ' · sans agence'}`],
-                      [data.preneurs.length > 1 ? 'Preneurs' : 'Preneur', data.preneurs.map((p) => (p.morale ? p.raisonSociale : `${p.civilite} ${p.prenom} ${p.nom}`)).join(', ')],
-                      ['Bien', `${data.bien.immeubleNom} · n° ${data.bien.numero} (lot ${data.bien.lot || '…'})${data.bien.cave ? ' · cave' : ''}${data.bien.parking ? ' · parking' : ''}`],
-                      ['Durée', `${data.debut ? fmtDate(data.debut) : '…'} → ${data.fin ? fmtDate(data.fin) : '…'}`],
-                      ['Loyer annuel', `${fmtAmount(data.loyer.annuel)} € ${data.loyer.mode === 'hors_charges' ? 'hors charges' : 'charges comprises'}`],
-                      ['Dépôt de garantie', `${fmtAmount(data.depot.montant)} €`],
-                      ['Indexation', `${data.indexation.indice || '…'} · ${data.indexation.trimestre === 1 ? '1er' : `${data.indexation.trimestre}e`} trim. ${data.indexation.annee} · ${data.indexation.valeur ? String(data.indexation.valeur).replace('.', ',') : '…'}${data.indexation.plancher ? ` · plancher ${String(params.plancherPct).replace('.', ',')} %` : ''}`],
-                      ['Modèle', 'CIM 2025 · texte juridique non modifiable'],
-                    ].map(([k, v]) => (
-                      <div key={k}>
-                        <div className="text-[12px] text-muted">{k}</div>
-                        <div className="font-semibold">{v}</div>
-                      </div>
-                    ))}
-                  </div>
-                  {!errorCount && <Reminders data={data} />}
-                  {!authorized && <div className="mt-4 rounded-2xl bg-warn-bg px-4 py-3 text-[13px]">Votre rôle ne permet pas de valider un bail : il sera enregistré « à contrôler » pour un administrateur ou un gestionnaire.</div>}
-                  <div className="mt-8 flex flex-wrap gap-3">
-                    <Button size="lg" icon={<FileText size={17} />} onClick={() => setPrint('preview')} data-testid="libre-preview">
-                      Aperçu du contrat
-                    </Button>
-                    <Button variant="brand" size="lg" icon={<Download size={17} />} loading={busy} disabled={errorCount > 0} onClick={generate} data-testid="libre-generate">
-                      Générer le bail
-                    </Button>
-                  </div>
-                  <p className="mt-3 text-[13px] text-faint">
-                    {errorCount ? `${errorCount} point${errorCount > 1 ? 's' : ''} bloquant${errorCount > 1 ? 's' : ''}` : 'Le .docx se télécharge et le contrat est enregistré dans le dossier du bien et du locataire.'}
-                    {warnCount ? ` · ${warnCount} avertissement${warnCount > 1 ? 's' : ''}, non bloquant${warnCount > 1 ? 's' : ''}` : ''}
-                  </p>
-                </Q>
+                  </section>
+                </div>
               )}
             </motion.div>
           </AnimatePresence>
@@ -677,7 +695,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
           )}
         </div>
 
-        <div className="hidden lg:block">
+        <div className={cn('hidden', step < 5 && 'lg:block')}>
           <div className="sticky top-6 pt-6">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
@@ -893,16 +911,17 @@ function Reminders({ data }: { data: LibreLease }) {
     ...t.alerts.filter((a) => a.kind === 'indexation' || a.kind === 'preavis_decision').slice(0, 3).map((a) => ({ label: a.kind === 'indexation' ? a.label : 'Bail à échéance : décision sur le préavis', date: a.date })),
   ]
   return (
-    <div className="mt-5 rounded-2xl border border-line bg-white/85 p-4" data-testid="libre-reminders">
-      <div className="text-[13px] font-semibold text-body">LocMate vous préviendra dans « À faire aujourd’hui »</div>
-      <div className="mt-2 space-y-1.5 text-[14px]">
+    <section className="card p-5" data-testid="libre-reminders">
+      <h2 className="text-[17px] font-bold">Ce que LocMate rappellera</h2>
+      <p className="text-[13px] text-muted">Ajouté automatiquement à « À faire aujourd’hui », au bon moment.</p>
+      <div className="mt-2 divide-y divide-[#eef1f6] text-[14px]">
         {rows.map((r) => (
-          <div key={r.label + r.date} className="flex justify-between gap-3">
+          <div key={r.label + r.date} className="grid grid-cols-[100px_1fr] gap-3 py-2.5">
+            <span className="font-bold text-electric">{fmtDate(r.date)}</span>
             <span>{r.label}</span>
-            <span className="shrink-0 font-semibold">dès le {fmtDate(r.date)}</span>
           </div>
         ))}
       </div>
-    </div>
+    </section>
   )
 }
