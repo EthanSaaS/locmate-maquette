@@ -215,7 +215,7 @@ export function Seg<T extends string>({ value, onChange, items }: { value: T; on
 }
 
 // ── Formulaires ───────────────────────────────────────────────────
-const inputCls = 'h-12 w-full rounded-xl border border-line-strong bg-white px-4 text-[15px] text-ink outline-none transition placeholder:text-faint hover:border-[#bcd0f7] focus:border-brand focus:ring-4 focus:ring-brand/12'
+const inputCls = 'lm-input h-10 w-full rounded-xl border border-[#dfe4ee] bg-white px-3.5 text-[14px] text-ink outline-none transition placeholder:text-faint hover:border-[#bcd0f7] focus:border-brand focus:ring-4 focus:ring-brand/12'
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <label className={cn('block', className)}>

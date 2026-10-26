@@ -249,27 +249,22 @@ export default function NewProperty() {
             </motion.div>
           ) : (
             <motion.div key="form" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} data-testid="new-property-form">
-              <button onClick={() => (setMode('choix'), setScan('drop'))} className="mb-5 flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
-                <ArrowLeft size={16} /> Retour
-              </button>
-              <div className="text-[14px] font-semibold text-brand">Nouveau bien · l’essentiel</div>
-              <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Quatre informations, et la fiche est créée.</h1>
-              <p className="mt-2 text-[15px] text-muted">Le reste se complète dans la fiche, à votre rythme : tout est enregistré automatiquement.</p>
+              <div className="text-[13px] font-semibold text-brand">Nouveau bien · l’essentiel</div>
+              <h1 className="mt-1 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Quatre informations, et la fiche est créée.</h1>
+              <p className="mt-2 text-[14px] text-muted">Le reste se complète dans la fiche, à votre rythme.</p>
               {mode === 'bail' && (
                 <p className="mt-4 flex items-start gap-2 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">
                   <Sparkles size={15} className="mt-0.5 shrink-0" /> Lu dans le bail : vérifiez ci-dessous. La composition, l’état, les conditions financières et l’indexation seront ajoutés à la fiche.
                 </p>
               )}
 
-              <Section n={1} title="Secteur" help="Il décide des champs demandés dans la fiche et du modèle de bail proposé." err={tried && !d.sector}>
+              <div className="card mt-6 p-5" data-testid="essential-card">
+              <Section n={1} title="Secteur" err={tried && !d.sector} first>
                 <div className="grid gap-2 sm:grid-cols-3" data-testid="sector-choices">
                   {SECTORS.map((k) => (
-                    <button key={k} onClick={() => set('sector', k)} className={cn('rounded-2xl border bg-white p-4 text-left transition-all', d.sector === k ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[15px] font-bold">{cfg.sectors[k].label}</span>
-                        {d.sector === k && <Check size={16} className="text-brand" strokeWidth={3} />}
-                      </div>
-                      <div className="mt-0.5 text-[13px] text-muted">{cfg.sectors[k].law}</div>
+                    <button key={k} onClick={() => set('sector', k)} className={cn('rounded-xl border bg-white px-3 py-2.5 text-left transition-all', d.sector === k ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.12)]' : 'border-[#dfe4ee] hover:border-[#c3d6fb]')}>
+                      <div className="text-[14px] font-bold">{cfg.sectors[k].label}</div>
+                      <div className="truncate text-[12px] text-muted" title={cfg.sectors[k].law}>{cfg.sectors[k].law.split(' : ')[0].split(' (')[0]}</div>
                       {suggested === k && !d.sector && <div className="mt-1.5 text-[12px] font-semibold text-brand">Suggéré · immeuble récent</div>}
                     </button>
                   ))}
@@ -282,7 +277,7 @@ export default function NewProperty() {
               </Section>
 
               <Section n={2} title="Type de bien" err={tried && !d.kind}>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="flex flex-wrap gap-2">
                   {(Object.keys(SHEET_KIND_LABEL) as SheetKind[]).map((k) => (
                     <Pick key={k} on={d.kind === k} onClick={() => set('kind', k)}>
                       {SHEET_KIND_LABEL[k]}
@@ -291,7 +286,7 @@ export default function NewProperty() {
                 </div>
               </Section>
 
-              <Section n={3} title="Adresse et immeuble" help="Si l’immeuble est déjà géré, ses informations sont reprises." err={tried && (!quartier || (!existing && !d.buildingName.trim()))}>
+              <Section n={3} title="Adresse et immeuble" err={tried && (!quartier || (!existing && !d.buildingName.trim()))}>
                 <Input value={d.address} onChange={(e) => set('address', e.target.value)} placeholder="Ex. 17 boulevard des Moulins" list="streets" aria-label="Adresse" />
                 <datalist id="streets">
                   {STREETS.map(([st]) => (
@@ -317,6 +312,7 @@ export default function NewProperty() {
                   </div>
                 )}
               </Section>
+              </div>
 
               <Section title="Pour aller plus vite (facultatif)" help="Vous pourrez aussi les renseigner dans la fiche.">
                 <div className="grid grid-cols-2 gap-3">
@@ -381,9 +377,13 @@ export default function NewProperty() {
                 </div>
               </Section>
 
-              <div className="mt-10 flex flex-wrap items-center justify-end gap-3">
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <button onClick={() => (setMode('choix'), setScan('drop'))} className="text-[14px] font-medium text-muted hover:text-ink">
+                  ← Retour
+                </button>
+                <span className="flex-1" />
                 {tried && missing.length > 0 && <span className="text-[13px] font-medium text-crit" data-testid="create-missing">Il manque {missing.join(', ')}.</span>}
-                <Button variant="brand" size="lg" icon={<MapPin size={17} />} disabled={!!duplicate} onClick={create}>
+                <Button variant="brand" size="lg" disabled={!!duplicate} onClick={create}>
                   Créer la fiche
                 </Button>
               </div>
@@ -397,7 +397,7 @@ export default function NewProperty() {
 
 function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button onClick={onClick} className={cn('h-12 rounded-2xl border px-3 text-[14px] font-semibold transition', on ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body hover:border-line-strong')}>
+    <button onClick={onClick} className={cn('h-9 rounded-xl border px-3 text-[14px] font-semibold transition', on ? 'border-brand bg-[#eef4ff] text-electric' : 'border-[#dfe4ee] bg-white text-ink hover:border-line-strong')}>
       {children}
     </button>
   )
@@ -413,15 +413,13 @@ function Choice({ icon, title, sub, badge, onClick }: { icon: ReactNode; title: 
     </button>
   )
 }
-function Section({ n, title, help, err, children }: { n?: number; title: string; help?: string; err?: boolean; children: ReactNode }) {
+function Section({ n, title, help, err, first, children }: { n?: number; title: string; help?: string; err?: boolean; first?: boolean; children: ReactNode }) {
   return (
-    <div className="mt-8">
-      <div className="mb-3 flex items-baseline gap-2">
-        {n && <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold', err ? 'bg-crit text-white' : 'bg-frost text-electric')}>{n}</span>}
+    <div className={first ? '' : n ? 'mt-5' : 'mt-8'}>
+      <div className="mb-2.5 flex items-center gap-2">
+        {n && <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold', err ? 'bg-crit text-white' : 'bg-[#eef4ff] text-electric')}>{n}</span>}
         <div>
-          <div className="text-[15px] font-semibold text-ink">
-            {title} {n && <span className="font-normal text-crit">*</span>}
-          </div>
+          <div className="text-[15px] font-semibold text-ink">{title}</div>
           {help && <div className="text-[13px] text-muted">{help}</div>}
         </div>
       </div>

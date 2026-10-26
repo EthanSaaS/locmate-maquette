@@ -8,6 +8,7 @@ import { grandLivreLotsHtml, lotStatementHtml } from '../lib/financeDocs'
 import { JOURNALS } from '../lib/ledger'
 import { useLotAccounts, type LotAccount } from '../lib/lotAccounts'
 import { useStore } from '../store/store'
+import { TenantStatementButton } from './AccountDocs'
 import { HtmlPrintPreview } from './LeasePrint'
 import { Button, Seg, Sheet, Status, cn } from './kit'
 
@@ -28,6 +29,69 @@ export function LotAccountView({ lotId, compact }: { lotId: string; compact?: bo
   const [pdf, setPdf] = useState<null | 'releve' | 'gl'>(null)
   if (!a) return null
   const pending = a.calls.filter((c) => c.status === 'a_valider')
+  const preview = <HtmlPrintPreview html={pdf === 'releve' ? lotStatementHtml(a, agency) : pdf === 'gl' ? grandLivreLotsHtml([a], agency) : ''} name={`compte-lot-${a.lot.id}-${PERIOD}.html`} title={pdf === 'gl' ? `Grand livre · ${a.building?.name} ${a.lot.number}` : `Relevé de compte · ${a.building?.name} ${a.lot.number}`} sub={`${monthLabel(PERIOD)} · comptabilité tenue par lot`} open={!!pdf} onClose={() => setPdf(null)} />
+  // Fiche du bien › Comptabilité : 4 chiffres, puis les mouvements du mois (comme le canvas)
+  if (compact)
+    return (
+      <div className="space-y-5" data-testid="lot-account">
+        {preview}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            ['Encaissé', a.collected],
+            ['Honoraires', a.fees],
+            ['Charges et travaux', a.charges],
+            ['Disponible pour le lot', a.available],
+          ].map(([k, v]) => (
+            <div key={k as string} className="card p-4">
+              <div className="text-[13px] text-muted">{k}</div>
+              <div className={cn('num mt-1 text-[22px] font-extrabold tracking-[-0.025em]', (v as number) < 0 && 'text-[#b42318]')}>{eur(v as number, (v as number) % 1 !== 0)}</div>
+            </div>
+          ))}
+        </div>
+        {pending.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#fff4e0] px-4 py-3" data-testid="lot-calls-pending">
+            <span className="min-w-0 flex-1 text-[14px]">
+              <b>{pending.length} appel{pending.length > 1 ? 's' : ''} de fonds à valider</b> · {eur(pending.reduce((s, c) => s + c.amount, 0))} à demander à {a.owner?.name}
+            </span>
+            <Button size="sm" variant="brand" onClick={() => (send(pending.map((c) => c.id)), toast({ title: 'Appel de fonds envoyé', description: `${a.owner?.name} · règlement rapproché au prochain relevé` }))}>
+              Valider et envoyer
+            </Button>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[17px] font-bold">Mouvements d’{monthLabel(PERIOD).split(' ')[0]}</h2>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setPdf('releve')}>
+              Relevé du lot (PDF)
+            </Button>
+            {a.tenant && (
+              <TenantStatementButton tenantId={a.tenant.id} className="lm-btn inline-flex h-8 items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[13px] font-semibold hover:bg-frost/60">
+                Relevé de compte du locataire
+              </TenantStatementButton>
+            )}
+          </div>
+        </div>
+        <div className="card overflow-hidden" data-testid="lot-moves">
+          {a.moves.length === 0 && <div className="px-5 py-4 text-[13px] text-muted">Aucun mouvement ce mois-ci.</div>}
+          {a.moves.map((m, i) => (
+            <div key={i} className="grid grid-cols-[80px_minmax(0,1fr)_auto] items-center gap-4 border-b border-[#f1f3f8] px-5 py-3 last:border-0">
+              <span className="text-[13px] text-muted">{fmtDayMonth(m.date)}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-[14px] font-semibold">{m.label}</span>
+                {m.detail && <span className="block truncate text-[12px] text-muted">{m.detail}</span>}
+              </span>
+              <span className={cn('num text-[14px] font-bold', m.amount > 0 ? 'text-[#0f7a4a]' : 'text-ink')}>
+                {m.amount > 0 ? '+' : '−'}
+                {eur(Math.abs(m.amount), true)}
+              </span>
+            </div>
+          ))}
+        </div>
+        <button onClick={() => nav(`/argent?vue=biens&lot=${a.lot.id}`)} className="text-[13px] font-semibold text-brand">
+          Compte détaillé du lot (écritures, factures, appels) →
+        </button>
+      </div>
+    )
   return (
     <div className="space-y-5" data-testid="lot-account">
       <HtmlPrintPreview html={pdf === 'releve' ? lotStatementHtml(a, agency) : pdf === 'gl' ? grandLivreLotsHtml([a], agency) : ''} name={`compte-lot-${a.lot.id}-${PERIOD}.html`} title={pdf === 'gl' ? `Grand livre · ${a.building?.name} ${a.lot.number}` : `Relevé de compte · ${a.building?.name} ${a.lot.number}`} sub={`${monthLabel(PERIOD)} · comptabilité tenue par lot`} open={!!pdf} onClose={() => setPdf(null)} />

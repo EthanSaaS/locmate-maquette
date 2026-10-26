@@ -93,9 +93,9 @@ export default function Bien() {
         <span className="font-semibold text-ink">Lot {lot.number}</span>
       </div>
 
-      <div className="mb-6 rounded-[28px] border border-white bg-[linear-gradient(120deg,#ffffff_0%,#f3f7ff_45%,#e3ecff_100%)] p-6 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]" data-testid="bien-header">
+      <div className={cn('mb-6', tab === 'apercu' ? 'rounded-[28px] border border-white bg-[linear-gradient(120deg,#ffffff_0%,#f3f7ff_45%,#e3ecff_100%)] p-6 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]' : '[&_[data-hdr-extra]]:hidden')} data-testid="bien-header">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-hdr-extra className="flex flex-wrap items-center gap-2">
             <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
             <Status tone={res.sector ? 'neutral' : 'warn'}>{res.sectorDef ? res.sectorDef.name : 'Secteur à compléter'}</Status>
             <button onClick={() => setTab('fiche')} className="rounded-full bg-frost px-2.5 py-1 text-[12px] font-semibold text-electric hover:bg-ice" data-testid="sheet-chip">
@@ -105,11 +105,11 @@ export default function Bien() {
           <h1 className="mt-3 text-[32px] leading-[1.08] font-extrabold tracking-[-0.035em]">
             {b.name} · {lot.number}
           </h1>
-          <p className="mt-2 text-[14px] text-muted">
+          <p data-hdr-extra className="mt-2 text-[14px] text-muted">
             {b.address}, {b.quartier} · {lot.type} · {lot.surface} m² · {lot.floor > 0 ? `${lot.floor === 1 ? '1er' : `${lot.floor}e`} étage` : lot.floor === 0 ? 'rez-de-chaussée' : 'sous-sol'}
           </p>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div data-hdr-extra className="mt-4 flex flex-wrap items-center gap-2">
         {free || (lot.status === 'loue' && !lease) ? (
           <LeaseCta lotId={lot.id} res={res} onJump={jumpTo} importing={importing || (lot.status === 'loue' && !lease)} />
         ) : lease?.status === 'a_controler' ? (
@@ -191,17 +191,7 @@ export default function Bien() {
       {tab === 'incidents' && <IncidentsTab lot={lot} onNew={() => setNewIncident(true)} />}
       {tab === 'paiements' && (
         <div className="space-y-5">
-          {canMoney && (
-            <section className="card p-6">
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h2 className="text-[17px] font-bold">Compte du lot</h2>
-                  <p className="text-[13px] text-muted">La comptabilité est tenue par bien : ce que le lot a encaissé, ce qu’il a payé, ce qui reste.</p>
-                </div>
-              </div>
-              <LotAccountView lotId={lot.id} compact />
-            </section>
-          )}
+          {canMoney && <LotAccountView lotId={lot.id} compact />}
           <PaymentsTab lot={lot} />
         </div>
       )}

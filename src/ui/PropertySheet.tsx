@@ -324,9 +324,9 @@ function Identification({ ctx, res, flash }: SP) {
       <Fld id="sector" {...p(res, flash)} wide>
         <div className="grid gap-2 sm:grid-cols-3" data-testid="sheet-sector">
           {SECTORS.map((k) => (
-            <button key={k} onClick={() => k !== sector && ed({ lot: { regime: k } })} className={cn('rounded-2xl border bg-white px-4 py-3 text-left transition', sector === k ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
-              <div className="text-[15px] font-bold">{ctx.config.sectors[k].label}</div>
-              <div className="text-[12px] text-muted">{ctx.config.sectors[k].law}</div>
+            <button key={k} onClick={() => k !== sector && ed({ lot: { regime: k } })} className={cn('rounded-xl border bg-white px-3 py-2.5 text-left transition', sector === k ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.12)]' : 'border-[#dfe4ee] hover:border-[#c3d6fb]')}>
+              <div className="text-[14px] font-bold">{ctx.config.sectors[k].label}</div>
+              <div className="truncate text-[12px] text-muted" title={ctx.config.sectors[k].law}>{ctx.config.sectors[k].law.split(' : ')[0].split(' (')[0]}</div>
             </button>
           ))}
         </div>
