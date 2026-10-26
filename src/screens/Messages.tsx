@@ -1,11 +1,13 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowRight, BellRing, Building2, Check, Copy, FileText, Paperclip, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
+import { ArrowRight, BellRing, Building2, Check, Copy, FileText, Image as ImageIcon, Paperclip, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { templates, type Thread, type ThreadMsg } from '../data/threads'
 import { TODAY, daysBetween } from '../data/seed'
 import { dueOf, statusOf } from '../lib/finance'
-import { eur } from '../lib/format'
+import { eur, fmtDate } from '../lib/format'
+import { lotStatusMeta } from '../lib/status'
+import { TenantStatementButton } from '../ui/AccountDocs'
 import { useStore } from '../store/store'
 import { Avatar, Button, Menu, MenuItem, Pills, Sheet, Status, cn } from '../ui/kit'
 import { TICKET_STAGE } from '../data/extra'
@@ -111,6 +113,33 @@ export default function Messages() {
     end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [sel?.messages.length])
 
+  const fileRef = useRef<HTMLInputElement>(null)
+  const pick = (kind: 'doc' | 'photo') => {
+    if (!fileRef.current) return
+    fileRef.current.accept = kind === 'photo' ? 'image/*' : '.pdf,.doc,.docx,.xls,.xlsx,.odt,.txt,application/pdf'
+    fileRef.current.click()
+  }
+  /** Pièces jointes : type et taille vérifiés (10 Mo max), visibles par ce seul destinataire. Les photos gardent un aperçu. */
+  const attach = (files: FileList | null) => {
+    if (!sel || !files?.length) return
+    ;[...files].forEach((file) => {
+      const size = file.size < 1e6 ? `${Math.max(1, Math.round(file.size / 1024))} Ko` : `${(file.size / 1e6).toFixed(1).replace('.', ',')} Mo`
+      if (file.size > 10e6) return toast({ title: 'Fichier trop lourd', description: `${file.name} · ${size} (10 Mo maximum)`, tone: 'warning' })
+      const photo = file.type.startsWith('image/')
+      const ok = photo || /\.(pdf|docx?|xlsx?|odt|txt)$/i.test(file.name)
+      if (!ok) return toast({ title: 'Format non accepté', description: 'PDF, Word, Excel, texte ou photo', tone: 'warning' })
+      const postIt = (image?: string) => {
+        post(sel.personId, sel.kind, { from: 'agence', type: 'document', text: photo ? 'Photo' : 'Document joint', date: TODAY, at: 'À l’instant', meta: { doc: file.name, size, image } })
+        toast({ title: photo ? 'Photo envoyée' : 'Document envoyé', description: `${file.name} · visible par ce seul destinataire · simulation` })
+      }
+      if (!photo) return postIt()
+      const r = new FileReader()
+      r.onload = () => postIt(typeof r.result === 'string' ? r.result : undefined)
+      r.onerror = () => postIt()
+      r.readAsDataURL(file)
+    })
+  }
+
   const send = () => {
     if (!sel || !draft.trim()) return
     post(sel.personId, sel.kind, { from: 'agence', text: draft.trim(), date: TODAY, at: 'À l’instant' })
@@ -210,6 +239,7 @@ export default function Messages() {
               <div className="flex items-end gap-2">
                 <Menu
                   align="left"
+                  up
                   width={290}
                   trigger={(toggle) => (
                     <button onClick={toggle} title="Modèles" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink">
@@ -236,9 +266,28 @@ export default function Messages() {
                   placeholder="Écrire un message…"
                   className="max-h-40 min-h-11 flex-1 resize-none rounded-2xl bg-mist px-4 py-3 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20"
                 />
-                <button onClick={() => sel && (post(sel.personId, sel.kind, { from: 'agence', type: 'document', text: 'Document joint', date: TODAY, at: 'À l’instant', meta: { doc: 'devis_intervention.pdf · 240 Ko' } }), toast({ title: 'Pièce jointe envoyée', description: 'PDF vérifié (type et taille) · visible par ce seul destinataire · simulation' }))} title="Joindre un PDF, une photo ou un devis (10 Mo max)" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink">
-                  <Paperclip size={16} />
-                </button>
+                <Menu
+                  align="right"
+                  up
+                  width={250}
+                  trigger={(toggle) => (
+                    <button onClick={toggle} title="Joindre un document ou une photo (10 Mo max)" aria-label="Joindre" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink" data-testid="attach">
+                      <Paperclip size={16} />
+                    </button>
+                  )}
+                >
+                  {(close) => (
+                    <>
+                      <MenuItem icon={<FileText size={16} />} onClick={() => (close(), pick('doc'))}>
+                        Document (PDF, Word, Excel)
+                      </MenuItem>
+                      <MenuItem icon={<ImageIcon size={16} />} onClick={() => (close(), pick('photo'))}>
+                        Photo
+                      </MenuItem>
+                    </>
+                  )}
+                </Menu>
+                <input ref={fileRef} type="file" multiple hidden onChange={(e) => (attach(e.target.files), (e.target.value = ''))} data-testid="attach-input" />
                 {draft && (
                   <button onClick={() => copyText(draft, toast)} title="Copier pour e-mail ou WhatsApp" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink">
                     <Copy size={16} />
@@ -279,12 +328,22 @@ function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?
         )}
         {msg.type === 'incident' ? (
           <IncidentCard msg={msg} ticket={tickets.find((t) => t.id === msg.meta?.ticketId)} onOpen={onTicket} />
+        ) : msg.type === 'document' && msg.meta?.image ? (
+          <figure className="max-w-[min(320px,78%)] overflow-hidden rounded-2xl bg-white shadow-[var(--shadow-card)]" data-testid="msg-photo">
+            <img src={msg.meta.image} alt={msg.meta.doc ?? 'Photo jointe'} className="max-h-[260px] w-full object-cover" />
+            <figcaption className="px-3.5 py-2 text-[12px] text-muted">
+              {msg.meta.doc} · {msg.meta.size} · {msg.at.split(' · ').pop()}
+            </figcaption>
+          </figure>
         ) : msg.type === 'document' ? (
-          <div className="flex max-w-[80%] items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[var(--shadow-card)]">
-            <span className="flex h-9 w-8 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand">PDF</span>
+          <div className="flex max-w-[80%] items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[var(--shadow-card)]" data-testid="msg-doc">
+            <span className="flex h-9 w-8 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand uppercase">{(msg.meta?.doc?.match(/\.(\w+)$/)?.[1] ?? 'pdf').slice(0, 4)}</span>
             <span>
               <span className="block text-[14px] font-semibold">{msg.meta?.doc}</span>
-              <span className="block text-[12px] text-muted">{msg.from === 'auto' ? 'Envoyé automatiquement' : 'Pièce jointe'} · {msg.at}</span>
+              <span className="block text-[12px] text-muted">
+                {msg.from === 'auto' ? 'Envoyé automatiquement' : 'Pièce jointe'}
+                {msg.meta?.size ? ` · ${msg.meta.size}` : ''} · {msg.at}
+              </span>
             </span>
           </div>
         ) : (
@@ -342,34 +401,51 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
   const allLots = useStore((s) => s.lots)
   const owed = tenant ? echeances.filter((e) => e.tenantId === tenant.id && e.due <= TODAY).reduce((a, e) => a + dueOf(e), 0) : 0
   const tickets = allTickets.filter((t) => t.lotId === lot?.id && t.stage !== 'termine')
+  const lotOwner = useStore((s) => s.owners.find((o) => o.id === lot?.ownerId))
+  const lastPay = tenant ? echeances.filter((e) => e.tenantId === tenant.id).flatMap((e) => e.payments).sort((x, y) => y.date.localeCompare(x.date))[0] : undefined
   return (
-    <aside className="hidden min-h-0 flex-col overflow-y-auto border-l border-line p-5 xl:flex">
+    <aside className="hidden min-h-0 flex-col overflow-y-auto border-l border-line p-5 xl:flex" aria-label="Le bien en un coup d’œil">
       {tenant && lot && b && (
-        <>
-          <div className="rounded-2xl bg-mist p-4">
-            <div className="text-[12px] text-faint">Logement</div>
-            <div className="mt-0.5 text-[15px] font-bold">
-              {b.name} · {lot.number}
-            </div>
-            <div className="text-[13px] text-muted">
-              {lot.type} · {lot.surface} m² · {b.quartier}
-            </div>
-            {lease && <div className="mt-2 text-[13px] text-muted">Loyer {eur(lease.rent + lease.charges)} charges comprises</div>}
+        <div className="flex min-h-full flex-col" data-testid="glance">
+          <div className="text-[13px] font-semibold text-muted">Le bien en un coup d’œil</div>
+          <div className="mt-1 text-[17px] font-bold">
+            {b.name} · {lot.number}
           </div>
-          <div className={cn('mt-3 rounded-2xl p-4', owed > 0 ? 'bg-crit-bg' : 'bg-ok-bg')}>
-            <div className={cn('text-[12px] font-medium', owed > 0 ? 'text-crit' : 'text-ok')}>Compte locataire</div>
-            <div className={cn('num mt-0.5 text-[20px] font-bold', owed > 0 ? 'text-crit' : 'text-ok')}>{owed > 0 ? `${eur(owed)} dus` : 'À jour'}</div>
+          <div className="text-[13px] text-muted">
+            {lot.type} · {lot.surface} m² · {b.quartier}
+          </div>
+          <div className="mt-2">
+            <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
+          </div>
+          <div className={cn('mt-4 rounded-2xl p-4', owed > 0 ? 'bg-crit-bg' : 'bg-ok-bg')}>
+            <div className={cn('text-[12px] font-medium', owed > 0 ? 'text-crit' : 'text-ok')}>Solde dû</div>
+            <div className={cn('num mt-0.5 text-[22px] font-extrabold', owed > 0 ? 'text-crit' : 'text-ok')}>{owed > 0 ? eur(owed) : 'À jour'}</div>
             {owed > 0 && (
               <Button size="sm" variant="brand" className="mt-3" icon={<BellRing size={14} />} onClick={onRelance}>
                 Relancer
               </Button>
             )}
           </div>
+          <dl className="mt-4 divide-y divide-line text-[13px]">
+            {[
+              ['Loyer + charges', lease ? eur(lease.rent + lease.charges) : '—'],
+              ['Dernier paiement', lastPay ? `${eur(lastPay.amount)} · ${fmtDate(lastPay.date)}` : '—'],
+              ['Fin du bail', lease ? fmtDate(lease.end) : '—'],
+              ['Dépôt de garantie', lease?.deposit ? eur(lease.deposit) : '—'],
+              ['Incidents en cours', tickets.length ? String(tickets.length) : 'Aucun'],
+              ['Propriétaire', lotOwner?.name ?? '—'],
+            ].map(([k, v]) => (
+              <div key={k} className="flex items-baseline justify-between gap-3 py-2">
+                <dt className="text-muted">{k}</dt>
+                <dd className="num truncate text-right font-semibold">{v}</dd>
+              </div>
+            ))}
+          </dl>
           {tickets.map((t) => (
-            <button key={t.id} onClick={() => nav(`/interventions?id=${t.id}`)} className="mt-3 flex items-center gap-3 rounded-2xl bg-white p-3.5 text-left shadow-[var(--shadow-card)]">
-              <Wrench size={16} className="text-crit" />
+            <button key={t.id} onClick={() => nav(`/interventions?id=${t.id}`)} className="mt-2 flex items-center gap-3 rounded-xl bg-white p-3 text-left shadow-[var(--shadow-card)]">
+              <Wrench size={15} className="text-crit" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-semibold">{t.title}</span>
+                <span className="block truncate text-[13px] font-semibold">{t.title}</span>
                 <span className="block text-[12px] text-muted">{ticketStage[t.stage]}</span>
               </span>
             </button>
@@ -378,11 +454,14 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
             <Button className="w-full" icon={<Building2 size={15} />} onClick={() => nav(`/biens/${lot.id}`)}>
               Fiche du bien
             </Button>
+            <TenantStatementButton tenantId={tenant.id} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-semibold text-brand hover:bg-frost">
+              <FileText size={15} /> Relevé de compte
+            </TenantStatementButton>
             <Button className="w-full" variant="ghost" icon={<Smartphone size={15} />} onClick={() => nav(`/app-locataire/${tenant.id}`)}>
               Voir son espace
             </Button>
           </div>
-        </>
+        </div>
       )}
       {owner && (
         <>
@@ -406,6 +485,7 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
 }
 
 export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const nav = useNavigate()
   const pending = usePendingRelances()
   const rules = useStore((s) => s.relanceRules)
   const toggleRule = useStore((s) => s.toggleRule)
@@ -514,6 +594,9 @@ export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () =>
             ))}
           </div>
           <p className="mt-3 text-[12px] text-faint">Délais et formulations d’exemple, à valider au regard du droit monégasque. En mode automatique, le rappel part seul dans l’application à la date prévue.</p>
+          <button onClick={() => (onClose(), nav('/parametres?section=relances'))} className="mt-2 text-[13px] font-semibold text-brand">
+            Modifier les délais de toutes les relances →
+          </button>
         </div>
       </div>
     </Sheet>

@@ -99,11 +99,12 @@ export default function Biens() {
           <span>Bien</span>
           <span>Locataire</span>
           <span className="text-right">Loyer</span>
+          <span>Fiche</span>
           <span>Statut</span>
           <span />
         </div>
         {rows.slice(0, limit).map(({ l, b, t }, i) => (
-          <motion.button key={l.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 12) * 0.02 }} onClick={() => nav(`/biens/${l.id}`)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-4 text-left last:border-0 hover:bg-frost/40 md:grid-cols-[1.6fr_1.2fr_0.7fr_0.8fr_24px]">
+          <motion.button key={l.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 12) * 0.02 }} onClick={() => nav(`/biens/${l.id}`)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-4 text-left last:border-0 hover:bg-frost/40 md:grid-cols-[1.6fr_1.2fr_0.7fr_120px_0.8fr_24px]">
             <div className="min-w-0">
               <div className="truncate text-[15px] font-semibold">
                 {b.name} · {l.number}
@@ -112,7 +113,7 @@ export default function Biens() {
                 <span className="truncate">
                   {b.quartier} · {l.type} · {l.surface} m²
                 </span>
-                {sheets.get(l.id)?.sector ? <span className="text-[12px] text-faint">· fiche {sheets.get(l.id)!.pct} %</span> : <Status tone="warn">Secteur à compléter</Status>}
+                {!sheets.get(l.id)?.sector && <Status tone="warn">Secteur à compléter</Status>}
               </div>
             </div>
             <div className="hidden min-w-0 items-center gap-2.5 md:flex">
@@ -128,6 +129,16 @@ export default function Biens() {
               )}
             </div>
             <div className="num hidden text-right text-[15px] font-semibold md:block">{eur(l.rent)}</div>
+            <div className="hidden items-center gap-2 md:flex" title="Remplissage de la fiche du bien">
+              {((pct) => (
+                <>
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+                    <span className={cn('block h-full rounded-full', pct >= 100 ? 'bg-ok' : pct >= 70 ? 'bg-brand' : 'bg-warn')} style={{ width: `${pct}%` }} />
+                  </span>
+                  <span className="num w-9 text-right text-[12px] font-semibold text-muted">{pct} %</span>
+                </>
+              ))(sheets.get(l.id)?.pct ?? 0)}
+            </div>
             <div>
               <Status tone={lotStatusMeta[l.status].tone}>{lotStatusMeta[l.status].label}</Status>
             </div>

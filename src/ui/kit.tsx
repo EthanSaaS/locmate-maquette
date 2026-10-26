@@ -343,7 +343,7 @@ export function Dialog({ open, onClose, children, width = 480 }: { open: boolean
   )
 }
 
-export function Menu({ trigger, children, align = 'right', width = 240 }: { trigger: (toggle: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right'; width?: number }) {
+export function Menu({ trigger, children, align = 'right', width = 240, up }: { trigger: (toggle: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right'; width?: number; up?: boolean }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -357,7 +357,7 @@ export function Menu({ trigger, children, align = 'right', width = 240 }: { trig
       {trigger(() => setOpen((v) => !v))}
       <AnimatePresence>
         {open && (
-          <motion.div className={cn('absolute top-full z-50 mt-2 rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-float)]', align === 'right' ? 'right-0' : 'left-0')} style={{ width }} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.14 }}>
+          <motion.div className={cn('absolute z-50 rounded-2xl', up ? 'bottom-full mb-2' : 'top-full mt-2', 'border border-line bg-white p-1.5 shadow-[var(--shadow-float)]', align === 'right' ? 'right-0' : 'left-0')} style={{ width }} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.14 }}>
             {children(() => setOpen(false))}
           </motion.div>
         )}

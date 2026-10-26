@@ -93,8 +93,8 @@ export default function Bien() {
         <span className="text-ink">Lot {lot.number}</span>
       </div>
 
-      <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
-        <div>
+      <div className="luminous mb-8 flex flex-wrap items-end justify-between gap-6 rounded-[28px] border border-white p-6 shadow-[var(--shadow-float)] md:p-8" data-testid="bien-header">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
             <Status tone={res.sector ? 'neutral' : 'warn'}>{res.sectorDef ? res.sectorDef.name : 'Secteur à compléter'}</Status>
@@ -102,7 +102,7 @@ export default function Bien() {
               Fiche complète à {res.pct} %
             </button>
           </div>
-          <h1 className="mt-4 text-[32px] leading-[1.08] font-extrabold tracking-[-0.035em] md:text-[36px]">
+          <h1 className="mt-4 text-[32px] leading-[1.08] font-extrabold tracking-[-0.035em]">
             {b.name} · {lot.number}
           </h1>
           <p className="mt-3 text-[15px] text-muted">
