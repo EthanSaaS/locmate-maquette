@@ -989,7 +989,8 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
   const label = (r: Ref) => opsMap.find((o) => JSON.stringify(o.ref) === JSON.stringify(r))
   const done = c.checks.filter((x) => x.status === 'valide').length
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="flex min-w-0 flex-col gap-8">
       <div>
         <div className="mb-3 text-[17px] font-bold">À traiter</div>
         {c.actions.length === 0 && (
@@ -1050,7 +1051,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
         )}
       </div>
 
-      <div>
+      <div className="order-first">
         <div className="mb-3 flex items-center justify-between">
           <span className="text-[17px] font-bold">Révision d’{monthLabel(PERIOD).split(' ')[0]} {PERIOD.slice(0, 4)}</span>
           <span className="text-[13px] text-muted">
@@ -1117,6 +1118,46 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
         </div>
       </div>
     </div>
+      <MonthAside go={goComptes} />
+    </div>
+  )
+}
+
+/** À droite des contrôles : les documents du comptable (les 7 existants) et l'exercice en cours. */
+const DOC_TITLES = ['Grand livre détaillé par lot', 'Balance des comptes de lots', 'Récapitulatif des honoraires de gestion', 'Appels de fonds du mois', 'État de rapprochement bancaire', 'Dossier de contrôle (CAC)', 'Écritures pour l’expert-comptable (FEC)']
+function MonthAside({ go }: { go: (tab?: string) => void }) {
+  const closedPeriods = useStore((s) => s.closedPeriods)
+  const closedYears = useStore((s) => s.closedYears)
+  const year = PERIOD.slice(0, 4)
+  const months = closedPeriods.filter((p) => p.startsWith(year)).length
+  return (
+    <aside className="space-y-4 lg:sticky lg:top-24" data-testid="month-aside">
+      <div className="card p-5">
+        <div className="text-[15px] font-bold">Documents pour le comptable</div>
+        <ul className="mt-3 space-y-2">
+          {DOC_TITLES.map((t) => (
+            <li key={t} className="flex items-center gap-2 text-[13px] text-body">
+              <FileText size={14} className="shrink-0 text-faint" /> {t}
+            </li>
+          ))}
+        </ul>
+        <button onClick={() => go('documents')} className="mt-4 text-[13px] font-semibold text-brand">
+          Ouvrir les documents →
+        </button>
+      </div>
+      <div className="card p-5">
+        <div className="text-[13px] text-muted">Exercice {year}</div>
+        <div className="mt-0.5 text-[17px] font-bold">{closedYears.includes(year) ? 'Clôturé' : `${months} mois clôturé${months > 1 ? 's' : ''}`}</div>
+        <div className="mt-3 flex gap-1">
+          {Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).map((p) => (
+            <span key={p} title={p} className={cn('h-2 flex-1 rounded-full', closedPeriods.includes(p) ? 'bg-ok' : p === PERIOD ? 'bg-brand' : 'bg-line')} />
+          ))}
+        </div>
+        <button onClick={() => go('cloture')} className="mt-4 text-[13px] font-semibold text-brand">
+          Clôturer le mois →
+        </button>
+      </div>
+    </aside>
   )
 }
 

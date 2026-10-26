@@ -265,46 +265,47 @@ export function DocumentsCenter() {
           </span>
         ))}
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="card divide-y divide-line overflow-hidden">
         {items.map((it) => (
-          <div key={it.t} className="flex items-start gap-3.5 rounded-2xl border border-line bg-white p-4" data-testid="doc-card">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-frost text-brand">{it.icon}</span>
+          <div key={it.t} className="flex flex-wrap items-center gap-3.5 px-5 py-4" data-testid="doc-card">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-frost text-brand">{it.icon}</span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold">{it.t}</span>
-              <span className="block text-[13px] leading-snug text-muted">{it.d}</span>
-              <span className="mt-1 block text-[12px] font-semibold text-faint">Pour : {it.who}</span>
-              <span className="mt-2.5 flex gap-2">
-                <Button size="sm" icon={<FileText size={14} />} onClick={it.pdf}>
-                  Aperçu PDF
-                </Button>
-                {it.csv && (
-                  <Button size="sm" variant="ghost" icon={<Download size={14} />} onClick={it.csv}>
-                    CSV
-                  </Button>
-                )}
+              <span className="block text-[15px] font-semibold">{it.t}</span>
+              <span className="block text-[13px] leading-snug text-muted">
+                {it.d} · <span className="text-faint">pour : {it.who}</span>
               </span>
+            </span>
+            <span className="flex shrink-0 gap-2">
+              <Button size="sm" icon={<FileText size={14} />} onClick={it.pdf}>
+                PDF
+              </Button>
+              {it.csv && (
+                <Button size="sm" variant="ghost" icon={<Download size={14} />} onClick={it.csv}>
+                  CSV
+                </Button>
+              )}
             </span>
           </div>
         ))}
-        <div className="flex items-start gap-3.5 rounded-2xl border border-line bg-white p-4" data-testid="doc-card">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-frost text-brand">
+        <div className="flex flex-wrap items-center gap-3.5 px-5 py-4" data-testid="doc-card">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-frost text-brand">
             <Users size={18} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-bold">Relevé de gestion d’un propriétaire</span>
+            <span className="block text-[15px] font-semibold">Relevé de gestion d’un propriétaire</span>
             <span className="block text-[13px] leading-snug text-muted">Total du mois, puis le détail de chacun de ses biens</span>
-            <span className="mt-2.5 flex flex-wrap gap-2">
-              <select value={owner} onChange={(e) => setOwner(e.target.value)} className="h-8 max-w-[200px] rounded-full border border-line bg-white px-3 text-[13px] outline-none" aria-label="Propriétaire du relevé">
-                {s.owners.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-              </select>
-              <Button size="sm" icon={<FileText size={14} />} onClick={() => { const o = s.owners.find((x) => x.id === owner); if (o) open(`Relevé de gestion · ${o.name}`, `${ownerAccts.length} bien${ownerAccts.length > 1 ? 's' : ''}`, ownerMultiHtml(o, ownerAccts, s.agency), `releve-${o.id}-${PERIOD}.html`) }}>
-                Aperçu PDF
-              </Button>
-            </span>
+          </span>
+          <span className="flex shrink-0 flex-wrap gap-2">
+            <select value={owner} onChange={(e) => setOwner(e.target.value)} className="h-8 max-w-[200px] rounded-xl border border-line bg-white px-3 text-[13px] outline-none" aria-label="Propriétaire du relevé">
+              {s.owners.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" icon={<FileText size={14} />} onClick={() => { const o = s.owners.find((x) => x.id === owner); if (o) open(`Relevé de gestion · ${o.name}`, `${ownerAccts.length} bien${ownerAccts.length > 1 ? 's' : ''}`, ownerMultiHtml(o, ownerAccts, s.agency), `releve-${o.id}-${PERIOD}.html`) }}>
+              PDF
+            </Button>
           </span>
         </div>
       </div>
