@@ -49,6 +49,9 @@ function Notifications() {
   const canThreads = useCan('messaging')
   const plan = useStore((s) => s.agency.plan)
   const readNotif = useStore((s) => s.readNotif)
+  const readAll = useStore((s) => s.readAllNotifs)
+  const [tab, setTab] = useState<'non' | 'toutes'>('non')
+  const [cleared, setCleared] = useState<string[]>([])
   const nav = useNavigate()
   const obligations = useStore((s) => s.obligations)
   const lots = useStore((s) => s.lots)
@@ -59,12 +62,15 @@ function Notifications() {
     const l = lots.find((x) => x.id === o.lotId)
     return { o, r: vacancyReminder(o, TODAY), place: `${buildings.find((b) => b.id === l?.buildingId)?.name ?? ''} ${l?.number ?? ''}`.trim() }
   })
-  const items = [
-    ...(canMoney ? feed : []).map((tx) => ({ k: tx.id, t: `Loyer rapproché · ${eur(tx.amount)}`, d: 'Lu dans le relevé bancaire importé', time: tx.time, to: '/argent' })),
-    ...notifs.filter((n) => n.role === 'agence' && !n.read && (!n.ticketId || canIncidents) && notifAllowed(plan, n)).map((n) => ({ k: n.id, t: n.title, d: n.body, time: n.at, to: n.link ?? '/' })),
-    ...(canIncidents ? tickets : []).filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau' && !notifs.some((n) => n.ticketId === t.id)).map((t) => ({ k: t.id, t: 'Incident urgent signalé', d: t.title, time: 'Ce matin', to: `/interventions?id=${t.id}` })),
-    ...(canThreads ? threads : []).filter((t) => t.unread).slice(0, 3).map((t) => ({ k: t.id, t: 'Nouveau message', d: t.messages[t.messages.length - 1].text, time: t.messages[t.messages.length - 1].at, to: `/messages?t=${t.personId}` })),
-  ]
+  const all = [
+    ...(canMoney ? feed : []).map((tx) => ({ k: tx.id, t: `Loyer rapproché · ${eur(tx.amount)}`, d: 'Lu dans le relevé bancaire importé', time: tx.time, to: '/argent', read: false })),
+    ...notifs.filter((n) => n.role === 'agence' && (!n.ticketId || canIncidents) && notifAllowed(plan, n)).map((n) => ({ k: n.id, t: n.title, d: n.body, time: n.at, to: n.link ?? '/', read: n.read })),
+    ...(canIncidents ? tickets : []).filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau' && !notifs.some((n) => n.ticketId === t.id)).map((t) => ({ k: t.id, t: 'Incident urgent signalé', d: t.title, time: 'Ce matin', to: `/interventions?id=${t.id}`, read: false })),
+    ...(canThreads ? threads : []).filter((t) => t.unread).slice(0, 3).map((t) => ({ k: t.id, t: 'Nouveau message', d: t.messages[t.messages.length - 1].text, time: t.messages[t.messages.length - 1].at, to: `/messages?t=${t.personId}`, read: false })),
+  ].map((n) => ({ ...n, read: !!n.read || cleared.includes(n.k) }))
+  const items = all.filter((n) => !n.read)
+  const shown = tab === 'non' ? items : all
+  const markAll = () => (readAll('agence'), setCleared(all.map((n) => n.k)))
   return (
     <Menu
       width={360}
@@ -77,7 +83,26 @@ function Notifications() {
     >
       {(close) => (
         <div>
-          <div className="px-3 pt-2 pb-2 text-[14px] font-bold">Notifications</div>
+          <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-2">
+            <span className="text-[15px] font-bold">Notifications</span>
+            {items.length > 0 && (
+              <button onClick={markAll} className="text-[12px] font-semibold text-brand" data-testid="notifs-read-all">
+                Tout marquer comme lu
+              </button>
+            )}
+          </div>
+          <div className="mx-3 mb-2 flex gap-1 rounded-full bg-mist p-1 text-[12px] font-semibold">
+            {(
+              [
+                ['non', `Non lues${items.length ? ` · ${items.length}` : ''}`],
+                ['toutes', 'Toutes'],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} onClick={() => setTab(v)} className={cn('h-7 flex-1 rounded-full', tab === v ? 'bg-white text-ink shadow-[var(--shadow-card)]' : 'text-muted')}>
+                {l}
+              </button>
+            ))}
+          </div>
           {reminders.map(({ o, r, place }) => (
             <div key={o.id} className={cn('mx-1 mb-1 flex items-start gap-3 rounded-xl px-3 py-2.5', r.late ? 'bg-crit-bg/60' : 'bg-warn-bg/60')} data-testid="vacancy-reminder">
               <button onClick={() => (close(), nav(`/biens/${o.lotId}`))} className="flex min-w-0 flex-1 items-start gap-3 text-left">
@@ -92,11 +117,12 @@ function Notifications() {
               <DoneButton onDone={() => complete(o.id, { date: TODAY })} />
             </div>
           ))}
-          {items.slice(0, 7).map((n) => (
-            <button key={n.k} onClick={() => (close(), readNotif(n.k), nav(n.to))} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-frost">
-              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
+          {shown.length === 0 && <div className="px-3 py-6 text-center text-[13px] text-muted">{tab === 'non' ? 'Tout est lu.' : 'Aucune notification.'}</div>}
+          {shown.slice(0, 8).map((n) => (
+            <button key={n.k} onClick={() => (close(), readNotif(n.k), nav(n.to))} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-frost" data-testid="notif-item">
+              <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-brand')} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-semibold">{n.t}</span>
+                <span className={cn('block text-[14px]', n.read ? 'font-medium text-body' : 'font-semibold')}>{n.t}</span>
                 <span className="block truncate text-[13px] text-muted">{n.d}</span>
               </span>
               <span className="text-[12px] text-faint">{n.time}</span>

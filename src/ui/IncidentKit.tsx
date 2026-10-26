@@ -8,10 +8,27 @@ import { useStore } from '../store/store'
 import { cn } from './kit'
 
 /** Suivi façon livraison : 4 étapes, la position actuelle mise en avant. */
-export function PhaseBar({ t, compact, dark }: { t: Ticket; compact?: boolean; dark?: boolean }) {
+export function PhaseBar({ t, compact, dark, bars }: { t: Ticket; compact?: boolean; dark?: boolean; bars?: boolean }) {
   const idx = phaseOf(t)
   const closed = t.stage === 'termine'
   const dates = [t.reported, t.quotes?.[0]?.date, t.intervention?.date, t.invoice?.date ?? t.artisanReport?.date]
+  // Bureau : 4 barres datées (le mobile garde les pastilles)
+  if (bars)
+    return (
+      <div className="grid grid-cols-4 gap-2" data-testid="phase-bars">
+        {PHASES.map((p, i) => {
+          const done = i < idx || closed
+          const cur = i === idx && !closed
+          return (
+            <div key={p} className="min-w-0">
+              <span className={cn('block h-1.5 rounded-full', done ? 'bg-ok' : cur ? 'bg-brand' : 'bg-line')} />
+              <span className={cn('mt-2 block truncate text-[13px] font-semibold', cur ? 'text-ink' : done ? 'text-body' : 'text-faint')}>{p}</span>
+              <span className="block text-[12px] text-faint">{done && dates[i] ? fmtDayMonth(dates[i]!) : cur ? 'en cours' : '—'}</span>
+            </div>
+          )
+        })}
+      </div>
+    )
   if (compact)
     return (
       <div className="flex items-center gap-1">

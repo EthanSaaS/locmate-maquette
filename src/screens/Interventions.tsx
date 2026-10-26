@@ -250,7 +250,7 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
         {owner && <span className="flex items-center gap-1.5 rounded-full bg-mist px-3 py-1 text-[13px] font-semibold text-body">Propriétaire · {owner.name}</span>}
       </div>
 
-      <PhaseBar t={t} />
+      <PhaseBar t={t} bars />
 
       {/* À faire maintenant */}
       <div className={cn('rounded-[28px] p-5', yours ? 'bg-navy text-white' : t.stage === 'termine' ? 'bg-ok-bg' : 'border border-line bg-white')}>
@@ -606,6 +606,82 @@ function ComparePanel({ t, onAccept }: { t: Ticket; onAccept: () => void }) {
   const quotes = t.quotes ?? []
   const live = quotes.filter((x) => x.status !== 'refuse')
   const cheapest = live.length > 1 ? Math.min(...live.map((x) => x.amount)) : undefined
+  const refuse = (i: number, sel: boolean) => s.updateTicket(t.id, { quotes: quotes.map((y, j) => (j === i ? { ...y, status: 'refuse' } : y)), ...(sel ? { chosen: quotes.findIndex((y, j) => j !== i && y.status !== 'refuse') >= 0 ? quotes.findIndex((y, j) => j !== i && y.status !== 'refuse') : undefined } : {}) }, `Devis refusé : ${quotes[i].supplier}`)
+  // Deux devis ou plus : tableau comparatif côte à côte
+  if (quotes.length > 1)
+    return (
+      <div className="space-y-2" data-testid="quote-compare">
+        <div className="overflow-x-auto rounded-2xl border border-line">
+          <table className="w-full min-w-[420px] text-[13px]">
+            <thead>
+              <tr className="border-b border-line bg-mist/60 text-left">
+                <th className="px-3 py-2.5 font-semibold text-faint" />
+                {quotes.map((x, i) => (
+                  <th key={i} className={cn('px-3 py-2.5 text-[14px] font-bold', x.status === 'refuse' && 'opacity-50', i === t.chosen && 'bg-frost/60')}>
+                    {x.supplier}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              <tr>
+                <td className="px-3 py-2 text-muted">Montant TTC</td>
+                {quotes.map((x, i) => (
+                  <td key={i} className={cn('num px-3 py-2 text-[15px] font-bold', x.status === 'refuse' && 'opacity-50', i === t.chosen && 'bg-frost/60')}>
+                    {eur(x.amount, true)} {x.amount === cheapest && x.status !== 'refuse' && <Status tone="ok">Le moins cher</Status>}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-3 py-2 text-muted">Délai</td>
+                {quotes.map((x, i) => (
+                  <td key={i} className={cn('px-3 py-2', x.status === 'refuse' && 'opacity-50', i === t.chosen && 'bg-frost/60')}>{x.delay ?? '—'}</td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-3 py-2 text-muted">Reçu le</td>
+                {quotes.map((x, i) => (
+                  <td key={i} className={cn('px-3 py-2', x.status === 'refuse' && 'opacity-50', i === t.chosen && 'bg-frost/60')}>
+                    {x.date ? fmtDayMonth(x.date) : '—'}
+                    {x.source === 'portail' ? ' · via son lien' : ''}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="px-3 py-2 text-muted">Statut</td>
+                {quotes.map((x, i) => (
+                  <td key={i} className={cn('px-3 py-2', i === t.chosen && 'bg-frost/60')}>
+                    {x.status === 'refuse' ? (
+                      <Status tone="neutral">Refusé</Status>
+                    ) : x.status === 'valide' ? (
+                      <Status tone="ok">Accepté</Status>
+                    ) : t.stage === 'termine' ? (
+                      '—'
+                    ) : (
+                      <span className="flex flex-wrap gap-3 font-semibold">
+                        {i === t.chosen ? (
+                          <button onClick={onAccept} className="text-brand">
+                            Accepter
+                          </button>
+                        ) : (
+                          <button onClick={() => s.updateTicket(t.id, { chosen: i }, `Devis retenu : ${x.supplier}`)} className="text-brand">
+                            Retenir
+                          </button>
+                        )}
+                        <button onClick={() => refuse(i, i === t.chosen)} className="text-muted">
+                          Refuser
+                        </button>
+                      </span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div className="text-[12px] text-faint">{ownerApproval ? `Au-delà de ${eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé dans son espace (seuil de démonstration, réglable par mandat).` : `Au-delà de ${eur(OWNER_THRESHOLD)}, vérifiez l’accord du propriétaire prévu au mandat. Validation en ligne par le propriétaire : offre Connecter.`}</div>
+      </div>
+    )
   return (
     <div className="space-y-2">
       {quotes.map((x, i) => {
@@ -692,8 +768,24 @@ function ClosePanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
     s.toast({ title: 'Incident clôturé', description: 'Facture enregistrée en comptabilité, historique du bien à jour' })
     onDone()
   }
+  const checks = [
+    { ok: phaseOf(t) >= 3 || t.stage === 'resolu', label: 'Intervention terminée' },
+    { ok: !!t.artisanReport, label: 'Compte rendu de l’artisan reçu' },
+    { ok: !!t.artisanReport?.invoice || amount > 0, label: 'Facture reçue et montant saisi' },
+    { ok: true, label: `Qui paie : ${PAYER[payer].toLowerCase()}` },
+  ]
   return (
     <div className="space-y-3">
+      <div className="rounded-2xl bg-mist p-3.5" data-testid="close-checklist">
+        <div className="mb-2 text-[13px] font-bold">Avant de clôturer</div>
+        {checks.map((c) => (
+          <div key={c.label} className="flex items-center gap-2 py-0.5 text-[13px]">
+            <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full', c.ok ? 'bg-ok text-white' : 'bg-white text-faint ring-1 ring-line')}>{c.ok && <Check size={11} strokeWidth={3} />}</span>
+            <span className={c.ok ? 'text-body' : 'text-muted'}>{c.label}</span>
+          </div>
+        ))}
+        <div className="mt-1.5 text-[12px] text-faint">Indicatif : la clôture reste possible, comme aujourd’hui.</div>
+      </div>
       {t.artisanReport?.invoice && <div className="rounded-xl bg-ok-bg px-3 py-2 text-[13px] text-ok">Facture de l’artisan reçue : {t.artisanReport.invoice.file}</div>}
       <Input type="number" value={amount || ''} onChange={(e) => setAmount(+e.target.value)} suffix="€" placeholder="Montant TTC de la facture" />
       {q && amount > 0 && Math.abs(amount - q.amount) > 0.01 && <div className="text-[12px] text-warn">Écart avec le devis : {eur(amount - q.amount)}</div>}
