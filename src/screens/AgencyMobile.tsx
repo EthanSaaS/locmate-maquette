@@ -276,7 +276,6 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
           </span>
         }
       />
-      <PlanningCard onOpen={(ev) => open({ kind: 'event', ev })} onAll={() => open({ kind: 'planning' })} />
       {canMoney ? (
         <div className="relative overflow-hidden rounded-[26px] bg-navy p-5 text-white">
           <div className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-brand/50 blur-3xl" />
@@ -318,6 +317,10 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
               {l}
             </button>
           ))}
+      </div>
+
+      <div className="mt-4">
+        <PlanningCard onOpen={(ev) => open({ kind: 'event', ev })} onAll={() => open({ kind: 'planning' })} />
       </div>
 
       {myTasks.length > 0 && (
