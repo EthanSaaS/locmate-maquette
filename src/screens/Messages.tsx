@@ -100,7 +100,8 @@ export default function Messages() {
     return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
   }
   const list = threads.filter((t) => (f === 'tous' || (f === 'non' ? t.unread > 0 : t.kind === f)) && (!q || who(t).name.toLowerCase().includes(q.toLowerCase())))
-  const selId = params.get('t') ? `th-${params.get('t')}` : list[0]?.id
+  const wanted = params.get('t') ? `th-${params.get('t')}` : null
+  const selId = wanted && threads.some((t) => t.id === wanted) ? wanted : list[0]?.id
   const sel = threads.find((t) => t.id === selId)
   const suggestion = sel ? suggestFor(sel) : null
 
@@ -149,12 +150,12 @@ export default function Messages() {
 
   return (
     <div className="mx-auto flex h-full w-full max-w-[1320px] flex-col px-4 pt-[88px] pb-6 md:px-6">
-      <div className="grid min-h-0 flex-1 overflow-hidden rounded-[28px] border border-[#eef1f6] bg-white shadow-[var(--shadow-card)] lg:grid-cols-[300px_1fr] xl:grid-cols-[300px_1fr_300px]">
+      <div className="grid min-h-0 flex-1 overflow-hidden rounded-[28px] border border-[#eef1f6] bg-white shadow-[var(--shadow-card)] lg:grid-cols-[330px_1fr] xl:grid-cols-[330px_1fr_300px]">
         {/* Liste */}
         <div className="flex min-h-0 flex-col border-b border-line lg:border-r lg:border-b-0">
           <div className="px-5 pt-5">
             <h1 className="text-[22px] font-extrabold tracking-[-0.025em]">Messages</h1>
-            <div className="mt-3">
+            <div className="mt-3 [&>div]:flex-nowrap [&_button]:px-2.5">
               <Seg value={f} onChange={setF} items={[{ value: 'tous', label: `Tous · ${threads.filter((t) => t.unread).length}` }, { value: 'locataire', label: 'Locataires' }, { value: 'proprietaire', label: 'Propriétaires' }]} />
             </div>
             <div className="relative mt-3">
