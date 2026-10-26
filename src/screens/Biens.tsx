@@ -1,12 +1,12 @@
 import { motion } from 'motion/react'
-import { ChevronRight, Plus, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { LotStatus } from '../data/types'
 import { eur } from '../lib/format'
 import { lotStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
-import { Avatar, Button, Pills, Status, cn } from '../ui/kit'
+import { Button, Seg, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
 import { evaluateSheet, type Sector } from '../domain/sheet'
 
@@ -65,10 +65,10 @@ export default function Biens() {
     <Page>
       <PageHead
         title="Biens"
-        subtitle={`${lots.length} biens dans ${buildings.length} immeubles, suivis en continu par LocMate.`}
+        subtitle={`${lots.length} biens dans ${buildings.length} immeubles.`}
         right={
-          <Button variant="brand" icon={<Plus size={16} />} onClick={() => nav('/nouveau-bien')}>
-            Nouveau bien
+          <Button variant="brand" onClick={() => nav('/nouveau-bien')}>
+            + Nouveau bien
           </Button>
         }
       />
@@ -77,72 +77,63 @@ export default function Biens() {
         {tiles.map((t) => {
           const on = f === t.value
           return (
-            <button key={t.value} onClick={() => setParams(t.value === 'tous' ? {} : { statut: t.value }, { replace: true })} className={cn('rounded-2xl border p-4 text-left transition-all', on ? 'border-navy bg-navy text-white shadow-[var(--shadow-lift)]' : 'border-line bg-white hover:border-[#c3d6fb]')}>
-              <div className={cn('num text-[28px] font-bold tracking-[-0.03em]', !on && t.value === 'vacant' && 'text-brand')}>{count(t.value)}</div>
-              <div className={cn('mt-0.5 text-[13px] font-medium', on ? 'text-white/70' : 'text-muted')}>{t.label}</div>
+            <button key={t.value} onClick={() => setParams(t.value === 'tous' ? {} : { statut: t.value }, { replace: true })} className={cn('rounded-2xl px-4 py-3.5 text-left shadow-[var(--shadow-card)] transition-all', on ? 'bg-navy text-white' : 'border border-[#eef1f6] bg-white hover:border-[#c3d6fb]')}>
+              <div className="num text-[22px] leading-tight font-extrabold tracking-[-0.025em]">{count(t.value)}</div>
+              <div className={cn('text-[12.5px]', on ? 'text-white/70' : 'text-muted')}>{t.label}</div>
             </button>
           )
         })}
       </div>
 
-      <div className="relative mt-6">
-        <Search size={18} className="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-faint" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un immeuble, un lot, un locataire…" className="h-14 w-full rounded-2xl border border-line bg-white pr-5 pl-13 text-[15px] shadow-[var(--shadow-card)] outline-none placeholder:text-faint focus:border-brand focus:ring-4 focus:ring-brand/10" />
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[260px] flex-1">
+          <Search size={15} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-faint" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Immeuble, lot, locataire…" className="h-10 w-full rounded-xl border border-[#dfe4ee] bg-white pr-4 pl-10 text-[14px] outline-none placeholder:text-faint focus:border-brand" />
+        </div>
+        <Seg value={quartier} onChange={setQuartier} items={[{ value: 'tous', label: 'Tous les quartiers' }, ...['Monte-Carlo', 'Larvotto', 'La Condamine', 'Fontvieille', 'Jardin Exotique', 'Moneghetti'].map((x) => ({ value: x, label: x }))]} />
       </div>
 
-      <div className="mt-5">
-        <Pills value={quartier} onChange={setQuartier} items={[{ value: 'tous', label: 'Tous les quartiers' }, ...['Monte-Carlo', 'Larvotto', 'La Condamine', 'Fontvieille', 'Jardin Exotique', 'Moneghetti'].map((x) => ({ value: x, label: x }))]} />
-      </div>
-
-      <div className="card mt-6 overflow-hidden">
-        <div className="hidden grid-cols-[1.6fr_1.2fr_0.7fr_0.8fr_24px] gap-4 border-b border-line px-6 py-3.5 text-[13px] font-semibold text-faint md:grid">
+      <div className="card mt-4 overflow-hidden">
+        <div className="hidden grid-cols-[1.6fr_1.2fr_0.7fr_130px_0.9fr] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
           <span>Bien</span>
           <span>Locataire</span>
           <span className="text-right">Loyer</span>
           <span>Fiche</span>
           <span>Statut</span>
-          <span />
         </div>
         {rows.slice(0, limit).map(({ l, b, t }, i) => (
-          <motion.button key={l.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 12) * 0.02 }} onClick={() => nav(`/biens/${l.id}`)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-4 text-left last:border-0 hover:bg-frost/40 md:grid-cols-[1.6fr_1.2fr_0.7fr_120px_0.8fr_24px]">
+          <motion.button key={l.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 12) * 0.02 }} onClick={() => nav(`/biens/${l.id}`)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3 text-left last:border-0 hover:bg-frost/40 md:grid-cols-[1.6fr_1.2fr_0.7fr_130px_0.9fr]">
             <div className="min-w-0">
               <div className="truncate text-[15px] font-semibold">
                 {b.name} · {l.number}
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted">
                 <span className="truncate">
                   {b.quartier} · {l.type} · {l.surface} m²
                 </span>
-                {!sheets.get(l.id)?.sector && <Status tone="warn">Secteur à compléter</Status>}
               </div>
             </div>
             <div className="hidden min-w-0 items-center gap-2.5 md:flex">
               {t ? (
-                <>
-                  <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={30} />
-                  <span className="truncate text-[14px] text-body">
-                    {t.firstName} {t.lastName}
-                  </span>
-                </>
+                <span className="truncate text-[14px] text-body">
+                  {t.firstName} {t.lastName}
+                </span>
               ) : (
                 <span className="text-[14px] text-faint">—</span>
               )}
             </div>
             <div className="num hidden text-right text-[15px] font-semibold md:block">{eur(l.rent)}</div>
-            <div className="hidden items-center gap-2 md:flex" title="Remplissage de la fiche du bien">
+            <div className="hidden md:block" title="Remplissage de la fiche du bien">
               {((pct) => (
                 <>
-                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
-                    <span className={cn('block h-full rounded-full', pct >= 100 ? 'bg-ok' : pct >= 70 ? 'bg-brand' : 'bg-warn')} style={{ width: `${pct}%` }} />
+                  <span className="block h-1 overflow-hidden rounded-full bg-[#e6eaf2]">
+                    <span className={cn('block h-full rounded-full', pct >= 85 ? 'bg-[#0f7a4a]' : 'bg-brand')} style={{ width: `${pct}%` }} />
                   </span>
-                  <span className="num w-9 text-right text-[12px] font-semibold text-muted">{pct} %</span>
+                  <span className="num mt-1 block text-[12px] text-[#6b7487]">Fiche {pct} %</span>
                 </>
               ))(sheets.get(l.id)?.pct ?? 0)}
             </div>
-            <div>
-              <Status tone={lotStatusMeta[l.status].tone}>{lotStatusMeta[l.status].label}</Status>
-            </div>
-            <ChevronRight size={18} className="hidden text-faint transition group-hover:translate-x-0.5 group-hover:text-brand md:block" />
+            <div>{sheets.get(l.id)?.sector || l.status !== 'loue' ? <Status tone={lotStatusMeta[l.status].tone}>{lotStatusMeta[l.status].label}</Status> : <Status tone="warn">Secteur à compléter</Status>}</div>
           </motion.button>
         ))}
         {rows.length > limit && (

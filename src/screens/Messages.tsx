@@ -6,10 +6,10 @@ import { templates, type Thread, type ThreadMsg } from '../data/threads'
 import { TODAY, daysBetween } from '../data/seed'
 import { dueOf, statusOf } from '../lib/finance'
 import { eur, fmtDate } from '../lib/format'
-import { lotStatusMeta } from '../lib/status'
+import { lotStatusMeta, regimeMeta } from '../lib/status'
 import { TenantStatementButton } from '../ui/AccountDocs'
 import { useStore } from '../store/store'
-import { Avatar, Button, Menu, MenuItem, Pills, Sheet, Status, cn } from '../ui/kit'
+import { Avatar, Button, Menu, MenuItem, Pills, Seg, Sheet, Status, cn } from '../ui/kit'
 import { TICKET_STAGE } from '../data/extra'
 
 export function copyText(text: string, toast: (t: { title: string; description?: string }) => void) {
@@ -148,32 +148,27 @@ export default function Messages() {
   }
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1400px] flex-col px-4 pt-[92px] pb-5 md:px-6">
-      <div className="card grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[340px_1fr] xl:grid-cols-[340px_1fr_300px]">
+    <div className="mx-auto flex h-full w-full max-w-[1320px] flex-col px-4 pt-[88px] pb-6 md:px-6">
+      <div className="grid min-h-0 flex-1 overflow-hidden rounded-[28px] border border-[#eef1f6] bg-white shadow-[var(--shadow-card)] lg:grid-cols-[300px_1fr] xl:grid-cols-[300px_1fr_300px]">
         {/* Liste */}
         <div className="flex min-h-0 flex-col border-b border-line lg:border-r lg:border-b-0">
           <div className="px-5 pt-5">
-            <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em]">Messages <span className="rounded-full bg-frost px-2 py-0.5 text-[12px] font-semibold tracking-normal text-electric">V1 bis</span></h1>
-            <div className="relative mt-4">
-              <Search size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher une personne" className="h-10 w-full rounded-full bg-mist pr-4 pl-10 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20" />
+            <h1 className="text-[22px] font-extrabold tracking-[-0.025em]">Messages</h1>
+            <div className="mt-3">
+              <Seg value={f} onChange={setF} items={[{ value: 'tous', label: `Tous · ${threads.filter((t) => t.unread).length}` }, { value: 'locataire', label: 'Locataires' }, { value: 'proprietaire', label: 'Propriétaires' }]} />
             </div>
-            <div className="mt-3 -mx-1 overflow-x-auto px-1 pb-1">
-              <Pills value={f} onChange={setF} items={[{ value: 'tous', label: 'Tous' }, { value: 'non', label: 'Non lus', count: threads.filter((t) => t.unread).length }, { value: 'locataire', label: 'Locataires' }, { value: 'proprietaire', label: 'Propriétaires' }]} />
+            <div className="relative mt-3">
+              <Search size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher une personne" className="h-9 w-full rounded-xl border border-[#eef1f6] bg-[#f6f8fc] pr-3 pl-8 text-[13px] outline-none placeholder:text-faint focus:border-brand" />
             </div>
           </div>
           {pending.length > 0 && (
-            <button onClick={() => setRelances(true)} className="mx-4 mt-3 flex items-center gap-3 rounded-2xl bg-navy px-4 py-3.5 text-left text-white">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10">
-                <BellRing size={16} />
-              </span>
+            <button onClick={() => setRelances(true)} className="mx-5 mt-3 flex items-center gap-2 rounded-xl bg-[#fff4e0] px-3 py-2 text-left text-[13px] font-semibold text-[#9a5a00]">
+              <BellRing size={14} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-semibold">
-                  {pending.length} relance{pending.length > 1 ? 's' : ''} à envoyer
-                </span>
-                <span className="block text-[12px] text-white/60">Préparées selon vos règles · à relire</span>
+                {pending.length} relance{pending.length > 1 ? 's' : ''} à envoyer
               </span>
-              <ArrowRight size={16} />
+              <ArrowRight size={14} />
             </button>
           )}
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto pb-2">
@@ -183,22 +178,21 @@ export default function Messages() {
                 const last = t.messages[t.messages.length - 1]
                 const on = t.id === sel?.id
                 return (
-                  <motion.button layout key={t.id} onClick={() => setParams({ t: t.personId }, { replace: true })} className={cn('flex w-full gap-3 px-5 py-3.5 text-left transition-colors', on ? 'bg-frost' : 'hover:bg-mist')}>
-                    <Avatar name={w.name} hue={w.hue} size={42} square={w.square} />
+                  <motion.button layout key={t.id} onClick={() => setParams({ t: t.personId }, { replace: true })} className={cn('flex w-full items-center gap-3 border-b border-l-[3px] border-b-[#f1f3f8] px-4 py-3 text-left transition-colors', on ? 'border-l-brand bg-[#eef4ff]' : 'border-l-transparent hover:bg-mist')}>
+                    <Avatar name={w.name} hue={w.hue} size={34} square={w.square} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
-                        <span className={cn('truncate text-[14px]', t.unread ? 'font-bold' : 'font-semibold')}>{w.name}</span>
-                        <span className="shrink-0 text-[12px] text-faint">{last.at.replace(' · ', ' ')}</span>
+                        <span className="truncate text-[14px] font-semibold">{w.name}</span>
+                        <span className="shrink-0 text-[12px] text-[#6b7487]">{last.at.replace(' · ', ' ')}</span>
                       </span>
-                      <span className="block truncate text-[12px] text-faint">{t.kind === 'locataire' ? place(t.lotId) : 'Propriétaire'}</span>
-                      <span className="mt-0.5 flex items-center gap-1.5">
+                      <span className="flex items-center gap-1.5">
                         {last.type === 'incident' && <Wrench size={12} className="shrink-0 text-crit" />}
                         {last.type === 'relance' && <BellRing size={12} className="shrink-0 text-warn" />}
-                        <span className={cn('truncate text-[13px]', t.unread ? 'font-medium text-ink' : 'text-muted')}>
+                        <span className={cn('truncate text-[12.5px]', t.unread ? 'text-ink' : 'text-muted')}>
                           {last.from === 'agence' ? 'Vous : ' : last.from === 'auto' ? 'Auto : ' : ''}
                           {last.text}
                         </span>
-                        {t.unread > 0 && <span className="num ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[12px] font-bold text-white">{t.unread}</span>}
+                        {t.unread > 0 && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-brand" aria-label={`${t.unread} non lu`} />}
                       </span>
                     </span>
                   </motion.button>
@@ -211,16 +205,14 @@ export default function Messages() {
         {/* Conversation */}
         {sel ? (
           <div className="flex min-h-0 flex-col">
-            <div className="flex items-center gap-3 border-b border-line px-6 py-4">
-              <Avatar name={who(sel).name} hue={who(sel).hue} size={40} square={who(sel).square} />
+            <div className="flex items-center gap-3 border-b border-[#eef1f6] px-6 py-3.5">
+              <Avatar name={who(sel).name} hue={who(sel).hue} size={36} square={who(sel).square} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[15px] font-bold">{who(sel).name}</div>
-                <div className="flex items-center gap-1.5 text-[13px] text-muted">
-                  <Smartphone size={12} /> {sel.kind === 'locataire' ? `Espace locataire en ligne · ${place(sel.lotId)}` : 'Espace propriétaire'}
-                </div>
+                <div className="text-[12.5px] text-muted">{sel.kind === 'locataire' ? `Locataire · ${place(sel.lotId)}` : 'Propriétaire'}</div>
               </div>
             </div>
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-mist/60 px-6 py-6">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f6f8fc] px-6 py-6">
               {sel.messages.map((msg, i) => (
                 <Bubble key={msg.id} msg={msg} prevDate={sel.messages[i - 1]?.date} onCopy={() => copyText(msg.text, toast)} onTicket={(id) => nav(`/interventions?id=${id}`)} />
               ))}
@@ -263,8 +255,8 @@ export default function Messages() {
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send())}
                   rows={draft.length > 90 ? 3 : 1}
-                  placeholder="Écrire un message…"
-                  className="max-h-40 min-h-11 flex-1 resize-none rounded-2xl bg-mist px-4 py-3 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20"
+                  placeholder={sel.kind === 'locataire' ? `Écrire à ${tenants.find((x) => x.id === sel.personId)?.firstName ?? ''}…` : 'Écrire un message…'}
+                  className="max-h-40 min-h-11 flex-1 resize-none rounded-xl border border-[#dfe4ee] bg-white px-4 py-3 text-[14px] outline-none placeholder:text-faint focus:border-brand"
                 />
                 <Menu
                   align="right"
@@ -293,9 +285,9 @@ export default function Messages() {
                     <Copy size={16} />
                   </button>
                 )}
-                <button onClick={send} disabled={!draft.trim()} className="btn-brand flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40">
-                  <Send size={16} />
-                </button>
+                <Button variant="brand" onClick={send} disabled={!draft.trim()} className="h-11">
+                  Envoyer
+                </Button>
               </div>
               <div className="mt-2 pl-[52px] text-[12px] text-faint">Envoyé dans l’espace locataire en ligne. Pour un e-mail ou un WhatsApp, copiez le message.</div>
             </div>
@@ -407,30 +399,33 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
     <aside className="hidden min-h-0 flex-col overflow-y-auto border-l border-line p-5 xl:flex" aria-label="Le bien en un coup d’œil">
       {tenant && lot && b && (
         <div className="flex min-h-full flex-col" data-testid="glance">
-          <div className="text-[13px] font-semibold text-muted">Le bien en un coup d’œil</div>
-          <div className="mt-1 text-[17px] font-bold">
+          <div className="text-[11px] font-bold tracking-[0.08em] text-[#6b7487] uppercase">Le bien en un coup d’œil</div>
+          <div className="mt-1.5 text-[17px] font-bold">
             {b.name} · {lot.number}
           </div>
-          <div className="text-[13px] text-muted">
-            {lot.type} · {lot.surface} m² · {b.quartier}
+          <div className="text-[12.5px] text-muted">
+            {b.quartier} · {lot.type} · {lot.surface} m²
           </div>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
+            {lease && <Status tone="neutral">{regimeMeta[lease.regime].label}</Status>}
           </div>
-          <div className={cn('mt-4 rounded-2xl p-4', owed > 0 ? 'bg-crit-bg' : 'bg-ok-bg')}>
-            <div className={cn('text-[12px] font-medium', owed > 0 ? 'text-crit' : 'text-ok')}>Solde dû</div>
-            <div className={cn('num mt-0.5 text-[22px] font-extrabold', owed > 0 ? 'text-crit' : 'text-ok')}>{owed > 0 ? eur(owed) : 'À jour'}</div>
-            {owed > 0 && (
-              <Button size="sm" variant="brand" className="mt-3" icon={<BellRing size={14} />} onClick={onRelance}>
-                Relancer
-              </Button>
-            )}
-          </div>
-          <dl className="mt-4 divide-y divide-line text-[13px]">
+          <dl className="mt-4 divide-y divide-[#eef1f6] text-[13px]">
+            <div className="flex items-baseline justify-between gap-3 py-2">
+              <dt className="text-muted">Solde dû</dt>
+              <dd className={cn('num font-bold', owed > 0 ? 'text-[#b42318]' : 'text-[#0f7a4a]')}>
+                {owed > 0 ? `${eur(owed)} dus` : 'À jour'}
+                {owed > 0 && (
+                  <button onClick={onRelance} className="ml-2 text-[12px] font-semibold text-brand">
+                    Relancer
+                  </button>
+                )}
+              </dd>
+            </div>
             {[
-              ['Loyer + charges', lease ? eur(lease.rent + lease.charges) : '—'],
+              ['Loyer + charges', lease ? `${eur(lease.rent)} + ${eur(lease.charges)}` : '—'],
               ['Dernier paiement', lastPay ? `${eur(lastPay.amount)} · ${fmtDate(lastPay.date)}` : '—'],
-              ['Fin du bail', lease ? fmtDate(lease.end) : '—'],
+              ['Bail', lease ? `jusqu’au ${fmtDate(lease.end)}` : '—'],
               ['Dépôt de garantie', lease?.deposit ? eur(lease.deposit) : '—'],
               ['Incidents en cours', tickets.length ? String(tickets.length) : 'Aucun'],
               ['Propriétaire', lotOwner?.name ?? '—'],
@@ -442,24 +437,24 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
             ))}
           </dl>
           {tickets.map((t) => (
-            <button key={t.id} onClick={() => nav(`/interventions?id=${t.id}`)} className="mt-2 flex items-center gap-3 rounded-xl bg-white p-3 text-left shadow-[var(--shadow-card)]">
-              <Wrench size={15} className="text-crit" />
+            <button key={t.id} onClick={() => nav(`/interventions?id=${t.id}`)} className="mt-2 flex items-center gap-2.5 rounded-xl bg-[#f6f8fc] px-3 py-2 text-left">
+              <Wrench size={14} className="text-[#b42318]" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-semibold">{t.title}</span>
                 <span className="block text-[12px] text-muted">{ticketStage[t.stage]}</span>
               </span>
             </button>
           ))}
-          <div className="mt-auto space-y-2 pt-5">
-            <Button className="w-full" icon={<Building2 size={15} />} onClick={() => nav(`/biens/${lot.id}`)}>
-              Fiche du bien
+          <div className="mt-5 space-y-1">
+            <Button className="w-full" onClick={() => nav(`/biens/${lot.id}`)}>
+              Ouvrir la fiche du bien
             </Button>
-            <TenantStatementButton tenantId={tenant.id} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[14px] font-semibold text-brand hover:bg-frost">
-              <FileText size={15} /> Relevé de compte
+            <TenantStatementButton tenantId={tenant.id} className="flex h-10 w-full items-center justify-center rounded-xl text-[14px] font-semibold text-brand hover:bg-frost">
+              Relevé de compte
             </TenantStatementButton>
-            <Button className="w-full" variant="ghost" icon={<Smartphone size={15} />} onClick={() => nav(`/app-locataire/${tenant.id}`)}>
+            <button onClick={() => nav(`/app-locataire/${tenant.id}`)} className="h-9 w-full text-[13px] font-semibold text-muted hover:text-ink">
               Voir son espace
-            </Button>
+            </button>
           </div>
         </div>
       )}

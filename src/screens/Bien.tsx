@@ -83,17 +83,17 @@ export default function Bien() {
 
   return (
     <Page>
-      <div className="mb-6 flex flex-wrap items-center gap-1.5 text-[14px] font-medium text-muted">
+      <div className="mb-4 flex flex-wrap items-center gap-1 text-[12.5px] text-muted">
         <button onClick={() => nav('/')} className="hover:text-ink">Carte</button>
-        <ChevronRight size={14} className="text-faint" />
+        <span>›</span>
         <button onClick={() => nav(buildingView ? `/immeubles/${b.id}` : '/biens')} className="hover:text-ink">{b.name}</button>
-        <ChevronRight size={14} className="text-faint" />
+        <span>›</span>
         <span>{lot.floor > 0 ? `${lot.floor === 1 ? '1er' : `${lot.floor}e`} étage` : lot.floor === 0 ? 'Rez-de-chaussée' : 'Sous-sol'}</span>
-        <ChevronRight size={14} className="text-faint" />
-        <span className="text-ink">Lot {lot.number}</span>
+        <span>›</span>
+        <span className="font-semibold text-ink">Lot {lot.number}</span>
       </div>
 
-      <div className="luminous mb-8 flex flex-wrap items-end justify-between gap-6 rounded-[28px] border border-white p-6 shadow-[var(--shadow-float)] md:p-8" data-testid="bien-header">
+      <div className="mb-6 rounded-[28px] border border-white bg-[linear-gradient(120deg,#ffffff_0%,#f3f7ff_45%,#e3ecff_100%)] p-6 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]" data-testid="bien-header">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Status tone={lotStatusMeta[lot.status].tone}>{lotStatusMeta[lot.status].label}</Status>
@@ -102,35 +102,53 @@ export default function Bien() {
               Fiche complète à {res.pct} %
             </button>
           </div>
-          <h1 className="mt-4 text-[32px] leading-[1.08] font-extrabold tracking-[-0.035em]">
+          <h1 className="mt-3 text-[32px] leading-[1.08] font-extrabold tracking-[-0.035em]">
             {b.name} · {lot.number}
           </h1>
-          <p className="mt-3 text-[15px] text-muted">
+          <p className="mt-2 text-[14px] text-muted">
             {b.address}, {b.quartier} · {lot.type} · {lot.surface} m² · {lot.floor > 0 ? `${lot.floor === 1 ? '1er' : `${lot.floor}e`} étage` : lot.floor === 0 ? 'rez-de-chaussée' : 'sous-sol'}
           </p>
         </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
         {free || (lot.status === 'loue' && !lease) ? (
-          <LeaseCta lotId={lot.id} res={res} onJump={jumpTo} size="lg" importing={importing || (lot.status === 'loue' && !lease)} />
+          <LeaseCta lotId={lot.id} res={res} onJump={jumpTo} importing={importing || (lot.status === 'loue' && !lease)} />
         ) : lease?.status === 'a_controler' ? (
-          <Button variant="brand" size="lg" disabled={!(me?.role === 'admin' || me?.role === 'gestionnaire') || lease.regime === 'autre' || lease.regime === 'a_confirmer'} onClick={() => (validateLease(lease.id), toast({ title: 'Bail contrôlé', description: 'Envoyé pour signature (simulation)' }))}>
+          <Button variant="brand" disabled={!(me?.role === 'admin' || me?.role === 'gestionnaire') || lease.regime === 'autre' || lease.regime === 'a_confirmer'} onClick={() => (validateLease(lease.id), toast({ title: 'Bail contrôlé', description: 'Envoyé pour signature (simulation)' }))}>
             Contrôler et envoyer pour signature
           </Button>
         ) : lease?.status === 'signature' ? (
-          <Button variant="brand" size="lg" onClick={() => (signLease(lease.id), toast({ title: 'Bail signé par toutes les parties', description: 'Simulation · le bien passe au statut « Loué »' }))}>
+          <Button variant="brand" onClick={() => (signLease(lease.id), toast({ title: 'Bail signé par toutes les parties', description: 'Simulation · le bien passe au statut « Loué »' }))}>
             Simuler la signature
           </Button>
         ) : lot.tenantId ? (
-          <div className="flex flex-wrap gap-2">
-            {canVisit && (
-              <Button icon={<ClipboardCheck size={16} />} onClick={() => nav(`/edl/nouveau?kind=sortie&lot=${lot.id}`)}>
-                État des lieux de sortie
+          <>
+            {lease?.regime === 'libre' && (lease.status === 'actif' || lease.status === 'preavis') && (
+              <Button variant="brand" onClick={() => nav(`/bail?lot=${lot.id}&from=${lease.id}`)} data-testid="renew-lease">
+                Renouveler le bail
               </Button>
             )}
-            <Button variant={lot.status === 'preavis' ? 'brand' : 'secondary'} icon={<DoorOpen size={16} />} onClick={() => setDeparture(true)}>
+            {canVisit && <Button onClick={() => nav(`/edl/nouveau?kind=sortie&lot=${lot.id}`)}>État des lieux de sortie</Button>}
+            <Button variant={lot.status === 'preavis' ? 'brand' : 'secondary'} onClick={() => setDeparture(true)}>
               Enregistrer le départ
             </Button>
-          </div>
+          </>
         ) : null}
+          <span className="ml-auto flex gap-1">
+            <Button variant="ghost" size="sm" onClick={() => setAddDoc(true)}>
+              + Document
+            </Button>
+            {canTeam && (
+              <Button variant="ghost" size="sm" onClick={() => setNewTask(true)}>
+                + Tâche
+              </Button>
+            )}
+            {canIncidents && (
+              <Button variant="ghost" size="sm" onClick={() => setNewIncident(true)}>
+                + Incident
+              </Button>
+            )}
+          </span>
+        </div>
       </div>
       {lot.tenantId && <DepartureDialog lot={lot} open={departure} onClose={() => setDeparture(false)} />}
       <ObligationsPanel lotId={lot.id} compact />
@@ -167,21 +185,6 @@ export default function Bien() {
             { value: 'historique', label: 'Historique' },
           ]}
         />
-        <div className="flex gap-2">
-          <Button size="sm" icon={<Plus size={14} />} onClick={() => setAddDoc(true)}>
-            Document
-          </Button>
-          {canTeam && (
-            <Button size="sm" icon={<Plus size={14} />} onClick={() => setNewTask(true)}>
-              Tâche
-            </Button>
-          )}
-          {canIncidents && (
-            <Button size="sm" icon={<Wrench size={14} />} onClick={() => setNewIncident(true)}>
-              Incident
-            </Button>
-          )}
-        </div>
       </div>
       {tab === 'fiche' && <PropertySheetTab lotId={lot.id} jump={jump} importing={importing || (lot.status === 'loue' && !lease)} />}
       {tab === 'documents' && <DocumentsTab lot={lot} onAdd={() => setAddDoc(true)} />}
@@ -208,14 +211,14 @@ export default function Bien() {
       <NewIncidentDialog lot={lot} open={newIncident} onClose={() => setNewIncident(false)} />
       <TaskDialog open={newTask} onClose={() => setNewTask(false)} link={`/biens/${lot.id}`} linkLabel={`${b.name} · lot ${lot.number}`} defaultAssignee={lotManager[lot.id] ?? buildingManager[b.id]} />
       {tab === 'apercu' && (
-      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
+      <div className="grid items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
         <div className="space-y-5">
           {/* Ce mois-ci */}
           {lot.tenantId && st.echeance ? (
-            <section className="card p-7">
-              <div className="text-[14px] font-medium text-muted">Pour le propriétaire en {month}</div>
-              <div className="num mt-2 text-[40px] font-bold tracking-[-0.035em] text-ink">{eur(st.net, true)}</div>
-              <div className="mt-6 space-y-3 text-[15px]">
+            <section className="card p-5">
+              <div className="text-[13px] text-muted">Pour le propriétaire en {month}</div>
+              <div className="num mt-1 text-[28px] font-extrabold tracking-[-0.03em] text-ink">{eur(st.net, true)}</div>
+              <div className="mt-3 divide-y divide-[#eef1f6] text-[14px] [&>*]:py-2">
                 <Row k={st.vatPart > 0 ? 'Loyer encaissé HT' : 'Loyer encaissé'} v={eur(st.rentPart, true)} />
                 {st.vatPart > 0 && <Row k="TVA encaissée pour le propriétaire" v={eur(st.vatPart, true)} />}
                 <Row k={`Honoraires de gestion · ${pct(st.rate, st.rate % 1 ? 1 : 0)}`} v={`− ${eur(st.commission, true)}`} />
@@ -225,12 +228,12 @@ export default function Bien() {
                 {st.expenses.map((x) => (
                   <Row key={x.id} k={x.label} v={`− ${eur(x.amount, true)}`} />
                 ))}
-                <div className="flex items-center justify-between border-t border-line pt-3 font-bold">
+                <div className="flex items-center justify-between font-bold">
                   <span>Net reversé</span>
                   <span className="num text-brand">{eur(st.net, true)}</span>
                 </div>
               </div>
-              <button onClick={() => setWhy(!why)} className="mt-5 flex items-center gap-1.5 text-[14px] font-semibold text-brand">
+              <button onClick={() => setWhy(!why)} className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
                 Comment ce montant est-il calculé ? <ChevronDown size={16} className={cn('transition-transform', why && 'rotate-180')} />
               </button>
               <AnimatePresence>
@@ -279,33 +282,30 @@ export default function Bien() {
 
           {/* Bail */}
           {lease && (
-            <section className="card p-7">
+            <section className="card p-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-[17px] font-bold">Bail</h2>
-                <button onClick={() => setDoc(true)} className="flex items-center gap-1.5 text-[14px] font-semibold text-brand">
-                  <FileText size={15} /> Voir le contrat
+                <h2 className="text-[17px] font-bold">Bail {lease.ref}</h2>
+                <button onClick={() => setDoc(true)} className="text-[13px] font-semibold text-brand">
+                  Voir le contrat
                 </button>
               </div>
-              <div className="mt-5 flex justify-between text-[13px] text-muted">
+              <div className="mt-3 flex justify-between text-[12px] text-muted">
                 <span>{fmtDate(lease.start)}</span>
                 <span>{fmtDate(lease.end)}</span>
               </div>
               <Bar value={progress} className="mt-2" />
-              <div className="mt-2 text-[13px] text-muted">Se termine {relDays(lease.end)}</div>
-              <div className="mt-6 grid grid-cols-3 gap-4">
+              <div className="mt-1.5 text-[12px] text-[#6b7487]">Se termine {relDays(lease.end)}</div>
+              <div className="mt-3 grid grid-cols-3 gap-2">
                 <Fact k="Loyer" v={eur(lease.rent)} />
                 <Fact k="Charges" v={eur(lease.charges)} />
                 <Fact k="Dépôt" v={eur(lease.deposit)} />
               </div>
-              <div className="mt-5 text-[13px] text-muted">
+              <div className="mt-3 text-[12.5px] text-muted">
                 {regimeMeta[lease.regime].label} · paiement le {lease.paymentDay} du mois
               </div>
               {lease.terms && <LeaseRules lease={lease} />}
               {lease.regime === 'libre' && (lease.status === 'actif' || lease.status === 'preavis' || lease.status === 'signature') && (
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-                  <Button size="sm" icon={<FileSignature size={14} />} onClick={() => nav(`/bail?lot=${lot.id}&from=${lease.id}`)} data-testid="renew-lease">
-                    Renouveler le bail
-                  </Button>
                   <Button size="sm" onClick={() => nav(`/bail?lot=${lot.id}&from=${lease.id}&mode=dup`)}>
                     Dupliquer pour un nouveau locataire
                   </Button>
@@ -316,7 +316,7 @@ export default function Bien() {
         </div>
 
         <div className="space-y-5">
-          <section className="card p-3">
+          <section className="card divide-y divide-[#f1f3f8] px-2 py-1">
             {owner ? (
               <Person label="Propriétaire" name={owner.name} sub={owner.kind === 'societe' ? `Représentée par ${owner.representative}` : owner.email} hue={owner.hue} square={owner.kind === 'societe'} onClick={() => nav(`/proprietaires/${owner.id}`)} />
             ) : (
@@ -331,16 +331,16 @@ export default function Bien() {
             {tenant && <Person label="Locataire" name={`${tenant.firstName} ${tenant.lastName}`} sub={tenant.email} hue={tenant.hue} onClick={() => openTenant(tenant.id)} />}
           </section>
 
-          <section className="card p-7">
+          <section className="card p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-[17px] font-bold">Le bien</h2>
-              <button onClick={() => setTab('fiche')} className="text-[14px] font-semibold text-brand">
+              <button onClick={() => setTab('fiche')} className="text-[13px] font-semibold text-brand">
                 Compléter la fiche
               </button>
             </div>
             <Bar value={res.pct} className="mt-3" />
-            <div className="mt-1.5 text-[13px] text-muted">Fiche complète à {res.pct} % · {res.ready ? 'prête pour un bail' : 'pas encore prête pour un bail'}</div>
-            <div className="mt-4 space-y-3 text-[15px]">
+            <div className="mt-1.5 text-[12px] text-[#6b7487]">Fiche complète à {res.pct} % · {res.ready ? 'prête pour un bail' : 'pas encore prête pour un bail'}</div>
+            <div className="mt-3 divide-y divide-[#eef1f6] text-[14px] [&>*]:py-2">
               <Row k="Secteur" v={res.sectorDef ? res.sectorDef.name : 'À compléter'} />
               <Row k="Immeuble" v={`${b.name} (${b.built})`} />
               <Row k="Surface" v={`${lot.surface} m²`} />
@@ -365,7 +365,7 @@ export default function Bien() {
           <VatPanel lot={lot} />
 
           {evs.length > 0 && (
-            <section className="card p-7">
+            <section className="card p-5">
               <h2 className="text-[17px] font-bold">Derniers événements</h2>
               <div className="mt-4 space-y-4">
                 {evs.map((e) => (
@@ -404,22 +404,21 @@ function Row({ k, v }: { k: string; v: string }) {
 }
 function Fact({ k, v }: { k: string; v: string }) {
   return (
-    <div className="rounded-2xl bg-mist p-4">
-      <div className="text-[13px] text-muted">{k}</div>
-      <div className="num mt-1 text-[17px] font-bold">{v}</div>
+    <div className="rounded-xl bg-[#f6f8fc] px-3 py-2.5">
+      <div className="text-[12px] text-muted">{k}</div>
+      <div className="num text-[15px] font-bold">{v}</div>
     </div>
   )
 }
 function Person({ label, name, sub, hue, square, onClick }: { label: string; name: string; sub: string; hue: number; square?: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="group flex w-full items-center gap-3.5 rounded-2xl p-4 text-left hover:bg-frost/50">
-      <Avatar name={name} hue={hue} size={44} square={square} />
+    <button onClick={onClick} className="group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-frost/50">
+      <Avatar name={name} hue={hue} size={36} square={square} />
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] text-faint">{label}</div>
+        <div className="text-[12px] text-[#6b7487]">{label}</div>
         <div className="truncate text-[15px] font-semibold">{name}</div>
-        <div className="truncate text-[13px] text-muted">{sub}</div>
       </div>
-      <ChevronRight size={18} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
+      <ChevronRight size={16} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
     </button>
   )
 }

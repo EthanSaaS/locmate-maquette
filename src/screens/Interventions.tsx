@@ -6,11 +6,11 @@ import { CLAIM_STATUS, STAGE_ORDER, TICKET_STAGE, insurers, type InsuranceClaim,
 import { AGENCY, TODAY, addDays, daysBetween } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, interventionHtml, interventionText, suggestions } from '../lib/incidents'
-import { WAITING_LABEL, nextDays, phaseOf, situation, type ActionKey } from '../lib/incidentFlow'
+import { PHASES, WAITING_LABEL, nextDays, phaseOf, situation, type ActionKey } from '../lib/incidentFlow'
 import { useIncidentCaps, usePlanHas, useStore } from '../store/store'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { Composer, PhaseBar, SlotGrid, Thread } from '../ui/IncidentKit'
-import { Button, Input, Pills, Select, Sheet, Status, Textarea, cn } from '../ui/kit'
+import { Button, Input, Pills, Seg, Select, Sheet, Status, Textarea, cn } from '../ui/kit'
 import { ActivityTabs, Page } from '../ui/Shell'
 
 const PAYER = { proprietaire: 'Propriétaire', recuperable: 'Locataire (récupérable)', agence: 'Agence' } as const
@@ -55,20 +55,19 @@ export default function Interventions() {
   const t = s.tickets.find((x) => x.id === open?.id)
   return (
     <Page width={1180}>
-      <ActivityTabs />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Incidents</h1>
-          <p className="mt-2 max-w-[640px] text-[15px] text-muted">{caps.artisanPortal ? 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, prévient le locataire, l’artisan et le propriétaire, et garde tout dans l’historique du bien.' : 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, tient le locataire informé et garde tout dans l’historique du bien.'}</p>
+          <p className="mt-2 max-w-[640px] text-[15px] text-muted">Chaque incident avance en 4 étapes : problème, devis, intervention, terminé.</p>
         </div>
-        <Pills value={view} onChange={setView} items={[{ value: 'incidents', label: 'Suivi' }, { value: 'prestataires', label: 'Prestataires', count: s.providers.length }]} />
+        <Seg value={view} onChange={setView} items={[{ value: 'incidents', label: 'Suivi' }, { value: 'prestataires', label: `Prestataires · ${s.providers.length}` }]} />
       </div>
 
       {view === 'incidents' && (
         <>
           {/* Centre de suivi en direct (tableau de coordination : offre Connecter) */}
           {dashboard ? (
-            <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Kpi live={mine.length > 0} label="À vous de jouer" value={String(mine.length)} sub={mine.some((r) => r.t.urgency === 'urgent') ? `dont ${mine.filter((r) => r.t.urgency === 'urgent').length} urgent(s)` : 'actions en attente'} tone={mine.length ? 'brand' : 'ok'} />
             <Kpi label="En attente des autres" value={String(others.length)} sub="artisans, propriétaires" />
             <Kpi label="Interventions à 7 jours" value={String(week)} sub={planned[0]?.t.intervention ? `prochaine le ${fmtDayMonth(planned[0].t.intervention.date)}` : 'aucune prévue'} />
@@ -97,7 +96,7 @@ export default function Interventions() {
 
 function Kpi({ label, value, sub, tone, live }: { label: string; value: string; sub: string; tone?: 'brand' | 'ok'; live?: boolean }) {
   return (
-    <div className={cn('rounded-2xl border p-5', tone === 'brand' ? 'border-transparent bg-navy text-white' : 'border-line bg-white')}>
+    <div className={cn('rounded-2xl p-4 shadow-[var(--shadow-card)]', tone === 'brand' ? 'bg-navy text-white' : 'border border-[#eef1f6] bg-white')}>
       <div className={cn('flex items-center gap-2 text-[13px]', tone === 'brand' ? 'text-white/70' : 'text-muted')}>
         {live && (
           <span className="relative flex h-2 w-2">
@@ -107,8 +106,8 @@ function Kpi({ label, value, sub, tone, live }: { label: string; value: string; 
         )}
         {label}
       </div>
-      <div className="num mt-1 text-[28px] font-bold tracking-[-0.03em]">{value}</div>
-      <div className={cn('text-[12px]', tone === 'brand' ? 'text-white/55' : 'text-faint')}>{sub}</div>
+      <div className="num mt-1 text-[22px] leading-tight font-extrabold tracking-[-0.025em]">{value}</div>
+      <div className={cn('text-[12.5px]', tone === 'brand' ? 'text-white/60' : 'text-muted')}>{sub}</div>
     </div>
   )
 }
@@ -117,18 +116,17 @@ type Row = { t: Ticket; pv?: { company: string }; sit: ReturnType<typeof situati
 function Group({ title, hint, rows, place, onOpen, empty, primary, footer }: { title: string; hint?: string; rows: Row[]; place: (id: string) => string; onOpen: (id: string, action?: ActionKey) => void; empty: string; primary?: boolean; footer?: ReactNode }) {
   return (
     <section className="mt-8">
-      <div className="mb-3 flex items-baseline gap-3">
+      <div className="mb-3">
         <h2 className="text-[17px] font-bold">{title}</h2>
-        <span className="num text-[13px] text-faint">{rows.length}</span>
-        {hint && <span className="hidden text-[13px] text-muted sm:inline">{hint}</span>}
+        {hint && <p className="text-[13px] text-muted">{hint}</p>}
       </div>
       <div className="card overflow-hidden">
         {rows.length === 0 && <div className="px-5 py-4 text-[14px] text-muted">{empty}</div>}
         {rows.map(({ t, pv, sit, fresh }) => (
-          <div key={t.id} className="group flex flex-wrap items-center gap-4 border-b border-line px-5 py-3.5 last:border-0 hover:bg-mist/50">
+          <div key={t.id} className="group flex flex-wrap items-center gap-4 border-b border-[#f1f3f8] px-5 py-3 last:border-0 hover:bg-mist/50">
             <button onClick={() => onOpen(t.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl', t.urgency === 'urgent' && t.stage !== 'termine' ? 'bg-crit-bg text-crit' : 'bg-frost text-brand')}>
-                <Wrench size={17} />
+              <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-xl', t.urgency === 'urgent' && t.stage !== 'termine' ? 'bg-[#fde8e8] text-[#b42318]' : 'bg-[#e8f0ff] text-brand')}>
+                <Wrench size={14} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
@@ -136,15 +134,17 @@ function Group({ title, hint, rows, place, onOpen, empty, primary, footer }: { t
                   <span className="truncate text-[15px] font-semibold">{t.title}</span>
                   {t.urgency === 'urgent' && t.stage !== 'termine' && <Status tone="crit">Urgent</Status>}
                 </span>
-                <span className="block truncate text-[13px] text-muted">
-                  {place(t.lotId)} · {sit.title}
+                <span className="block truncate text-[12.5px] text-muted">
+                  {place(t.lotId)} · {sit.title.charAt(0).toLowerCase() + sit.title.slice(1)}
                   {pv ? ` · ${pv.company}` : ''}
                 </span>
               </span>
             </button>
-            <div className="hidden w-32 md:block">
+            <div className="hidden w-44 md:block">
               <PhaseBar t={t} compact />
-              <div className="mt-1 text-[12px] text-faint">signalé {daysBetween(t.reported, TODAY) === 0 ? 'aujourd’hui' : `il y a ${daysBetween(t.reported, TODAY)} j`}</div>
+              <div className="mt-1 text-[12px] text-[#6b7487]">
+                {t.stage === 'termine' ? 'Terminé' : PHASES[phaseOf(t)]} · {daysBetween(t.reported, TODAY) === 0 ? 'aujourd’hui' : `signalé il y a ${daysBetween(t.reported, TODAY)} j`}
+              </div>
             </div>
             {primary && sit.primary ? (
               <Button size="sm" variant="brand" onClick={() => onOpen(t.id, sit.primary!.key)}>
@@ -153,7 +153,6 @@ function Group({ title, hint, rows, place, onOpen, empty, primary, footer }: { t
             ) : (
               <span className="hidden text-[12px] font-semibold text-muted sm:block">{sit.waiting ? WAITING_LABEL[sit.waiting] : 'Clôturé'}</span>
             )}
-            <ChevronRight size={16} className="text-faint" />
           </div>
         ))}
         {footer}
@@ -165,7 +164,20 @@ function Group({ title, hint, rows, place, onOpen, empty, primary, footer }: { t
 // ── La fiche : suivi façon livraison ─────────────────────────────
 export function TicketSheet({ t, place, onClose, initialAction, nonce }: { t?: Ticket; place: string; onClose: () => void; initialAction?: ActionKey; nonce?: number }) {
   return (
-    <Sheet open={!!t} onClose={onClose} width={680} title={t?.title} subtitle={t ? `${place} · ${t.category}` : undefined}>
+    <Sheet
+      open={!!t}
+      onClose={onClose}
+      width={680}
+      title={
+        t && (
+          <span className="flex flex-wrap items-center gap-2">
+            {t.title}
+            {t.urgency === 'urgent' && t.stage !== 'termine' && <Status tone="crit">Urgent</Status>}
+          </span>
+        )
+      }
+      subtitle={t ? `${place} · ${t.category}` : undefined}
+    >
       {t && <Flow key={`${t.id}-${nonce ?? 0}`} t={t} initialAction={initialAction} onClose={onClose} />}
     </Sheet>
   )
@@ -236,36 +248,39 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
     <div className="space-y-5">
       {/* Qui est qui */}
       <div className="flex flex-wrap gap-2">
-        {t.urgency === 'urgent' && t.stage !== 'termine' && <Status tone="crit">Urgent</Status>}
         {tenant && (
-          <a href={tenant.phone ? `tel:${tenant.phone}` : undefined} className="flex items-center gap-1.5 rounded-full bg-ok-bg px-3 py-1 text-[13px] font-semibold text-ok">
-            <User size={13} /> {tenant.firstName} {tenant.lastName}
+          <a href={tenant.phone ? `tel:${tenant.phone}` : undefined} className="flex h-7 items-center gap-1.5 rounded-full bg-[#e4f6ec] px-3 text-[13px] font-semibold text-[#0f7a4a]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#0f7a4a]" /> Locataire · {tenant.firstName} {tenant.lastName}
           </a>
         )}
         {pv && (
-          <a href={`tel:${pv.phone}`} className="flex items-center gap-1.5 rounded-full bg-warn-bg px-3 py-1 text-[13px] font-semibold text-warn">
-            <Wrench size={13} /> {pv.company}
+          <a href={`tel:${pv.phone}`} className="flex h-7 items-center gap-1.5 rounded-full bg-[#fff4e0] px-3 text-[13px] font-semibold text-[#9a5a00]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#9a5a00]" /> Artisan · {pv.company}
           </a>
         )}
-        {owner && <span className="flex items-center gap-1.5 rounded-full bg-mist px-3 py-1 text-[13px] font-semibold text-body">Propriétaire · {owner.name}</span>}
+        {owner && (
+          <span className="flex h-7 items-center gap-1.5 rounded-full bg-[#eef1f6] px-3 text-[13px] font-semibold text-[#3a4356]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#3a4356]" /> Propriétaire · {owner.name}
+          </span>
+        )}
       </div>
 
       <PhaseBar t={t} bars />
 
       {/* À faire maintenant */}
-      <div className={cn('rounded-[28px] p-5', yours ? 'bg-navy text-white' : t.stage === 'termine' ? 'bg-ok-bg' : 'border border-line bg-white')}>
+      <div className={cn('rounded-2xl p-5', yours ? 'bg-navy text-white' : t.stage === 'termine' ? 'bg-[#e4f6ec]' : 'border border-[#eef1f6] bg-white shadow-[var(--shadow-card)]')}>
         <div className={cn('text-[12px] font-semibold tracking-[0.08em] uppercase', yours ? 'text-[#9fc3ff]' : t.stage === 'termine' ? 'text-ok' : 'text-muted')}>{sit.waiting ? WAITING_LABEL[sit.waiting] : 'Terminé'}</div>
-        <div className="mt-1 text-[17px] leading-snug font-bold">{sit.title}</div>
+        <div className="mt-1 text-[19px] leading-snug font-extrabold">{sit.title}</div>
         {sit.detail && <div className={cn('mt-1 text-[14px]', yours ? 'text-white/70' : 'text-muted')}>{sit.detail}</div>}
         {(sit.primary || sit.secondary.length > 0) && !panel && (
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {sit.primary && (
-              <button onClick={() => run(sit.primary!.key)} className={cn('flex h-11 items-center gap-2 rounded-full px-5 text-[14px] font-semibold', yours ? 'bg-white text-navy hover:bg-frost' : 'btn-brand text-white')}>
-                {sit.primary.label} <ArrowRight size={15} />
+              <button onClick={() => run(sit.primary!.key)} className={cn('flex h-10 items-center rounded-xl px-4.5 text-[14px] font-bold', yours ? 'bg-white text-navy hover:bg-frost' : 'bg-brand text-white hover:bg-electric')}>
+                {sit.primary.label}
               </button>
             )}
             {sit.secondary.map((x) => (
-              <button key={x.key} onClick={() => run(x.key)} className={cn('h-11 rounded-full px-4 text-[14px] font-semibold', yours ? 'text-white/80 hover:bg-white/10' : 'text-brand hover:bg-frost')}>
+              <button key={x.key} onClick={() => run(x.key)} className={cn('h-10 rounded-xl px-4 text-[14px] font-semibold', yours ? 'bg-[#1c2745] text-white hover:bg-[#25325a]' : 'border border-[#dfe4ee] bg-white text-ink hover:bg-frost')}>
                 {x.label}
               </button>
             ))}
@@ -293,6 +308,30 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
           )}
         </AnimatePresence>
       </div>
+
+      {t.stage === 'resolu' && panel !== 'close' && (
+        <section className="rounded-2xl border border-[#eef1f6] bg-white p-5" data-testid="before-close">
+          <h3 className="mb-2 text-[15px] font-bold">Avant de clôturer</h3>
+          {[
+            { ok: !!t.artisanReport, label: t.artisanReport ? 'Rapport d’intervention reçu' : 'Rapport d’intervention à recevoir' },
+            { ok: !!t.artisanReport?.invoice, label: t.artisanReport?.invoice ? `Facture jointe · ${eur(t.artisanReport.invoice.amount, true)} TTC` : 'Facture à joindre' },
+            { ok: false, label: 'Qui paie : choisi à la clôture (propriétaire, locataire ou agence)' },
+            { ok: true, label: 'Propriétaire et locataire prévenus' },
+          ].map((c) => (
+            <div key={c.label} className="flex items-center gap-2.5 py-1.5 text-[14px]">
+              <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-md', c.ok ? 'bg-[#e4f6ec] text-[#0f7a4a]' : 'bg-[#eef1f6] text-[#6b7487]')}>{c.ok ? <Check size={12} strokeWidth={3} /> : '·'}</span>
+              <span className={c.ok ? 'text-ink' : 'text-muted'}>{c.label}</span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {phaseOf(t) === 1 && (t.quotes?.length ?? 0) > 0 && panel !== 'compare' && (
+        <section>
+          <h3 className="mb-2 text-[15px] font-bold">Comparer les devis</h3>
+          <ComparePanel t={t} onAccept={() => run('accept')} />
+        </section>
+      )}
 
       {t.inspection && (
         <div className="rounded-2xl border border-line bg-white p-4" data-testid="desk-inspection">
@@ -607,79 +646,53 @@ function ComparePanel({ t, onAccept }: { t: Ticket; onAccept: () => void }) {
   const live = quotes.filter((x) => x.status !== 'refuse')
   const cheapest = live.length > 1 ? Math.min(...live.map((x) => x.amount)) : undefined
   const refuse = (i: number, sel: boolean) => s.updateTicket(t.id, { quotes: quotes.map((y, j) => (j === i ? { ...y, status: 'refuse' } : y)), ...(sel ? { chosen: quotes.findIndex((y, j) => j !== i && y.status !== 'refuse') >= 0 ? quotes.findIndex((y, j) => j !== i && y.status !== 'refuse') : undefined } : {}) }, `Devis refusé : ${quotes[i].supplier}`)
-  // Deux devis ou plus : tableau comparatif côte à côte
+  // Deux devis ou plus : tableau comparatif, un devis par ligne
   if (quotes.length > 1)
     return (
       <div className="space-y-2" data-testid="quote-compare">
-        <div className="overflow-x-auto rounded-2xl border border-line">
-          <table className="w-full min-w-[420px] text-[13px]">
-            <thead>
-              <tr className="border-b border-line bg-mist/60 text-left">
-                <th className="px-3 py-2.5 font-semibold text-faint" />
-                {quotes.map((x, i) => (
-                  <th key={i} className={cn('px-3 py-2.5 text-[14px] font-bold', x.status === 'refuse' && 'opacity-50', i === t.chosen && 'bg-frost/60')}>
-                    {x.supplier}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              <tr>
-                <td className="px-3 py-2 text-muted">Montant TTC</td>
-                {quotes.map((x, i) => (
-                  <td key={i} className={cn('num px-3 py-2 text-[15px] font-bold', x.status === 'refuse' && 'opacity-50', i === t.chosen && 'bg-frost/60')}>
-                    {eur(x.amount, true)} {x.amount === cheapest && x.status !== 'refuse' && <Status tone="ok">Le moins cher</Status>}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="px-3 py-2 text-muted">Délai</td>
-                {quotes.map((x, i) => (
-                  <td key={i} className={cn('px-3 py-2', x.status === 'refuse' && 'opacity-50', i === t.chosen && 'bg-frost/60')}>{x.delay ?? '—'}</td>
-                ))}
-              </tr>
-              <tr>
-                <td className="px-3 py-2 text-muted">Reçu le</td>
-                {quotes.map((x, i) => (
-                  <td key={i} className={cn('px-3 py-2', x.status === 'refuse' && 'opacity-50', i === t.chosen && 'bg-frost/60')}>
-                    {x.date ? fmtDayMonth(x.date) : '—'}
+        <div className="overflow-hidden rounded-2xl border border-[#e6eaf2]">
+          <div className="grid grid-cols-[minmax(0,1fr)_96px_110px_120px] gap-3 border-b border-[#e6eaf2] bg-[#f6f8fc] px-4 py-2.5 text-[12px] font-semibold text-[#6b7487]">
+            <span>Artisan</span>
+            <span className="text-right">Montant</span>
+            <span>Délai</span>
+            <span />
+          </div>
+          {quotes.map((x, i) => {
+            const sel = i === t.chosen
+            const off = x.status === 'refuse'
+            return (
+              <div key={i} className={cn('grid grid-cols-[minmax(0,1fr)_96px_110px_120px] items-center gap-3 border-b border-[#f1f3f8] px-4 py-3 last:border-0', off && 'opacity-50', sel && !off && 'bg-[#f3f7ff]')}>
+                <span className="min-w-0">
+                  <span className="block truncate text-[14px] font-semibold">{x.supplier}</span>
+                  <span className="block truncate text-[12.5px] text-muted">
+                    {x.lines?.length ? x.lines.map((l) => l.label).join(', ') : x.notes ?? (x.date ? `reçu le ${fmtDayMonth(x.date)}` : 'devis reçu')}
                     {x.source === 'portail' ? ' · via son lien' : ''}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="px-3 py-2 text-muted">Statut</td>
-                {quotes.map((x, i) => (
-                  <td key={i} className={cn('px-3 py-2', i === t.chosen && 'bg-frost/60')}>
-                    {x.status === 'refuse' ? (
-                      <Status tone="neutral">Refusé</Status>
-                    ) : x.status === 'valide' ? (
-                      <Status tone="ok">Accepté</Status>
-                    ) : t.stage === 'termine' ? (
-                      '—'
-                    ) : (
-                      <span className="flex flex-wrap gap-3 font-semibold">
-                        {i === t.chosen ? (
-                          <button onClick={onAccept} className="text-brand">
-                            Accepter
-                          </button>
-                        ) : (
-                          <button onClick={() => s.updateTicket(t.id, { chosen: i }, `Devis retenu : ${x.supplier}`)} className="text-brand">
-                            Retenir
-                          </button>
-                        )}
-                        <button onClick={() => refuse(i, i === t.chosen)} className="text-muted">
-                          Refuser
+                  </span>
+                  {!off && x.status !== 'valide' && t.stage !== 'termine' && (
+                    <span className="mt-1 flex gap-3 text-[12px] font-semibold">
+                      {sel ? (
+                        <button onClick={onAccept} className="text-brand">
+                          Accepter
                         </button>
-                      </span>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
+                      ) : (
+                        <button onClick={() => s.updateTicket(t.id, { chosen: i }, `Devis retenu : ${x.supplier}`)} className="text-brand">
+                          Retenir
+                        </button>
+                      )}
+                      <button onClick={() => refuse(i, sel)} className="text-[#6b7487]">
+                        Refuser
+                      </button>
+                    </span>
+                  )}
+                </span>
+                <span className="num text-right text-[14px] font-bold">{eur(x.amount)}</span>
+                <span className="text-[14px] text-body">{x.delay || '—'}</span>
+                <span className="text-right">{off ? <Status tone="neutral">Refusé</Status> : x.status === 'valide' ? <Status tone="ok">Accepté</Status> : sel ? <Status tone="ok">Retenu</Status> : x.amount === cheapest ? <Status tone="brand">Le moins cher</Status> : <Status tone="neutral">Plus cher</Status>}</span>
+              </div>
+            )
+          })}
         </div>
-        <div className="text-[12px] text-faint">{ownerApproval ? `Au-delà de ${eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé dans son espace (seuil de démonstration, réglable par mandat).` : `Au-delà de ${eur(OWNER_THRESHOLD)}, vérifiez l’accord du propriétaire prévu au mandat. Validation en ligne par le propriétaire : offre Connecter.`}</div>
+        <div className="text-[12px] text-[#6b7487]">{ownerApproval ? `Au-delà de ${eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé dans son espace (seuil de démonstration, réglable par mandat).` : `Au-delà de ${eur(OWNER_THRESHOLD)}, vérifiez l’accord du propriétaire prévu au mandat. Validation en ligne par le propriétaire : offre Connecter.`}</div>
       </div>
     )
   return (
