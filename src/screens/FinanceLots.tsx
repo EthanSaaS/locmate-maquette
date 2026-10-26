@@ -55,7 +55,7 @@ export function BiensAccounts() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
           <Search size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Lot, locataire, propriétaire…" className="h-10 w-full rounded-full border border-line bg-white pr-4 pl-9 text-[13.5px] outline-none focus:border-brand" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Lot, locataire, propriétaire…" className="h-10 w-full rounded-full border border-line bg-white pr-4 pl-9 text-[14px] outline-none focus:border-brand" />
         </div>
         <select value={b} onChange={(e) => setB(e.target.value)} className="h-10 rounded-full border border-line bg-white px-3 text-[13px] outline-none" aria-label="Immeuble">
           <option value="">Tous les immeubles</option>
@@ -95,21 +95,21 @@ export function BiensAccounts() {
             </span>
             <span className="hidden min-w-0 md:block">
               <span className="block truncate text-[13px]">{a.tenant ? `${a.tenant.firstName} ${a.tenant.lastName}` : 'Vacant'}</span>
-              <span className="block truncate text-[11.5px] text-faint">{a.lease ? `${a.lease.ref}` : a.lot.status === 'preparation' ? 'En préparation' : 'Sans bail'}</span>
+              <span className="block truncate text-[12px] text-faint">{a.lease ? `${a.lease.ref}` : a.lot.status === 'preparation' ? 'En préparation' : 'Sans bail'}</span>
             </span>
-            <span className="num hidden text-right text-[13.5px] md:block">
+            <span className="num hidden text-right text-[14px] md:block">
               {eur(a.collected)}
-              {a.unpaid > 0 && <span className="block text-[11.5px] font-semibold text-warn">reste {eur(a.unpaid)}</span>}
+              {a.unpaid > 0 && <span className="block text-[12px] font-semibold text-warn">reste {eur(a.unpaid)}</span>}
             </span>
-            <span className="num hidden text-right text-[13.5px] text-body md:block">{a.charges ? eur(a.charges) : '—'}</span>
-            <span className="num hidden text-right text-[13.5px] md:block">{a.toCall ? <span className="font-semibold text-[#7c3aed]">{eur(a.toCall)}</span> : '—'}</span>
+            <span className="num hidden text-right text-[14px] text-body md:block">{a.charges ? eur(a.charges) : '—'}</span>
+            <span className="num hidden text-right text-[14px] md:block">{a.toCall ? <span className="font-semibold text-[#7c3aed]">{eur(a.toCall)}</span> : '—'}</span>
             <span className={cn('num text-right text-[14px] font-bold', a.available < 0 && 'text-crit')}>{eur(a.available)}</span>
             <ChevronRight size={15} className="hidden text-faint md:block" />
           </button>
         ))}
-        {list.length === 0 && <div className="px-5 py-6 text-[13.5px] text-muted">Aucun lot ne correspond.</div>}
+        {list.length === 0 && <div className="px-5 py-6 text-[14px] text-muted">Aucun lot ne correspond.</div>}
         {list.length > LIMIT && !more && (
-          <button onClick={() => setMore(true)} className="w-full py-3.5 text-[13.5px] font-semibold text-brand hover:bg-mist">
+          <button onClick={() => setMore(true)} className="w-full py-3.5 text-[14px] font-semibold text-brand hover:bg-mist">
             Afficher les {list.length - LIMIT} autres lots
           </button>
         )}
@@ -121,10 +121,10 @@ export function BiensAccounts() {
 
 function Tile({ label, value, sub, tone, strong }: { label: string; value: string; sub: string; tone?: 'warn'; strong?: boolean }) {
   return (
-    <div className={cn('rounded-[20px] px-4 py-3.5', strong ? 'bg-navy text-white' : 'border border-line bg-white')}>
+    <div className={cn('rounded-2xl px-4 py-3.5', strong ? 'bg-navy text-white' : 'border border-line bg-white')}>
       <div className={cn('text-[12px] font-semibold', strong ? 'text-white/60' : 'text-muted')}>{label}</div>
       <div className={cn('num mt-0.5 text-[20px] font-bold tracking-[-0.02em]', tone === 'warn' && 'text-warn')}>{value}</div>
-      <div className={cn('text-[11.5px]', strong ? 'text-white/55' : 'text-faint')}>{sub}</div>
+      <div className={cn('text-[12px]', strong ? 'text-white/55' : 'text-faint')}>{sub}</div>
     </div>
   )
 }
@@ -169,7 +169,7 @@ export function FundCallsView() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
               <div>
                 <div className="text-[15px] font-bold">{g.t}</div>
-                <div className="text-[12.5px] text-muted">{g.d}</div>
+                <div className="text-[13px] text-muted">{g.d}</div>
               </div>
               {g.k === 'a_valider' && (
                 <Button variant="brand" size="sm" icon={<Send size={14} />} disabled={!sel.length} onClick={() => (s.sendFundCalls(sel), s.toast({ title: `${sel.length} appel${sel.length > 1 ? 's' : ''} de fonds envoyé${sel.length > 1 ? 's' : ''}`, description: 'Propriétaires prévenus dans leur espace · e-mail simulé' }), setSel([]))}>
@@ -187,7 +187,7 @@ export function FundCallsView() {
                     <span className="block text-[14px] font-semibold">
                       {s.owners.find((o) => o.id === c.ownerId)?.name} · <button onClick={() => setLot(c.lotId)} className="text-brand hover:underline">{place(c.lotId)}</button>
                     </span>
-                    <span className="block text-[12.5px] text-muted">
+                    <span className="block text-[13px] text-muted">
                       {c.ref} · {c.label} · {FUND_REASON[c.reason]}
                       {inv ? ` · réglée par : ${FUNDS_LABEL[inv.funds].toLowerCase()}` : ''}
                       {c.sentAt ? ` · envoyé le ${fmtDayMonth(c.sentAt)}` : ''}
@@ -207,7 +207,7 @@ export function FundCallsView() {
           </section>
         )
       })}
-      {calls.length === 0 && <div className="card px-5 py-6 text-[13.5px] text-muted">Aucun appel de fonds : les factures des lots sont couvertes par leurs fonds.</div>}
+      {calls.length === 0 && <div className="card px-5 py-6 text-[14px] text-muted">Aucun appel de fonds : les factures des lots sont couvertes par leurs fonds.</div>}
       {toValidate.length > 0 && <p className="text-[12px] text-faint">Un appel est préparé quand l’agence avance une facture, ou quand le solde du lot ne suffit pas à la régler. Le versement du propriétaire est reconnu sur le relevé bancaire (référence ou nom et montant).</p>}
       <LotAccountSheet lotId={lot} onClose={() => setLot(undefined)} />
     </div>
@@ -256,23 +256,23 @@ export function DocumentsCenter() {
   return (
     <div data-testid="documents-center">
       <HtmlPrintPreview html={doc?.html ?? ''} name={doc?.name ?? 'document.html'} title={doc?.title ?? ''} sub={doc?.sub ?? ''} open={!!doc} onClose={() => setDoc(null)} />
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[20px] border border-line bg-white px-4 py-3 text-[13px]">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white px-4 py-3 text-[13px]">
         <Scale size={15} className="text-brand" />
         <span className="font-semibold">Contrôles du mois</span>
         {checks.map((c) => (
-          <span key={c.label} className={cn('rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold', c.ok ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')} title={c.label}>
+          <span key={c.label} className={cn('rounded-full px-2.5 py-0.5 text-[12px] font-semibold', c.ok ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')} title={c.label}>
             {c.ok ? '✓' : '!'} {c.label.split(' (')[0]}
           </span>
         ))}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {items.map((it) => (
-          <div key={it.t} className="flex items-start gap-3.5 rounded-[22px] border border-line bg-white p-4" data-testid="doc-card">
+          <div key={it.t} className="flex items-start gap-3.5 rounded-2xl border border-line bg-white p-4" data-testid="doc-card">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-frost text-brand">{it.icon}</span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[14.5px] font-bold">{it.t}</span>
-              <span className="block text-[12.5px] leading-snug text-muted">{it.d}</span>
-              <span className="mt-1 block text-[11.5px] font-semibold text-faint">Pour : {it.who}</span>
+              <span className="block text-[15px] font-bold">{it.t}</span>
+              <span className="block text-[13px] leading-snug text-muted">{it.d}</span>
+              <span className="mt-1 block text-[12px] font-semibold text-faint">Pour : {it.who}</span>
               <span className="mt-2.5 flex gap-2">
                 <Button size="sm" icon={<FileText size={14} />} onClick={it.pdf}>
                   Aperçu PDF
@@ -286,15 +286,15 @@ export function DocumentsCenter() {
             </span>
           </div>
         ))}
-        <div className="flex items-start gap-3.5 rounded-[22px] border border-line bg-white p-4" data-testid="doc-card">
+        <div className="flex items-start gap-3.5 rounded-2xl border border-line bg-white p-4" data-testid="doc-card">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-frost text-brand">
             <Users size={18} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[14.5px] font-bold">Relevé de gestion d’un propriétaire</span>
-            <span className="block text-[12.5px] leading-snug text-muted">Total du mois, puis le détail de chacun de ses biens</span>
+            <span className="block text-[15px] font-bold">Relevé de gestion d’un propriétaire</span>
+            <span className="block text-[13px] leading-snug text-muted">Total du mois, puis le détail de chacun de ses biens</span>
             <span className="mt-2.5 flex flex-wrap gap-2">
-              <select value={owner} onChange={(e) => setOwner(e.target.value)} className="h-8 max-w-[200px] rounded-full border border-line bg-white px-3 text-[12.5px] outline-none" aria-label="Propriétaire du relevé">
+              <select value={owner} onChange={(e) => setOwner(e.target.value)} className="h-8 max-w-[200px] rounded-full border border-line bg-white px-3 text-[13px] outline-none" aria-label="Propriétaire du relevé">
                 {s.owners.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}

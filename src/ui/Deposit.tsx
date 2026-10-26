@@ -84,10 +84,10 @@ function DepositBody({ leaseId, onClose }: { leaseId: string; onClose: () => voi
         <Wallet size={15} /> Dépôt de garantie
       </div>
       <h2 className="mt-1 text-[22px] font-bold tracking-[-0.02em]">{tenant ? `${tenant.firstName} ${tenant.lastName}` : 'Ancien locataire'}</h2>
-      <p className="mt-0.5 text-[13.5px] text-muted">
+      <p className="mt-0.5 text-[14px] text-muted">
         {where} · départ le {fmtDate(d.departure)}
       </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
         <Status tone={late ? 'crit' : STATUS_LABEL[d.status].tone}>{late ? 'Délai de restitution dépassé' : STATUS_LABEL[d.status].label}</Status>
         <span className="text-muted">
           À restituer au plus tard le <b className="text-ink">{fmtDate(d.deadline)}</b> · {d.deadlineBasis}
@@ -103,11 +103,11 @@ function DepositBody({ leaseId, onClose }: { leaseId: string; onClose: () => voi
         {d.deductions.map((x) => (
           <div key={x.id} className="flex items-center gap-2 border-t border-line px-4 py-2.5" data-testid="deposit-deduction">
             <span className="min-w-0 flex-1">
-              {locked || x.source !== 'autre' ? <span className="block truncate text-[13.5px] font-medium">{x.label}</span> : <Input value={x.label} onChange={(e) => setDed(x.id, { label: e.target.value })} className="h-9 text-[13px]" aria-label="Libellé de la retenue" />}
-              <span className="block text-[11.5px] text-muted">{SOURCE_LABEL[x.source]}</span>
+              {locked || x.source !== 'autre' ? <span className="block truncate text-[14px] font-medium">{x.label}</span> : <Input value={x.label} onChange={(e) => setDed(x.id, { label: e.target.value })} className="h-9 text-[13px]" aria-label="Libellé de la retenue" />}
+              <span className="block text-[12px] text-muted">{SOURCE_LABEL[x.source]}</span>
             </span>
             <div className="w-[130px]">
-              <Input type="number" value={x.amount || ''} disabled={locked} onChange={(e) => setDed(x.id, { amount: +e.target.value })} placeholder={x.source === 'edl' ? 'À chiffrer' : '0'} suffix="€" aria-label={`Montant ${x.label}`} className="h-9 text-[13.5px]" />
+              <Input type="number" value={x.amount || ''} disabled={locked} onChange={(e) => setDed(x.id, { amount: +e.target.value })} placeholder={x.source === 'edl' ? 'À chiffrer' : '0'} suffix="€" aria-label={`Montant ${x.label}`} className="h-9 text-[14px]" />
             </div>
             {!locked && (
               <button onClick={() => setD((y) => ({ ...y, deductions: y.deductions.filter((z) => z.id !== x.id) }))} className="text-faint hover:text-crit" aria-label="Retirer la retenue">
@@ -119,7 +119,7 @@ function DepositBody({ leaseId, onClose }: { leaseId: string; onClose: () => voi
         {!locked && (
           <div className="flex flex-wrap gap-1.5 border-t border-line px-4 py-2.5">
             {(['charges', 'autre'] as const).map((k) => (
-              <button key={k} onClick={() => setD((y) => ({ ...y, deductions: [...y.deductions, { id: `${k}${Date.now()}`, label: k === 'charges' ? 'Régularisation des charges' : 'Autre retenue', amount: 0, source: k }] }))} className="flex h-8 items-center gap-1 rounded-full border border-line px-3 text-[12.5px] font-semibold text-body hover:border-brand">
+              <button key={k} onClick={() => setD((y) => ({ ...y, deductions: [...y.deductions, { id: `${k}${Date.now()}`, label: k === 'charges' ? 'Régularisation des charges' : 'Autre retenue', amount: 0, source: k }] }))} className="flex h-8 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-semibold text-body hover:border-brand">
                 <Plus size={12} /> {k === 'charges' ? 'Régularisation des charges' : 'Autre retenue'}
               </button>
             ))}
@@ -134,8 +134,8 @@ function DepositBody({ leaseId, onClose }: { leaseId: string; onClose: () => voi
           <span className="num">{eur(Math.abs(refund), true)}</span>
         </div>
       </div>
-      {unpriced > 0 && !locked && <p className="mt-2 text-[12.5px] text-warn">{unpriced} dégradation{unpriced > 1 ? 's' : ''} de l’état des lieux de sortie à chiffrer (devis ou facture), ou à retirer si rien n’est retenu.</p>}
-      <p className="mt-2 text-[11.5px] text-faint">Les retenues pour dégradations comparent l’état des lieux de sortie à celui d’entrée. Règles de retenue et délai à valider juridiquement.</p>
+      {unpriced > 0 && !locked && <p className="mt-2 text-[13px] text-warn">{unpriced} dégradation{unpriced > 1 ? 's' : ''} de l’état des lieux de sortie à chiffrer (devis ou facture), ou à retirer si rien n’est retenu.</p>}
+      <p className="mt-2 text-[12px] text-faint">Les retenues pour dégradations comparent l’état des lieux de sortie à celui d’entrée. Règles de retenue et délai à valider juridiquement.</p>
 
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button variant="ghost" icon={<FileText size={15} />} onClick={() => (d.status === 'brouillon' && s.saveDepositSettlement(d), setPrint(true))}>
@@ -155,7 +155,7 @@ function DepositBody({ leaseId, onClose }: { leaseId: string; onClose: () => voi
           </Button>
         )}
       </div>
-      {d.status === 'envoye' && refund > 0 && <p className="mt-2 text-right text-[11.5px] text-faint">LocMate n’exécute aucun virement : faites-le depuis votre banque, puis confirmez ici.</p>}
+      {d.status === 'envoye' && refund > 0 && <p className="mt-2 text-right text-[12px] text-faint">LocMate n’exécute aucun virement : faites-le depuis votre banque, puis confirmez ici.</p>}
     </div>
   )
 }
@@ -195,8 +195,8 @@ export function DepositsView() {
             return (
               <button key={lease.id} onClick={() => setOpen(lease.id)} className="flex w-full flex-wrap items-center gap-3 py-3 text-left hover:bg-mist/50" data-testid="deposit-row">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14.5px] font-semibold">{tName(lease.tenantId)}</span>
-                  <span className="block truncate text-[12.5px] text-muted">
+                  <span className="block truncate text-[15px] font-semibold">{tName(lease.tenantId)}</span>
+                  <span className="block truncate text-[13px] text-muted">
                     {place(lease.lotId)} · départ le {fmtDate(lease.end)} · avant le {fmtDate(deadline)}
                   </span>
                 </span>
@@ -214,7 +214,7 @@ export function DepositsView() {
             <p className="text-[13px] text-muted">Un dépôt par bail en cours, conservé pour le compte du locataire : il n’entre jamais dans les reversements.</p>
           </div>
         </div>
-        <div className="mt-3 divide-y divide-line text-[13.5px]">
+        <div className="mt-3 divide-y divide-line text-[14px]">
           {(all ? held : held.slice(0, 8)).map((l) => (
             <div key={l.id} className="flex items-center gap-3 py-2">
               <span className="min-w-0 flex-1 truncate">
@@ -240,7 +240,7 @@ function Kpi({ label, value, sub, alert }: { label: string; value: string; sub: 
     <div className="card p-5">
       <div className="text-[13px] text-muted">{label}</div>
       <div className={cn('num mt-1 text-[22px] font-bold tracking-[-0.025em]', alert && 'text-crit')}>{value}</div>
-      <div className="mt-0.5 text-[12.5px] text-muted">{sub}</div>
+      <div className="mt-0.5 text-[13px] text-muted">{sub}</div>
     </div>
   )
 }

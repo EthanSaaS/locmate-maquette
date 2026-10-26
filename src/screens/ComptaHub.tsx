@@ -198,22 +198,22 @@ function Flux({ onOpen }: { onOpen: (r: Ref) => void }) {
   return (
     <>
       <div className="grid gap-3 md:grid-cols-[1fr_1fr_1.2fr]">
-        <button onClick={() => setInv(true)} className="flex items-center gap-4 rounded-[22px] border-2 border-dashed border-ice bg-white p-5 text-left transition hover:border-brand">
+        <button onClick={() => setInv(true)} className="flex items-center gap-4 rounded-2xl border-2 border-dashed border-ice bg-white p-5 text-left transition hover:border-brand">
           <span className="btn-brand flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
             <Receipt size={20} />
           </span>
           <span>
-            <span className="block text-[15.5px] font-bold">Importer une facture</span>
-            <span className="block text-[12.5px] text-muted">PDF ou photo · lue, associée au bien, comptabilisée</span>
+            <span className="block text-[15px] font-bold">Importer une facture</span>
+            <span className="block text-[13px] text-muted">PDF ou photo · lue, associée au bien, comptabilisée</span>
           </span>
         </button>
-        <button onClick={() => setBank(true)} className="flex items-center gap-4 rounded-[22px] border border-line bg-white p-5 text-left transition hover:border-line-strong">
+        <button onClick={() => setBank(true)} className="flex items-center gap-4 rounded-2xl border border-line bg-white p-5 text-left transition hover:border-line-strong">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-frost text-brand">
             <Upload size={20} />
           </span>
           <span>
-            <span className="block text-[15.5px] font-bold">Importer un relevé</span>
-            <span className="block text-[12.5px] text-muted">Dernier relevé rapproché : {fmtDayMonth(last.date)}</span>
+            <span className="block text-[15px] font-bold">Importer un relevé</span>
+            <span className="block text-[13px] text-muted">Dernier relevé rapproché : {fmtDayMonth(last.date)}</span>
           </span>
         </button>
         <div className="grid grid-cols-2 gap-2">
@@ -236,7 +236,7 @@ function Flux({ onOpen }: { onOpen: (r: Ref) => void }) {
         />
         <div className="relative w-full sm:w-64">
           <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Locataire, fournisseur, bien…" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[13.5px] outline-none focus:border-brand" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Locataire, fournisseur, bien…" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[14px] outline-none focus:border-brand" />
         </div>
       </div>
 
@@ -252,7 +252,7 @@ function Flux({ onOpen }: { onOpen: (r: Ref) => void }) {
               </span>
             </span>
             {o.dir === 'doc' && <Paperclip size={14} className={o.file ? 'text-brand' : 'text-crit'} />}
-            <span className={cn('num w-28 text-right text-[14.5px] font-bold', o.amount > 0 && 'text-ok')}>
+            <span className={cn('num w-28 text-right text-[15px] font-bold', o.amount > 0 && 'text-ok')}>
               {o.amount > 0 ? '+' : '−'}
               {eur(Math.abs(o.amount), true)}
             </span>
@@ -263,7 +263,7 @@ function Flux({ onOpen }: { onOpen: (r: Ref) => void }) {
           </button>
         ))}
         {list.length > limit && (
-          <button onClick={() => setLimit(limit + 50)} className="w-full py-3.5 text-[13.5px] font-semibold text-brand hover:bg-mist">
+          <button onClick={() => setLimit(limit + 50)} className="w-full py-3.5 text-[14px] font-semibold text-brand hover:bg-mist">
             Afficher plus · {list.length - limit} opérations
           </button>
         )}
@@ -276,10 +276,10 @@ function Flux({ onOpen }: { onOpen: (r: Ref) => void }) {
 
 function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="rounded-[18px] border border-line bg-white px-4 py-3">
+    <div className="rounded-2xl border border-line bg-white px-4 py-3">
       <div className="text-[12px] text-muted">{label}</div>
       <div className="num text-[17px] font-bold">{value}</div>
-      <div className="truncate text-[11.5px] text-faint">{sub}</div>
+      <div className="truncate text-[12px] text-faint">{sub}</div>
     </div>
   )
 }
@@ -293,7 +293,7 @@ function FlowPath({ steps }: { steps: { label: string; state: 'done' | 'wait' | 
           <div key={s.label} className="flex items-start gap-1">
             <div className="w-[104px] text-center">
               <span className={cn('mx-auto flex h-8 w-8 items-center justify-center rounded-full', s.state === 'done' ? 'bg-ok text-white' : s.state === 'wait' ? 'bg-warn-bg text-warn' : 'border-2 border-dashed border-line-strong text-faint')}>{s.state === 'done' ? <Check size={15} strokeWidth={3} /> : s.state === 'wait' ? <Clock size={14} /> : i + 1}</span>
-              <div className="mt-1.5 text-[11.5px] leading-tight font-semibold">{s.label}</div>
+              <div className="mt-1.5 text-[12px] leading-tight font-semibold">{s.label}</div>
               {s.sub && <div className="mt-0.5 text-[10.5px] leading-tight text-muted">{s.sub}</div>}
             </div>
             {i < steps.length - 1 && <ArrowRight size={14} className="mt-2.5 shrink-0 text-faint" />}
@@ -329,7 +329,7 @@ function Entries({ ids }: { ids: string[] }) {
               <span className="num text-right">{e.credit ? eur(e.credit, true) : ''}</span>
             </div>
           ))}
-          <div className="pt-1 text-[11px] text-faint">Débit = crédit · écritures reliées à l’opération d’origine · plan de comptes d’exemple</div>
+          <div className="pt-1 text-[12px] text-faint">Débit = crédit · écritures reliées à l’opération d’origine · plan de comptes d’exemple</div>
         </div>
       )}
     </div>
@@ -342,7 +342,7 @@ function History({ items }: { items: { date: string; by: string; label: string }
       <div className="mb-2 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">Historique</div>
       <div className="space-y-1.5">
         {[...items].reverse().map((h, i) => (
-          <div key={i} className="text-[12.5px]">
+          <div key={i} className="text-[13px]">
             <span className="text-faint">
               {fmtDayMonth(h.date)} · {h.by} ·{' '}
             </span>
@@ -403,7 +403,7 @@ export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) 
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <Status tone={LINE_STATUS[l.status].tone}>{LINE_STATUS[l.status].label}</Status>
-            <span className="text-[12.5px] text-muted">
+            <span className="text-[13px] text-muted">
               {fmtDate(l.date, 'long')} · {st?.file ?? 'relevé'}
             </span>
           </div>
@@ -424,7 +424,7 @@ export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) 
       <Sheet open onClose={onClose} width={560} title={`+${eur(p?.amount ?? 0, true)}`} subtitle={`Paiement déclaré · ${t?.firstName} ${t?.lastName}`}>
         <div className="space-y-5">
           <FlowPath steps={[{ label: 'Appel de loyer', state: 'done', sub: fmtDayMonth(e.due) }, { label: 'Paiement déclaré', state: 'done', sub: p ? `${p.mode} · ${fmtDayMonth(p.date)}` : '' }, { label: 'Confirmation par relevé', state: 'wait', sub: 'au prochain import' }, { label: 'Compte propriétaire', state: 'todo' }]} />
-          <div className="rounded-2xl bg-warn-bg px-4 py-3 text-[13.5px] text-body">Ce paiement a été saisi à la main. Il réduit la dette du locataire, mais reste <b>en attente de confirmation</b> : il sera rapproché automatiquement dès qu’il apparaîtra sur un relevé importé.</div>
+          <div className="rounded-2xl bg-warn-bg px-4 py-3 text-[14px] text-body">Ce paiement a été saisi à la main. Il réduit la dette du locataire, mais reste <b>en attente de confirmation</b> : il sera rapproché automatiquement dès qu’il apparaîtra sur un relevé importé.</div>
           <Entries ids={[`paiement-${e.id}-${r.idx}`]} />
         </div>
       </Sheet>
@@ -436,7 +436,7 @@ export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) 
     <Sheet open onClose={onClose} width={560} title={`−${eur(rev.amountSent ?? 0, true)}`} subtitle={`Reversement · ${o?.name}`}>
       <div className="space-y-5">
         <FlowPath steps={[{ label: 'Comptes des lots', state: 'done' }, { label: 'Approuvé', state: 'done', sub: rev.approvedAt ? fmtDayMonth(rev.approvedAt) : '' }, { label: 'Transmis à la banque', state: 'done', sub: rev.transmittedAt ? fmtDayMonth(rev.transmittedAt) : '' }, { label: 'Débit confirmé', state: 'wait', sub: 'au prochain relevé' }]} />
-        <div className="rounded-2xl bg-frost/60 px-4 py-3 text-[13.5px] text-body">Le virement a été saisi par l’agence dans sa banque. LocMate ne l’exécute pas : il le considérera comme réalisé lorsqu’il apparaîtra au débit d’un relevé importé.</div>
+        <div className="rounded-2xl bg-frost/60 px-4 py-3 text-[14px] text-body">Le virement a été saisi par l’agence dans sa banque. LocMate ne l’exécute pas : il le considérera comme réalisé lorsqu’il apparaîtra au débit d’un relevé importé.</div>
         <Button variant="ghost" onClick={() => (s.setReversementStatus([rev.ownerId], 'annule'), s.toast({ title: 'Virement annulé', description: 'Le montant redevient à reverser' }), onClose())}>
           Annuler ce virement (rejeté ou non exécuté)
         </Button>
@@ -485,18 +485,18 @@ function LineResolver({ line }: { line: BankLine }) {
   }
   if (!edit)
     return (
-      <div className={cn('rounded-[18px] border p-4', line.status === 'identifie' ? 'border-ok/25 bg-ok-bg/40' : 'border-warn/30 bg-warn-bg/50')}>
+      <div className={cn('rounded-2xl border p-4', line.status === 'identifie' ? 'border-ok/25 bg-ok-bg/40' : 'border-warn/30 bg-warn-bg/50')}>
         {line.status === 'identifie' && line.match ? (
           <>
             <div className="text-[12px] font-semibold text-ok">Associé</div>
-            <div className="text-[14.5px] font-semibold">{describe(line.match)}</div>
+            <div className="text-[15px] font-semibold">{describe(line.match)}</div>
           </>
         ) : line.suggestion ? (
           <>
             <div className="text-[12px] font-semibold text-warn">Proposition de LocMate</div>
-            <div className="text-[14.5px] font-semibold">{describe(line.suggestion)}</div>
-            {line.suggestion.reason && <div className="text-[12.5px] text-muted">{line.suggestion.reason}</div>}
-            <label className="mt-2 flex items-center gap-2 text-[12.5px]">
+            <div className="text-[15px] font-semibold">{describe(line.suggestion)}</div>
+            {line.suggestion.reason && <div className="text-[13px] text-muted">{line.suggestion.reason}</div>}
+            <label className="mt-2 flex items-center gap-2 text-[13px]">
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
             </label>
             <div className="mt-3 flex gap-2">
@@ -510,18 +510,18 @@ function LineResolver({ line }: { line: BankLine }) {
           </>
         ) : null}
         {line.status === 'identifie' && (
-          <button onClick={() => setEdit(true)} className="mt-2 text-[12.5px] font-semibold text-brand">
+          <button onClick={() => setEdit(true)} className="mt-2 text-[13px] font-semibold text-brand">
             Corriger l’affectation
           </button>
         )}
       </div>
     )
   return (
-    <div className="space-y-3 rounded-[18px] border border-line p-4">
-      <div className="text-[13.5px] font-semibold">Associer ce mouvement</div>
+    <div className="space-y-3 rounded-2xl border border-line p-4">
+      <div className="text-[14px] font-semibold">Associer ce mouvement</div>
       <div className="flex flex-wrap gap-1.5">
         {kinds.map((k) => (
-          <button key={k} onClick={() => (setKind(k), setTarget(''))} className={cn('h-8 rounded-full border px-3 text-[12.5px] font-semibold', kind === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+          <button key={k} onClick={() => (setKind(k), setTarget(''))} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', kind === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
             {MATCH_LABEL[k]}
           </button>
         ))}
@@ -559,8 +559,8 @@ function LineResolver({ line }: { line: BankLine }) {
           ))}
         </Select>
       )}
-      {kind === 'attente' && <div className="text-[12.5px] text-muted">Le montant reste sur un compte d’attente, visible dans les contrôles, jusqu’à son affectation définitive.</div>}
-      <label className="flex items-center gap-2 text-[12.5px]">
+      {kind === 'attente' && <div className="text-[13px] text-muted">Le montant reste sur un compte d’attente, visible dans les contrôles, jusqu’à son affectation définitive.</div>}
+      <label className="flex items-center gap-2 text-[13px]">
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
       </label>
       <div className="flex gap-2">
@@ -728,17 +728,17 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
         <>
           <p className="mt-1.5 text-[14px] text-muted">Déposez la facture (PDF ou photo). LocMate lit le fournisseur, les montants et propose le bien concerné. Vous vérifiez, c’est tout.</p>
           <input ref={ref} type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => e.target.files?.[0] && read(SAMPLES[0], e.target.files[0].name)} />
-          <button onClick={() => ref.current?.click()} className="mt-5 flex w-full flex-col items-center rounded-[20px] border-2 border-dashed border-ice bg-mist py-9 hover:border-brand">
+          <button onClick={() => ref.current?.click()} className="mt-5 flex w-full flex-col items-center rounded-2xl border-2 border-dashed border-ice bg-mist py-9 hover:border-brand">
             <UploadCloud size={24} className="text-brand" />
             <span className="mt-2 text-[15px] font-semibold">Déposer une facture</span>
-            <span className="text-[12.5px] text-muted">PDF, JPG ou PNG</span>
+            <span className="text-[13px] text-muted">PDF, JPG ou PNG</span>
           </button>
-          <div className="mt-4 text-[12.5px] font-semibold text-body">Ou essayer avec une facture de démonstration :</div>
+          <div className="mt-4 text-[13px] font-semibold text-body">Ou essayer avec une facture de démonstration :</div>
           <div className="mt-2 space-y-1.5">
             {SAMPLES.map((x) => (
               <button key={x.file} onClick={() => read(x)} className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-2.5 text-left hover:border-line-strong">
                 <FileText size={16} className="text-brand" />
-                <span className="min-w-0 flex-1 truncate text-[13.5px]">{x.file}</span>
+                <span className="min-w-0 flex-1 truncate text-[14px]">{x.file}</span>
                 <span className="num text-[13px] font-semibold">{eur(x.ttc)}</span>
               </button>
             ))}
@@ -746,13 +746,13 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
         </>
       )}
       {step === 'read' && (
-        <div className="mt-6 flex items-center gap-3 rounded-[20px] bg-mist p-6 text-[14px] text-muted">
+        <div className="mt-6 flex items-center gap-3 rounded-2xl bg-mist p-6 text-[14px] text-muted">
           <Spinner className="text-brand" /> Lecture de la facture : fournisseur, numéro, montants, TVA…
         </div>
       )}
       {step === 'form' && (
         <div className="mt-4 space-y-4">
-          <div className="flex items-center gap-2 rounded-2xl bg-frost/60 px-4 py-2.5 text-[12.5px] text-electric">
+          <div className="flex items-center gap-2 rounded-2xl bg-frost/60 px-4 py-2.5 text-[13px] text-electric">
             <FileText size={14} /> {f.file} · informations lues, à vérifier (lecture simulée dans la maquette)
           </div>
           {dup && <div className="rounded-2xl bg-crit-bg px-4 py-2.5 text-[13px] text-crit">Cette facture ({f.supplier} {f.number}) est déjà enregistrée. Vérifiez avant de continuer.</div>}
@@ -786,8 +786,8 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
               </Select>
             </Lab>
           </div>
-          {!vatOk && <div className="text-[12.5px] text-warn">HT + TVA ne correspond pas au TTC : la facture sera enregistrée « à vérifier ».</div>}
-          <div className="rounded-[18px] border border-line p-4">
+          {!vatOk && <div className="text-[13px] text-warn">HT + TVA ne correspond pas au TTC : la facture sera enregistrée « à vérifier ».</div>}
+          <div className="rounded-2xl border border-line p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[13px] font-semibold">À quoi correspond cette dépense ?</div>
               <Seg value={scope} onChange={(v) => (setScope(v), v === 'immeuble' && !buildingId && setBuildingId(lot?.buildingId ?? s.buildings[0].id))} items={[{ value: 'lot' as const, label: 'Un bien' }, { value: 'immeuble' as const, label: 'Tout l’immeuble' }]} />
@@ -801,7 +801,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
                     </option>
                   ))}
                 </Select>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[13px]">
                   <span className="text-muted">Répartir selon</span>
                   {(Object.keys(SPLIT_LABEL) as SplitMethod[]).map((k) => (
                     <button key={k} onClick={() => setMethod(k)} className={cn('h-8 rounded-full border px-3 font-semibold', method === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
@@ -818,14 +818,14 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
                         <span className="min-w-0 flex-1 truncate">
                           Lot {l.number} <span className="text-muted">· {s.owners.find((o) => o.id === l.ownerId)?.name}</span>
                         </span>
-                        <span className="text-[11.5px] text-faint">{p ? `${p.weight}${method === 'surface' ? ' m²' : method === 'tantiemes' ? ' t.' : ''}${p.estimated ? ' (estimé)' : ''}` : ''}</span>
+                        <span className="text-[12px] text-faint">{p ? `${p.weight}${method === 'surface' ? ' m²' : method === 'tantiemes' ? ' t.' : ''}${p.estimated ? ' (estimé)' : ''}` : ''}</span>
                         <span className="num w-20 text-right font-semibold">{p ? eur(p.amount, true) : '—'}</span>
                       </label>
                     )
                   })}
                 </div>
-                {method === 'tantiemes' && parts.some((p) => p.estimated) && <div className="mt-1 text-[11.5px] text-warn">Tantièmes non renseignés pour certains lots : estimés d’après la surface. Complétez-les dans la fiche du bien.</div>}
-                <div className="mt-1 text-[11.5px] text-faint">Chaque lot supporte sa quote-part ; un appel de fonds est préparé pour les lots dont le solde ne suffit pas (à valider).</div>
+                {method === 'tantiemes' && parts.some((p) => p.estimated) && <div className="mt-1 text-[12px] text-warn">Tantièmes non renseignés pour certains lots : estimés d’après la surface. Complétez-les dans la fiche du bien.</div>}
+                <div className="mt-1 text-[12px] text-faint">Chaque lot supporte sa quote-part ; un appel de fonds est préparé pour les lots dont le solde ne suffit pas (à valider).</div>
               </div>
             ) : (
             <div className="mt-2">
@@ -839,14 +839,14 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
               </Select>
               {f.reason && <div className="mt-1 text-[12px] text-brand">{f.reason}</div>}
               {lot && (
-                <div className="mt-2 text-[12.5px] text-muted">
+                <div className="mt-2 text-[13px] text-muted">
                   Propriétaire : <b className="text-ink">{owner?.name}</b>
                   {tenant ? ` · locataire : ${tenant.firstName} ${tenant.lastName}` : ' · logement vacant'}
                 </div>
               )}
             </div>
             )}
-            <div className="mt-3 text-[12.5px] font-semibold">Qui supporte la dépense ?</div>
+            <div className="mt-3 text-[13px] font-semibold">Qui supporte la dépense ?</div>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
               {(
                 [
@@ -855,13 +855,13 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
                   ['agence', 'Agence'],
                 ] as const
               ).map(([k, l]) => (
-                <button key={k} disabled={k === 'recuperable' && !tenant && scope === 'lot'} onClick={() => setF({ ...f, payer: k })} className={cn('rounded-xl border px-2 py-2 text-[12.5px] font-semibold disabled:opacity-40', f.payer === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                <button key={k} disabled={k === 'recuperable' && !tenant && scope === 'lot'} onClick={() => setF({ ...f, payer: k })} className={cn('rounded-xl border px-2 py-2 text-[13px] font-semibold disabled:opacity-40', f.payer === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
                   {l}
                 </button>
               ))}
             </div>
-            {CATEGORY_DEFAULT_PAYER[f.category] && <div className="mt-1 text-[11.5px] text-faint">Proposé d’après votre paramétrage « {f.category} → récupérable » (paramètre de l’agence, à valider).</div>}
-            <div className="mt-3 text-[12.5px] font-semibold">Qui la paie tout de suite ?</div>
+            {CATEGORY_DEFAULT_PAYER[f.category] && <div className="mt-1 text-[12px] text-faint">Proposé d’après votre paramétrage « {f.category} → récupérable » (paramètre de l’agence, à valider).</div>}
+            <div className="mt-3 text-[13px] font-semibold">Qui la paie tout de suite ?</div>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
               {(
                 [
@@ -870,14 +870,14 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
                   ['proprietaire', 'Le propriétaire directement'],
                 ] as const
               ).map(([k, l]) => (
-                <button key={k} onClick={() => setF({ ...f, funds: k })} className={cn('rounded-xl border px-2 py-2 text-[12.5px] font-semibold', f.funds === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                <button key={k} onClick={() => setF({ ...f, funds: k })} className={cn('rounded-xl border px-2 py-2 text-[13px] font-semibold', f.funds === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
                   {l}
                 </button>
               ))}
             </div>
           </div>
           {scope === 'lot' && lot && f.payer !== 'agence' && f.ttc > 0 && (
-            <div className={cn('rounded-2xl px-4 py-3 text-[12.5px]', callAmount ? 'bg-warn-bg text-body' : 'bg-ok-bg text-ok')} data-testid="invoice-call-hint">
+            <div className={cn('rounded-2xl px-4 py-3 text-[13px]', callAmount ? 'bg-warn-bg text-body' : 'bg-ok-bg text-ok')} data-testid="invoice-call-hint">
               {f.funds === 'proprietaire'
                 ? 'Payée par le propriétaire : rien ne transite par le compte mandant, la facture est classée dans le dossier du lot.'
                 : f.funds === 'agence'
@@ -887,7 +887,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
                     : `Le compte du lot dispose de ${eur(avail)} : la facture est couverte.`}
             </div>
           )}
-          <div className="rounded-2xl bg-mist px-4 py-3 text-[12.5px] text-body">
+          <div className="rounded-2xl bg-mist px-4 py-3 text-[13px] text-body">
             À la validation : facture rangée dans le compte du lot, {f.payer === 'agence' ? 'charge de l’agence' : f.payer === 'recuperable' ? 'refacturation au locataire' : 'imputée au lot (propriétaire)'}, écritures générées. {f.funds === 'mandant' ? 'Le règlement sera reconnu sur un prochain relevé.' : ''}
           </div>
           <div className="flex justify-end gap-2">
@@ -1002,7 +1002,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
             <div key={a.key} className="card overflow-hidden">
               <button onClick={() => (a.key === 'comptes' ? goComptes('comptes') : a.key === 'cabinet' ? goComptes('exports') : setFocus(focus === a.key ? null : a.key))} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-mist/60">
                 <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', a.key === 'declares' ? 'bg-frost text-brand' : 'bg-warn-bg text-warn')}>{a.key === 'declares' ? <Clock size={16} /> : <AlertTriangle size={16} />}</span>
-                <span className="flex-1 text-[14.5px] font-semibold">{a.text}</span>
+                <span className="flex-1 text-[15px] font-semibold">{a.text}</span>
                 <ChevronDown size={16} className={cn('text-faint transition', focus === a.key && 'rotate-180')} />
               </button>
               {focus === a.key && a.refs.length > 0 && (
@@ -1035,15 +1035,15 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
                 <div className="rounded-2xl bg-mist p-3">
                   <div className="text-muted">Solde du dernier relevé</div>
                   <div className="num text-[17px] font-bold">{eur(c.last?.closing ?? 0, true)}</div>
-                  <div className="text-[11.5px] text-faint">au {c.last ? fmtDayMonth(c.last.periodEnd) : '—'}</div>
+                  <div className="text-[12px] text-faint">au {c.last ? fmtDayMonth(c.last.periodEnd) : '—'}</div>
                 </div>
                 <div className="rounded-2xl bg-mist p-3">
                   <div className="text-muted">Solde comptable (512100)</div>
                   <div className="num text-[17px] font-bold">{eur(c.book, true)}</div>
-                  <div className="text-[11.5px] text-faint">écart {eur(c.gap, true)}</div>
+                  <div className="text-[12px] text-faint">écart {eur(c.gap, true)}</div>
                 </div>
               </div>
-              {c.transit.length > 0 && <div className="mt-3 text-[12.5px] text-muted">En transit : {c.transit.length} virement(s) transmis à la banque, pas encore débités ({eur(c.transit.reduce((a, r) => a + (r.amountSent ?? 0), 0), true)}).</div>}
+              {c.transit.length > 0 && <div className="mt-3 text-[13px] text-muted">En transit : {c.transit.length} virement(s) transmis à la banque, pas encore débités ({eur(c.transit.reduce((a, r) => a + (r.amountSent ?? 0), 0), true)}).</div>}
             </div>
             <Tresorerie />
           </div>
@@ -1070,17 +1070,17 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
                     <span className="text-[14px] font-semibold">{x.label}</span>
                     <Status tone={CHECK[x.status].tone}>{CHECK[x.status].label}</Status>
                   </div>
-                  <div className="text-[12.5px] text-muted">{x.detail}</div>
+                  <div className="text-[13px] text-muted">{x.detail}</div>
                   {x.validation ? (
-                    <div className="mt-1 text-[11.5px] text-ok">
+                    <div className="mt-1 text-[12px] text-ok">
                       Validé par {x.validation.by} le {fmtDayMonth(x.validation.at)}
                       {x.validation.note ? ` · « ${x.validation.note} »` : ''}
                     </div>
                   ) : x.status === 'valide' && x.auto ? (
-                    <div className="mt-1 text-[11.5px] text-faint">Validé automatiquement · déjà contrôlé dans le parcours métier</div>
+                    <div className="mt-1 text-[12px] text-faint">Validé automatiquement · déjà contrôlé dans le parcours métier</div>
                   ) : null}
                   {x.status !== 'valide' && (
-                    <div className="mt-2 flex flex-wrap gap-3 text-[12.5px] font-semibold">
+                    <div className="mt-2 flex flex-wrap gap-3 text-[13px] font-semibold">
                       {x.fix && (
                         <button onClick={() => (x.fix === 'tva' ? goComptes('tva') : setFocus(x.fix!))} className="text-brand">
                           {x.fix === 'tva' ? 'Ouvrir la TVA' : 'Voir les opérations'}
@@ -1106,7 +1106,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
             </div>
           ))}
         </div>
-        <div className={cn('mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-[13.5px] font-semibold', c.ready ? 'bg-ok-bg text-ok' : 'bg-mist text-muted')}>
+        <div className={cn('mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-[14px] font-semibold', c.ready ? 'bg-ok-bg text-ok' : 'bg-mist text-muted')}>
           {c.ready ? <Check size={16} /> : <Lock size={15} />}
           {c.ready ? 'Tous les contrôles sont validés : la période peut être clôturée.' : 'La clôture sera possible quand tous les contrôles seront validés.'}
           {c.ready && (
@@ -1156,7 +1156,7 @@ export function Releves() {
         <div className="card p-6">
           <div className="text-[15px] font-bold">Comptes bancaires</div>
           {s.bankAccounts.map((a) => (
-            <div key={a.id} className="mt-3 flex items-center justify-between text-[13.5px]">
+            <div key={a.id} className="mt-3 flex items-center justify-between text-[14px]">
               <span>
                 <span className="block font-semibold">{a.name}</span>
                 <span className="text-[12px] text-muted">
@@ -1175,7 +1175,7 @@ export function Releves() {
             <div key={r.id} className="mt-3 flex items-start justify-between gap-3 text-[13px]">
               <span>
                 <span className="block font-semibold">{r.label}</span>
-                <span className="text-[11.5px] text-muted">
+                <span className="text-[12px] text-muted">
                   Créée par {r.by} le {fmtDayMonth(r.createdAt)} · utilisée {r.uses} fois
                 </span>
               </span>
@@ -1199,7 +1199,7 @@ function Cloture() {
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
       <div className="card p-7">
         <h2 className="text-[17px] font-bold">Clôture d’{monthLabel(PERIOD)}</h2>
-        <p className="mt-1 text-[13.5px] text-muted">La clôture est l’aboutissement de la révision : elle verrouille les écritures de la période.</p>
+        <p className="mt-1 text-[14px] text-muted">La clôture est l’aboutissement de la révision : elle verrouille les écritures de la période.</p>
         <div className="mt-5 space-y-2">
           {c.checks.map((x) => (
             <div key={x.key} className="flex items-center gap-3 text-[14px]">
@@ -1210,7 +1210,7 @@ function Cloture() {
         </div>
         <div className="mt-6">
           {closed ? (
-            <div className="flex items-center gap-2 rounded-2xl bg-ok-bg px-5 py-4 text-[14.5px] font-semibold text-ok">
+            <div className="flex items-center gap-2 rounded-2xl bg-ok-bg px-5 py-4 text-[15px] font-semibold text-ok">
               <Lock size={17} /> Période clôturée · écritures verrouillées
             </div>
           ) : (
@@ -1251,8 +1251,8 @@ function CabinetSection() {
       <div className="card p-6">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[16px] font-bold">Cabinet comptable</div>
-            <div className="text-[12.5px] text-muted">Un lien sécurisé : votre comptable récupère tout, seul, au format de son logiciel.</div>
+            <div className="text-[15px] font-bold">Cabinet comptable</div>
+            <div className="text-[13px] text-muted">Un lien sécurisé : votre comptable récupère tout, seul, au format de son logiciel.</div>
           </div>
           {!adding && (
             <Button size="sm" onClick={() => setAdding(true)}>
@@ -1291,7 +1291,7 @@ function CabinetSection() {
               </div>
               {a.downloads[0] && <div className="mt-2 text-[12px] text-muted">Dernier téléchargement : {a.downloads[0].label} · {fmtDayMonth(a.downloads[0].date)}</div>}
               {a.status === 'actif' && (
-                <div className="mt-2 flex gap-4 text-[12.5px] font-semibold">
+                <div className="mt-2 flex gap-4 text-[13px] font-semibold">
                   <button onClick={() => nav(`/comptable/${a.token}`)} className="text-brand">
                     Voir son espace
                   </button>
@@ -1305,13 +1305,13 @@ function CabinetSection() {
         </div>
       </div>
       <div className="card p-6">
-        <div className="text-[16px] font-bold">Questions du cabinet</div>
+        <div className="text-[15px] font-bold">Questions du cabinet</div>
         {s.accountantQuestions.length === 0 && <div className="mt-2 text-[13px] text-muted">Aucune question.</div>}
         <div className="mt-3 space-y-2">
           {s.accountantQuestions.map((q) => (
             <div key={q.id} className="rounded-2xl border border-line p-3 text-[13px]">
               <div className="flex items-center justify-between">
-                <span className="text-[11.5px] text-faint">
+                <span className="text-[12px] text-faint">
                   {q.by} · {fmtDayMonth(q.date)}
                 </span>
                 <Status tone={q.status === 'repondue' ? 'ok' : 'warn'}>{q.status === 'repondue' ? 'Répondue' : 'À répondre'}</Status>
@@ -1344,7 +1344,7 @@ function PlanNote({ plan, text }: { plan: string; text: string }) {
       </span>
       <div>
         <div className="text-[15px] font-bold">Inclus dans l’offre {plan}</div>
-        <div className="mt-1 text-[13.5px] leading-relaxed text-muted">{text}</div>
+        <div className="mt-1 text-[14px] leading-relaxed text-muted">{text}</div>
       </div>
     </div>
   )
@@ -1389,9 +1389,9 @@ function AccountantDocs() {
   const exportsOn = usePlanHas('accountant_portal')
   return (
     <div className="space-y-6" data-testid="accountant-docs">
-      <div className="rounded-[22px] border border-line bg-white p-6">
+      <div className="rounded-2xl border border-line bg-white p-6">
         <h2 className="text-[17px] font-bold">Documents pour votre comptable</h2>
-        <p className="mt-1 text-[13.5px] text-muted">Téléchargez ce que votre cabinet demande à chaque clôture : grand livre et balance par lot, relevés, rapprochement, honoraires, puis le fichier des écritures à importer dans son logiciel.</p>
+        <p className="mt-1 text-[14px] text-muted">Téléchargez ce que votre cabinet demande à chaque clôture : grand livre et balance par lot, relevés, rapprochement, honoraires, puis le fichier des écritures à importer dans son logiciel.</p>
       </div>
       <DocumentsCenter />
       {exportsOn ? <Exports /> : <PlanNote plan="Connecter" text="Fichiers d’écritures prêts à importer (FEC, ACD, Quadra, Sage, Pennylane, Dext)." />}

@@ -34,8 +34,8 @@ export default function Rapports() {
     <Page width={1200}>
       <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="text-[36px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[42px]">Rapports</h1>
-          <p className="mt-3 text-[16px] text-muted">La santé de votre portefeuille et de votre activité de gestion, au dernier relevé importé.</p>
+          <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Rapports</h1>
+          <p className="mt-3 text-[15px] text-muted">La santé de votre portefeuille et de votre activité de gestion, au dernier relevé importé.</p>
         </div>
         <Button icon={<Download size={16} />} onClick={() => toast({ title: 'Rapport mensuel généré', description: 'PDF prêt à partager · simulation' })}>
           Rapport mensuel
@@ -50,9 +50,9 @@ export default function Rapports() {
           ['Délai moyen de remise en location', '23 jours', '−6 jours sur un an'],
         ].map(([k, v, s]) => (
           <div key={k} className="card p-6">
-            <div className="text-[13.5px] text-muted">{k}</div>
-            <div className="num mt-2 text-[26px] font-bold tracking-[-0.03em]">{v}</div>
-            <div className="mt-1 text-[12.5px] text-muted">{s}</div>
+            <div className="text-[14px] text-muted">{k}</div>
+            <div className="num mt-2 text-[28px] font-bold tracking-[-0.03em]">{v}</div>
+            <div className="mt-1 text-[13px] text-muted">{s}</div>
           </div>
         ))}
       </div>
@@ -72,10 +72,10 @@ export default function Rapports() {
           <div className="mt-4">
             <Ring value={m.occupancy} size={170} stroke={14}>
               <span className="num text-[32px] font-bold tracking-[-0.03em]">{pct(m.occupancy * 100)}</span>
-              <span className="text-[12.5px] text-muted">des biens loués</span>
+              <span className="text-[13px] text-muted">des biens loués</span>
             </Ring>
           </div>
-          <div className="mt-5 text-[13.5px] text-muted">
+          <div className="mt-5 text-[14px] text-muted">
             {m.vacant} disponibles · {m.toValidate.length + m.inSignature.length} en signature
           </div>
         </div>
@@ -114,9 +114,9 @@ export default function Rapports() {
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           {['Novembre', 'Décembre', 'Janvier'].map((mo, i) => (
             <div key={mo} className="rounded-2xl bg-mist p-5">
-              <div className="text-[13.5px] text-muted">{mo}</div>
+              <div className="text-[14px] text-muted">{mo}</div>
               <div className="num mt-1 text-[24px] font-bold tracking-[-0.02em]">{eur(forecast[i])}</div>
-              <div className="text-[12.5px] text-muted">{['1 entrée, 1 sortie', '1 entrée, 1 sortie', '1 sortie · 1 remise en location prévue'][i]}</div>
+              <div className="text-[13px] text-muted">{['1 entrée, 1 sortie', '1 entrée, 1 sortie', '1 sortie · 1 remise en location prévue'][i]}</div>
             </div>
           ))}
         </div>

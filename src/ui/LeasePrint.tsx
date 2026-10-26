@@ -214,7 +214,7 @@ export function HtmlPrintPreview({ html, name, title, sub, open, onClose, extra 
           <div className="flex items-center justify-between gap-3 bg-white px-5 py-3 shadow-sm">
             <div className="min-w-0">
               <div className="truncate text-[15px] font-bold">{title}</div>
-              <div className="truncate text-[12.5px] text-muted">{sub}</div>
+              <div className="truncate text-[13px] text-muted">{sub}</div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {extra ?? (

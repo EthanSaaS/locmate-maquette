@@ -83,8 +83,8 @@ function Notifications() {
               <button onClick={() => (close(), nav(`/biens/${o.lotId}`))} className="flex min-w-0 flex-1 items-start gap-3 text-left">
                 <Scale size={15} className={cn('mt-0.5 shrink-0', r.late ? 'text-crit' : 'text-warn')} />
                 <span className="min-w-0">
-                  <span className="block text-[13.5px] font-semibold">{r.title}</span>
-                  <span className="block text-[12.5px] text-muted">
+                  <span className="block text-[14px] font-semibold">{r.title}</span>
+                  <span className="block text-[13px] text-muted">
                     {place} · {r.detail}
                   </span>
                 </span>
@@ -96,10 +96,10 @@ function Notifications() {
             <button key={n.k} onClick={() => (close(), readNotif(n.k), nav(n.to))} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-frost">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
               <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-semibold">{n.t}</span>
-                <span className="block truncate text-[12.5px] text-muted">{n.d}</span>
+                <span className="block text-[14px] font-semibold">{n.t}</span>
+                <span className="block truncate text-[13px] text-muted">{n.d}</span>
               </span>
-              <span className="text-[11.5px] text-faint">{n.time}</span>
+              <span className="text-[12px] text-faint">{n.time}</span>
             </button>
           ))}
         </div>
@@ -181,10 +181,10 @@ export function Shell() {
           </div>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
-          <button onClick={() => setCmd(true)} className="glass hidden h-11 items-center gap-2.5 rounded-full px-4 text-[13.5px] text-muted lg:flex">
+          <button onClick={() => setCmd(true)} className="glass hidden h-11 items-center gap-2.5 rounded-full px-4 text-[14px] text-muted lg:flex">
             <Search size={15} />
             <span className="w-28 text-left">Rechercher</span>
-            <kbd className="rounded-md bg-mist px-1.5 py-0.5 text-[11px] font-semibold text-faint">⌘K</kbd>
+            <kbd className="rounded-md bg-mist px-1.5 py-0.5 text-[12px] font-semibold text-faint">⌘K</kbd>
           </button>
           <button onClick={() => setCmd(true)} className="glass flex h-11 w-11 items-center justify-center rounded-full text-muted lg:hidden">
             <Search size={16} />
@@ -220,13 +220,13 @@ export function Shell() {
               <>
                 <div className="px-3 pt-2 pb-2">
                   <div className="text-[14px] font-semibold">{me.name}</div>
-                  <div className="text-[12.5px] text-muted">
+                  <div className="text-[13px] text-muted">
                     {ROLES[me.role].short} · {agency.name}
                   </div>
                 </div>
                 {DEMO_MODE && me.role === 'admin' && (
                   <div className="mx-1 mb-1 rounded-xl bg-frost/70 p-1.5">
-                    <div className="px-2 pt-1 pb-1 text-[11.5px] font-semibold text-faint">Offre de l’agence · mode démonstration</div>
+                    <div className="px-2 pt-1 pb-1 text-[12px] font-semibold text-faint">Offre de l’agence · mode démonstration</div>
                     <div className="flex gap-1">
                       {PLAN_ORDER.map((p) => (
                         <button key={p} onClick={() => (setPlan(p), toast({ title: `Offre ${PLANS[p].label}`, description: 'Démonstration · les données sont conservées' }))} className={cn('flex-1 rounded-lg px-2 py-1.5 text-[12px] font-semibold', plan === p ? 'bg-navy text-white' : 'bg-white text-body hover:bg-mist')}>
@@ -237,12 +237,12 @@ export function Shell() {
                   </div>
                 )}
                 <div className="mx-1 mb-1 rounded-xl bg-mist p-1.5">
-                  <div className="px-2 pt-1 pb-1 text-[11.5px] font-semibold text-faint">Changer de compte (démo)</div>
+                  <div className="px-2 pt-1 pb-1 text-[12px] font-semibold text-faint">Changer de compte (démo)</div>
                   {team.map((m) => (
                     <button key={m.id} onClick={() => (close(), switchUser(m.id), toast({ title: `Connecté en tant que ${m.name}`, description: ROLES[m.role].description }), m.role === 'gestionnaire' && loc.pathname.startsWith('/argent') && nav('/'))} className={cn('flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-white', m.id === me.id && 'bg-white')}>
                       <Avatar name={m.name} size={24} hue={m.hue} />
                       <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{m.name}</span>
-                      <span className="text-[11px] text-muted">{ROLES[m.role].short}</span>
+                      <span className="text-[12px] text-muted">{ROLES[m.role].short}</span>
                     </button>
                   ))}
                 </div>
@@ -286,11 +286,11 @@ export function ActivityTabs() {
   ] as const
   return (
     <div className="mb-8 flex flex-wrap items-center gap-2">
-      <button onClick={() => nav('/')} className="mr-2 text-[13.5px] font-medium text-muted hover:text-ink">← Carte</button>
+      <button onClick={() => nav('/')} className="mr-2 text-[14px] font-medium text-muted hover:text-ink">← Carte</button>
       {items.map(([to, l, n]) => {
         const on = loc.pathname.startsWith(to)
         return (
-          <button key={to} onClick={() => nav(to)} className={cn('inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13.5px] font-semibold transition-colors', on ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body hover:border-line-strong')}>
+          <button key={to} onClick={() => nav(to)} className={cn('inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[14px] font-semibold transition-colors', on ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body hover:border-line-strong')}>
             {l}
             <span className={cn('num text-[12px]', on ? 'opacity-70' : 'text-faint')}>{n}</span>
           </button>
@@ -306,8 +306,8 @@ export function PageHead({ eyebrow, title, subtitle, right }: { eyebrow?: ReactN
     <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
       <div className="max-w-[720px]">
         {eyebrow && <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-brand">{eyebrow}</div>}
-        <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] text-ink md:text-[40px]">{title}</h1>
-        {subtitle && <p className="mt-3 text-[16px] leading-relaxed text-muted">{subtitle}</p>}
+        <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em] text-ink">{title}</h1>
+        {subtitle && <p className="mt-3 text-[15px] leading-relaxed text-muted">{subtitle}</p>}
       </div>
       {right}
     </div>
@@ -353,10 +353,10 @@ export function Palette() {
         <div className="fixed inset-0 z-[90] flex items-start justify-center px-4 pt-[14vh]">
           <motion.div className="absolute inset-0 bg-navy/30 backdrop-blur-[4px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
           <motion.div initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ type: 'spring', stiffness: 500, damping: 38 }} className="relative w-full max-w-[620px]">
-            <Command loop className="overflow-hidden rounded-[22px] bg-white shadow-[var(--shadow-float)]" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)} filter={(v, s, k) => (norm(s).split(/\s+/).every((w) => norm(v + ' ' + (k ?? []).join(' ')).includes(w)) ? 1 : 0)}>
+            <Command loop className="overflow-hidden rounded-2xl bg-white shadow-[var(--shadow-float)]" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)} filter={(v, s, k) => (norm(s).split(/\s+/).every((w) => norm(v + ' ' + (k ?? []).join(' ')).includes(w)) ? 1 : 0)}>
               <div className="flex items-center gap-3 border-b border-line px-5">
                 <Search size={18} className="text-muted" />
-                <Command.Input autoFocus placeholder="Un bien, un locataire, un propriétaire…" className="h-16 flex-1 bg-transparent text-[16px] outline-none placeholder:text-faint" />
+                <Command.Input autoFocus placeholder="Un bien, un locataire, un propriétaire…" className="h-16 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint" />
                 <button onClick={() => setOpen(false)} className="text-muted">
                   <X size={18} />
                 </button>
@@ -400,7 +400,7 @@ export function Palette() {
 }
 function Item({ icon, value, sub, keywords, onSelect }: { icon: ReactNode; value: string; sub?: string; keywords?: string[]; onSelect: () => void }) {
   return (
-    <Command.Item value={value} keywords={keywords} onSelect={onSelect} className="group flex h-12 cursor-pointer items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium text-ink">
+    <Command.Item value={value} keywords={keywords} onSelect={onSelect} className="group flex h-12 cursor-pointer items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-ink">
       <span className="text-muted">{icon}</span>
       <span className="flex-1 truncate">
         {value}
@@ -427,7 +427,7 @@ export function Toaster() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-semibold">{t.title}</div>
-              {t.description && <div className="mt-0.5 text-[12.5px] text-white/60">{t.description}</div>}
+              {t.description && <div className="mt-0.5 text-[13px] text-white/60">{t.description}</div>}
             </div>
             {t.action && (
               <button onClick={() => (nav(t.action!.to), dismiss(t.id))} className="text-[13px] font-semibold text-sky">

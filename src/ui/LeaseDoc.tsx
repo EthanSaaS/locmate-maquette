@@ -55,7 +55,7 @@ export function LeaseDoc({ d, className }: { d: LeaseDocData; className?: string
   const t = d.tenant
   const tenantName = t.lastName ? `${t.civility ?? ''} ${t.firstName ?? ''} ${t.lastName.toUpperCase()}`.trim() : undefined
   return (
-    <div className={cn('relative mx-auto w-full max-w-[600px] overflow-hidden rounded-[18px] bg-white text-[12.5px] leading-[1.7] text-body shadow-[0_30px_80px_-30px_rgba(10,79,224,0.35)] ring-1 ring-line', className)}>
+    <div className={cn('relative mx-auto w-full max-w-[600px] overflow-hidden rounded-2xl bg-white text-[13px] leading-[1.7] text-body shadow-[0_30px_80px_-30px_rgba(10,79,224,0.35)] ring-1 ring-line', className)}>
       <div className="h-1 bg-gradient-to-r from-electric via-brand to-sky" />
       <div className="px-10 pt-8 pb-10 sm:px-12">
         <div className="flex items-start justify-between gap-4">
@@ -76,7 +76,7 @@ export function LeaseDoc({ d, className }: { d: LeaseDocData; className?: string
         <div className="mt-8">
           <div className="text-[10.5px] font-semibold tracking-[0.14em] text-muted uppercase">Principauté de Monaco</div>
           <h2 className="mt-1.5 text-[24px] leading-tight font-bold tracking-[-0.02em] text-ink">Contrat de location</h2>
-          <div className="mt-2 inline-flex rounded-full bg-frost px-3 py-1 text-[11px] font-semibold text-electric">{d.regime ? regimeMeta[d.regime].label : 'Régime à choisir'}</div>
+          <div className="mt-2 inline-flex rounded-full bg-frost px-3 py-1 text-[12px] font-semibold text-electric">{d.regime ? regimeMeta[d.regime].label : 'Régime à choisir'}</div>
         </div>
 
         <Art n={1} title="Les parties">

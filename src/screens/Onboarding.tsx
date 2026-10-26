@@ -107,11 +107,11 @@ export default function Onboarding() {
         <aside className="lg:sticky lg:top-10 lg:h-fit">
           <span className="flex items-center gap-2.5">
             <Symbol size={32} />
-            <Wordmark className="text-[19px]" />
+            <Wordmark className="text-[17px]" />
           </span>
           <div className="mt-8 text-[13px] text-muted">Bonjour {me.name.split(' ')[0]},</div>
           <div className="mt-1 text-[22px] leading-tight font-bold tracking-[-0.02em]">Configurons {a.name}.</div>
-          <div className="mt-1 text-[13.5px] text-muted">Offre {PLANS[plan].label} · environ 10 minutes. Chaque étape peut être complétée plus tard.</div>
+          <div className="mt-1 text-[14px] text-muted">Offre {PLANS[plan].label} · environ 10 minutes. Chaque étape peut être complétée plus tard.</div>
           <div className="mt-7 space-y-1">
             {STEPS.map((s, i) => (
               <button key={s.key} onClick={() => setStep(i)} className={cn('flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-[14px] font-semibold transition', i === step ? 'bg-white text-ink shadow-[var(--shadow-card)]' : i < step ? 'text-body hover:bg-white/60' : 'text-faint hover:bg-white/60')}>
@@ -130,7 +130,7 @@ export default function Onboarding() {
             <motion.div key={step} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25 }}>
               {key === 'agence' && (
                 <StepHead n={step + 1} total={STEPS.length} title="Votre agence" sub="Ces informations figurent sur vos baux, quittances et relevés propriétaires.">
-                  <button onClick={runScan} disabled={scan === 'read'} className={cn('flex w-full items-center gap-4 rounded-[20px] border-2 border-dashed p-5 text-left transition', scan === 'done' ? 'border-brand/40 bg-frost/50' : 'border-ice bg-mist hover:border-brand')}>
+                  <button onClick={runScan} disabled={scan === 'read'} className={cn('flex w-full items-center gap-4 rounded-2xl border-2 border-dashed p-5 text-left transition', scan === 'done' ? 'border-brand/40 bg-frost/50' : 'border-ice bg-mist hover:border-brand')}>
                     <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">{scan === 'read' ? <Spinner className="text-brand" /> : scan === 'done' ? <Check size={20} strokeWidth={3} /> : <FileScan size={20} />}</span>
                     <span>
                       <span className="block text-[15px] font-semibold">{scan === 'done' ? 'Informations extraites : vérifiez-les ci-dessous' : scan === 'read' ? 'Lecture du document…' : 'Gagnez du temps : déposez votre extrait RCI ou votre carte professionnelle'}</span>
@@ -176,10 +176,10 @@ export default function Onboarding() {
                     </Field>
                   </div>
                   <div className="mt-5 flex items-center gap-4 rounded-2xl bg-mist p-4">
-                    <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl text-[18px] font-bold', logo ? 'bg-navy text-white' : 'border-2 border-dashed border-line-strong text-faint')}>{logo ? a.name.slice(0, 2).toUpperCase() : <Image size={20} />}</span>
+                    <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl text-[17px] font-bold', logo ? 'bg-navy text-white' : 'border-2 border-dashed border-line-strong text-faint')}>{logo ? a.name.slice(0, 2).toUpperCase() : <Image size={20} />}</span>
                     <div className="min-w-0 flex-1">
                       <div className="text-[14px] font-semibold">Logo de l’agence</div>
-                      <div className="text-[12.5px] text-muted">Affiché sur vos documents et dans les espaces propriétaire et locataire.</div>
+                      <div className="text-[13px] text-muted">Affiché sur vos documents et dans les espaces propriétaire et locataire.</div>
                     </div>
                     <Button size="sm" onClick={() => setLogo(true)}>{logo ? 'Remplacer' : 'Ajouter'}</Button>
                   </div>
@@ -209,11 +209,11 @@ export default function Onboarding() {
                       <Input value={bank.insurer} onChange={(e) => setBank({ ...bank, insurer: e.target.value })} placeholder="Assureur et n° de contrat" />
                     </Field>
                   </div>
-                  <div className="mt-6 rounded-2xl bg-frost/60 p-5 text-[13.5px] leading-relaxed text-body">
+                  <div className="mt-6 rounded-2xl bg-frost/60 p-5 text-[14px] leading-relaxed text-body">
                     <b className="text-ink">Comment arrivent les loyers dans LocMate ?</b> Vous exportez le relevé depuis votre banque en ligne (CAMT.053, MT940 ou CSV) et le déposez dans LocMate, depuis l’ordinateur ou le téléphone. Les virements sont rapprochés avec les loyers attendus ; les cas douteux vous sont soumis. Une connexion directe aux banques monégasques sera étudiée avec elles plus tard.
                   </div>
                   <div className="mt-8 text-[15px] font-bold">Vos réglages de départ</div>
-                  <div className="mt-1 mb-4 text-[13.5px] text-muted">Valeurs par défaut, modifiables mandat par mandat.</div>
+                  <div className="mt-1 mb-4 text-[14px] text-muted">Valeurs par défaut, modifiables mandat par mandat.</div>
                   <div className="grid gap-4 md:grid-cols-3">
                     <Field label="Honoraires de gestion par défaut" hint="% TTC des loyers encaissés">
                       <Input value={rate} onChange={(e) => setRate(e.target.value)} suffix="%" />
@@ -233,12 +233,12 @@ export default function Onboarding() {
                   </div>
                   <label className="mt-5 flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-line p-4">
                     <span>
-                      <span className="block text-[14.5px] font-semibold">Rappel amiable automatique à J+5</span>
-                      <span className="block text-[12.5px] text-muted">Envoyé dans l’espace locataire. Les relances suivantes attendent votre validation.</span>
+                      <span className="block text-[15px] font-semibold">Rappel amiable automatique à J+5</span>
+                      <span className="block text-[13px] text-muted">Envoyé dans l’espace locataire. Les relances suivantes attendent votre validation.</span>
                     </span>
                     <input type="checkbox" checked={autoReminder} onChange={(e) => setAutoReminder(e.target.checked)} className="h-5 w-5 accent-[#1f6bff]" />
                   </label>
-                  <div className="mt-4 rounded-2xl bg-warn-bg/70 px-4 py-3 text-[12.5px] text-body">Délais et modèles de relance proposés à titre d’exemple, à valider au regard du droit monégasque.</div>
+                  <div className="mt-4 rounded-2xl bg-warn-bg/70 px-4 py-3 text-[13px] text-body">Délais et modèles de relance proposés à titre d’exemple, à valider au regard du droit monégasque.</div>
                 </StepHead>
               )}
 
@@ -278,8 +278,8 @@ export default function Onboarding() {
                   <div className="mt-6 grid gap-3 md:grid-cols-3">
                     {(Object.keys(ROLES) as Role[]).map((r) => (
                       <div key={r} className="rounded-2xl bg-mist p-4">
-                        <div className="text-[13.5px] font-bold">{ROLES[r].label}</div>
-                        <div className="mt-1 text-[12.5px] leading-relaxed text-muted">{ROLES[r].description}</div>
+                        <div className="text-[14px] font-bold">{ROLES[r].label}</div>
+                        <div className="mt-1 text-[13px] leading-relaxed text-muted">{ROLES[r].description}</div>
                       </div>
                     ))}
                   </div>
@@ -314,16 +314,16 @@ export default function Onboarding() {
                           ['Dernier relevé du compte mandant', 'pour contrôler les soldes'],
                         ].map(([t, d], i) => (
                           <div key={t} className="flex items-center gap-3 px-4 py-3">
-                            <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold', files === 'done' ? 'bg-ok-bg text-ok' : 'bg-mist text-faint')}>{files === 'done' ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
+                            <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold', files === 'done' ? 'bg-ok-bg text-ok' : 'bg-mist text-faint')}>{files === 'done' ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
                             <span className="min-w-0 flex-1">
                               <span className="block text-[14px] font-semibold">{t}</span>
-                              <span className="block text-[12.5px] text-muted">{d}</span>
+                              <span className="block text-[13px] text-muted">{d}</span>
                             </span>
                             <span className="text-[12px] text-faint">CSV ou Excel</span>
                           </div>
                         ))}
                       </div>
-                      <button onClick={() => (setFiles('read'), setTimeout(() => setFiles('done'), 1700))} className="mt-4 flex w-full items-center justify-center gap-3 rounded-[20px] border-2 border-dashed border-ice bg-mist py-6 text-[14.5px] font-semibold hover:border-brand">
+                      <button onClick={() => (setFiles('read'), setTimeout(() => setFiles('done'), 1700))} className="mt-4 flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-ice bg-mist py-6 text-[15px] font-semibold hover:border-brand">
                         {files === 'read' ? (
                           <>
                             <Spinner className="text-brand" /> Lecture des fichiers…
@@ -336,7 +336,7 @@ export default function Onboarding() {
                           </>
                         )}
                       </button>
-                      {files === 'done' && <div className="mt-2 text-[12.5px] text-muted">Vous vérifierez le détail (correspondances, régimes des baux, écarts de soldes) dans l’assistant d’import, après l’accueil.</div>}
+                      {files === 'done' && <div className="mt-2 text-[13px] text-muted">Vous vérifierez le détail (correspondances, régimes des baux, écarts de soldes) dans l’assistant d’import, après l’accueil.</div>}
                     </>
                   ) : (
                     <div className="mt-6 rounded-2xl bg-mist p-5 text-[14px] text-body">Vous ajouterez vos biens un par un, ou à partir d’un bail existant. L’assistant d’import reste disponible à tout moment.</div>
@@ -345,7 +345,7 @@ export default function Onboarding() {
                     <input type="checkbox" checked={help} onChange={(e) => setHelp(e.target.checked)} className="h-4 w-4 accent-[#1f6bff]" />
                     <span>
                       <b>Être accompagné par un conseiller LocMate</b>
-                      <span className="block text-[12.5px] text-muted">Rendez-vous d’une heure pour préparer les exports et contrôler les soldes avec vous.</span>
+                      <span className="block text-[13px] text-muted">Rendez-vous d’une heure pour préparer les exports et contrôler les soldes avec vous.</span>
                     </span>
                   </label>
                 </StepHead>
@@ -363,8 +363,8 @@ export default function Onboarding() {
                       <label key={k} className={cn('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', portals[k] ? 'border-brand bg-frost/40' : 'border-line')}>
                         <input type="checkbox" checked={portals[k]} onChange={() => setPortals({ ...portals, [k]: !portals[k] })} className="mt-1 h-4 w-4 accent-[#1f6bff]" />
                         <span>
-                          <span className="block text-[14.5px] font-semibold">{t}</span>
-                          <span className="block text-[12.5px] text-muted">{d}</span>
+                          <span className="block text-[15px] font-semibold">{t}</span>
+                          <span className="block text-[13px] text-muted">{d}</span>
                         </span>
                       </label>
                     ))}
@@ -377,7 +377,7 @@ export default function Onboarding() {
                     </Select>
                     <Input value={invitePortal.email} onChange={(e) => setInvitePortal({ ...invitePortal, email: e.target.value })} placeholder="adresse e-mail" />
                   </div>
-                  <p className="mt-2 text-[12.5px] text-faint">Démonstration : l’invitation est préparée mais aucun e-mail n’est envoyé tant qu’un service d’envoi n’est pas configuré.</p>
+                  <p className="mt-2 text-[13px] text-faint">Démonstration : l’invitation est préparée mais aucun e-mail n’est envoyé tant qu’un service d’envoi n’est pas configuré.</p>
                 </StepHead>
               )}
 
@@ -418,15 +418,15 @@ export default function Onboarding() {
                     <label className={cn('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', artisanLinks ? 'border-brand bg-frost/40' : 'border-line')}>
                       <input type="checkbox" checked={artisanLinks} onChange={() => setArtisanLinks(!artisanLinks)} className="mt-1 h-4 w-4 accent-[#1f6bff]" />
                       <span>
-                        <span className="block text-[14.5px] font-semibold">Portail artisan par lien sécurisé</span>
-                        <span className="block text-[12.5px] text-muted">Sans compte : l’artisan voit la mission, dépose son devis, propose une date, joint compte rendu et facture.</span>
+                        <span className="block text-[15px] font-semibold">Portail artisan par lien sécurisé</span>
+                        <span className="block text-[13px] text-muted">Sans compte : l’artisan voit la mission, dépose son devis, propose une date, joint compte rendu et facture.</span>
                       </span>
                     </label>
                     <label className={cn('flex cursor-pointer items-start gap-3 rounded-2xl border p-4', ownerApproval ? 'border-brand bg-frost/40' : 'border-line')}>
                       <input type="checkbox" checked={ownerApproval} onChange={() => setOwnerApproval(!ownerApproval)} className="mt-1 h-4 w-4 accent-[#1f6bff]" />
                       <span>
-                        <span className="block text-[14.5px] font-semibold">Validation des devis par le propriétaire</span>
-                        <span className="block text-[12.5px] text-muted">Au-delà du seuil prévu au mandat, le propriétaire accepte ou refuse depuis son portail. Chaque décision est historisée.</span>
+                        <span className="block text-[15px] font-semibold">Validation des devis par le propriétaire</span>
+                        <span className="block text-[13px] text-muted">Au-delà du seuil prévu au mandat, le propriétaire accepte ou refuse depuis son portail. Chaque décision est historisée.</span>
                       </span>
                     </label>
                   </div>
@@ -446,14 +446,14 @@ export default function Onboarding() {
                       ))}
                     </Select>
                   </div>
-                  <p className="mt-2 text-[12.5px] text-faint">Le cabinet reçoit un accès en lecture à la comptabilité, aux relevés et aux pièces. Démonstration : aucun e-mail n’est envoyé.</p>
+                  <p className="mt-2 text-[13px] text-faint">Le cabinet reçoit un accès en lecture à la comptabilité, aux relevés et aux pièces. Démonstration : aucun e-mail n’est envoyé.</p>
                 </StepHead>
               )}
 
               {key === 'growth' && (
                 <StepHead n={step + 1} total={STEPS.length} title="LocMate Growth et Visite" sub="Suivez les propriétaires démarchés, visitez leur bien avec votre téléphone, générez proposition et mandat, puis ajoutez le bien à votre portefeuille, sans ressaisie.">
                   <div className="grid gap-3 md:grid-cols-[1.4fr_1fr]">
-                    <div className="space-y-3 rounded-[20px] border border-line p-5">
+                    <div className="space-y-3 rounded-2xl border border-line p-5">
                       <div className="text-[14px] font-bold">Votre premier prospect propriétaire</div>
                       <Input value={prospect.name} onChange={(e) => setProspect({ ...prospect, name: e.target.value })} placeholder="Nom du propriétaire" />
                       <div className="grid grid-cols-2 gap-2">
@@ -466,11 +466,11 @@ export default function Onboarding() {
                         <Input value={prospect.rent} onChange={(e) => setProspect({ ...prospect, rent: e.target.value })} suffix="€ / lot" />
                         <Input value={prospect.rate} onChange={(e) => setProspect({ ...prospect, rate: e.target.value })} suffix="%" />
                       </div>
-                      <div className="rounded-xl bg-frost/60 px-3 py-2 text-[12.5px] text-body">
+                      <div className="rounded-xl bg-frost/60 px-3 py-2 text-[13px] text-body">
                         Honoraires annuels potentiels : <b>{potentialFees({ lots: +prospect.lots || 0, rentEstimate: +prospect.rent || 0, rate: +prospect.rate || 0 }).toLocaleString('fr-FR')} €</b> · hypothèse, pas un chiffre garanti
                       </div>
                     </div>
-                    <div className="rounded-[20px] bg-mist p-5">
+                    <div className="rounded-2xl bg-mist p-5">
                       <div className="text-[13px] font-semibold text-muted">Votre pipeline</div>
                       <div className="mt-3 space-y-1.5">
                         {STAGES.filter((st) => st.key !== 'perdu').map((st, i) => (
@@ -487,7 +487,7 @@ export default function Onboarding() {
 
               {key === 'carte' && (
                 <StepHead n={step + 1} total={STEPS.length} title="Votre portefeuille sur la carte" sub="Toute votre gestion part d’une carte de Monaco : un quartier, un immeuble, un étage, un logement.">
-                  <div className="luminous relative overflow-hidden rounded-[24px] border border-line p-6">
+                  <div className="luminous relative overflow-hidden rounded-[28px] border border-line p-6">
                     <div className="grid gap-3 md:grid-cols-4">
                       {(
                         [
@@ -500,7 +500,7 @@ export default function Onboarding() {
                         <div key={t} className="rounded-2xl bg-white/80 p-4">
                           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-frost text-brand">{icon}</span>
                           <div className="mt-3 text-[14px] font-bold">{t}</div>
-                          <div className="mt-1 text-[12.5px] leading-snug text-muted">{d}</div>
+                          <div className="mt-1 text-[13px] leading-snug text-muted">{d}</div>
                         </div>
                       ))}
                     </div>
@@ -527,8 +527,8 @@ export default function Onboarding() {
                     ].map(([k, v, ok]) => (
                       <div key={k as string} className="flex items-center gap-3 rounded-2xl bg-mist px-4 py-3">
                         <span className={cn('flex h-6 w-6 items-center justify-center rounded-full', ok ? 'bg-brand text-white' : 'bg-warn-bg text-warn')}>{ok ? <Check size={13} strokeWidth={3} /> : '!'}</span>
-                        <span className="w-36 text-[13.5px] font-semibold">{k}</span>
-                        <span className="min-w-0 flex-1 truncate text-[13.5px] text-muted">{v}</span>
+                        <span className="w-36 text-[14px] font-semibold">{k}</span>
+                        <span className="min-w-0 flex-1 truncate text-[14px] text-muted">{v}</span>
                       </div>
                     ))}
                   </div>
@@ -536,7 +536,7 @@ export default function Onboarding() {
                     <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-frost text-brand">
                       <Smartphone size={19} />
                     </span>
-                    <span className="min-w-0 flex-1 text-[13.5px]">
+                    <span className="min-w-0 flex-1 text-[14px]">
                       <b>LocMate sur votre téléphone.</b> <span className="text-muted">Carte, messages, impayés, factures et relevés, partout.</span>
                     </span>
                   </div>

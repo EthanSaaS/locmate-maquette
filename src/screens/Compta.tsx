@@ -21,8 +21,8 @@ export default function Compta() {
   const vue = (params.get('vue') as Vue) ?? 'tresorerie'
   return (
     <Page width={1160}>
-      <h1 className="text-[36px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[42px]">Comptabilité</h1>
-      <p className="mt-3 max-w-[680px] text-[16px] text-muted">Comptabilité mandant tenue automatiquement à partir des opérations. Chaque solde est justifié et chaque écriture est traçable.</p>
+      <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Comptabilité</h1>
+      <p className="mt-3 max-w-[680px] text-[15px] text-muted">Comptabilité mandant tenue automatiquement à partir des opérations. Chaque solde est justifié et chaque écriture est traçable.</p>
       <div className="mt-8 mb-8">
         <Pills
           value={vue}
@@ -70,9 +70,9 @@ export function Tresorerie() {
             <div key={l.k} className="flex items-baseline justify-between gap-4 border-b border-line pb-4">
               <span>
                 <span className="block text-[15px] text-ink">{l.k}</span>
-                <span className="block text-[12.5px] text-faint">{l.sub}</span>
+                <span className="block text-[13px] text-faint">{l.sub}</span>
               </span>
-              <span className="num text-[16px] font-semibold">{eur(l.v, true)}</span>
+              <span className="num text-[15px] font-semibold">{eur(l.v, true)}</span>
             </div>
           ))}
           <div className="flex items-baseline justify-between gap-4">
@@ -84,23 +84,23 @@ export function Tresorerie() {
           <Scale size={19} />
           <div className="text-[14px]">
             <b className="font-semibold">Relevé du {b.last ? fmtDate(b.last.periodEnd) : '—'} : {eur(b.bank, true)}</b> · écart {eur(b.gap, true)}
-            <div className="text-[12.5px] opacity-80">Recalculé à chaque import de relevé, facture ou paiement</div>
+            <div className="text-[13px] opacity-80">Recalculé à chaque import de relevé, facture ou paiement</div>
           </div>
         </div>
       </div>
       <div className="space-y-5">
         <div className="card p-6">
-          <div className="text-[13.5px] text-muted">Locataires débiteurs</div>
+          <div className="text-[14px] text-muted">Locataires débiteurs</div>
           <div className="num mt-1 text-[28px] font-bold tracking-[-0.03em] text-crit">{eur(m.unpaid)}</div>
           <div className="text-[13px] text-muted">{m.lateTenants.length + m.partialCount} comptes</div>
         </div>
         <div className="card p-6">
-          <div className="text-[13.5px] text-muted">Garantie financière</div>
+          <div className="text-[14px] text-muted">Garantie financière</div>
           <div className="num mt-1 text-[24px] font-bold tracking-[-0.02em]">{eur(3_500_000)}</div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
             <div className="h-full rounded-full bg-gradient-to-r from-electric to-sky" style={{ width: `${Math.min(100, (b.bank / 3_500_000) * 100)}%` }} />
           </div>
-          <div className="mt-1.5 text-[12.5px] text-muted">Fonds détenus pour compte de tiers : {Math.round((b.bank / 3_500_000) * 100)} % du plafond garanti (montant d’exemple)</div>
+          <div className="mt-1.5 text-[13px] text-muted">Fonds détenus pour compte de tiers : {Math.round((b.bank / 3_500_000) * 100)} % du plafond garanti (montant d’exemple)</div>
         </div>
         <div className="card p-6 text-[13px] leading-relaxed text-muted">Plan de comptes et schémas d’écritures d’exemple. La comptabilité mandant de production sera définie et validée avec un expert-comptable.</div>
       </div>
@@ -121,9 +121,9 @@ export function Journal() {
         <Pills value={j} onChange={setJ} items={[{ value: 'tous', label: 'Tous', count: entries.length }, ...(Object.keys(JOURNALS) as (keyof typeof JOURNALS)[]).map((k) => ({ value: k, label: JOURNALS[k], count: entries.filter((e) => e.j === k).length }))]} />
       </div>
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[820px] text-[13.5px]">
+        <table className="w-full min-w-[820px] text-[14px]">
           <thead>
-            <tr className="border-b border-line text-left text-[12.5px] font-semibold text-faint">
+            <tr className="border-b border-line text-left text-[13px] font-semibold text-faint">
               <th className="px-6 py-3.5 font-semibold">Date</th>
               <th className="font-semibold">Journal</th>
               <th className="font-semibold">Libellé</th>
@@ -136,7 +136,7 @@ export function Journal() {
             {list.slice(0, limit).map((e, i) => (
               <tr key={i} className="border-b border-line last:border-0">
                 <td className="num px-6 py-3 text-muted">{fmtDate(e.date, 'numeric')}</td>
-                <td><span className="rounded-md bg-frost px-2 py-0.5 font-mono text-[11px] font-semibold text-electric">{e.j}</span></td>
+                <td><span className="rounded-md bg-frost px-2 py-0.5 font-mono text-[12px] font-semibold text-electric">{e.j}</span></td>
                 <td className="max-w-[320px] truncate">{e.label}</td>
                 <td className="text-[12px] text-muted"><span className="font-mono">{e.account}</span> <span className="text-faint">{e.accountName}</span></td>
                 <td className="num text-right">{e.debit ? eur(e.debit, true) : ''}</td>
@@ -180,7 +180,7 @@ export function Exports() {
         <button key={i.t} onClick={i.act} className="card card-hover flex items-center gap-4 p-6 text-left">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-frost text-brand">{i.icon}</span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15.5px] font-semibold">{i.t}</span>
+            <span className="block text-[15px] font-semibold">{i.t}</span>
             <span className="block text-[13px] text-muted">{i.d}</span>
           </span>
           <ArrowRight size={18} className="text-faint" />

@@ -162,7 +162,7 @@ export default function Argent() {
 
       <motion.div key={vue} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
         {vue === 'accueil' && <Essentiel />}
-        {vue === 'operations' && <Operations key={cur.filtre ?? 'tout'} initial={(cur.filtre as OpState) ?? 'tout'} voir={cur.voir} go={(voir) => go({ vue: 'operations', voir })} />}
+        {vue === 'operations' && <div className="lm-keep"><Operations key={cur.filtre ?? 'tout'} initial={(cur.filtre as OpState) ?? 'tout'} voir={cur.voir} go={(voir) => go({ vue: 'operations', voir })} /></div>}
         {vue === 'loyers' && (
           <>
             {(cur.sous ?? 'echeances') === 'echeances' && <ObligationsPanel />}

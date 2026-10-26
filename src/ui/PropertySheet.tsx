@@ -55,7 +55,7 @@ export function LeaseCta({ lotId, res, onJump, size = 'md', importing }: { lotId
   if (res.gate === 'no_template')
     return (
       <div className="flex flex-wrap items-center gap-2" data-testid="no-template">
-        <span className="rounded-2xl bg-warn-bg px-4 py-2.5 text-[13.5px] font-semibold text-warn">Modèle de bail non disponible pour ce secteur</span>
+        <span className="rounded-2xl bg-warn-bg px-4 py-2.5 text-[14px] font-semibold text-warn">Modèle de bail non disponible pour ce secteur</span>
         <Button size={size === 'lg' ? 'md' : size} variant="ghost" onClick={() => nav('/import')}>
           Enregistrer un bail déjà signé
         </Button>
@@ -91,12 +91,12 @@ export function SheetStatus({ lotId, res, onJump, importing }: { lotId: string; 
         Fiche complète à {res.pct} %
       </div>
       <Bar value={res.pct} tone={res.pct === 100 ? 'ok' : 'brand'} className="mt-2.5" />
-      <div className="mt-1.5 text-[11.5px] text-faint">Chaque modification est enregistrée automatiquement.</div>
-      <div className={cn('mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-[13.5px]', res.ready ? 'bg-ok-bg/70' : 'bg-mist')} data-testid="lease-ready">
+      <div className="mt-1.5 text-[12px] text-faint">Chaque modification est enregistrée automatiquement.</div>
+      <div className={cn('mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-[14px]', res.ready ? 'bg-ok-bg/70' : 'bg-mist')} data-testid="lease-ready">
         <span className={cn('mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full', res.ready ? 'bg-ok text-white' : 'border border-line-strong bg-white')}>{res.ready && <Check size={12} strokeWidth={3} />}</span>
         <div className="min-w-0">
           <div className="font-semibold">{res.ready ? 'Prêt pour créer un bail' : 'Pas encore prêt pour créer un bail'}</div>
-          <div className="text-[12.5px] text-muted">
+          <div className="text-[13px] text-muted">
             {res.ready ? (res.template ? `Modèle : ${res.template === 'CIM-2025' ? 'bail CIM 2025' : res.template}` : 'Aucun modèle de bail pour ce secteur') : `${res.leaseMissing.length} point${res.leaseMissing.length > 1 ? 's' : ''} à régler pour le bail`}
           </div>
         </div>
@@ -106,20 +106,20 @@ export function SheetStatus({ lotId, res, onJump, importing }: { lotId: string; 
       </div>
       {list.length > 0 && (
         <div className="mt-5">
-          <div className="mb-1.5 text-[12.5px] font-semibold text-muted">Ce qui manque</div>
+          <div className="mb-1.5 text-[13px] font-semibold text-muted">Ce qui manque</div>
           <div className="divide-y divide-line" data-testid="sheet-missing">
             {shown.map((i) => (
               <button key={i.id} onClick={() => onJump(i.id)} className="flex w-full items-start gap-2 py-2 text-left text-[13px] hover:text-brand">
                 <span className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', i.status === 'error' ? 'bg-crit' : res.leaseMissing.includes(i) ? 'bg-warn' : 'bg-line-strong')} />
                 <span className="min-w-0 flex-1">
                   {i.msg ?? i.label}
-                  {i.bail && <span className="ml-1.5 text-[11px] font-semibold text-brand">bail</span>}
+                  {i.bail && <span className="ml-1.5 text-[12px] font-semibold text-brand">bail</span>}
                 </span>
               </button>
             ))}
           </div>
           {list.length > 6 && (
-            <button onClick={() => setAll(!all)} className="mt-1 text-[12.5px] font-semibold text-brand">
+            <button onClick={() => setAll(!all)} className="mt-1 text-[13px] font-semibold text-brand">
               {all ? 'Réduire' : `Voir les ${list.length} points`}
             </button>
           )}
@@ -154,7 +154,7 @@ export function PropertySheetTab({ lotId, jump, importing }: { lotId: string; ju
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]" data-testid="property-sheet">
       <div className="space-y-3 lg:order-1">
         {!res.sector && (
-          <div className="flex flex-wrap items-center gap-3 rounded-[18px] border border-warn/30 bg-warn-bg/60 px-5 py-4 text-[14px]" data-testid="sector-missing">
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-warn/30 bg-warn-bg/60 px-5 py-4 text-[14px]" data-testid="sector-missing">
             <AlertTriangle size={17} className="text-warn" />
             <span className="min-w-0 flex-1">
               <b>Secteur à compléter.</b> Le bien reste utilisable (loyers, comptabilité, incidents), mais aucun bail ne peut être généré tant que le secteur n’est pas choisi.
@@ -173,10 +173,10 @@ export function PropertySheetTab({ lotId, jump, importing }: { lotId: string; ju
               <button onClick={() => toggle(s.id)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-frost/30" aria-expanded={isOpen}>
                 <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold', b.done === b.total ? 'bg-ok text-white' : b.issues ? 'bg-warn-bg text-warn' : 'bg-frost text-electric')}>{b.done === b.total ? <Check size={14} strokeWidth={3} /> : SECTIONS.indexOf(s) + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15.5px] font-bold">{s.title}</span>
-                  <span className="block text-[12.5px] text-muted">{s.help}</span>
+                  <span className="block text-[15px] font-bold">{s.title}</span>
+                  <span className="block text-[13px] text-muted">{s.help}</span>
                 </span>
-                <span className="num shrink-0 text-[12.5px] font-semibold text-muted">
+                <span className="num shrink-0 text-[13px] font-semibold text-muted">
                   {b.done} / {b.total}
                 </span>
                 <ChevronDown size={17} className={cn('shrink-0 text-faint transition', isOpen && 'rotate-180')} />
@@ -198,7 +198,7 @@ export function PropertySheetTab({ lotId, jump, importing }: { lotId: string; ju
       </div>
       <div className="order-first space-y-3 lg:sticky lg:top-24 lg:order-2">
         <SheetStatus lotId={lotId} res={res} onJump={go} importing={importing} />
-        <button onClick={() => setDup(true)} className="card flex w-full items-center gap-3 px-5 py-4 text-left text-[13.5px] hover:bg-frost/30" data-testid="duplicate-sheet">
+        <button onClick={() => setDup(true)} className="card flex w-full items-center gap-3 px-5 py-4 text-left text-[14px] hover:bg-frost/30" data-testid="duplicate-sheet">
           <Copy size={16} className="text-brand" />
           <span className="min-w-0 flex-1">
             <b>Dupliquer pour un autre lot</b>
@@ -225,15 +225,15 @@ function Fld({ id, res, flash, children, label, wide, note }: { id: string; res:
   const help = FIELDS.find((f) => f.id === id)?.help
   return (
     <div id={`pf-${id}`} className={cn('rounded-2xl p-2 transition-colors duration-500', wide && 'sm:col-span-2', flash === id && 'bg-frost ring-2 ring-brand/40')} data-field={id}>
-      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-muted">
+      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-muted">
         <span className="text-body">{label ?? it.label}</span>
         {it.state === 'required' && <span className="text-crit">*</span>}
         {it.bail && <span className="rounded-full bg-frost px-1.5 py-px text-[10.5px] font-semibold text-electric">bail</span>}
         {it.status === 'ok' && <Check size={12} className="text-ok" strokeWidth={3} />}
       </div>
       {children}
-      {help && <div className="mt-1.5 text-[11.5px] leading-snug text-faint">{help}</div>}
-      {note && <div className="mt-1.5 text-[11.5px] leading-snug text-muted">{note}</div>}
+      {help && <div className="mt-1.5 text-[12px] leading-snug text-faint">{help}</div>}
+      {note && <div className="mt-1.5 text-[12px] leading-snug text-muted">{note}</div>}
       {bad && it.msg && <div className="mt-1.5 text-[12px] font-semibold text-crit">{it.msg}</div>}
     </div>
   )
@@ -325,13 +325,13 @@ function Identification({ ctx, res, flash }: SP) {
         <div className="grid gap-2 sm:grid-cols-3" data-testid="sheet-sector">
           {SECTORS.map((k) => (
             <button key={k} onClick={() => k !== sector && ed({ lot: { regime: k } })} className={cn('rounded-2xl border bg-white px-4 py-3 text-left transition', sector === k ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
-              <div className="text-[14.5px] font-bold">{ctx.config.sectors[k].label}</div>
-              <div className="text-[11.5px] text-muted">{ctx.config.sectors[k].law}</div>
+              <div className="text-[15px] font-bold">{ctx.config.sectors[k].label}</div>
+              <div className="text-[12px] text-muted">{ctx.config.sectors[k].law}</div>
             </button>
           ))}
         </div>
         {sector && (
-          <div className="mt-2 text-[12.5px] text-muted" data-testid="sheet-law">
+          <div className="mt-2 text-[13px] text-muted" data-testid="sheet-law">
             Loi applicable : <b className="text-ink">{ctx.config.sectors[sector].law}</b> · {ctx.config.sectors[sector].template ? 'modèle de bail CIM 2025' : 'modèle de bail non disponible pour ce secteur'}
           </div>
         )}
@@ -348,7 +348,7 @@ function Identification({ ctx, res, flash }: SP) {
         </Fld>
         <Fld id="status" {...p(res, flash)} wide>
           {ctx.lease ? (
-            <div className="text-[13.5px]">
+            <div className="text-[14px]">
               <Status tone="ok">Loué</Status> <span className="ml-1 text-muted">· bail {ctx.lease.ref} ({leaseStatusMeta[ctx.lease.status].label.toLowerCase()}) : le statut suit le bail</span>
             </div>
           ) : (
@@ -404,13 +404,13 @@ function Immeuble({ ctx, res, flash }: SP) {
   const n = ctx.lots.filter((l) => l.buildingId === ctx.building.id).length
   return (
     <>
-      <div className="mb-2 rounded-xl bg-frost/60 px-3 py-2 text-[12.5px] text-electric">{n > 1 ? `Concierge, ascenseur, chauffage, syndic et règlement sont communs aux ${n} biens de ${ctx.building.name} : modifiés ici, ils le sont pour tous.` : `Concierge, ascenseur, chauffage, syndic et règlement seront repris pour les prochains biens de ${ctx.building.name}.`}</div>
+      <div className="mb-2 rounded-xl bg-frost/60 px-3 py-2 text-[13px] text-electric">{n > 1 ? `Concierge, ascenseur, chauffage, syndic et règlement sont communs aux ${n} biens de ${ctx.building.name} : modifiés ici, ils le sont pour tous.` : `Concierge, ascenseur, chauffage, syndic et règlement seront repris pour les prochains biens de ${ctx.building.name}.`}</div>
       <Grid>
         <Fld id="building" {...p(res, flash)}>
           <Input defaultValue={ctx.building.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== ctx.building.name && ed({ building: { name: e.target.value.trim() } })} aria-label="Nom de l’immeuble" className="h-10" />
         </Fld>
         <Fld id="address" {...p(res, flash)} note="L’adresse identifie l’immeuble : elle ne se modifie pas depuis un lot.">
-          <div className="flex h-10 items-center rounded-xl bg-mist px-3 text-[13.5px]">
+          <div className="flex h-10 items-center rounded-xl bg-mist px-3 text-[14px]">
             {ctx.building.address}, MC 98000 Monaco
           </div>
         </Fld>
@@ -473,7 +473,7 @@ function Composition({ ctx, res, flash }: SP) {
       </Fld>
       <Fld id="composition" {...p(res, flash)} wide>
         <Textarea rows={2} value={s.composition ?? ''} onChange={(e) => ed({ sheet: { composition: e.target.value || undefined } })} placeholder="Ex. entrée, séjour, cuisine, deux chambres, salle de bains, WC" aria-label="Composition" />
-        <button onClick={() => setBuilder(!builder)} className="mt-1.5 text-[12.5px] font-semibold text-brand">
+        <button onClick={() => setBuilder(!builder)} className="mt-1.5 text-[13px] font-semibold text-brand">
           {builder ? 'Masquer' : 'Composer pièce par pièce'}
         </button>
         {builder && (
@@ -585,7 +585,7 @@ function Etat({ ctx, res, flash }: SP) {
                 )
               })}
             </div>
-            <div className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted">
+            <div className="mt-2 flex items-center gap-1.5 text-[13px] text-muted">
               État :
               <Pick on={a.etat === 'parfait'} onClick={() => ed({ sheet: { appliances: { ...a, etat: 'parfait' } } })} className="h-8">
                 Parfait état
@@ -654,7 +654,7 @@ function Gestion({ ctx, res, flash }: SP) {
             </div>
           )}
           {o && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-muted">
               <Status tone="neutral">{o.kind === 'societe' ? `Société${o.form ? ` (${o.form})` : ''}` : 'Personne physique'}</Status>
               <span className="truncate">{o.kind === 'societe' && o.representative ? `représentée par ${o.representative}` : o.address || 'adresse à compléter dans sa fiche'}</span>
               <button onClick={() => nav(`/proprietaires/${o.id}`)} className="flex items-center gap-1 font-semibold text-brand">
@@ -666,7 +666,7 @@ function Gestion({ ctx, res, flash }: SP) {
         <Fld id="agency" {...p(res, flash)} wide>
           <YesNo value={s.agency} onChange={(v) => ed({ sheet: { agency: v } })} yes="Oui, par l’agence" no="Sans agence" />
           {s.agency && (
-            <div className="mt-2 rounded-xl bg-mist px-3 py-2 text-[12.5px] text-body">
+            <div className="mt-2 rounded-xl bg-mist px-3 py-2 text-[13px] text-body">
               <b>{ag.name}</b> · {ag.address} · {ag.rci || 'RCI à compléter'} · gérant : {ag.manager || 'à compléter'}
               <button onClick={() => nav('/parametres')} className="ml-2 font-semibold text-brand">
                 Modifier dans Paramètres
@@ -676,11 +676,11 @@ function Gestion({ ctx, res, flash }: SP) {
         </Fld>
         <Fld id="mandate" {...p(res, flash)} wide>
           {ctx.mandate ? (
-            <div className="mb-2 text-[12.5px] text-muted">
+            <div className="mb-2 text-[13px] text-muted">
               Mandat <b className="text-ink">{ctx.mandate.ref}</b> signé le {fmtDate(ctx.mandate.signedAt)} · {ctx.mandate.rate} % TTC (fiche du propriétaire)
             </div>
           ) : (
-            <div className="mb-2 text-[12.5px] text-muted">Aucun mandat : il se crée avec la fiche du propriétaire.</div>
+            <div className="mb-2 text-[13px] text-muted">Aucun mandat : il se crée avec la fiche du propriétaire.</div>
           )}
           <div className="flex flex-wrap gap-1.5">
             {(Object.keys(MANDATE_LABEL) as MandateType[]).map((k) => (
@@ -701,7 +701,7 @@ function Gestion({ ctx, res, flash }: SP) {
       <Others>
         <Grid>
           <label className="block p-2">
-            <span className="mb-1.5 block text-[12.5px] font-medium text-muted">Compte de gestion (fonds de tiers)</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">Compte de gestion (fonds de tiers)</span>
             <Select value={s.management?.accountId ?? ''} onChange={(e) => ed({ sheet: { management: { ...s.management, accountId: e.target.value || undefined } } })} className="h-10">
               <option value="">Compte par défaut de l’agence</option>
               {accounts.map((a) => (
@@ -712,7 +712,7 @@ function Gestion({ ctx, res, flash }: SP) {
             </Select>
           </label>
           <label className="block p-2">
-            <span className="mb-1.5 block text-[12.5px] font-medium text-muted">Relevé au propriétaire</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">Relevé au propriétaire</span>
             <Select value={s.management?.reportFrequency ?? 'mensuel'} onChange={(e) => ed({ sheet: { management: { ...s.management, reportFrequency: e.target.value as 'mensuel' } } })} className="h-10">
               <option value="mensuel">Mensuel</option>
               <option value="trimestriel">Trimestriel</option>
@@ -721,7 +721,7 @@ function Gestion({ ctx, res, flash }: SP) {
           </label>
           {(['meter', 'electricity', 'water'] as const).map((k) => (
             <label key={k} className="block p-2">
-              <span className="mb-1.5 block text-[12.5px] font-medium text-muted">{{ meter: 'Compteur (n° ou PDL)', electricity: 'Références électriques (SMEG)', water: 'Compteur d’eau' }[k]}</span>
+              <span className="mb-1.5 block text-[13px] font-medium text-muted">{{ meter: 'Compteur (n° ou PDL)', electricity: 'Références électriques (SMEG)', water: 'Compteur d’eau' }[k]}</span>
               <Input value={s.technical?.[k] ?? ''} onChange={(e) => ed({ sheet: { technical: { ...s.technical, [k]: e.target.value || undefined } } })} className="h-10" />
             </label>
           ))}
@@ -840,7 +840,7 @@ function Documents({ ctx, res, flash }: SP) {
             <div key={f.id} id={`pf-${f.id}`} className={cn('flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors duration-500', flash === f.id && 'bg-frost ring-2 ring-brand/40')}>
               <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', doc ? 'bg-ok-bg text-ok' : 'bg-mist text-faint')}>{doc ? <Check size={15} strokeWidth={3} /> : <FileText size={15} />}</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-semibold">{f.label}</span>
+                <span className="block text-[14px] font-semibold">{f.label}</span>
                 <span className="block truncate text-[12px] text-muted">{doc ? `${doc.name} · ${fmtDate(doc.date)}` : 'Non fourni'}</span>
               </span>
               {!doc && (
@@ -853,7 +853,7 @@ function Documents({ ctx, res, flash }: SP) {
         })}
       </div>
       {!ctx.config.diagnostics.length && (
-        <div className="mt-3 rounded-xl bg-mist px-3 py-2 text-[12.5px] text-muted">
+        <div className="mt-3 rounded-xl bg-mist px-3 py-2 text-[13px] text-muted">
           Diagnostics et documents obligatoires : la liste est à définir par l’agence.
           <button onClick={() => nav('/parametres')} className="ml-1 font-semibold text-brand">
             La définir dans Paramètres
@@ -879,8 +879,8 @@ function Situation({ ctx }: { ctx: SheetCtx }) {
   const nextIx = l ? nextRevision(l, done, TODAY) : null
   return (
     <section className="card p-5" data-testid="sheet-situation">
-      <div className="text-[15.5px] font-bold">Situation locative</div>
-      <div className="text-[12.5px] text-muted">Reprise des baux : rien à saisir ici.</div>
+      <div className="text-[15px] font-bold">Situation locative</div>
+      <div className="text-[13px] text-muted">Reprise des baux : rien à saisir ici.</div>
       {l && t ? (
         <div className="mt-3 grid gap-2 text-[13px] sm:grid-cols-2">
           <Info k="Locataire actuel" v={`${t.civility} ${t.firstName} ${t.lastName}`} />
@@ -895,11 +895,11 @@ function Situation({ ctx }: { ctx: SheetCtx }) {
       )}
       {past.length > 0 && (
         <div className="mt-4">
-          <div className="mb-1 text-[12.5px] font-semibold text-muted">Anciens baux et loyers</div>
+          <div className="mb-1 text-[13px] font-semibold text-muted">Anciens baux et loyers</div>
           {past.map((x) => {
             const tt = tenants.find((y) => y.id === x.tenantId)
             return (
-              <div key={x.id} className="flex justify-between gap-3 border-b border-line py-1.5 text-[12.5px] last:border-0">
+              <div key={x.id} className="flex justify-between gap-3 border-b border-line py-1.5 text-[13px] last:border-0">
                 <span className="truncate">
                   {x.ref} · {tt ? `${tt.firstName} ${tt.lastName}` : '—'} · {fmtDate(x.start)} → {fmtDate(x.end)}
                 </span>
@@ -914,7 +914,7 @@ function Situation({ ctx }: { ctx: SheetCtx }) {
 }
 const Info = ({ k, v }: { k: string; v: string }) => (
   <div className="rounded-xl bg-mist px-3 py-2">
-    <div className="text-[11.5px] text-muted">{k}</div>
+    <div className="text-[12px] text-muted">{k}</div>
     <div className="font-semibold">{v}</div>
   </div>
 )
@@ -926,13 +926,13 @@ function History({ lot }: { lot: Lot }) {
     <section className="card p-5" data-testid="sheet-history">
       <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left">
         <span>
-          <span className="block text-[15.5px] font-bold">Historique des modifications importantes</span>
-          <span className="block text-[12.5px] text-muted">Secteur, propriétaire, loyer de référence · {h.length} entrée{h.length > 1 ? 's' : ''}</span>
+          <span className="block text-[15px] font-bold">Historique des modifications importantes</span>
+          <span className="block text-[13px] text-muted">Secteur, propriétaire, loyer de référence · {h.length} entrée{h.length > 1 ? 's' : ''}</span>
         </span>
         <ChevronDown size={17} className={cn('text-faint transition', open && 'rotate-180')} />
       </button>
       {open && (
-        <div className="mt-3 space-y-1.5 text-[12.5px]">
+        <div className="mt-3 space-y-1.5 text-[13px]">
           {h.length === 0 && <div className="text-muted">Aucune modification depuis la reprise.</div>}
           {[...h].reverse().map((e, i) => (
             <div key={i} className="text-muted">
@@ -979,15 +979,15 @@ function DuplicateDialog({ lot, open, onClose }: { lot: Lot; open: boolean; onCl
         </p>
         <div className="mt-5 grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="mb-1.5 block text-[12.5px] font-medium text-muted">N° de l’appartement</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">N° de l’appartement</span>
             <Input ref={first} value={number} onChange={(e) => setNumber(e.target.value.toUpperCase())} placeholder="Ex. 7C" aria-label="Numéro du nouveau lot" />
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-[12.5px] font-medium text-muted">Étage</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">Étage</span>
             <Input type="number" value={floor} onChange={(e) => setFloor(+e.target.value)} aria-label="Étage du nouveau lot" />
           </label>
           <label className="col-span-2 block">
-            <span className="mb-1.5 block text-[12.5px] font-medium text-muted">N° de lot de copropriété (facultatif)</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">N° de lot de copropriété (facultatif)</span>
             <Input value={lotCopro} onChange={(e) => setLotCopro(e.target.value)} placeholder="Ex. 143" aria-label="Lot de copropriété du nouveau lot" />
           </label>
         </div>

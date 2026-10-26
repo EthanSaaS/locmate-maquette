@@ -27,8 +27,8 @@ function RoleDenied({ role }: { role: string }) {
       <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-frost text-brand">
         <Lock size={26} />
       </span>
-      <h1 className="mt-6 text-[30px] font-bold tracking-[-0.03em]">Accès réservé</h1>
-      <p className="mt-3 max-w-md text-[15.5px] leading-relaxed text-muted">
+      <h1 className="mt-6 text-[28px] font-bold tracking-[-0.03em]">Accès réservé</h1>
+      <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted">
         Votre compte <b className="text-ink">{role}</b> n’a pas accès à cette partie. Un administrateur de l’agence peut modifier vos droits dans Équipe et accès.
       </p>
       <Button className="mt-8" onClick={() => nav('/')}>
@@ -69,11 +69,11 @@ function Upsell({ feature, needed }: { feature: FeatureKey; needed: keyof typeof
         <Sparkles size={26} />
       </span>
       <div className="mt-6 text-[13px] font-semibold text-brand">Offre {plan.label}</div>
-      <h1 className="mt-1 text-[30px] font-bold tracking-[-0.03em]">{FEATURES[feature].label}</h1>
-      <p className="mt-3 text-[15.5px] leading-relaxed text-muted">
+      <h1 className="mt-1 text-[28px] font-bold tracking-[-0.03em]">{FEATURES[feature].label}</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted">
         Cette fonctionnalité fait partie de l’offre {plan.label}, à partir de {PRICING[needed].base} € HT / mois ({INCLUDED_LOTS} lots inclus), soit {priceFor(needed, lots).toLocaleString('fr-FR')} € HT / mois pour vos {lots} lots. Votre agence utilise l’offre {PLANS[current].label} : vos données sont conservées, rien n’est perdu.
       </p>
-      <div className="mt-6 w-full space-y-2 rounded-[20px] bg-white p-5 text-left shadow-[var(--shadow-card)]">
+      <div className="mt-6 w-full space-y-2 rounded-2xl bg-white p-5 text-left shadow-[var(--shadow-card)]">
         {plan.highlights.map((h) => (
           <div key={h} className="text-[14px] text-body">
             · {h}

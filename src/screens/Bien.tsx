@@ -83,7 +83,7 @@ export default function Bien() {
 
   return (
     <Page>
-      <div className="mb-6 flex flex-wrap items-center gap-1.5 text-[13.5px] font-medium text-muted">
+      <div className="mb-6 flex flex-wrap items-center gap-1.5 text-[14px] font-medium text-muted">
         <button onClick={() => nav('/')} className="hover:text-ink">Carte</button>
         <ChevronRight size={14} className="text-faint" />
         <button onClick={() => nav(buildingView ? `/immeubles/${b.id}` : '/biens')} className="hover:text-ink">{b.name}</button>
@@ -102,10 +102,10 @@ export default function Bien() {
               Fiche complète à {res.pct} %
             </button>
           </div>
-          <h1 className="mt-4 text-[36px] leading-[1.08] font-bold tracking-[-0.03em] md:text-[44px]">
+          <h1 className="mt-4 text-[32px] leading-[1.08] font-extrabold tracking-[-0.035em] md:text-[36px]">
             {b.name} · {lot.number}
           </h1>
-          <p className="mt-3 text-[16px] text-muted">
+          <p className="mt-3 text-[15px] text-muted">
             {b.address}, {b.quartier} · {lot.type} · {lot.surface} m² · {lot.floor > 0 ? `${lot.floor === 1 ? '1er' : `${lot.floor}e`} étage` : lot.floor === 0 ? 'rez-de-chaussée' : 'sous-sol'}
           </p>
         </div>
@@ -137,7 +137,7 @@ export default function Bien() {
       {depositsTodo
         .filter((x) => x.lease.lotId === lot.id)
         .map(({ lease: old, settlement }) => (
-          <section key={old.id} className="mb-6 flex flex-wrap items-center gap-4 rounded-[20px] border border-brand/20 bg-frost/50 px-5 py-4" data-testid="deposit-banner">
+          <section key={old.id} className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-brand/20 bg-frost/50 px-5 py-4" data-testid="deposit-banner">
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-semibold text-brand">Dépôt de garantie · bail terminé le {fmtDate(old.end)}</div>
               <div className="text-[15px] font-bold">
@@ -236,7 +236,7 @@ export default function Bien() {
               <AnimatePresence>
                 {why && (
                   <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                    <div className="mt-4 space-y-2 rounded-2xl bg-mist p-5 text-[13.5px] leading-relaxed text-body">
+                    <div className="mt-4 space-y-2 rounded-2xl bg-mist p-5 text-[14px] leading-relaxed text-body">
                       <p>
                         Le locataire a payé <b>{eur(st.collected, true)}</b> le {fmtDate(st.echeance.payments[0]?.date ?? TODAY)}. La part loyer est de <b>{eur(st.rentPart, true)}</b>, les <b>{eur(st.chargesPart, true)}</b> de charges restent sur le compte de charges du bien.
                       </p>
@@ -253,12 +253,12 @@ export default function Bien() {
             <section className="card p-7">
               <div className="text-[14px] font-medium text-muted">Bail {lease.ref}</div>
               <div className="mt-2 text-[20px] font-bold tracking-[-0.02em]">{lease.status === 'actif' ? 'Bail actif, premier appel à venir.' : 'Bail en préparation.'}</div>
-              <p className="mt-2 text-[14.5px] text-muted">
+              <p className="mt-2 text-[15px] text-muted">
                 {lease.terms?.schedule[0] ? `Premier appel : ${eur(lease.terms.schedule[0].total, true)} pour la période du ${fmtDate(lease.terms.schedule[0].parts[0].from)}${lease.terms.schedule[0].prorata ? ' (prorata au jour près)' : ''}.` : `Effet le ${fmtDate(lease.start)}.`}
               </p>
             </section>
           ) : (
-            <section className="luminous rounded-[18px] border border-line p-8">
+            <section className="luminous rounded-2xl border border-line p-8">
               <div className="text-[20px] font-bold tracking-[-0.02em]">{!canLease ? 'Ce bien est prêt à être loué.' : res.gate === 'ok' || res.gate === 'not_habitation' ? 'Ce bien est prêt à être loué.' : res.gate === 'no_template' ? 'Bail à préparer hors modèle.' : 'Fiche à compléter avant le bail.'}</div>
               <p className="mt-2 max-w-md text-[15px] text-muted">
                 {!canLease
@@ -323,7 +323,7 @@ export default function Bien() {
               <button onClick={() => jumpTo('owner')} className="flex w-full items-center gap-3.5 rounded-2xl p-4 text-left hover:bg-frost/50">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-line-strong text-faint">?</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[12.5px] text-faint">Propriétaire</span>
+                  <span className="block text-[13px] text-faint">Propriétaire</span>
                   <span className="block text-[15px] font-semibold">À choisir dans la fiche</span>
                 </span>
               </button>
@@ -334,13 +334,13 @@ export default function Bien() {
           <section className="card p-7">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-[17px] font-bold">Le bien</h2>
-              <button onClick={() => setTab('fiche')} className="text-[13.5px] font-semibold text-brand">
+              <button onClick={() => setTab('fiche')} className="text-[14px] font-semibold text-brand">
                 Compléter la fiche
               </button>
             </div>
             <Bar value={res.pct} className="mt-3" />
-            <div className="mt-1.5 text-[12.5px] text-muted">Fiche complète à {res.pct} % · {res.ready ? 'prête pour un bail' : 'pas encore prête pour un bail'}</div>
-            <div className="mt-4 space-y-3 text-[14.5px]">
+            <div className="mt-1.5 text-[13px] text-muted">Fiche complète à {res.pct} % · {res.ready ? 'prête pour un bail' : 'pas encore prête pour un bail'}</div>
+            <div className="mt-4 space-y-3 text-[15px]">
               <Row k="Secteur" v={res.sectorDef ? res.sectorDef.name : 'À compléter'} />
               <Row k="Immeuble" v={`${b.name} (${b.built})`} />
               <Row k="Surface" v={`${lot.surface} m²`} />
@@ -373,7 +373,7 @@ export default function Bien() {
                     <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand/60" />
                     <div>
                       <div className="text-[14px] text-ink">{e.label}</div>
-                      <div className="text-[12.5px] text-faint">
+                      <div className="text-[13px] text-faint">
                         {fmtDate(e.date)} · {e.actor}
                       </div>
                     </div>
@@ -405,7 +405,7 @@ function Row({ k, v }: { k: string; v: string }) {
 function Fact({ k, v }: { k: string; v: string }) {
   return (
     <div className="rounded-2xl bg-mist p-4">
-      <div className="text-[12.5px] text-muted">{k}</div>
+      <div className="text-[13px] text-muted">{k}</div>
       <div className="num mt-1 text-[17px] font-bold">{v}</div>
     </div>
   )
@@ -415,7 +415,7 @@ function Person({ label, name, sub, hue, square, onClick }: { label: string; nam
     <button onClick={onClick} className="group flex w-full items-center gap-3.5 rounded-2xl p-4 text-left hover:bg-frost/50">
       <Avatar name={name} hue={hue} size={44} square={square} />
       <div className="min-w-0 flex-1">
-        <div className="text-[12.5px] text-faint">{label}</div>
+        <div className="text-[13px] text-faint">{label}</div>
         <div className="truncate text-[15px] font-semibold">{name}</div>
         <div className="truncate text-[13px] text-muted">{sub}</div>
       </div>
@@ -437,13 +437,13 @@ function PreparationCard({ lotId }: { lotId: string }) {
   const [pdf, setPdf] = useState(false)
   const d = lot.details ?? {}
   return (
-    <section className="mb-8 rounded-[24px] border border-warn/25 bg-warn-bg/50 p-6">
+    <section className="mb-8 rounded-[28px] border border-warn/25 bg-warn-bg/50 p-6">
       <HtmlPrintPreview html={pdf ? rentalProposalHtml(lot, b, agency, visit) : ''} name={`proposition-location-${lot.id}.html`} title="Proposition de location · aperçu" sub="Reprise de la fiche du bien · conditions à confirmer" open={pdf} onClose={() => setPdf(false)} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="text-[13px] font-semibold text-warn">En préparation</div>
-          <div className="mt-1 text-[18px] font-bold">{visit ? `Créé depuis la visite du ${fmtDate(visit.date)}` : 'Bien à compléter avant la mise en location'}</div>
-          <div className="mt-1 text-[13.5px] text-muted">
+          <div className="mt-1 text-[17px] font-bold">{visit ? `Créé depuis la visite du ${fmtDate(visit.date)}` : 'Bien à compléter avant la mise en location'}</div>
+          <div className="mt-1 text-[14px] text-muted">
             {[d.bedrooms ? `${d.bedrooms} ch.` : '', d.bathrooms ? `${d.bathrooms} sdb` : '', d.kitchen ? `cuisine ${d.kitchen.toLowerCase()}` : '', d.furnished ? 'meublé' : '', lot.rent ? `${eur(lot.rent)} + ${eur(lot.charges)} de charges` : '', d.deposit ? `dépôt ${eur(d.deposit)}` : '', d.photos ? `${d.photos} photo${d.photos > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}
           </div>
           {(d.leaseType || d.highlights?.length || d.docsMissing?.length || d.toValidate?.length || d.works) && (
@@ -478,7 +478,7 @@ function LeaseRules({ lease }: { lease: Lease }) {
   const ix = t.indexation
   const next = t.alerts.filter((a) => a.date >= TODAY).sort((a, b) => a.date.localeCompare(b.date))[0]
   return (
-    <div className="mt-5 border-t border-line pt-4 text-[13.5px]" data-testid="lease-rules">
+    <div className="mt-5 border-t border-line pt-4 text-[14px]" data-testid="lease-rules">
       <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between font-semibold">
         <span>
           Règles du bail · {leaseStatusMeta[lease.status].label} · version {t.version}
@@ -487,24 +487,24 @@ function LeaseRules({ lease }: { lease: Lease }) {
       </button>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <div className="rounded-xl bg-mist px-3 py-2">
-          <div className="text-[11.5px] text-muted">Appels</div>
+          <div className="text-[12px] text-muted">Appels</div>
           <div className="font-semibold">{FREQ_LABEL[t.frequency]}{t.frequencyChanges.length ? ` → ${FREQ_LABEL[t.frequencyChanges[0].frequency].toLowerCase()} le ${fmtDate(t.frequencyChanges[0].from)}` : ''}</div>
         </div>
         <div className="rounded-xl bg-mist px-3 py-2">
-          <div className="text-[11.5px] text-muted">Indexation</div>
+          <div className="text-[12px] text-muted">Indexation</div>
           <div className="font-semibold">{ix.kind === 'aucune' ? 'Aucune' : `${INDEX_LABEL[ix.kind]} · ${fmtDate(ix.firstRevision)}${ix.floorPct !== undefined ? ` · plancher ${ix.floorPct} %` : ''}`}</div>
         </div>
         <div className="rounded-xl bg-mist px-3 py-2">
-          <div className="text-[11.5px] text-muted">Dépôt</div>
+          <div className="text-[12px] text-muted">Dépôt</div>
           <div className="font-semibold">{t.deposit.months} mois · {t.deposit.holder === 'agence' ? 'agence' : t.deposit.holder === 'proprietaire' ? 'propriétaire' : 'tiers'}</div>
         </div>
         <div className="rounded-xl bg-mist px-3 py-2">
-          <div className="text-[11.5px] text-muted">Prochaine alerte</div>
+          <div className="text-[12px] text-muted">Prochaine alerte</div>
           <div className="font-semibold">{next ? `${next.label} · ${fmtDate(next.date)}` : '—'}</div>
         </div>
       </div>
       {open && (
-        <div className="mt-3 space-y-3 text-[12.5px]">
+        <div className="mt-3 space-y-3 text-[13px]">
           <div>
             <div className="mb-1 font-semibold">Dépôt de garantie</div>
             {t.depositHistory.map((d, i) => (

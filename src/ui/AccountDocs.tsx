@@ -128,7 +128,7 @@ export function YearEndCard() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-[17px] font-bold">Exercice {YEAR}</h2>
-          <p className="mt-0.5 text-[13.5px] text-muted">{closed ? `Clôturé : les soldes sont repris au 1er janvier ${+YEAR + 1}.` : `${monthsClosed} mois clôturé${monthsClosed > 1 ? 's' : ''}. La clôture de l’exercice se fait après celle de décembre : elle verrouille l’année et reprend les soldes sur ${+YEAR + 1}.`}</p>
+          <p className="mt-0.5 text-[14px] text-muted">{closed ? `Clôturé : les soldes sont repris au 1er janvier ${+YEAR + 1}.` : `${monthsClosed} mois clôturé${monthsClosed > 1 ? 's' : ''}. La clôture de l’exercice se fait après celle de décembre : elle verrouille l’année et reprend les soldes sur ${+YEAR + 1}.`}</p>
         </div>
         <span className={cn('rounded-full px-3 py-1 text-[12px] font-semibold', closed ? 'bg-ok-bg text-ok' : 'bg-mist text-muted')}>{closed ? 'Exercice clôturé' : 'Exercice en cours'}</span>
       </div>
@@ -140,12 +140,12 @@ export function YearEndCard() {
           ['Fournisseurs à payer', y.suppliersTotal],
         ].map(([k, v]) => (
           <div key={k as string} className="rounded-xl bg-mist px-3 py-2">
-            <div className="text-[11.5px] text-muted">{k}</div>
+            <div className="text-[12px] text-muted">{k}</div>
             <div className="num font-bold">{eur(v as number)}</div>
           </div>
         ))}
       </div>
-      {Math.abs(y.suspense) > 0.009 && <p className="mt-2 text-[12.5px] text-warn">Compte d’attente : {eur(y.suspense, true)} de mouvements non affectés, à régulariser avant la clôture.</p>}
+      {Math.abs(y.suspense) > 0.009 && <p className="mt-2 text-[13px] text-warn">Compte d’attente : {eur(y.suspense, true)} de mouvements non affectés, à régulariser avant la clôture.</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button size="sm" icon={<FileText size={14} />} onClick={() => setOpen(true)}>
           Aperçu des à-nouveaux

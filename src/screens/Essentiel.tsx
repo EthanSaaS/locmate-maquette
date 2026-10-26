@@ -81,8 +81,8 @@ export function Essentiel() {
               <div key={e.id} className="flex flex-wrap items-center gap-3 py-3">
                 <Avatar name={tName(e.tenantId)} hue={t?.hue} size={34} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14.5px] font-semibold">{tName(e.tenantId)}</div>
-                  <div className="truncate text-[12.5px] text-muted">
+                  <div className="truncate text-[15px] font-semibold">{tName(e.tenantId)}</div>
+                  <div className="truncate text-[13px] text-muted">
                     {place(e.lotId)} · échéance du {fmtDayMonth(e.due)} · {daysLate(e)} j de retard
                   </div>
                 </div>
@@ -108,7 +108,7 @@ export function Essentiel() {
                 {tName(e.tenantId)} <span className="text-muted">· {place(e.lotId)}</span>
               </span>
               <span className="num font-semibold">{eur(dueOf(e))}</span>
-              <button onClick={() => setPay(e)} className="text-[12.5px] font-semibold text-brand">
+              <button onClick={() => setPay(e)} className="text-[13px] font-semibold text-brand">
                 Réglé
               </button>
             </div>
@@ -124,11 +124,11 @@ export function Essentiel() {
           </div>
           <div className="relative w-full sm:w-64">
             <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Bien, propriétaire, locataire" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[13.5px] outline-none focus:border-brand" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Bien, propriétaire, locataire" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[14px] outline-none focus:border-brand" />
           </div>
         </div>
         <div className="no-scrollbar mt-4 overflow-x-auto">
-          <table className="w-full min-w-[640px] text-[13.5px]">
+          <table className="w-full min-w-[640px] text-[14px]">
             <thead>
               <tr className="text-left text-[12px] text-muted">
                 <th className="pb-2 font-semibold">Bien</th>
@@ -155,7 +155,7 @@ export function Essentiel() {
               ))}
             </tbody>
           </table>
-          {rows.length > 12 && <div className="pt-3 text-center text-[12.5px] text-muted">{rows.length - 12} autres biens · affinez la recherche</div>}
+          {rows.length > 12 && <div className="pt-3 text-center text-[13px] text-muted">{rows.length - 12} autres biens · affinez la recherche</div>}
         </div>
       </section>
 
@@ -169,7 +169,7 @@ function Tile({ label, value, sub, tone, bar }: { label: string; value: string; 
     <div className="card p-5">
       <div className="text-[13px] font-medium text-muted">{label}</div>
       <div className={cn('num mt-1 text-[24px] font-bold tracking-[-0.02em]', tone === 'crit' && 'text-crit')}>{value}</div>
-      <div className="text-[12.5px] text-faint">{sub}</div>
+      <div className="text-[13px] text-faint">{sub}</div>
       {bar !== undefined && (
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
           <motion.div initial={{ width: 0 }} animate={{ width: `${bar * 100}%` }} className="h-full rounded-full bg-brand" />
@@ -203,23 +203,23 @@ export function PaymentDialog({ e, label, onClose }: { e: Echeance | null; label
     <Dialog open={!!e} onClose={onClose} width={440}>
       {e && (
         <div className="p-6">
-          <div className="text-[19px] font-bold">Déclarer un paiement reçu</div>
+          <div className="text-[17px] font-bold">Déclarer un paiement reçu</div>
           <div className="mt-0.5 text-[12px] text-faint">Le paiement reste « déclaré » jusqu’à sa confirmation par un relevé bancaire importé.</div>
-          <div className="mt-1 text-[13.5px] text-muted">
+          <div className="mt-1 text-[14px] text-muted">
             {label} · échéance du {fmtDate(e.due)} · reste {eur(remaining)}
           </div>
           <div className="mt-5 space-y-3">
             <Input type="number" value={amount || ''} onChange={(x) => setAmount(+x.target.value)} suffix="€" />
             <div className="grid grid-cols-4 gap-2">
               {(['Virement', 'Chèque', 'Espèces', 'Prélèvement'] as const).map((m) => (
-                <button key={m} onClick={() => setMode(m)} className={cn('h-10 rounded-xl border px-1 text-[11.5px] font-semibold', mode === m ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                <button key={m} onClick={() => setMode(m)} className={cn('h-10 rounded-xl border px-1 text-[12px] font-semibold', mode === m ? 'border-brand bg-frost text-electric' : 'border-line')}>
                   {m}
                 </button>
               ))}
             </div>
             <Input type="date" value={date} onChange={(x) => setDate(x.target.value)} />
           </div>
-          {amount > remaining && <div className="mt-2 text-[12.5px] text-warn">Le montant dépasse le reste dû : le trop-perçu sera à affecter.</div>}
+          {amount > remaining && <div className="mt-2 text-[13px] text-warn">Le montant dépasse le reste dû : le trop-perçu sera à affecter.</div>}
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
               Annuler

@@ -79,7 +79,7 @@ function LeaseGate({ lotId, res, name, onBack }: { lotId: string; res: NonNullab
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
           <Symbol size={32} />
-          <Wordmark className="text-[18px]" />
+          <Wordmark className="text-[17px]" />
         </div>
         <div className="flex-1" />
         <button onClick={onBack} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Fermer">
@@ -87,7 +87,7 @@ function LeaseGate({ lotId, res, name, onBack }: { lotId: string; res: NonNullab
         </button>
       </header>
       <div className="mx-auto w-full max-w-[620px] flex-1 px-5 pt-10 pb-16" data-testid="lease-gate">
-        <div className="text-[13.5px] font-semibold text-brand">Nouveau bail · {name}</div>
+        <div className="text-[14px] font-semibold text-brand">Nouveau bail · {name}</div>
         <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{title}</h1>
         <p className="mt-3 text-[15px] text-muted">{sub}</p>
         {res.gate !== 'no_template' && res.gate !== 'no_sector' && (
@@ -384,8 +384,8 @@ function BailFlowInner() {
           <motion.span className="absolute inset-0 rounded-full border-2 border-brand" initial={{ scale: 1, opacity: 0.6 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ duration: 1.3, repeat: 1 }} />
           <Check size={36} strokeWidth={2.5} />
         </motion.div>
-        <h1 className="mt-8 text-[36px] font-bold tracking-[-0.03em]">{finalStatus === 'signature' ? 'Bail contrôlé, envoyé pour signature.' : 'Bail enregistré, à contrôler.'}</h1>
-        <p className="mt-3 max-w-md text-[16px] leading-relaxed text-muted">
+        <h1 className="mt-8 text-[32px] font-bold tracking-[-0.03em]">{finalStatus === 'signature' ? 'Bail contrôlé, envoyé pour signature.' : 'Bail enregistré, à contrôler.'}</h1>
+        <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted">
           {finalStatus === 'signature' ? `${tenantName} et ${owner.name} reçoivent le contrat ${ref}. Il deviendra actif à la signature : l’échéancier, le dépôt et les ${alerts.length} alertes sont prêts.` : `Le contrat ${ref} attend la validation d’un utilisateur autorisé${regimeBlocks ? ' et la confirmation du régime' : ''} avant tout envoi.`}
         </p>
         <div className="mt-10 flex gap-3">
@@ -408,7 +408,7 @@ function BailFlowInner() {
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
           <Symbol size={30} />
-          <Wordmark className="text-[18px]" />
+          <Wordmark className="text-[17px]" />
         </div>
         <div className="flex flex-1 justify-center gap-1.5">
           {STEP_NAMES.map((_, i) => (
@@ -434,7 +434,7 @@ function BailFlowInner() {
                       const b = buildings.find((x) => x.id === l.buildingId)!
                       const on = l.id === lotId
                       return (
-                        <button key={l.id} onClick={() => setLotId(l.id)} className={cn('flex w-full items-center gap-4 rounded-[18px] border bg-white p-4 text-left transition-all', on ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
+                        <button key={l.id} onClick={() => setLotId(l.id)} className={cn('flex w-full items-center gap-4 rounded-2xl border bg-white p-4 text-left transition-all', on ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
                           <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2', on ? 'border-brand bg-brand' : 'border-line-strong')}>{on && <span className="h-2 w-2 rounded-full bg-white" />}</span>
                           <span className="min-w-0 flex-1">
                             <span className="block text-[15px] font-semibold">
@@ -444,7 +444,7 @@ function BailFlowInner() {
                               {b.quartier} · {l.type} · {l.surface} m² · {regimeMeta[l.regime ?? b.regime].short}
                             </span>
                           </span>
-                          {l.tenantId ? <Status tone="warn">Occupé</Status> : <span className="num text-[14.5px] font-semibold">{eur(l.rent)}</span>}
+                          {l.tenantId ? <Status tone="warn">Occupé</Status> : <span className="num text-[15px] font-semibold">{eur(l.rent)}</span>}
                         </button>
                       )
                     })}
@@ -461,7 +461,7 @@ function BailFlowInner() {
                         ).map(([k, t, d]) => (
                           <button key={k} onClick={() => setOccupied(k)} className={cn('rounded-2xl border p-3 text-left text-[13px]', occupied === k ? 'border-brand bg-frost' : 'border-line bg-white')}>
                             <span className="block font-semibold">{t}</span>
-                            <span className="block text-[11.5px] text-muted">{d}</span>
+                            <span className="block text-[12px] text-muted">{d}</span>
                           </button>
                         ))}
                         <button onClick={() => nav(-1)} className="rounded-2xl border border-line bg-white p-3 text-left text-[13px] font-semibold text-muted">
@@ -495,12 +495,12 @@ function BailFlowInner() {
                     {(['libre', 'protege', 'loi887', 'autre', 'a_confirmer'] as Regime[]).map((v) => {
                       const on = regime === v
                       return (
-                        <button key={v} onClick={() => (setRegime(v), setCat(''), setRegimeOk(v !== 'a_confirmer'), v !== regime && log('Régime modifié à la création du bail', 'régime', regimeMeta[regime].short, regimeMeta[v].short))} className={cn('w-full rounded-[18px] border bg-white px-4 py-3 text-left transition-all', on ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
+                        <button key={v} onClick={() => (setRegime(v), setCat(''), setRegimeOk(v !== 'a_confirmer'), v !== regime && log('Régime modifié à la création du bail', 'régime', regimeMeta[regime].short, regimeMeta[v].short))} className={cn('w-full rounded-2xl border bg-white px-4 py-3 text-left transition-all', on ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
                           <span className="flex flex-wrap items-center gap-2">
                             <span className="text-[15px] font-bold">{regimeMeta[v].label}</span>
                             {inherited === v && <Status tone={lot.regimeCheck?.status === 'confirme' ? 'ok' : 'brand'}>{lot.regimeCheck?.status === 'confirme' ? 'Confirmé sur le bien' : 'Repris du bien'}</Status>}
                           </span>
-                          {on && <span className="mt-0.5 block text-[12.5px] text-muted">{REGIME_INFO[v].explain}</span>}
+                          {on && <span className="mt-0.5 block text-[13px] text-muted">{REGIME_INFO[v].explain}</span>}
                         </button>
                       )
                     })}
@@ -510,39 +510,39 @@ function BailFlowInner() {
                   <div className="mt-5 text-[13px] font-semibold text-body">Nature du bail</div>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     {(Object.keys(NATURE_LABEL) as LeaseNature[]).map((k) => (
-                      <button key={k} onClick={() => setNature(k)} className={cn('h-11 rounded-2xl border text-[13.5px] font-semibold', nature === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
+                      <button key={k} onClick={() => setNature(k)} className={cn('h-11 rounded-2xl border text-[14px] font-semibold', nature === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
                         {NATURE_LABEL[k]}
                       </button>
                     ))}
                   </div>
-                  {nature === 'bureau_commercial' && <div className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[12.5px] text-body">Bail professionnel ou commercial : les règles habitation ne sont pas reprises (indexation, dépôt, préavis à paramétrer). Spécification dédiée à venir.</div>}
+                  {nature === 'bureau_commercial' && <div className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[13px] text-body">Bail professionnel ou commercial : les règles habitation ne sont pas reprises (indexation, dépôt, préavis à paramétrer). Spécification dédiée à venir.</div>}
                   {(regime === 'protege' || regime === 'loi887') && nature === 'habitation' && (
                     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="card mt-5 p-5">
                       <div className="text-[14px] font-bold">Éligibilité du locataire</div>
-                      <div className="mt-1 text-[12.5px] text-muted">{regime === 'protege' ? 'Catégories et ordre de priorité · loi n° 1.235, art. 3 · attestation d’inscription (AM n° 2000-609, art. 1er)' : 'Personnes pouvant louer · loi n° 887, art. 3 · règles distinctes du secteur protégé, à confirmer'}</div>
+                      <div className="mt-1 text-[13px] text-muted">{regime === 'protege' ? 'Catégories et ordre de priorité · loi n° 1.235, art. 3 · attestation d’inscription (AM n° 2000-609, art. 1er)' : 'Personnes pouvant louer · loi n° 887, art. 3 · règles distinctes du secteur protégé, à confirmer'}</div>
                       <div className="mt-3 space-y-1.5">
                         {(CATS[regime as 'protege' | 'loi887'] ?? []).map((c) => (
-                          <label key={c} className={cn('flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 text-[13.5px]', cat === c ? 'bg-frost text-ink' : 'text-body hover:bg-mist')}>
+                          <label key={c} className={cn('flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 text-[14px]', cat === c ? 'bg-frost text-ink' : 'text-body hover:bg-mist')}>
                             <input type="radio" checked={cat === c} onChange={() => setCat(c)} className="mt-0.5 accent-[#1f6bff]" />
                             {c}
                           </label>
                         ))}
                       </div>
-                      <div className="mt-3 text-[11.5px] text-faint">Référentiel à valider juridiquement. LocMate trace le choix, il ne décide pas de l’éligibilité.</div>
+                      <div className="mt-3 text-[12px] text-faint">Référentiel à valider juridiquement. LocMate trace le choix, il ne décide pas de l’éligibilité.</div>
                     </motion.div>
                   )}
                   {regime === 'protege' && nature === 'habitation' && (
                     <div className="card mt-4 space-y-3 p-5" data-testid="habitat-workflow">
                       <div className="text-[14px] font-bold">Démarches Habitat (loi n° 1.235)</div>
-                      <label className="flex items-center gap-2 text-[13.5px]">
+                      <label className="flex items-center gap-2 text-[14px]">
                         <input type="checkbox" checked={habitat.model} onChange={(e) => setHabitat({ ...habitat, model: e.target.checked })} className="accent-[#1f6bff]" /> Bail établi sur le modèle de l’Habitat
                       </label>
                       <div className="grid grid-cols-3 gap-2">
-                        <input value={habitat.visaNumber} onChange={(e) => setHabitat({ ...habitat, visaNumber: e.target.value })} placeholder="N° de visa" className="h-10 rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none" />
-                        <input type="date" value={habitat.visaDate} onChange={(e) => setHabitat({ ...habitat, visaDate: e.target.value })} aria-label="Date du visa" className="h-10 rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none" />
-                        <input type="number" value={habitat.copies} onChange={(e) => setHabitat({ ...habitat, copies: +e.target.value })} aria-label="Exemplaires" className="h-10 rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none" />
+                        <input value={habitat.visaNumber} onChange={(e) => setHabitat({ ...habitat, visaNumber: e.target.value })} placeholder="N° de visa" className="h-10 rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none" />
+                        <input type="date" value={habitat.visaDate} onChange={(e) => setHabitat({ ...habitat, visaDate: e.target.value })} aria-label="Date du visa" className="h-10 rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none" />
+                        <input type="number" value={habitat.copies} onChange={(e) => setHabitat({ ...habitat, copies: +e.target.value })} aria-label="Exemplaires" className="h-10 rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none" />
                       </div>
-                      <div className="text-[11.5px] text-faint">Visa, exemplaires, règles de loyer et de révision : rappels générés, aucune démarche envoyée automatiquement. Indexation par l’indice Habitat, jamais l’ICC du secteur libre par défaut.</div>
+                      <div className="text-[12px] text-faint">Visa, exemplaires, règles de loyer et de révision : rappels générés, aucune démarche envoyée automatiquement. Indexation par l’indice Habitat, jamais l’ICC du secteur libre par défaut.</div>
                     </div>
                   )}
                   {(regime === 'protege' || regime === 'loi887') && nature === 'habitation' && (
@@ -558,7 +558,7 @@ function BailFlowInner() {
                         </div>
                       ) : (
                         <>
-                          <div className="mt-1 text-[12.5px] text-muted">L’offre de location doit être publiée pour que les personnes prioritaires puissent postuler. Le bail ne peut pas être préparé tant que la publication n’est pas validée.</div>
+                          <div className="mt-1 text-[13px] text-muted">L’offre de location doit être publiée pour que les personnes prioritaires puissent postuler. Le bail ne peut pas être préparé tant que la publication n’est pas validée.</div>
                           <div className="mt-3 grid gap-2 sm:grid-cols-2">
                             <input type="date" value={jdm.date} max={TODAY} onChange={(e) => setJdm({ ...jdm, date: e.target.value })} aria-label="Date de parution" className="h-11 rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none" />
                             <input value={jdm.ref} onChange={(e) => setJdm({ ...jdm, ref: e.target.value })} placeholder="N° de parution (facultatif)" className="h-11 rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none" />
@@ -572,7 +572,7 @@ function BailFlowInner() {
                           </Button>
                         </>
                       )}
-                      <div className="mt-2 text-[11.5px] text-faint">Étape et délais à confirmer juridiquement.</div>
+                      <div className="mt-2 text-[12px] text-faint">Étape et délais à confirmer juridiquement.</div>
                     </motion.div>
                   )}
                 </Q>
@@ -580,14 +580,14 @@ function BailFlowInner() {
 
               {step === 2 && (
                 <Q eyebrow="Parties au bail" title="Qui signe ce bail ?" sub="Le propriétaire est repris du bien. Déposez la pièce d’identité du locataire : LocMate lit, vous vérifiez.">
-                  <div className="mb-4 rounded-2xl bg-white/80 px-4 py-3 text-[13.5px]">
+                  <div className="mb-4 rounded-2xl bg-white/80 px-4 py-3 text-[14px]">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-muted">Propriétaire(s) :</span> <b>{owner.name}</b>
                       {coOwners.map((id) => (
                         <b key={id}>· {owners.find((o) => o.id === id)?.name}</b>
                       ))}
                     </div>
-                    <select value="" onChange={(e) => e.target.value && setCoOwners([...coOwners, e.target.value])} className="mt-2 h-9 rounded-full border border-line bg-white px-3 text-[12.5px] outline-none" aria-label="Ajouter un copropriétaire">
+                    <select value="" onChange={(e) => e.target.value && setCoOwners([...coOwners, e.target.value])} className="mt-2 h-9 rounded-full border border-line bg-white px-3 text-[13px] outline-none" aria-label="Ajouter un copropriétaire">
                       <option value="">+ Ajouter un propriétaire (indivision, société…)</option>
                       {owners.filter((o) => o.id !== owner.id && !coOwners.includes(o.id)).slice(0, 30).map((o) => (
                         <option key={o.id} value={o.id}>
@@ -597,19 +597,19 @@ function BailFlowInner() {
                     </select>
                   </div>
                   {scan === 'idle' ? (
-                    <button onClick={runScan} className="group flex w-full flex-col items-center rounded-[22px] border-2 border-dashed border-ice bg-white/70 px-6 py-10 transition hover:border-brand hover:bg-white">
+                    <button onClick={runScan} className="group flex w-full flex-col items-center rounded-2xl border-2 border-dashed border-ice bg-white/70 px-6 py-10 transition hover:border-brand hover:bg-white">
                       <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-frost text-brand transition group-hover:scale-105">
                         <ScanLine size={24} />
                       </span>
-                      <span className="mt-4 text-[16px] font-semibold">Déposer la pièce d’identité du locataire</span>
-                      <span className="mt-1 text-[13.5px] text-muted">Démo : une pièce fictive est utilisée</span>
+                      <span className="mt-4 text-[15px] font-semibold">Déposer la pièce d’identité du locataire</span>
+                      <span className="mt-1 text-[14px] text-muted">Démo : une pièce fictive est utilisée</span>
                     </button>
                   ) : (
                     <div className="space-y-4">
                       {!importing && <IdCard scan={scan} ocr={ocr} />}
                       <div className="card overflow-hidden">
                         <div className="flex items-center justify-between border-b border-line px-5 py-3">
-                          <span className="flex items-center gap-2 text-[13.5px] font-semibold">
+                          <span className="flex items-center gap-2 text-[14px] font-semibold">
                             {scan === 'done' ? <CheckCircle2 size={16} className="text-brand" /> : <Spinner className="text-brand" />}
                             {importing ? 'Locataire repris du bail importé' : scan === 'scan' ? 'Lecture du document…' : scan === 'read' ? 'Extraction des informations…' : ok ? 'Informations validées' : 'Vérifiez les informations'}
                           </span>
@@ -624,7 +624,7 @@ function BailFlowInner() {
                           {OCR.map((f) => (
                             <div key={f.key} className="border-b border-line px-5 py-3 odd:border-r">
                               <div className="text-[12px] text-faint">{f.label}</div>
-                              {ocr[f.key] ? <div className="text-[14.5px] font-semibold">{f.key === 'birthDate' ? fmtDate(ocr[f.key]!, 'long') : ocr[f.key]}</div> : <div className="mt-1.5 h-3.5 w-24 animate-pulse rounded bg-frost" />}
+                              {ocr[f.key] ? <div className="text-[15px] font-semibold">{f.key === 'birthDate' ? fmtDate(ocr[f.key]!, 'long') : ocr[f.key]}</div> : <div className="mt-1.5 h-3.5 w-24 animate-pulse rounded bg-frost" />}
                             </div>
                           ))}
                         </div>
@@ -633,7 +633,7 @@ function BailFlowInner() {
                         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
                           <div className="grid grid-cols-2 gap-2">
                             <label className="col-span-2 block">
-                              <span className="mb-1 flex items-center justify-between text-[12.5px] font-semibold text-body">
+                              <span className="mb-1 flex items-center justify-between text-[13px] font-semibold text-body">
                                 E-mail
                                 {!email && (
                                   <button onClick={() => setEmail('giulia.marchesi@exemple.com')} className="font-medium text-brand">
@@ -647,7 +647,7 @@ function BailFlowInner() {
                             <Input value={iban} onChange={(e) => setIban(e.target.value)} placeholder="IBAN (si disponible)" />
                             <Input value={currentAddress} onChange={(e) => setCurrentAddress(e.target.value)} placeholder="Adresse actuelle" className="col-span-2" />
                           </div>
-                          <div className="grid grid-cols-2 gap-2 text-[12.5px]">
+                          <div className="grid grid-cols-2 gap-2 text-[13px]">
                             <label className="block">
                               <span className="mb-1 block font-semibold text-body">Assurance : expire le</span>
                               <input type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} className="h-10 w-full rounded-xl border border-line-strong bg-white px-3 outline-none" aria-label="Expiration assurance" />
@@ -658,10 +658,10 @@ function BailFlowInner() {
                             </label>
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            <button onClick={() => setCoTenants([...coTenants, { name: `Colocataire ${coTenants.length + 1}` }])} className="h-9 rounded-full border border-line bg-white px-3.5 text-[12.5px] font-semibold">
+                            <button onClick={() => setCoTenants([...coTenants, { name: `Colocataire ${coTenants.length + 1}` }])} className="h-9 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold">
                               + Colocataire
                             </button>
-                            <button onClick={() => setGuarantors([...guarantors, { name: `Garant ${guarantors.length + 1}`, kind: 'garant' }])} className="h-9 rounded-full border border-line bg-white px-3.5 text-[12.5px] font-semibold">
+                            <button onClick={() => setGuarantors([...guarantors, { name: `Garant ${guarantors.length + 1}`, kind: 'garant' }])} className="h-9 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold">
                               + Garant / caution
                             </button>
                           </div>
@@ -701,7 +701,7 @@ function BailFlowInner() {
                   <div className="mt-4 text-[13px] font-semibold text-body">Renouvellement</div>
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     {(Object.keys(RENEWAL_LABEL) as Renewal[]).map((k) => (
-                      <button key={k} onClick={() => setRenewal(k)} className={cn('h-11 rounded-2xl border text-[12.5px] font-semibold', renewal === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
+                      <button key={k} onClick={() => setRenewal(k)} className={cn('h-11 rounded-2xl border text-[13px] font-semibold', renewal === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
                         {RENEWAL_LABEL[k]}
                       </button>
                     ))}
@@ -724,7 +724,7 @@ function BailFlowInner() {
                   <div className="mt-4 text-[13px] font-semibold text-body">Fréquence des appels</div>
                   <div className="mt-2 grid grid-cols-4 gap-2" data-testid="frequency">
                     {(Object.keys(FREQ_LABEL) as Frequency[]).map((k) => (
-                      <button key={k} onClick={() => setFrequency(k)} className={cn('h-11 rounded-2xl border text-[12.5px] font-semibold', frequency === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
+                      <button key={k} onClick={() => setFrequency(k)} className={cn('h-11 rounded-2xl border text-[13px] font-semibold', frequency === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
                         {FREQ_LABEL[k]}
                       </button>
                     ))}
@@ -748,7 +748,7 @@ function BailFlowInner() {
                   )}
                   <div className="mt-5 text-[13px] font-semibold text-body">Lignes ponctuelles refacturables (badge, réparation, débours)</div>
                   {extras.map((x) => (
-                    <div key={x.id} className="mt-1.5 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-[12.5px]">
+                    <div key={x.id} className="mt-1.5 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-[13px]">
                       <span>
                         {x.label} · {fmtDate(x.date)} · à la charge du {x.imputation} · {x.justification}
                       </span>
@@ -774,19 +774,19 @@ function BailFlowInner() {
                 <Q eyebrow="Indexation et dépôt" title="Comment le loyer évolue-t-il ?" sub="Le mécanisme est celui inscrit au bail : LocMate calcule, vous décidez.">
                   <div className="grid grid-cols-2 gap-2" data-testid="index-kind">
                     {(Object.keys(INDEX_LABEL) as IndexKind[]).map((k) => (
-                      <button key={k} onClick={() => setIx({ ...ix, kind: k })} className={cn('h-11 rounded-2xl border px-2 text-[12.5px] font-semibold', ix.kind === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
+                      <button key={k} onClick={() => setIx({ ...ix, kind: k })} className={cn('h-11 rounded-2xl border px-2 text-[13px] font-semibold', ix.kind === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
                         {INDEX_LABEL[k]}
                       </button>
                     ))}
                   </div>
-                  {regime === 'protege' && ix.kind === 'ICC' && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12.5px]">Bien en loi n° 1.235 : l’ICC du secteur libre n’est pas le mécanisme par défaut. Vérifiez la clause du bail.</div>}
+                  {regime === 'protege' && ix.kind === 'ICC' && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[13px]">Bien en loi n° 1.235 : l’ICC du secteur libre n’est pas le mécanisme par défaut. Vérifiez la clause du bail.</div>}
                   {ix.kind !== 'aucune' && (
                     <div className="mt-4 space-y-3">
                       {ix.kind === 'PERSO' && <Input value={ix.customName ?? ''} onChange={(e) => setIx({ ...ix, customName: e.target.value })} placeholder="Nom de l’indice personnalisé" />}
                       {ix.kind === 'ICC' && (
                         <div className="grid grid-cols-2 gap-2">
                           {(Object.keys(METHOD_LABEL) as IndexMethod[]).map((k) => (
-                            <button key={k} onClick={() => setIx({ ...ix, method: k })} className={cn('rounded-2xl border px-3 py-2 text-left text-[12.5px] font-semibold', ix.method === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
+                            <button key={k} onClick={() => setIx({ ...ix, method: k })} className={cn('rounded-2xl border px-3 py-2 text-left text-[13px] font-semibold', ix.method === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
                               {METHOD_LABEL[k]}
                             </button>
                           ))}
@@ -812,7 +812,7 @@ function BailFlowInner() {
                           <Input type="number" value={ix.frequencyMonths} onChange={(e) => setIx({ ...ix, frequencyMonths: Math.max(1, +e.target.value) })} />
                         </Lbl>
                       </div>
-                      {ix.kind === 'HABITAT' && <div className="text-[11.5px] text-faint">Indice Habitat : valeur à saisir depuis une source vérifiée, LocMate n’en invente aucune.</div>}
+                      {ix.kind === 'HABITAT' && <div className="text-[12px] text-faint">Indice Habitat : valeur à saisir depuis une source vérifiée, LocMate n’en invente aucune.</div>}
                       <div className="rounded-2xl border border-line bg-white p-4 text-[13px]" data-testid="revision-sim">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold">Simulation de la première révision</span>
@@ -880,7 +880,7 @@ function BailFlowInner() {
                       <input type="checkbox" checked={dep.readjust} onChange={(e) => setDep({ ...dep, readjust: e.target.checked })} className="accent-[#1f6bff]" /> Réajuster avec le loyer
                     </label>
                   </div>
-                  {regime === 'protege' && dep.months > 3 && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12.5px]">Loi n° 1.235 : au plus trois mois de loyer principal (art. 21, à valider). Valeur conservée, à justifier.</div>}
+                  {regime === 'protege' && dep.months > 3 && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[13px]">Loi n° 1.235 : au plus trois mois de loyer principal (art. 21, à valider). Valeur conservée, à justifier.</div>}
                   <div className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[13px]" data-testid="deposit-calc">
                     Cible : {dep.months} × ({dep.base === 'loyer' ? `loyer ${eur(rent)}` : `loyer ${eur(rent)} + charges ${eur(charges)}`}) = <b>{eur(target, true)}</b>
                     {dep.readjust && targetAfter !== undefined && (
@@ -923,17 +923,17 @@ function BailFlowInner() {
                       <span className="text-muted">× (loyer + charges) × 12</span>
                       <b className="ml-auto">{regAid === null ? 'à paramétrer' : eur(regAid, true)}</b>
                     </div>
-                    <div className="mt-1 text-[11.5px] text-faint">{regime === 'protege' ? 'Secteur protégé : régime d’enregistrement non confirmé, aucun taux proposé.' : 'Taux suggéré pour l’habitation, à valider juridiquement : non universel.'}</div>
+                    <div className="mt-1 text-[12px] text-faint">{regime === 'protege' ? 'Secteur protégé : régime d’enregistrement non confirmé, aucun taux proposé.' : 'Taux suggéré pour l’habitation, à valider juridiquement : non universel.'}</div>
                   </div>
-                  <div className="mt-3 flex justify-between text-[13.5px]">
+                  <div className="mt-3 flex justify-between text-[14px]">
                     <span className="text-muted">Honoraires de location</span>
                     <span className="num font-semibold">
                       {eur(locationFee)} HT · {eur(Math.round(locationFee * (1 + fees.vatRate / 100) * 100) / 100)} TTC
                     </span>
                   </div>
-                  {occupied === 'remplacement' && activeLease && <div className="mt-3 rounded-xl bg-frost px-3 py-2 text-[12.5px] text-electric">Remplace le bail {activeLease.ref} : lien conservé, l’ancien bail sera clôturé à l’activation.</div>}
+                  {occupied === 'remplacement' && activeLease && <div className="mt-3 rounded-xl bg-frost px-3 py-2 text-[13px] text-electric">Remplace le bail {activeLease.ref} : lien conservé, l’ancien bail sera clôturé à l’activation.</div>}
                   <div className="mt-6 text-[13px] font-semibold text-body">Premiers appels ({fmtFreq(frequency)})</div>
-                  <div className="mt-2 divide-y divide-line rounded-[18px] border border-line bg-white" data-testid="schedule-preview">
+                  <div className="mt-2 divide-y divide-line rounded-2xl border border-line bg-white" data-testid="schedule-preview">
                     {schedule.slice(0, 5).map((x, i) => (
                       <div key={i} className="px-4 py-2.5 text-[13px]">
                         <div className="flex items-center justify-between">
@@ -944,15 +944,15 @@ function BailFlowInner() {
                           <span className="num font-bold">{eur(x.total, true)}</span>
                         </div>
                         {(x.prorata || x.parts.length > 1) && (
-                          <div className="mt-0.5 text-[11.5px] text-muted">
+                          <div className="mt-0.5 text-[12px] text-muted">
                             {x.parts.map((pt) => `${pt.days} j / ${x.periodDays} j${pt.note ? ` (${pt.note.toLowerCase()})` : ''} : loyer ${eur(pt.rent, true)} + charges ${eur(pt.charges, true)}`).join(' · ')}
                           </div>
                         )}
-                        {x.extras.length > 0 && <div className="text-[11.5px] text-muted">+ {x.extras.map((e) => `${e.label} ${eur(e.amount)}`).join(', ')}</div>}
+                        {x.extras.length > 0 && <div className="text-[12px] text-muted">+ {x.extras.map((e) => `${e.label} ${eur(e.amount)}`).join(', ')}</div>}
                       </div>
                     ))}
                   </div>
-                  <p className="mt-2 text-[11.5px] text-faint">Découpage au jour près : montant de la période × jours retenus / jours de la période civile.</p>
+                  <p className="mt-2 text-[12px] text-faint">Découpage au jour près : montant de la période × jours retenus / jours de la période civile.</p>
                 </Q>
               )}
 
@@ -969,7 +969,7 @@ function BailFlowInner() {
                       )}
                     </div>
                   )}
-                  <div className="space-y-2 rounded-[20px] bg-white/85 p-4 text-[14px] leading-relaxed" data-testid="lease-summary">
+                  <div className="space-y-2 rounded-2xl bg-white/85 p-4 text-[14px] leading-relaxed" data-testid="lease-summary">
                     {[
                       `${NATURE_LABEL[nature]} · ${regimeMeta[regime].label}${regime === 'protege' && nature === 'habitation' ? ` · modèle Habitat${habitat.visaNumber ? `, visa n° ${habitat.visaNumber}` : ', visa à saisir'}` : ''}.`,
                       `${tenantName || 'Le locataire'}${coTenants.length ? ` et ${coTenants.length} colocataire(s)` : ''} loue à ${[owner.name, ...coOwners.map((id) => owners.find((o) => o.id === id)?.name)].join(' et ')}${guarantors.length ? `, avec ${guarantors.length} garant(s)` : ''}.`,
@@ -992,13 +992,13 @@ function BailFlowInner() {
                       ['Prochaine alerte critique', nextAlert ? `${nextAlert.label} · ${fmtDate(nextAlert.date)}` : '—'],
                     ].map(([k, v]) => (
                       <div key={k} className="rounded-2xl bg-mist px-3 py-2.5">
-                        <div className="text-[11.5px] text-muted">{k}</div>
+                        <div className="text-[12px] text-muted">{k}</div>
                         <div className="font-semibold">{v}</div>
                       </div>
                     ))}
                   </div>
                   <div className="mt-4 text-[13px] font-semibold text-body">Alertes créées ({alerts.length})</div>
-                  <div className="mt-1.5 max-h-[150px] space-y-1 overflow-y-auto text-[12.5px]" data-testid="lease-alerts">
+                  <div className="mt-1.5 max-h-[150px] space-y-1 overflow-y-auto text-[13px]" data-testid="lease-alerts">
                     {alerts.map((a) => (
                       <div key={a.id} className="flex justify-between gap-3 rounded-lg bg-white/80 px-3 py-1.5">
                         <span>{a.label}</span>
@@ -1025,7 +1025,7 @@ function BailFlowInner() {
                     {CLAUSES.map((c) => {
                       const on = clauses.includes(c.id)
                       return (
-                        <button key={c.id} onClick={() => setClauses(on ? clauses.filter((x) => x !== c.id) : [...clauses, c.id])} className={cn('inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-[13.5px] font-semibold transition', on ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body hover:border-line-strong')}>
+                        <button key={c.id} onClick={() => setClauses(on ? clauses.filter((x) => x !== c.id) : [...clauses, c.id])} className={cn('inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-[14px] font-semibold transition', on ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body hover:border-line-strong')}>
                           {on && <Check size={14} strokeWidth={3} />}
                           {c.title}
                         </button>
@@ -1049,7 +1049,7 @@ function BailFlowInner() {
                       <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} className="mt-1 accent-[#1f6bff]" />
                       <span>
                         <b>J’ai contrôlé ce bail et ses règles.</b>
-                        <span className="block text-[12.5px] text-muted">Aucun contrat n’est « prêt à signer » sans ce contrôle humain. Après activation, toute modification sensible sera versionnée et tracée.</span>
+                        <span className="block text-[13px] text-muted">Aucun contrat n’est « prêt à signer » sans ce contrôle humain. Après activation, toute modification sensible sera versionnée et tracée.</span>
                       </span>
                     </label>
                     <Button variant="brand" size="lg" icon={<Send size={17} />} loading={send === 'run'} disabled={!!blockingMissing.length || !reviewed} onClick={sendLease}>
@@ -1059,7 +1059,7 @@ function BailFlowInner() {
                       Aperçu
                     </Button>
                   </div>
-                  <p className="mt-5 text-[12.5px] text-faint">Signature électronique simulée. Modèle de bail fictif, à valider par un professionnel du droit monégasque.</p>
+                  <p className="mt-5 text-[13px] text-faint">Signature électronique simulée. Modèle de bail fictif, à valider par un professionnel du droit monégasque.</p>
                 </Q>
               )}
             </motion.div>
@@ -1067,7 +1067,7 @@ function BailFlowInner() {
 
           {step < 6 && (
             <div className="mt-10 flex items-center justify-between">
-              <button onClick={() => (step === 0 ? nav(-1) : go(step - 1))} className="flex items-center gap-1.5 text-[14.5px] font-medium text-muted hover:text-ink">
+              <button onClick={() => (step === 0 ? nav(-1) : go(step - 1))} className="flex items-center gap-1.5 text-[15px] font-medium text-muted hover:text-ink">
                 <ArrowLeft size={16} /> Retour
               </button>
               <Button variant="dark" size="lg" iconRight={<ArrowRight size={17} />} disabled={!valid[step]} onClick={() => (step === 0 && libre ? setLibreGo(true) : go(step + 1))}>
@@ -1076,7 +1076,7 @@ function BailFlowInner() {
             </div>
           )}
           {step === 6 && send === 'idle' && (
-            <button onClick={() => go(5)} className="mt-6 flex items-center gap-1.5 text-[14.5px] font-medium text-muted hover:text-ink">
+            <button onClick={() => go(5)} className="mt-6 flex items-center gap-1.5 text-[15px] font-medium text-muted hover:text-ink">
               <ArrowLeft size={16} /> Retour
             </button>
           )}
@@ -1085,30 +1085,30 @@ function BailFlowInner() {
         <div className="hidden lg:block">
           <div className="sticky top-6 space-y-4 pt-6">
             {/* Ce que LocMate va générer */}
-            <div className="glass rounded-[22px] p-4 text-[13px]" data-testid="generates-panel">
+            <div className="glass rounded-2xl p-4 text-[13px]" data-testid="generates-panel">
               <div className="mb-2 flex items-center gap-2 font-semibold text-brand">
                 <Sparkles size={14} /> Ce que LocMate va générer
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-xl bg-white/80 px-3 py-2">
-                  <div className="text-[11px] text-muted">Échéancier</div>
+                  <div className="text-[12px] text-muted">Échéancier</div>
                   <div className="font-semibold">{schedule.length} appels {fmtFreq(frequency)}s</div>
-                  {first && <div className="text-[11.5px] text-muted">1er : {eur(first.total)}{first.prorata ? ' (prorata)' : ''}</div>}
+                  {first && <div className="text-[12px] text-muted">1er : {eur(first.total)}{first.prorata ? ' (prorata)' : ''}</div>}
                 </div>
                 <div className="rounded-xl bg-white/80 px-3 py-2">
-                  <div className="text-[11px] text-muted">Dépôt de garantie</div>
+                  <div className="text-[12px] text-muted">Dépôt de garantie</div>
                   <div className="font-semibold">{eur(target)}</div>
-                  <div className="text-[11.5px] text-muted">{dep.months} mois · {dep.holder === 'agence' ? 'agence' : dep.holder === 'proprietaire' ? 'propriétaire' : 'tiers'}</div>
+                  <div className="text-[12px] text-muted">{dep.months} mois · {dep.holder === 'agence' ? 'agence' : dep.holder === 'proprietaire' ? 'propriétaire' : 'tiers'}</div>
                 </div>
                 <div className="rounded-xl bg-white/80 px-3 py-2">
-                  <div className="text-[11px] text-muted">Prochaine indexation</div>
+                  <div className="text-[12px] text-muted">Prochaine indexation</div>
                   <div className="font-semibold">{ix.kind === 'aucune' ? 'Aucune' : fmtDate(ix.firstRevision)}</div>
-                  <div className="text-[11.5px] text-muted">{ix.kind === 'aucune' ? '—' : INDEX_LABEL[ix.kind]}</div>
+                  <div className="text-[12px] text-muted">{ix.kind === 'aucune' ? '—' : INDEX_LABEL[ix.kind]}</div>
                 </div>
                 <div className="rounded-xl bg-white/80 px-3 py-2">
-                  <div className="text-[11px] text-muted">Alertes</div>
+                  <div className="text-[12px] text-muted">Alertes</div>
                   <div className="font-semibold">{alerts.length}</div>
-                  <div className="text-[11.5px] text-muted">préavis : {fmtDate(nd.alert)}</div>
+                  <div className="text-[12px] text-muted">préavis : {fmtDate(nd.alert)}</div>
                 </div>
               </div>
             </div>
@@ -1116,7 +1116,7 @@ function BailFlowInner() {
               <span className="flex items-center gap-2">
                 <Sparkles size={14} /> Le contrat se rédige pendant que vous répondez
               </span>
-              <button onClick={() => setPrint(true)} className="flex items-center gap-1.5 rounded-full border border-line-strong bg-white px-3 py-1 text-[12.5px] text-ink hover:border-brand/40 hover:text-brand">
+              <button onClick={() => setPrint(true)} className="flex items-center gap-1.5 rounded-full border border-line-strong bg-white px-3 py-1 text-[13px] text-ink hover:border-brand/40 hover:text-brand">
                 <Printer size={13} /> Imprimer
               </button>
             </div>
@@ -1132,16 +1132,16 @@ function BailFlowInner() {
 export function Q({ eyebrow, title, sub, children }: { eyebrow: string; title: string; sub?: string; children: ReactNode }) {
   return (
     <div>
-      <div className="text-[13.5px] font-semibold text-brand">{eyebrow}</div>
-      <h1 className="mt-2 text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[38px]">{title}</h1>
-      {sub && <p className="mt-3 text-[15.5px] leading-relaxed text-muted">{sub}</p>}
+      <div className="text-[14px] font-semibold text-brand">{eyebrow}</div>
+      <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{title}</h1>
+      {sub && <p className="mt-3 text-[15px] leading-relaxed text-muted">{sub}</p>}
       <div className="mt-8">{children}</div>
     </div>
   )
 }
 export function Auto({ children }: { children: ReactNode }) {
   return (
-    <div className="mt-5 flex items-start gap-2.5 text-[13.5px] leading-relaxed text-body [&_b]:font-semibold [&_b]:text-ink">
+    <div className="mt-5 flex items-start gap-2.5 text-[14px] leading-relaxed text-body [&_b]:font-semibold [&_b]:text-ink">
       <Sparkles size={15} className="mt-0.5 shrink-0 text-brand" />
       <span>{children}</span>
     </div>
@@ -1161,7 +1161,7 @@ function Choice({ t, value, set, opts, fmt }: { t: string; value: number; set: (
       <div className="mb-2 text-[13px] font-semibold text-body">{t}</div>
       <div className="grid grid-cols-3 gap-2">
         {opts.map((o) => (
-          <button key={o} onClick={() => set(o)} className={cn('h-12 rounded-2xl border text-[14.5px] font-semibold transition', value === o ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body hover:border-line-strong')}>
+          <button key={o} onClick={() => set(o)} className={cn('h-12 rounded-2xl border text-[15px] font-semibold transition', value === o ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body hover:border-line-strong')}>
             {fmt(o)}
           </button>
         ))}
@@ -1178,13 +1178,13 @@ function IdCard({ scan, ocr }: { scan: string; ocr: Partial<Record<K, string>> }
     </span>
   )
   return (
-    <div className="relative mx-auto aspect-[1.586] w-full overflow-hidden rounded-[18px] bg-gradient-to-br from-[#f2f6ff] via-white to-[#e9f1ff] p-5 text-navy shadow-[0_20px_50px_-24px_rgba(10,79,224,0.4)] ring-1 ring-line select-none">
+    <div className="relative mx-auto aspect-[1.586] w-full overflow-hidden rounded-2xl bg-gradient-to-br from-[#f2f6ff] via-white to-[#e9f1ff] p-5 text-navy shadow-[0_20px_50px_-24px_rgba(10,79,224,0.4)] ring-1 ring-line select-none">
       <div className="flex items-start justify-between">
         <div>
           <div className="text-[9px] font-bold tracking-[0.18em]">PIÈCE D’IDENTITÉ</div>
           <div className="text-[8px] tracking-[0.12em] text-muted">SPÉCIMEN DE DÉMONSTRATION</div>
         </div>
-        <H k="docNumber" className="font-mono text-[11px] font-semibold">
+        <H k="docNumber" className="font-mono text-[12px] font-semibold">
           DM4X721K9
         </H>
       </div>
@@ -1206,15 +1206,15 @@ function IdCard({ scan, ocr }: { scan: string; ocr: Partial<Record<K, string>> }
           </div>
           <div>
             NÉE LE
-            <div><H k="birthDate" className="text-[11px] font-semibold text-navy">22.04.1989</H></div>
+            <div><H k="birthDate" className="text-[12px] font-semibold text-navy">22.04.1989</H></div>
           </div>
           <div>
             À
-            <div><H k="birthPlace" className="text-[11px] font-semibold text-navy">Turin</H></div>
+            <div><H k="birthPlace" className="text-[12px] font-semibold text-navy">Turin</H></div>
           </div>
           <div className="col-span-2">
             NATIONALITÉ
-            <div><H k="nationality" className="text-[11px] font-semibold text-navy">Italienne</H></div>
+            <div><H k="nationality" className="text-[12px] font-semibold text-navy">Italienne</H></div>
           </div>
         </div>
       </div>

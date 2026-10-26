@@ -59,7 +59,7 @@ export default function Import() {
           <Symbol size={150} />
         </motion.div>
         <h1 className="mt-6 text-[38px] font-bold tracking-[-0.03em]">Bienvenue sur LocMate.</h1>
-        <p className="mt-3 max-w-md text-[16px] text-muted">{lots.length} biens dans {buildings.length} immeubles, {leases.length} baux et {owners.length} propriétaires repris sans ressaisie. Vous démarrez le 1er janvier 2027.</p>
+        <p className="mt-3 max-w-md text-[15px] text-muted">{lots.length} biens dans {buildings.length} immeubles, {leases.length} baux et {owners.length} propriétaires repris sans ressaisie. Vous démarrez le 1er janvier 2027.</p>
         <Button variant="brand" size="lg" className="mt-10" iconRight={<ArrowRight size={17} />} onClick={() => nav('/')}>
           Voir mon portefeuille sur la carte
         </Button>
@@ -71,7 +71,7 @@ export default function Import() {
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
           <Symbol size={30} />
-          <Wordmark className="text-[18px]" />
+          <Wordmark className="text-[17px]" />
         </div>
         <div className="flex flex-1 justify-center gap-1.5">
           {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -94,26 +94,26 @@ export default function Import() {
                     ['excel', 'Excel ou CSV', 'Vos tableaux de suivi, quel que soit leur format', <FileSpreadsheet size={19} />],
                     ['autre', 'Autre logiciel', 'Tout export tabulaire : colonnes associées une fois, mémorisées ensuite', <Sparkles size={19} />],
                   ].map(([v, t, d, ic]) => (
-                    <button key={v as string} onClick={() => setSrc(v as string)} className={cn('flex w-full items-center gap-4 rounded-[20px] border bg-white p-5 text-left transition', src === v ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
+                    <button key={v as string} onClick={() => setSrc(v as string)} className={cn('flex w-full items-center gap-4 rounded-2xl border bg-white p-5 text-left transition', src === v ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
                       <span className={cn('flex h-11 w-11 items-center justify-center rounded-2xl', src === v ? 'btn-brand text-white' : 'bg-frost text-brand')}>{ic}</span>
                       <span>
-                        <span className="block text-[16px] font-bold">{t}</span>
-                        <span className="block text-[13.5px] text-muted">{d}</span>
+                        <span className="block text-[15px] font-bold">{t}</span>
+                        <span className="block text-[14px] text-muted">{d}</span>
                       </span>
                     </button>
                   ))}
                 </div>
-                <p className="mt-5 text-[13.5px] text-muted">Démarrage au 1er janvier 2027 : seuls les soldes au 31 décembre sont repris, l’historique reste consultable dans votre ancien logiciel.</p>
+                <p className="mt-5 text-[14px] text-muted">Démarrage au 1er janvier 2027 : seuls les soldes au 31 décembre sont repris, l’historique reste consultable dans votre ancien logiciel.</p>
               </Q>
             )}
             {step === 1 && (
               <Q eyebrow="Fichiers" title="Déposez vos exports." sub="Démo : cinq fichiers fictifs sont chargés pour vous.">
                 <div className="space-y-2.5">
                   {FILES.map(([n, t, rows], i) => (
-                    <motion.div key={n} initial={{ opacity: 0, y: 6 }} animate={{ opacity: up >= i ? 1 : 0.35, y: 0 }} className="flex items-center gap-4 rounded-[18px] border border-line bg-white px-5 py-4">
+                    <motion.div key={n} initial={{ opacity: 0, y: 6 }} animate={{ opacity: up >= i ? 1 : 0.35, y: 0 }} className="flex items-center gap-4 rounded-2xl border border-line bg-white px-5 py-4">
                       <FileSpreadsheet size={19} className={up > i ? 'text-brand' : 'text-faint'} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14.5px] font-semibold">{t}</span>
+                        <span className="block truncate text-[15px] font-semibold">{t}</span>
                         <span className="block truncate font-mono text-[12px] text-faint">
                           {n} · {rows} lignes
                         </span>
@@ -151,7 +151,7 @@ export default function Import() {
                     [`${owners.length} propriétaires et leurs mandats`, 'Taux d’honoraires repris : de 5 % à 8 %, assiettes et frais compris'],
                     [`${leases.length} baux rattachés à leurs lots`, 'Loyers, charges, dépôts, échéances et dates de fin'],
                   ].map(([t, d], i) => (
-                    <motion.div key={t} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 + i * 0.4 }} className="flex items-start gap-4 rounded-[18px] border border-line bg-white px-5 py-4">
+                    <motion.div key={t} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 + i * 0.4 }} className="flex items-start gap-4 rounded-2xl border border-line bg-white px-5 py-4">
                       <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-frost text-brand">
                         <Check size={14} strokeWidth={3} />
                       </span>
@@ -163,7 +163,7 @@ export default function Import() {
                   ))}
                 </div>
                 {!understood && (
-                  <div className="mt-5 flex items-center gap-2 text-[13.5px] text-muted">
+                  <div className="mt-5 flex items-center gap-2 text-[14px] text-muted">
                     <Spinner className="text-brand" /> Analyse en cours…
                   </div>
                 )}
@@ -175,9 +175,9 @@ export default function Import() {
                   {ISSUES.map(([t, d, a], i) => {
                     const ok = fixed.includes(i)
                     return (
-                      <motion.div layout key={t} className={cn('flex items-center gap-4 rounded-[18px] border bg-white px-5 py-4 transition', ok ? 'border-ok/25' : 'border-line')}>
+                      <motion.div layout key={t} className={cn('flex items-center gap-4 rounded-2xl border bg-white px-5 py-4 transition', ok ? 'border-ok/25' : 'border-line')}>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[14.5px] font-semibold">{t}</span>
+                          <span className="block text-[15px] font-semibold">{t}</span>
                           <span className="block text-[13px] text-muted">{d}</span>
                         </span>
                         {ok ? (
@@ -193,7 +193,7 @@ export default function Import() {
                     )
                   })}
                 </div>
-                <div className="mt-5 rounded-[18px] bg-mist p-5">
+                <div className="mt-5 rounded-2xl bg-mist p-5">
                   <div className="grid grid-cols-3 gap-3 text-center">
                     {[
                       ['Lignes lues', '1 284'],
@@ -221,18 +221,18 @@ export default function Import() {
                     ['Impayés locataires', -6200],
                     ['Trésorerie du compte mandant', 1284650],
                   ].map(([k, v], i) => (
-                    <div key={k as string} className={cn('flex justify-between px-5 py-4 text-[14.5px]', i === 3 && 'font-bold')}>
+                    <div key={k as string} className={cn('flex justify-between px-5 py-4 text-[15px]', i === 3 && 'font-bold')}>
                       <span>{k}</span>
                       <span className="num">{eur(v as number, true)}</span>
                     </div>
                   ))}
                 </div>
-                <div className={cn('mt-4 flex items-center gap-3 rounded-[18px] px-5 py-4 text-[14.5px] font-semibold transition-colors', bal ? 'bg-ok-bg text-ok' : 'bg-white text-muted')}>
+                <div className={cn('mt-4 flex items-center gap-3 rounded-2xl px-5 py-4 text-[15px] font-semibold transition-colors', bal ? 'bg-ok-bg text-ok' : 'bg-white text-muted')}>
                   {bal ? <Scale size={19} /> : <Spinner className="text-brand" />}
                   {bal ? 'Écart : 0,00 €' : 'Vérification en cours…'}
                 </div>
                 {bal && (
-                  <label className="mt-6 flex cursor-pointer items-start gap-3 text-[14.5px] text-body">
+                  <label className="mt-6 flex cursor-pointer items-start gap-3 text-[15px] text-body">
                     <input type="checkbox" checked={okCpa} onChange={(e) => setOkCpa(e.target.checked)} className="mt-1 h-4 w-4 accent-[#1f6bff]" />
                     Ces soldes ont été validés par notre expert-comptable.
                   </label>
@@ -242,7 +242,7 @@ export default function Import() {
           </motion.div>
         </AnimatePresence>
         <div className="mt-10 flex items-center justify-between">
-          <button onClick={() => (step === 0 ? nav(-1) : setStep(step - 1))} className="flex items-center gap-1.5 text-[14.5px] font-medium text-muted hover:text-ink">
+          <button onClick={() => (step === 0 ? nav(-1) : setStep(step - 1))} className="flex items-center gap-1.5 text-[15px] font-medium text-muted hover:text-ink">
             <ArrowLeft size={16} /> Retour
           </button>
           <Button variant={step === 5 ? 'brand' : 'dark'} size="lg" iconRight={<ArrowRight size={17} />} disabled={!valid[step]} onClick={() => (step === 5 ? setDone(true) : setStep(step + 1))}>
@@ -257,9 +257,9 @@ export default function Import() {
 function Q({ eyebrow, title, sub, children }: { eyebrow: string; title: string; sub?: string; children: ReactNode }) {
   return (
     <div>
-      <div className="text-[13.5px] font-semibold text-brand">{eyebrow}</div>
-      <h1 className="mt-2 text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[38px]">{title}</h1>
-      {sub && <p className="mt-3 text-[15.5px] leading-relaxed text-muted">{sub}</p>}
+      <div className="text-[14px] font-semibold text-brand">{eyebrow}</div>
+      <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{title}</h1>
+      {sub && <p className="mt-3 text-[15px] leading-relaxed text-muted">{sub}</p>}
       <div className="mt-8">{children}</div>
     </div>
   )

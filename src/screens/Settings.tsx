@@ -28,10 +28,10 @@ export default function Settings() {
       <SectorSettings />
       <LeaseTemplateSettings />
 
-      <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-[22px] border border-line p-7 text-left">
+      <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-2xl border border-line p-7 text-left">
         <span>
-          <span className="block text-[18px] font-bold tracking-[-0.01em]">Importer vos données depuis LOCKimmo</span>
-          <span className="mt-1 block text-[14.5px] text-muted">Propriétaires, biens, baux et soldes en quelques minutes, sans ressaisie.</span>
+          <span className="block text-[17px] font-bold tracking-[-0.01em]">Importer vos données depuis LOCKimmo</span>
+          <span className="mt-1 block text-[15px] text-muted">Propriétaires, biens, baux et soldes en quelques minutes, sans ressaisie.</span>
         </span>
         <span className="btn-brand flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white">
           <ArrowRight size={18} />
@@ -45,9 +45,9 @@ export default function Settings() {
           <div key={a.id} className="flex items-center gap-5 px-6 py-5">
             <div className="min-w-0 flex-1">
               <div className="text-[15px] font-semibold">{a.label}</div>
-              <div className="mt-0.5 text-[13.5px] text-muted">{a.description}</div>
+              <div className="mt-0.5 text-[14px] text-muted">{a.description}</div>
             </div>
-            <span className={cn('hidden shrink-0 text-[12.5px] font-semibold sm:block', a.mode === 'auto' ? 'text-faint' : 'text-brand')}>{a.mode === 'auto' ? 'Automatique' : 'Avec votre accord'}</span>
+            <span className={cn('hidden shrink-0 text-[13px] font-semibold sm:block', a.mode === 'auto' ? 'text-faint' : 'text-brand')}>{a.mode === 'auto' ? 'Automatique' : 'Avec votre accord'}</span>
             <button onClick={() => toggle(a.id)} role="switch" aria-checked={a.enabled} className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', a.enabled ? 'bg-brand' : 'bg-line-strong')}>
               <motion.span className="absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow" animate={{ x: a.enabled ? 20 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
             </button>
@@ -57,7 +57,7 @@ export default function Settings() {
 
       <h2 className="mt-12 mb-4 text-[17px] font-bold">Démonstration</h2>
       <div className="card flex flex-wrap items-center justify-between gap-4 p-6">
-        <div className="text-[14.5px] text-muted">Remettre toutes les données fictives dans leur état de départ.</div>
+        <div className="text-[15px] text-muted">Remettre toutes les données fictives dans leur état de départ.</div>
         <Button icon={<RotateCcw size={16} />} onClick={() => (reset(), toast({ title: 'Démo réinitialisée' }))}>
           Réinitialiser
         </Button>
@@ -73,9 +73,9 @@ function AgencyCard() {
   return (
     <div className="mb-12 grid gap-4 md:grid-cols-[1.4fr_1fr]">
       <div className="card p-6">
-        <div className="text-[12.5px] font-semibold text-brand">Agence</div>
+        <div className="text-[13px] font-semibold text-brand">Agence</div>
         <div className="mt-1 text-[20px] font-bold tracking-[-0.02em]">{a.name}</div>
-        <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[13.5px]">
+        <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[14px]">
           {[
             ['Raison sociale', `${a.legal}`],
             ['Adresse', a.address],
@@ -92,8 +92,8 @@ function AgencyCard() {
           ))}
         </div>
       </div>
-      <div className="luminous rounded-[18px] border border-line p-6">
-        <div className="flex items-center gap-2 text-[12.5px] font-semibold text-brand">
+      <div className="luminous rounded-2xl border border-line p-6">
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
           <CreditCard size={14} /> Abonnement
         </div>
         <div className="mt-1 text-[20px] font-bold">Offre {plan.label}</div>
@@ -101,7 +101,7 @@ function AgencyCard() {
           {priceFor(a.plan, lots).toLocaleString('fr-FR')} € HT / mois · {lots} lots ({perLot(a.plan, lots).toFixed(2).replace('.', ',')} € par lot)
         </div>
         <div className="mt-1 text-[13px] text-body">{plan.promise}</div>
-        <div className="mt-4 text-[12.5px] text-muted">Tarif : {PRICING[a.plan].base} € pour {INCLUDED_LOTS} lots, puis {PRICING[a.plan].extra.toFixed(2).replace('.', ',')} € par lot supplémentaire · facturation non gérée dans la maquette</div>
+        <div className="mt-4 text-[13px] text-muted">Tarif : {PRICING[a.plan].base} € pour {INCLUDED_LOTS} lots, puis {PRICING[a.plan].extra.toFixed(2).replace('.', ',')} € par lot supplémentaire · facturation non gérée dans la maquette</div>
       </div>
     </div>
   )
@@ -125,7 +125,7 @@ function Team() {
       <div className="mb-4 flex items-end justify-between gap-4">
         <div>
           <h2 className="text-[17px] font-bold">Équipe et accès</h2>
-          <p className="mt-0.5 text-[13.5px] text-muted">Chaque compte voit ce dont il a besoin. Les associés voient tout.</p>
+          <p className="mt-0.5 text-[14px] text-muted">Chaque compte voit ce dont il a besoin. Les associés voient tout.</p>
         </div>
         {canManage && (
           <Button variant="brand" icon={<UserPlus size={16} />} onClick={() => setInvite(true)}>
@@ -147,7 +147,7 @@ function Team() {
             </div>
             {canManage && m.id !== me.id ? (
               <>
-                <Select value={m.role} onChange={(e) => (setRole(m.id, e.target.value as Role), toast({ title: 'Rôle modifié', description: `${m.name} · ${ROLES[e.target.value as Role].label}` }))} className="!h-10 !w-[210px] !text-[13.5px]">
+                <Select value={m.role} onChange={(e) => (setRole(m.id, e.target.value as Role), toast({ title: 'Rôle modifié', description: `${m.name} · ${ROLES[e.target.value as Role].label}` }))} className="!h-10 !w-[210px] !text-[14px]">
                   {(Object.keys(ROLES) as Role[]).map((r) => (
                     <option key={r} value={r}>
                       {ROLES[r].label}
@@ -166,7 +166,7 @@ function Team() {
       </div>
 
       <div className="card mt-4 overflow-hidden">
-        <div className="grid grid-cols-[1.6fr_repeat(3,1fr)] border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted">
+        <div className="grid grid-cols-[1.6fr_repeat(3,1fr)] border-b border-line bg-mist/60 px-5 py-3 text-[13px] font-semibold text-muted">
           <span>Ce que chaque rôle voit</span>
           {(Object.keys(ROLES) as Role[]).map((r) => (
             <span key={r} className="text-center">
@@ -175,7 +175,7 @@ function Team() {
           ))}
         </div>
         {(Object.keys(PERM_LABELS) as Perm[]).map((p) => (
-          <div key={p} className="grid grid-cols-[1.6fr_repeat(3,1fr)] items-center border-b border-line px-5 py-3 text-[13.5px] last:border-0">
+          <div key={p} className="grid grid-cols-[1.6fr_repeat(3,1fr)] items-center border-b border-line px-5 py-3 text-[14px] last:border-0">
             <span>{PERM_LABELS[p]}</span>
             {(Object.keys(ROLES) as Role[]).map((r) => (
               <span key={r} className="flex justify-center">
@@ -214,7 +214,7 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
         <div className="space-y-2">
           {(Object.keys(ROLES) as Role[]).map((r) => (
             <button key={r} onClick={() => setRole(r)} className={cn('w-full rounded-2xl border p-4 text-left transition', role === r ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-line-strong')}>
-              <div className="text-[14.5px] font-semibold">{ROLES[r].label}</div>
+              <div className="text-[15px] font-semibold">{ROLES[r].label}</div>
               <div className="text-[13px] text-muted">{ROLES[r].description}</div>
             </button>
           ))}
@@ -238,13 +238,13 @@ function Trials() {
   return (
     <div className="mb-12">
       <h2 className="text-[17px] font-bold">Fonctions en essai</h2>
-      <p className="mt-0.5 mb-4 text-[13.5px] text-muted">Activez ou masquez ces nouveautés pour toute l’agence. Aucune donnée n’est supprimée.</p>
+      <p className="mt-0.5 mb-4 text-[14px] text-muted">Activez ou masquez ces nouveautés pour toute l’agence. Aucune donnée n’est supprimée.</p>
       <div className="card divide-y divide-line">
         {items.map((i) => (
           <div key={i.k} className="flex items-center gap-5 px-6 py-5">
             <div className="min-w-0 flex-1">
               <div className="text-[15px] font-semibold">{i.t}</div>
-              <div className="mt-0.5 text-[13.5px] text-muted">{i.d}</div>
+              <div className="mt-0.5 text-[14px] text-muted">{i.d}</div>
             </div>
             <button onClick={() => (setFeature(i.k, !features[i.k]), toast({ title: `${i.t} ${features[i.k] ? 'masquée' : 'activée'}` }))} role="switch" aria-checked={features[i.k]} className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', features[i.k] ? 'bg-brand' : 'bg-line-strong')}>
               <motion.span className="absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow" animate={{ x: features[i.k] ? 20 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
@@ -254,12 +254,12 @@ function Trials() {
       </div>
       {features.tva && (
         <div className="card mt-4 overflow-hidden">
-          <div className="border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted">Règles TVA par défaut · proposées à la création d’un bien</div>
+          <div className="border-b border-line bg-mist/60 px-5 py-3 text-[13px] font-semibold text-muted">Règles TVA par défaut · proposées à la création d’un bien</div>
           {(Object.keys(VAT_RULES) as (keyof typeof VAT_RULES)[]).map((u) => (
-            <div key={u} className="grid grid-cols-[180px_160px_1fr] items-center gap-3 border-b border-line px-5 py-3 text-[13.5px] last:border-0">
+            <div key={u} className="grid grid-cols-[180px_160px_1fr] items-center gap-3 border-b border-line px-5 py-3 text-[14px] last:border-0">
               <span className="font-semibold">{USAGE_LABEL[u]}</span>
               <span>{REGIME_LABEL[VAT_RULES[u].regime]}</span>
-              <span className="text-[12.5px] text-muted">{VAT_RULES[u].note}</span>
+              <span className="text-[13px] text-muted">{VAT_RULES[u].note}</span>
             </div>
           ))}
           <div className="px-5 py-3 text-[12px] text-faint">{VAT_SOURCE}. Taux normal : 20 %.</div>
@@ -274,9 +274,9 @@ function PlanMatrix() {
   return (
     <div className="mb-12">
       <h2 className="text-[17px] font-bold">Ce que comprend chaque offre</h2>
-      <p className="mt-0.5 mb-4 text-[13.5px] text-muted">Les accès suivent ce tableau, combiné au rôle de chaque utilisateur. Changer d’offre ne supprime aucune donnée.</p>
+      <p className="mt-0.5 mb-4 text-[14px] text-muted">Les accès suivent ce tableau, combiné au rôle de chaque utilisateur. Changer d’offre ne supprime aucune donnée.</p>
       <div className="card overflow-hidden">
-        <div className="grid grid-cols-[1.8fr_repeat(3,1fr)] border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted">
+        <div className="grid grid-cols-[1.8fr_repeat(3,1fr)] border-b border-line bg-mist/60 px-5 py-3 text-[13px] font-semibold text-muted">
           <span>Fonctionnalité</span>
           {PLAN_ORDER.map((p) => (
             <span key={p} className={cn('text-center', p === current && 'text-brand')}>
@@ -285,7 +285,7 @@ function PlanMatrix() {
           ))}
         </div>
         {(Object.keys(FEATURES) as FeatureKey[]).filter((k) => FEATURES[k].plan !== 'hors_offre').map((k) => (
-          <div key={k} className="grid grid-cols-[1.8fr_repeat(3,1fr)] items-center border-b border-line px-5 py-2.5 text-[13.5px] last:border-0">
+          <div key={k} className="grid grid-cols-[1.8fr_repeat(3,1fr)] items-center border-b border-line px-5 py-2.5 text-[14px] last:border-0">
             <span>{FEATURES[k].label}</span>
             {PLAN_ORDER.map((p) => (
               <span key={p} className={cn('flex justify-center', p === current && 'bg-frost/40')}>
@@ -306,13 +306,13 @@ function AutomationLog() {
   return (
     <div className="mb-2">
       <h2 className="mb-1 text-[17px] font-bold">Historique des automatisations</h2>
-      <p className="mb-4 text-[13.5px] text-muted">Ce que LocMate a fait seul. Aucun e-mail ni SMS n’est envoyé tant qu’un service d’envoi n’est pas configuré : ces envois sont marqués « Simulation ».</p>
+      <p className="mb-4 text-[14px] text-muted">Ce que LocMate a fait seul. Aucun e-mail ni SMS n’est envoyé tant qu’un service d’envoi n’est pas configuré : ces envois sont marqués « Simulation ».</p>
       <div className="card divide-y divide-line">
         {log.slice(0, 6).map((e) => (
           <div key={e.id} className="flex items-center gap-4 px-6 py-3.5 text-[14px]">
-            <span className="w-20 shrink-0 text-[12.5px] text-faint">{e.date.slice(8)}/{e.date.slice(5, 7)}</span>
+            <span className="w-20 shrink-0 text-[13px] text-faint">{e.date.slice(8)}/{e.date.slice(5, 7)}</span>
             <span className="min-w-0 flex-1">{e.label}</span>
-            <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold', e.channel === 'Dans LocMate' ? 'bg-frost text-electric' : 'bg-warn-bg text-warn')}>{e.channel}</span>
+            <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold', e.channel === 'Dans LocMate' ? 'bg-frost text-electric' : 'bg-warn-bg text-warn')}>{e.channel}</span>
           </div>
         ))}
       </div>
@@ -353,7 +353,7 @@ function LeaseTemplateSettings() {
             const meta = PARAM_LABELS[k]
             const v = params[k]
             return (
-              <label key={k} className="flex items-center justify-between gap-3 rounded-2xl bg-mist px-4 py-3 text-[13.5px]">
+              <label key={k} className="flex items-center justify-between gap-3 rounded-2xl bg-mist px-4 py-3 text-[14px]">
                 <span className="min-w-0">
                   <span className="block font-semibold">{meta.label}</span>
                   <span className="block text-[12px] text-muted">Clause {meta.clause}{meta.unit ? ` · ${meta.unit}` : ''}</span>
@@ -361,20 +361,20 @@ function LeaseTemplateSettings() {
                 {typeof v === 'boolean' ? (
                   <input type="checkbox" checked={v} disabled={!admin} onChange={(e) => setParams({ [k]: e.target.checked })} className="accent-[#1f6bff]" aria-label={meta.label} />
                 ) : typeof v === 'number' ? (
-                  <input type="number" step="0.01" value={v} disabled={!admin} onChange={(e) => setParams({ [k]: +e.target.value })} className="h-9 w-24 rounded-xl border border-line-strong bg-white px-2 text-right text-[13.5px] outline-none" aria-label={meta.label} />
+                  <input type="number" step="0.01" value={v} disabled={!admin} onChange={(e) => setParams({ [k]: +e.target.value })} className="h-9 w-24 rounded-xl border border-line-strong bg-white px-2 text-right text-[14px] outline-none" aria-label={meta.label} />
                 ) : (
-                  <input value={v} disabled={!admin} onChange={(e) => setParams({ [k]: e.target.value })} className="h-9 w-44 rounded-xl border border-line-strong bg-white px-2 text-[13.5px] outline-none" aria-label={meta.label} />
+                  <input value={v} disabled={!admin} onChange={(e) => setParams({ [k]: e.target.value })} className="h-9 w-44 rounded-xl border border-line-strong bg-white px-2 text-[14px] outline-none" aria-label={meta.label} />
                 )}
               </label>
             )
           })}
         </div>
-        <label className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-mist px-4 py-3 text-[13.5px]">
+        <label className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-mist px-4 py-3 text-[14px]">
           <span>
             <span className="block font-semibold">Avis d’échéance</span>
             <span className="block text-[12px] text-muted">Affichés dans « À faire aujourd’hui » ce nombre de jours avant chaque période</span>
           </span>
-          <input type="number" min={1} max={60} value={avisLead} disabled={!admin} onChange={(e) => setAvisLead(+e.target.value)} className="h-9 w-24 rounded-xl border border-line-strong bg-white px-2 text-right text-[13.5px] outline-none" aria-label="Délai des avis d’échéance" />
+          <input type="number" min={1} max={60} value={avisLead} disabled={!admin} onChange={(e) => setAvisLead(+e.target.value)} className="h-9 w-24 rounded-xl border border-line-strong bg-white px-2 text-right text-[14px] outline-none" aria-label="Délai des avis d’échéance" />
         </label>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button size="sm" icon={<RotateCcw size={14} />} disabled={!admin} onClick={() => (setParams({ ...DEFAULT_PARAMS }), toast({ title: 'Valeurs du modèle rétablies' }))}>
@@ -383,7 +383,7 @@ function LeaseTemplateSettings() {
           <button onClick={() => setOpen(!open)} className="text-[13px] font-semibold text-brand">
             {open ? 'Masquer' : 'Voir'} les corrections de forme appliquées au modèle
           </button>
-          {!admin && <span className="text-[12.5px] text-faint">Modifiable par un administrateur.</span>}
+          {!admin && <span className="text-[13px] text-faint">Modifiable par un administrateur.</span>}
         </div>
         {open && (
           <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-body">

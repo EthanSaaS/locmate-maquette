@@ -249,8 +249,8 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
         <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} className="btn-brand flex h-20 w-20 items-center justify-center rounded-full text-white">
           <Check size={36} strokeWidth={2.5} />
         </motion.div>
-        <h1 className="mt-8 text-[34px] font-bold tracking-[-0.03em]">{done.status === 'signature' ? 'Bail généré, prêt à signer.' : 'Bail généré, à contrôler.'}</h1>
-        <p className="mt-3 max-w-lg text-[15.5px] leading-relaxed text-muted">
+        <h1 className="mt-8 text-[32px] font-bold tracking-[-0.03em]">{done.status === 'signature' ? 'Bail généré, prêt à signer.' : 'Bail généré, à contrôler.'}</h1>
+        <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">
           Le contrat {done.ref} (modèle CIM 2025) est enregistré dans le dossier du bien et du locataire, avec les données saisies pour le réimprimer ou le renouveler.
           {done.status !== 'signature' && ' Un administrateur ou un gestionnaire doit le valider avant signature.'}
         </p>
@@ -277,7 +277,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
       <header className="flex h-20 shrink-0 items-center gap-4 px-5 md:px-10">
         <div className="flex items-center gap-2.5">
           <Symbol size={30} />
-          <Wordmark className="hidden text-[18px] sm:block" />
+          <Wordmark className="hidden text-[17px] sm:block" />
         </div>
         <div className="flex flex-1 justify-center gap-1.5">
           {ALL_STEPS.map((t, i) => (
@@ -310,7 +310,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
             </div>
           )}
           {renewing && step === 2 && (
-            <div className="mb-6 rounded-2xl bg-frost px-4 py-3 text-[13.5px] text-electric">
+            <div className="mb-6 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">
               Renouvellement du bail {fromLease!.ref} : parties, bien et conditions sont repris. Vérifiez les dates, le loyer et l’indice de base.
             </div>
           )}
@@ -326,11 +326,11 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                       <input type="checkbox" checked={data.agence.avec} onChange={(e) => set((d) => void ((d.agence.avec = e.target.checked), !e.target.checked && (d.depot.destinataire = 'bailleur')))} className="mt-1 accent-[#1f6bff]" />
                       <span>
                         <b>Représenté par l’agence</b>
-                        <span className="block text-[12.5px] text-muted">Décochez si le bailleur signe seul : toutes les mentions de l’agence disparaissent du contrat.</span>
+                        <span className="block text-[13px] text-muted">Décochez si le bailleur signe seul : toutes les mentions de l’agence disparaissent du contrat.</span>
                       </span>
                     </label>
                     {data.agence.avec && (
-                      <div className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[13.5px]">
+                      <div className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[14px]">
                         <div className="font-semibold">{data.agence.nom}</div>
                         <div className="text-muted">
                           {data.agence.adresse} · RCI {data.agence.rci || '—'}
@@ -350,7 +350,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                     ))}
                   </div>
                   {data.preneurs.length < 4 && (
-                    <button onClick={() => set((d) => void d.preneurs.push(blankPreneur()))} className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[13.5px] font-semibold text-body hover:border-brand/40" data-testid="add-preneur">
+                    <button onClick={() => set((d) => void d.preneurs.push(blankPreneur()))} className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[14px] font-semibold text-body hover:border-brand/40" data-testid="add-preneur">
                       <Plus size={15} /> Ajouter un preneur
                     </button>
                   )}
@@ -389,7 +389,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                   <F id="composition" label="Composée comme suit" err={errFor('composition')} className="mt-3">
                     <Textarea rows={2} value={data.bien.composition} onChange={(e) => set((d) => void (d.bien.composition = e.target.value))} aria-label="Composition" />
                   </F>
-                  <p className="mt-1 text-[12.5px] text-muted">
+                  <p className="mt-1 text-[13px] text-muted">
                     Au bail : « Appartement de {data.bien.pieces === 1 ? '1 pièce' : `${data.bien.pieces || '…'} pièces`}, portant le numéro {data.bien.numero || '…'} (lot {data.bien.lot || '…'}) situé au {situation(data.bien.etage, data.bien.bloc) || '…'} ».
                   </p>
 
@@ -450,7 +450,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                     <F id="jour" label="Jour" err={errFor('jour')}>
                       <Input type="number" min={1} max={28} value={data.loyer.jour || ''} onChange={(e) => set((d) => void (d.loyer.jour = +e.target.value))} aria-label="Jour de paiement" />
                     </F>
-                    <p className="pb-3 text-[12.5px] text-muted">
+                    <p className="pb-3 text-[13px] text-muted">
                       d’avance, tous les : <b className="text-ink">{dueDates(data.debut, data.loyer.periodicite, data.loyer.jour || 1)}</b>
                     </p>
                   </div>
@@ -533,7 +533,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                     <F id="premiere" label="Première indexation" err={errFor('premiere')} className="mt-3" help="Date anniversaire par défaut">
                       <Input type="date" value={data.indexation.premiere} onChange={(e) => set((d) => void (d.indexation.premiere = e.target.value))} aria-label="Première indexation" />
                     </F>
-                    <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-[13.5px]">
+                    <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-[14px]">
                       <input type="checkbox" checked={data.indexation.plancher} onChange={(e) => set((d) => void (d.indexation.plancher = e.target.checked))} className="mt-1 accent-[#1f6bff]" />
                       <span>
                         Plancher : l’indexation ne sera jamais inférieure à <b>{String(params.plancherPct).replace('.', ',')} %</b>
@@ -543,11 +543,11 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
 
                   <div className="card mt-4 space-y-3 p-4">
                     <div className="text-[13px] font-semibold text-body">Options du contrat</div>
-                    <label className="flex cursor-pointer items-start gap-2.5 text-[13.5px]">
+                    <label className="flex cursor-pointer items-start gap-2.5 text-[14px]">
                       <input type="checkbox" checked={data.electromenager.present} onChange={(e) => set((d) => void (d.electromenager.present = e.target.checked))} className="mt-1 accent-[#1f6bff]" />
                       <span>
                         <b>Électroménager fourni</b>
-                        <span className="block text-[12.5px] text-muted">Ajoute la clause d’entretien de l’électroménager.</span>
+                        <span className="block text-[13px] text-muted">Ajoute la clause d’entretien de l’électroménager.</span>
                       </span>
                     </label>
                     {data.electromenager.present && (
@@ -556,11 +556,11 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                         <Opt on={data.electromenager.etat === 'bon'} onClick={() => set((d) => void (d.electromenager.etat = 'bon'))} t="Bon état" />
                       </div>
                     )}
-                    <label className="flex cursor-pointer items-start gap-2.5 text-[13.5px]">
+                    <label className="flex cursor-pointer items-start gap-2.5 text-[14px]">
                       <input type="checkbox" checked={data.bien.clause21} onChange={(e) => set((d) => void (d.bien.clause21 = e.target.checked))} className="mt-1 accent-[#1f6bff]" />
                       <span>
                         <b>Lieux garnis de meubles (clause 2.1)</b>
-                        <span className="block text-[12.5px] text-muted">Le preneur garnit le logement de meubles suffisants pour garantir les loyers. Décochez si la clause n’est pas pertinente.</span>
+                        <span className="block text-[13px] text-muted">Le preneur garnit le logement de meubles suffisants pour garantir les loyers. Décochez si la clause n’est pas pertinente.</span>
                       </span>
                     </label>
                   </div>
@@ -600,7 +600,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                         <div key={k} className={cn('flex items-start gap-3 rounded-2xl px-4 py-3 text-[14px]', i.level === 'error' ? 'bg-crit-bg' : 'bg-warn-bg')}>
                           <AlertTriangle size={16} className={cn('mt-0.5 shrink-0', i.level === 'error' ? 'text-crit' : 'text-warn')} />
                           <span className="min-w-0 flex-1">
-                            <span className="block text-[11.5px] font-semibold tracking-wide text-muted uppercase">{STEP_TITLES[i.step]}</span>
+                            <span className="block text-[12px] font-semibold tracking-wide text-muted uppercase">{STEP_TITLES[i.step]}</span>
                             {i.message}
                           </span>
                           <button onClick={() => fix(i)} className="shrink-0 text-[13px] font-semibold text-brand hover:underline">
@@ -614,7 +614,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                       <Check size={16} strokeWidth={3} /> Aucun point à corriger. Aucun texte à compléter ne reste dans le contrat.
                     </div>
                   )}
-                  <div className="mt-5 grid gap-2 rounded-[20px] bg-white/85 p-4 text-[14px] sm:grid-cols-2" data-testid="libre-summary">
+                  <div className="mt-5 grid gap-2 rounded-2xl bg-white/85 p-4 text-[14px] sm:grid-cols-2" data-testid="libre-summary">
                     {[
                       ['Bailleur', `${data.bailleur}${data.agence.avec ? ` · représenté par ${data.agence.nom}` : ' · sans agence'}`],
                       [data.preneurs.length > 1 ? 'Preneurs' : 'Preneur', data.preneurs.map((p) => (p.morale ? p.raisonSociale : `${p.civilite} ${p.prenom} ${p.nom}`)).join(', ')],
@@ -626,7 +626,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                       ['Modèle', 'CIM 2025 · texte juridique non modifiable'],
                     ].map(([k, v]) => (
                       <div key={k}>
-                        <div className="text-[11.5px] text-muted">{k}</div>
+                        <div className="text-[12px] text-muted">{k}</div>
                         <div className="font-semibold">{v}</div>
                       </div>
                     ))}
@@ -641,7 +641,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                       Générer le bail
                     </Button>
                   </div>
-                  <p className="mt-3 text-[12.5px] text-faint">
+                  <p className="mt-3 text-[13px] text-faint">
                     {errorCount ? `${errorCount} point${errorCount > 1 ? 's' : ''} bloquant${errorCount > 1 ? 's' : ''}` : 'Le .docx se télécharge et le contrat est enregistré dans le dossier du bien et du locataire.'}
                     {warnCount ? ` · ${warnCount} avertissement${warnCount > 1 ? 's' : ''}, non bloquant${warnCount > 1 ? 's' : ''}` : ''}
                   </p>
@@ -653,7 +653,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
           {step < 5 && (
             <div className="mt-10">
               {blocked === step && errorsOf(step).length > 0 && (
-                <div className="mb-3 rounded-2xl bg-crit-bg px-4 py-3 text-[13.5px]" data-testid="step-errors">
+                <div className="mb-3 rounded-2xl bg-crit-bg px-4 py-3 text-[14px]" data-testid="step-errors">
                   <b>À compléter :</b> {errorsOf(step).map((i) => i.message).join(' ')}
                   <button onClick={() => next(true)} className="ml-2 font-semibold text-brand hover:underline">
                     Continuer et compléter plus tard
@@ -661,7 +661,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                 </div>
               )}
               <div className="flex items-center justify-between">
-                <button onClick={() => (step === 0 ? onBack() : go(step - 1))} className="flex items-center gap-1.5 text-[14.5px] font-medium text-muted hover:text-ink">
+                <button onClick={() => (step === 0 ? onBack() : go(step - 1))} className="flex items-center gap-1.5 text-[15px] font-medium text-muted hover:text-ink">
                   <ArrowLeft size={16} /> Retour
                 </button>
                 <Button variant="dark" size="lg" iconRight={<ArrowRight size={17} />} onClick={() => next()}>
@@ -671,7 +671,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
             </div>
           )}
           {step === 5 && (
-            <button onClick={() => go(4)} className="mt-6 flex items-center gap-1.5 text-[14.5px] font-medium text-muted hover:text-ink">
+            <button onClick={() => go(4)} className="mt-6 flex items-center gap-1.5 text-[15px] font-medium text-muted hover:text-ink">
               <ArrowLeft size={16} /> Retour
             </button>
           )}
@@ -683,11 +683,11 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
                 <FileText size={14} /> Le contrat se remplit pendant que vous répondez
               </div>
-              <button onClick={() => setPrint('preview')} className="flex items-center gap-1.5 rounded-full border border-line-strong bg-white px-3 py-1 text-[12.5px] font-semibold text-ink hover:border-brand/40 hover:text-brand">
+              <button onClick={() => setPrint('preview')} className="flex items-center gap-1.5 rounded-full border border-line-strong bg-white px-3 py-1 text-[13px] font-semibold text-ink hover:border-brand/40 hover:text-brand">
                 <Maximize2 size={13} /> Agrandir
               </button>
             </div>
-            <div className="overflow-hidden rounded-[18px] border border-line bg-white shadow-[0_24px_60px_-30px_rgba(10,79,224,0.35)]">
+            <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_24px_60px_-30px_rgba(10,79,224,0.35)]">
               <iframe title="Aperçu du contrat" srcDoc={previewHtml} className="h-[calc(100vh-150px)] w-full" data-testid="libre-live" />
             </div>
           </div>
@@ -720,14 +720,14 @@ function F({ id, label, help, err, className, children }: { id?: string; label: 
   )
 }
 function Err({ m }: { m?: string }) {
-  return m ? <p className="mt-1.5 text-[12.5px] font-medium text-crit">{m}</p> : null
+  return m ? <p className="mt-1.5 text-[13px] font-medium text-crit">{m}</p> : null
 }
 function IssueLine({ i }: { i?: Issue }) {
-  return i ? <p className={cn('mt-1.5 text-[12.5px] font-medium', i.level === 'error' ? 'text-crit' : 'text-warn')}>{i.message}</p> : null
+  return i ? <p className={cn('mt-1.5 text-[13px] font-medium', i.level === 'error' ? 'text-crit' : 'text-warn')}>{i.message}</p> : null
 }
 function Words({ x }: { x: number }) {
   return x > 0 ? (
-    <p className="mt-1.5 text-[12.5px] text-muted">
+    <p className="mt-1.5 text-[13px] text-muted">
       En lettres : <span className="font-medium text-ink">{amountWords(x)}</span>
     </p>
   ) : null
@@ -743,8 +743,8 @@ function Opt({ on, onClick, t, d, disabled }: { on: boolean; onClick: () => void
 function Mini({ label, value, onChange, onBlur, placeholder }: { label: string; value: string; onChange: (v: string) => void; onBlur?: (v: string) => void; placeholder?: string }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11.5px] font-semibold text-muted">{label}</span>
-      <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={(e) => onBlur?.(e.target.value)} className="h-10 w-full rounded-xl border border-line-strong bg-white px-3 text-[13.5px] outline-none focus:border-brand" />
+      <span className="mb-1 block text-[12px] font-semibold text-muted">{label}</span>
+      <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={(e) => onBlur?.(e.target.value)} className="h-10 w-full rounded-xl border border-line-strong bg-white px-3 text-[14px] outline-none focus:border-brand" />
     </label>
   )
 }
@@ -752,7 +752,7 @@ function Others({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="mt-4 rounded-2xl border border-dashed border-line-strong">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-3 text-[13.5px] font-semibold text-muted">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-3 text-[14px] font-semibold text-muted">
         {title}
         <ChevronDown size={16} className={cn('transition', open && 'rotate-180')} />
       </button>
@@ -793,7 +793,7 @@ function PreneurCard({ i, p, count, errFor, onChange, onRemove }: { i: number; p
       <div className="flex items-center justify-between gap-3">
         <div className="text-[12px] font-semibold tracking-wide text-faint uppercase">{count > 1 ? `Preneur ${i + 1}` : 'Le preneur'}</div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-full bg-mist p-0.5 text-[12.5px] font-semibold">
+          <div className="flex rounded-full bg-mist p-0.5 text-[13px] font-semibold">
             {[
               [false, 'Personne'],
               [true, 'Société'],
@@ -825,7 +825,7 @@ function PreneurCard({ i, p, count, errFor, onChange, onRemove }: { i: number; p
                 setScan(true)
                 setTimeout(() => (onChange((x) => Object.assign(x, DEMO_ID)), setScan(false)), 1200)
               }}
-              className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-ice bg-white/70 px-4 py-3 text-left text-[13.5px] hover:border-brand"
+              className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-ice bg-white/70 px-4 py-3 text-left text-[14px] hover:border-brand"
               data-testid="scan-id"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-frost text-brand">{scan ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" /> : <ScanLine size={18} />}</span>
@@ -838,7 +838,7 @@ function PreneurCard({ i, p, count, errFor, onChange, onRemove }: { i: number; p
           <div id={`f-${f('civilite')}`}>
             <div className="flex gap-2">
               {(['Mme', 'M.'] as const).map((c) => (
-                <button key={c} type="button" onClick={() => onChange((x) => void (x.civilite = c))} className={cn('h-10 rounded-full border px-4 text-[13.5px] font-semibold', p.civilite === c ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
+                <button key={c} type="button" onClick={() => onChange((x) => void (x.civilite = c))} className={cn('h-10 rounded-full border px-4 text-[14px] font-semibold', p.civilite === c ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
                   {c === 'Mme' ? 'Madame' : 'Monsieur'}
                 </button>
               ))}
@@ -893,9 +893,9 @@ function Reminders({ data }: { data: LibreLease }) {
     ...t.alerts.filter((a) => a.kind === 'indexation' || a.kind === 'preavis_decision').slice(0, 3).map((a) => ({ label: a.kind === 'indexation' ? a.label : 'Bail à échéance : décision sur le préavis', date: a.date })),
   ]
   return (
-    <div className="mt-5 rounded-[20px] border border-line bg-white/85 p-4" data-testid="libre-reminders">
+    <div className="mt-5 rounded-2xl border border-line bg-white/85 p-4" data-testid="libre-reminders">
       <div className="text-[13px] font-semibold text-body">LocMate vous préviendra dans « À faire aujourd’hui »</div>
-      <div className="mt-2 space-y-1.5 text-[13.5px]">
+      <div className="mt-2 space-y-1.5 text-[14px]">
         {rows.map((r) => (
           <div key={r.label + r.date} className="flex justify-between gap-3">
             <span>{r.label}</span>

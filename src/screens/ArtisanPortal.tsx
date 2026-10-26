@@ -33,7 +33,7 @@ export default function ArtisanPortal({ token }: { token: string }) {
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = s.loggedIn && (
-    <button onClick={() => nav(t ? `/interventions?id=${t.id}` : '/interventions')} className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-navy px-4 py-2 text-[12.5px] font-semibold text-white shadow-xl">
+    <button onClick={() => nav(t ? `/interventions?id=${t.id}` : '/interventions')} className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-navy px-4 py-2 text-[13px] font-semibold text-white shadow-xl">
       <ArrowLeft size={13} /> Démo : revenir dans LocMate (vue agence)
     </button>
   )
@@ -41,9 +41,9 @@ export default function ArtisanPortal({ token }: { token: string }) {
   if (!enabled || !link || !t || link.status !== 'actif' || link.expiresAt < TODAY)
     return (
       <Shell agency={s.agency.name} back={back}>
-        <div className="mx-5 mt-16 rounded-[24px] bg-white p-6 text-center shadow-[var(--shadow-card)]">
+        <div className="mx-5 mt-16 rounded-[28px] bg-white p-6 text-center shadow-[var(--shadow-card)]">
           <Lock size={26} className="mx-auto text-faint" />
-          <div className="mt-3 text-[18px] font-bold">Ce lien n’est plus actif</div>
+          <div className="mt-3 text-[17px] font-bold">Ce lien n’est plus actif</div>
           <p className="mt-1 text-[14px] text-muted">Il a été désactivé par l’agence ou a expiré. Contactez l’agence pour obtenir un nouveau lien.</p>
         </div>
       </Shell>
@@ -109,7 +109,7 @@ export default function ArtisanPortal({ token }: { token: string }) {
       </div>
 
       <div className="space-y-4 px-5 py-5">
-        <div className={cn('rounded-[20px] p-4', banner.tone === 'ok' ? 'bg-ok-bg' : banner.tone === 'warn' ? 'bg-warn-bg' : 'bg-frost')}>
+        <div className={cn('rounded-2xl p-4', banner.tone === 'ok' ? 'bg-ok-bg' : banner.tone === 'warn' ? 'bg-warn-bg' : 'bg-frost')}>
           <div className={cn('text-[15px] font-bold', banner.tone === 'ok' ? 'text-ok' : banner.tone === 'warn' ? 'text-warn' : 'text-electric')}>{banner.title}</div>
           <div className="text-[13px] text-body">{banner.sub}</div>
         </div>
@@ -148,7 +148,7 @@ export default function ArtisanPortal({ token }: { token: string }) {
                 {confirmed && t.intervention?.instructions && <div className="mt-3 rounded-xl bg-mist px-3 py-2 text-[13px]">Consignes : {t.intervention.instructions}</div>}
               </Card>
             )}
-            {open === 'fin' && (report || closed ? <ReportSummary r={report} closed={closed} /> : confirmed ? <ReportForm quote={myQuote} tenantName={tenant?.firstName} onSend={(r) => (s.artisanDone(token, r), s.toast({ title: 'Merci !', description: 'Rapport et facture transmis à l’agence' }))} /> : <Card title="Fin des travaux"><p className="text-[13.5px] text-muted">Disponible une fois le rendez-vous confirmé.</p></Card>)}
+            {open === 'fin' && (report || closed ? <ReportSummary r={report} closed={closed} /> : confirmed ? <ReportForm quote={myQuote} tenantName={tenant?.firstName} onSend={(r) => (s.artisanDone(token, r), s.toast({ title: 'Merci !', description: 'Rapport et facture transmis à l’agence' }))} /> : <Card title="Fin des travaux"><p className="text-[14px] text-muted">Disponible une fois le rendez-vous confirmé.</p></Card>)}
           </motion.div>
         </AnimatePresence>
 
@@ -164,7 +164,7 @@ export default function ArtisanPortal({ token }: { token: string }) {
         <a href={`tel:${s.agency.phone}`} className="flex items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-[14px] font-semibold shadow-[var(--shadow-card)]">
           <Phone size={16} className="text-brand" /> Appeler l’agence · {s.agency.phone}
         </a>
-        <div className="flex items-start gap-2 pb-16 text-[11.5px] leading-relaxed text-faint">
+        <div className="flex items-start gap-2 pb-16 text-[12px] leading-relaxed text-faint">
           <ShieldCheck size={14} className="mt-0.5 shrink-0" />
           Lien personnel et sécurisé, valable jusqu’au {fmtDate(link.expiresAt)}. Aucun compte à créer. Seules les informations utiles à l’intervention sont affichées. Envoi de fichiers simulé dans cette démonstration.
         </div>
@@ -176,10 +176,10 @@ export default function ArtisanPortal({ token }: { token: string }) {
 function Shell({ children, back, agency }: { children: ReactNode; back?: ReactNode; agency: string }) {
   return (
     <div className="min-h-full bg-[#eef2f8]">
-      <div className="relative mx-auto min-h-full max-w-[520px] bg-mist md:my-6 md:min-h-[calc(100%-48px)] md:overflow-hidden md:rounded-[32px] md:shadow-[0_40px_100px_-30px_rgba(10,79,224,0.35)]">
+      <div className="relative mx-auto min-h-full max-w-[520px] bg-mist md:my-6 md:min-h-[calc(100%-48px)] md:overflow-hidden md:rounded-[28px] md:shadow-[0_40px_100px_-30px_rgba(10,79,224,0.35)]">
         <div className="flex items-center justify-between bg-navy px-5 pt-4 text-white">
           <span className="text-[14px] font-bold">{agency}</span>
-          <span className="flex items-center gap-1.5 text-[11.5px] text-white/60">
+          <span className="flex items-center gap-1.5 text-[12px] text-white/60">
             via <Symbol size={18} glow={false} /> <Wordmark dark className="text-[13px]" />
           </span>
         </div>
@@ -191,8 +191,8 @@ function Shell({ children, back, agency }: { children: ReactNode; back?: ReactNo
 }
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
-      <div className="mb-2 text-[11.5px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</div>
+    <div className="rounded-2xl bg-white p-4 shadow-[var(--shadow-card)]">
+      <div className="mb-2 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</div>
       {children}
     </div>
   )
@@ -203,7 +203,7 @@ function Line({ icon, k, v, href }: { icon: ReactNode; k: string; v: string; hre
       <span className="mt-0.5 text-brand">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] font-semibold">{k}</span>
-        {v && <span className="block text-[12.5px] text-muted">{v}</span>}
+        {v && <span className="block text-[13px] text-muted">{v}</span>}
       </span>
     </>
   )
@@ -211,7 +211,7 @@ function Line({ icon, k, v, href }: { icon: ReactNode; k: string; v: string; hre
 }
 function Primary({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
-    <button disabled={disabled} onClick={onClick} className="btn-brand h-14 w-full rounded-2xl text-[15.5px] font-semibold text-white disabled:opacity-40">
+    <button disabled={disabled} onClick={onClick} className="btn-brand h-14 w-full rounded-2xl text-[15px] font-semibold text-white disabled:opacity-40">
       {children}
     </button>
   )
@@ -263,13 +263,13 @@ function QuoteForm({ onSend }: { onSend: (q: { amount: number; delay: string; fi
             </div>
           </div>
         ))}
-        <button onClick={() => setLines([...lines, { label: '', qty: 1, unit: 0, vat: 20 }])} className="flex items-center gap-1.5 text-[13.5px] font-semibold text-brand">
+        <button onClick={() => setLines([...lines, { label: '', qty: 1, unit: 0, vat: 20 }])} className="flex items-center gap-1.5 text-[14px] font-semibold text-brand">
           <Plus size={14} /> Ajouter une ligne
         </button>
         <button onClick={() => setLines([{ label: 'Déplacement et diagnostic', qty: 1, unit: 65, vat: 20 }, { label: 'Moteur de volet roulant', qty: 1, unit: 180, vat: 20 }, { label: 'Main-d’œuvre (heure)', qty: 1, unit: 55, vat: 20 }])} className="ml-4 text-[12px] font-semibold text-muted underline">
           Exemple de démonstration
         </button>
-        <div className="rounded-2xl bg-mist p-3 text-[13.5px]">
+        <div className="rounded-2xl bg-mist p-3 text-[14px]">
           <div className="flex justify-between">
             <span className="text-muted">Total HT</span>
             <span className="num">{eur(ht, true)}</span>
@@ -278,7 +278,7 @@ function QuoteForm({ onSend }: { onSend: (q: { amount: number; delay: string; fi
             <span className="text-muted">TVA</span>
             <span className="num">{eur(vat, true)}</span>
           </div>
-          <div className="mt-1 flex justify-between border-t border-line pt-1 text-[16px] font-bold">
+          <div className="mt-1 flex justify-between border-t border-line pt-1 text-[15px] font-bold">
             <span>Total TTC</span>
             <span className="num">{eur(ht + vat, true)}</span>
           </div>
@@ -307,19 +307,19 @@ function QuoteSummary({ q }: { q: Quote }) {
         <span className={cn('rounded-full px-2.5 py-0.5 text-[12px] font-semibold', q.status === 'valide' ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>{q.status === 'valide' ? 'Accepté' : 'En attente de validation'}</span>
       </div>
       {q.lines?.map((l, i) => (
-        <div key={i} className="mt-2 flex justify-between text-[13.5px]">
+        <div key={i} className="mt-2 flex justify-between text-[14px]">
           <span>
             {l.label} <span className="text-faint">× {l.qty}</span>
           </span>
           <span className="num">{eur(l.qty * l.unit, true)} HT</span>
         </div>
       ))}
-      <div className="mt-3 flex justify-between border-t border-line pt-2 text-[16px] font-bold">
+      <div className="mt-3 flex justify-between border-t border-line pt-2 text-[15px] font-bold">
         <span>Total TTC</span>
         <span className="num">{eur(q.amount, true)}</span>
       </div>
       {q.file && (
-        <div className="mt-2 flex items-center gap-1.5 text-[12.5px] text-electric">
+        <div className="mt-2 flex items-center gap-1.5 text-[13px] text-electric">
           <FileText size={13} /> {q.file}
         </div>
       )}
@@ -378,7 +378,7 @@ function ReportSummary({ r, closed }: { r?: { date: string; note?: string; photo
   return (
     <Card title="Fin des travaux">
       {r ? (
-        <div className="space-y-1 text-[13.5px]">
+        <div className="space-y-1 text-[14px]">
           <div className="font-semibold">Transmis le {fmtDayMonth(r.date)}</div>
           {r.note && <div className="text-muted">{r.note}</div>}
           <div className="text-muted">
@@ -386,7 +386,7 @@ function ReportSummary({ r, closed }: { r?: { date: string; note?: string; photo
           </div>
         </div>
       ) : (
-        <div className="text-[13.5px] text-muted">Intervention clôturée par l’agence.</div>
+        <div className="text-[14px] text-muted">Intervention clôturée par l’agence.</div>
       )}
       {closed && (
         <div className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-ok">

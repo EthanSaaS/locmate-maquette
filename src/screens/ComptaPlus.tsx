@@ -57,11 +57,11 @@ export function Comptes() {
             ['fournisseurs', 'Fournisseurs', 'à régler', totals.fournisseurs],
           ] as const
         ).map(([k, l, s, v]) => (
-          <button key={k} onClick={() => setKind(k)} className={cn('rounded-[18px] border p-4 text-left transition', kind === k ? 'border-navy bg-navy text-white' : 'border-line bg-white hover:border-line-strong')}>
-            <div className={cn('text-[12.5px]', kind === k ? 'text-white/60' : 'text-muted')}>
+          <button key={k} onClick={() => setKind(k)} className={cn('rounded-2xl border p-4 text-left transition', kind === k ? 'border-navy bg-navy text-white' : 'border-line bg-white hover:border-line-strong')}>
+            <div className={cn('text-[13px]', kind === k ? 'text-white/60' : 'text-muted')}>
               {l} · {s}
             </div>
-            <div className="num mt-1 text-[19px] font-bold tracking-[-0.02em]">{eur(v)}</div>
+            <div className="num mt-1 text-[17px] font-bold tracking-[-0.02em]">{eur(v)}</div>
           </button>
         ))}
       </div>
@@ -70,10 +70,10 @@ export function Comptes() {
           accts.map((a) => (
             <button key={a.lot.id} onClick={() => setLotOpen(a.lot.id)} className="group flex w-full items-center gap-3 border-b border-line px-6 py-3 text-left last:border-0 hover:bg-mist" data-testid="lot-account-row">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14.5px] font-semibold">
+                <span className="block truncate text-[15px] font-semibold">
                   {a.building?.name} · {a.lot.number}
                 </span>
-                <span className="block truncate font-mono text-[11.5px] text-faint">
+                <span className="block truncate font-mono text-[12px] text-faint">
                   467{a.lot.id.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9)} · {a.owner?.name}
                   {a.lease ? ` · bail ${a.lease.ref}` : ' · vacant'}
                 </span>
@@ -87,11 +87,11 @@ export function Comptes() {
             <button key={owner.id} onClick={() => setOpen(owner.id)} className="group flex w-full items-center gap-3 border-b border-line px-6 py-3.5 text-left last:border-0 hover:bg-mist">
               <Avatar name={owner.name} hue={owner.hue} size={34} square={owner.kind === 'societe'} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14.5px] font-semibold">{owner.name}</span>
-                <span className="block font-mono text-[11.5px] text-faint">467 {owner.id.toUpperCase()}</span>
+                <span className="block truncate text-[15px] font-semibold">{owner.name}</span>
+                <span className="block font-mono text-[12px] text-faint">467 {owner.id.toUpperCase()}</span>
               </span>
               <span className="num text-[15px] font-bold">{rev.status === 'vire' || rev.status === 'en_cours' ? eur(0, true) : eur(st.net, true)}</span>
-              <span className="w-24 text-right text-[12.5px] text-muted">{rev.status === 'vire' || rev.status === 'en_cours' ? 'soldé' : 'à reverser'}</span>
+              <span className="w-24 text-right text-[13px] text-muted">{rev.status === 'vire' || rev.status === 'en_cours' ? 'soldé' : 'à reverser'}</span>
               <ChevronRight size={16} className="text-faint group-hover:text-brand" />
             </button>
           ))}
@@ -103,10 +103,10 @@ export function Comptes() {
             <div key={t.id} className="flex items-center gap-3 border-b border-line px-6 py-3.5 last:border-0">
               <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={34} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14.5px] font-semibold">
+                <span className="block truncate text-[15px] font-semibold">
                   {t.firstName} {t.lastName}
                 </span>
-                <span className="block font-mono text-[11.5px] text-faint">
+                <span className="block font-mono text-[12px] text-faint">
                   411 {t.lastName.toUpperCase()} · {buildings.find((b) => b.id === lot?.buildingId)?.name} {lot?.number}
                   {lease ? ` · bail ${lease.ref}` : ''}
                 </span>
@@ -128,7 +128,7 @@ export function Comptes() {
                     Bail {l.ref} · depuis le {fmtDate(l.start)}
                   </span>
                 </span>
-                <span className="num text-[14.5px] font-semibold">{eur(l.deposit)}</span>
+                <span className="num text-[15px] font-semibold">{eur(l.deposit)}</span>
               </div>
             )
           })}
@@ -136,8 +136,8 @@ export function Comptes() {
           suppliers.map(([s, v]) => (
             <div key={s} className="flex items-center gap-3 border-b border-line px-6 py-3.5 last:border-0">
               <span className="min-w-0 flex-1">
-                <span className="block text-[14.5px] font-semibold">{s}</span>
-                <span className="block font-mono text-[11.5px] text-faint">401 {s.split(' ')[0].toUpperCase()}</span>
+                <span className="block text-[15px] font-semibold">{s}</span>
+                <span className="block font-mono text-[12px] text-faint">401 {s.split(' ')[0].toUpperCase()}</span>
               </span>
               <span className="num text-[15px] font-bold">{eur(v, true)}</span>
             </div>
@@ -171,7 +171,7 @@ function Ledger({ ownerId }: { ownerId: string }) {
   return (
     <div>
       <div className="overflow-hidden rounded-2xl border border-line">
-        <div className="grid grid-cols-[70px_1fr_90px_90px_100px] gap-2 bg-mist px-4 py-2.5 text-[11.5px] font-semibold text-faint">
+        <div className="grid grid-cols-[70px_1fr_90px_90px_100px] gap-2 bg-mist px-4 py-2.5 text-[12px] font-semibold text-faint">
           <span>Date</span>
           <span>Libellé</span>
           <span className="text-right">Débit</span>
@@ -181,7 +181,7 @@ function Ledger({ ownerId }: { ownerId: string }) {
         {rows.map((r, i) => {
           run = r2(run + r.credit - r.debit)
           return (
-            <div key={i} className="grid grid-cols-[70px_1fr_90px_90px_100px] gap-2 border-t border-line px-4 py-2.5 text-[12.5px]">
+            <div key={i} className="grid grid-cols-[70px_1fr_90px_90px_100px] gap-2 border-t border-line px-4 py-2.5 text-[13px]">
               <span className="num text-muted">{fmtDate(r.date, 'numeric').slice(0, 5)}</span>
               <span className="truncate">{r.label}</span>
               <span className="num text-right">{r.debit ? eur(r.debit, true) : ''}</span>
@@ -219,7 +219,7 @@ export function Regularisation() {
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-[13px] font-semibold text-body">Exercice 2025 · charges récupérables</div>
-          <select value={b} onChange={(e) => (setB(e.target.value), setSent([]))} className="mt-2 h-11 rounded-2xl border border-line-strong bg-white px-4 text-[14.5px] font-semibold outline-none">
+          <select value={b} onChange={(e) => (setB(e.target.value), setSent([]))} className="mt-2 h-11 rounded-2xl border border-line-strong bg-white px-4 text-[15px] font-semibold outline-none">
             {buildings.filter((x) => lots.some((l) => l.buildingId === x.id && l.tenantId)).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -241,7 +241,7 @@ export function Regularisation() {
         </Button>
       </div>
       <div className="card overflow-hidden">
-        <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-4 border-b border-line px-6 py-3 text-[12.5px] font-semibold text-faint">
+        <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-4 border-b border-line px-6 py-3 text-[13px] font-semibold text-faint">
           <span>Locataire</span>
           <span className="text-right">Provisions versées</span>
           <span className="text-right">Charges réelles</span>
@@ -264,7 +264,7 @@ export function Regularisation() {
           </div>
         ))}
       </div>
-      <p className="mt-4 text-[12.5px] text-faint">
+      <p className="mt-4 text-[13px] text-faint">
         Charges réelles réparties d’après les tantièmes transmis par le syndic ({building.syndic}). Solde de l’immeuble : {total > 0 ? '+' : ''}
         {eur(total)}. Montants d’exemple.
       </p>
@@ -298,7 +298,7 @@ export function Revisions() {
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="text-[14.5px] text-body">
+        <div className="text-[15px] text-body">
           <b className="font-semibold text-ink">{due.length} baux</b> arrivent à leur date anniversaire en novembre et décembre. Indice de référence d’exemple : <b className="font-semibold text-ink">+{String(index).replace('.', ',')} %</b>.
         </div>
         {pendingIds.length > 0 && (
@@ -317,10 +317,10 @@ export function Revisions() {
           return (
             <div key={l.id} className="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3.5 last:border-0">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14.5px] font-semibold">
+                <span className="block truncate text-[15px] font-semibold">
                   {t.firstName} {t.lastName}
                 </span>
-                <span className="block truncate text-[12.5px] text-muted">
+                <span className="block truncate text-[13px] text-muted">
                   {buildings.find((b) => b.id === lot.buildingId)?.name} · {lot.number} · anniversaire le {fmtDate(l.start).replace(/ \d{4}$/, '')}
                 </span>
               </span>
@@ -332,7 +332,7 @@ export function Revisions() {
           )
         })}
       </div>
-      <p className="mt-4 text-[12.5px] text-faint">Seuls les baux du secteur libre avec clause de révision sont concernés. L’indice et la formule de révision sont paramétrés par bail et à valider.</p>
+      <p className="mt-4 text-[13px] text-faint">Seuls les baux du secteur libre avec clause de révision sont concernés. L’indice et la formule de révision sont paramétrés par bail et à valider.</p>
     </>
   )
 }

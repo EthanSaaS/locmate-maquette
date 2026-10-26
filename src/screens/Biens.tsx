@@ -77,8 +77,8 @@ export default function Biens() {
         {tiles.map((t) => {
           const on = f === t.value
           return (
-            <button key={t.value} onClick={() => setParams(t.value === 'tous' ? {} : { statut: t.value }, { replace: true })} className={cn('rounded-[18px] border p-4 text-left transition-all', on ? 'border-navy bg-navy text-white shadow-[var(--shadow-lift)]' : 'border-line bg-white hover:border-[#c3d6fb]')}>
-              <div className={cn('num text-[26px] font-bold tracking-[-0.03em]', !on && t.value === 'vacant' && 'text-brand')}>{count(t.value)}</div>
+            <button key={t.value} onClick={() => setParams(t.value === 'tous' ? {} : { statut: t.value }, { replace: true })} className={cn('rounded-2xl border p-4 text-left transition-all', on ? 'border-navy bg-navy text-white shadow-[var(--shadow-lift)]' : 'border-line bg-white hover:border-[#c3d6fb]')}>
+              <div className={cn('num text-[28px] font-bold tracking-[-0.03em]', !on && t.value === 'vacant' && 'text-brand')}>{count(t.value)}</div>
               <div className={cn('mt-0.5 text-[13px] font-medium', on ? 'text-white/70' : 'text-muted')}>{t.label}</div>
             </button>
           )
@@ -95,7 +95,7 @@ export default function Biens() {
       </div>
 
       <div className="card mt-6 overflow-hidden">
-        <div className="hidden grid-cols-[1.6fr_1.2fr_0.7fr_0.8fr_24px] gap-4 border-b border-line px-6 py-3.5 text-[12.5px] font-semibold text-faint md:grid">
+        <div className="hidden grid-cols-[1.6fr_1.2fr_0.7fr_0.8fr_24px] gap-4 border-b border-line px-6 py-3.5 text-[13px] font-semibold text-faint md:grid">
           <span>Bien</span>
           <span>Locataire</span>
           <span className="text-right">Loyer</span>

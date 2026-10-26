@@ -81,17 +81,17 @@ export default function App() {
         <Route path="/bail" element={<Full><Guard feature="lease_generation" bare><BailFlow /></Guard></Full>} />
         <Route path="/import" element={<Full><Import /></Full>} />
         <Route path="/nouveau-bien" element={<Full><NewProperty /></Full>} />
-        <Route path="/espace/:id" element={<Full><Guard feature="owner_portal" bare><Portal /></Guard></Full>} />
-        <Route path="/app-locataire" element={<Full><Guard feature="tenant_portal" bare><TenantApp /></Guard></Full>} />
-        <Route path="/app-locataire/:id" element={<Full><Guard feature="tenant_portal" bare><TenantApp /></Guard></Full>} />
+        <Route path="/espace/:id" element={<Full><Guard feature="owner_portal" bare><div className="lm-keep contents"><Portal /></div></Guard></Full>} />
+        <Route path="/app-locataire" element={<Full><Guard feature="tenant_portal" bare><div className="lm-keep contents"><TenantApp /></div></Guard></Full>} />
+        <Route path="/app-locataire/:id" element={<Full><Guard feature="tenant_portal" bare><div className="lm-keep contents"><TenantApp /></div></Guard></Full>} />
         <Route path="/demande-de-gestion" element={<Full><Guard feature="growth_crm" bare><LeadFormPage /></Guard></Full>} />
         <Route path="/simulateur" element={<Full><Guard feature="growth_crm" bare><SimulatorPage /></Guard></Full>} />
-        <Route path="/visite/:id" element={<Full><Guard feature="visit" bare><Visite /></Guard></Full>} />
-        <Route path="/edl/:id" element={<Full><Guard feature="visit" bare><EtatDesLieux /></Guard></Full>} />
-        <Route path="/demo-mobile" element={<Full><Guard feature="mobile_clients" bare><MobileDemo /></Guard></Full>} />
-        <Route path="/mobile" element={<Full><Guard feature="mobile_agency" bare><AgencyMobile /></Guard></Full>} />
+        <Route path="/visite/:id" element={<Full><Guard feature="visit" bare><div className="lm-keep contents"><Visite /></div></Guard></Full>} />
+        <Route path="/edl/:id" element={<Full><Guard feature="visit" bare><div className="lm-keep contents"><EtatDesLieux /></div></Guard></Full>} />
+        <Route path="/demo-mobile" element={<Full><Guard feature="mobile_clients" bare><div className="lm-keep contents"><MobileDemo /></div></Guard></Full>} />
+        <Route path="/mobile" element={<Full><Guard feature="mobile_agency" bare><div className="lm-keep contents"><AgencyMobile /></div></Guard></Full>} />
         <Route element={<Shell />}>
-          <Route index element={<MapHome />} />
+          <Route index element={<div className="lm-keep contents"><MapHome /></div>} />
           <Route path="argent" element={<Guard perm="argent"><Argent /></Guard>} />
           <Route path="rapports" element={<Guard perm="argent"><Rapports /></Guard>} />
           <Route path="biens" element={<Biens />} />

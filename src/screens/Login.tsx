@@ -14,7 +14,7 @@ export default function Login() {
       <div className="pointer-events-none absolute top-[58%] left-1/2 h-[2px] w-[1100px] -translate-x-1/2 bg-gradient-to-r from-transparent via-[#2e9bff]/40 to-transparent blur-[1px]" />
       <div className="pointer-events-none absolute top-[58%] left-1/2 h-40 w-[700px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#2e9bff]/10 blur-3xl" />
 
-      <button onClick={() => setAuthView('landing')} className="absolute top-5 left-5 z-10 flex items-center gap-1.5 rounded-full bg-white/70 px-3.5 py-2 text-[13.5px] font-semibold text-body backdrop-blur hover:text-ink">
+      <button onClick={() => setAuthView('landing')} className="absolute top-5 left-5 z-10 flex items-center gap-1.5 rounded-full bg-white/70 px-3.5 py-2 text-[14px] font-semibold text-body backdrop-blur hover:text-ink">
         <ArrowLeft size={15} /> Retour à l’accueil
       </button>
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }} className="relative flex w-full max-w-[440px] flex-col items-center text-center">
@@ -25,7 +25,7 @@ export default function Login() {
           <span className="text-muted">Pensée pour les agences de Monaco.</span>
         </p>
 
-        <div className="glass mt-10 w-full rounded-[26px] p-7 text-left">
+        <div className="glass mt-10 w-full rounded-[28px] p-7 text-left">
           <label className="mb-2 block text-[13px] font-semibold text-body">Votre adresse professionnelle</label>
           <Input defaultValue="camille.rinaldi@maison-albane.mc" />
           <Button
@@ -41,7 +41,7 @@ export default function Login() {
           >
             Se connecter
           </Button>
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-[12.5px] text-faint">
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-[13px] text-faint">
             <Lock size={12} /> Connexion simulée · données de démonstration
           </p>
         </div>

@@ -78,7 +78,7 @@ export function Bars({ data, height = 180, format }: { data: { label: string; va
           const on = hi === i || (hi === null && last)
           return (
             <div key={i} className="relative flex h-full flex-1 flex-col justify-end" onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(null)}>
-              {on && <div className="num absolute -top-1 left-1/2 -translate-x-1/2 -translate-y-full rounded-lg bg-navy px-2 py-1 text-[11px] font-semibold whitespace-nowrap text-white">{format(d.value)}</div>}
+              {on && <div className="num absolute -top-1 left-1/2 -translate-x-1/2 -translate-y-full rounded-lg bg-navy px-2 py-1 text-[12px] font-semibold whitespace-nowrap text-white">{format(d.value)}</div>}
               <motion.div className={cn('w-full rounded-t-[8px] rounded-b-[3px]', last ? 'bg-gradient-to-t from-electric to-sky' : on ? 'bg-[#a9c4ff]' : 'bg-frost')} initial={{ height: 0 }} animate={{ height: `${(d.value / max) * 100}%` }} transition={{ duration: 0.8, delay: i * 0.04, ease: [0.2, 0.8, 0.2, 1] }} />
             </div>
           )
@@ -86,7 +86,7 @@ export function Bars({ data, height = 180, format }: { data: { label: string; va
       </div>
       <div className="mt-2 flex gap-2">
         {data.map((d, i) => (
-          <div key={i} className={cn('flex-1 text-center text-[11px]', i === data.length - 1 ? 'font-semibold text-ink' : 'text-faint')}>
+          <div key={i} className={cn('flex-1 text-center text-[12px]', i === data.length - 1 ? 'font-semibold text-ink' : 'text-faint')}>
             {d.label}
           </div>
         ))}

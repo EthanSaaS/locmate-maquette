@@ -41,7 +41,7 @@ export function LotAccountView({ lotId, compact }: { lotId: string; compact?: bo
       </div>
 
       {/* Cascade du mois */}
-      <div className="rounded-[20px] border border-line bg-white p-4">
+      <div className="rounded-2xl border border-line bg-white p-4">
         <div className="mb-2 text-[12px] font-semibold tracking-wide text-faint uppercase">{monthLabel(PERIOD)} · de l’encaissé au disponible</div>
         {[
           ['Loyers et charges encaissés', a.collected],
@@ -50,12 +50,12 @@ export function LotAccountView({ lotId, compact }: { lotId: string; compact?: bo
           ['Reversé au propriétaire', -a.reversed],
           ...(a.callsPaid ? ([['Appels de fonds réglés', a.callsPaid]] as [string, number][]) : []),
         ].map(([k, v]) => (
-          <div key={k as string} className="flex items-center justify-between py-1 text-[13.5px]">
+          <div key={k as string} className="flex items-center justify-between py-1 text-[14px]">
             <span className="text-body">{k}</span>
             <span className={cn('num font-semibold', (v as number) > 0 ? 'text-ok' : 'text-body')}>{(v as number) > 0 ? '+ ' : (v as number) < 0 ? '− ' : ''}{eur(Math.abs(v as number), true)}</span>
           </div>
         ))}
-        <div className="mt-1 flex items-center justify-between border-t border-line pt-2 text-[14.5px] font-bold">
+        <div className="mt-1 flex items-center justify-between border-t border-line pt-2 text-[15px] font-bold">
           <span>Disponible pour le lot</span>
           <span className={cn('num', a.available < 0 && 'text-crit')}>{eur(a.available, true)}</span>
         </div>
@@ -63,9 +63,9 @@ export function LotAccountView({ lotId, compact }: { lotId: string; compact?: bo
 
       {/* Appels de fonds à valider : l'action la plus fréquente, au premier plan */}
       {pending.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-[20px] bg-warn-bg px-4 py-3" data-testid="lot-calls-pending">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-warn-bg px-4 py-3" data-testid="lot-calls-pending">
           <Send size={16} className="text-warn" />
-          <span className="min-w-0 flex-1 text-[13.5px]">
+          <span className="min-w-0 flex-1 text-[14px]">
             <b>{pending.length} appel{pending.length > 1 ? 's' : ''} de fonds à valider</b> · {eur(pending.reduce((s, c) => s + c.amount, 0))} à demander à {a.owner?.name}
           </span>
           <Button size="sm" variant="brand" onClick={() => (send(pending.map((c) => c.id)), toast({ title: 'Appel de fonds envoyé', description: `${a.owner?.name} · règlement rapproché au prochain relevé` }))}>
@@ -123,9 +123,9 @@ export function LotAccountView({ lotId, compact }: { lotId: string; compact?: bo
 function Kpi({ label, value, sub, tone }: { label: string; value: number; sub: string; tone?: 'warn' | 'crit' | 'strong' }) {
   return (
     <div className={cn('rounded-2xl px-3.5 py-3', tone === 'strong' ? 'bg-navy text-white' : tone === 'crit' ? 'bg-crit-bg' : 'bg-mist')}>
-      <div className={cn('text-[11.5px] font-semibold', tone === 'strong' ? 'text-white/60' : 'text-muted')}>{label}</div>
-      <div className={cn('num mt-0.5 text-[18px] font-bold tracking-[-0.02em]', tone === 'crit' && 'text-crit')}>{eur(Math.abs(value) < 0.005 ? 0 : value)}</div>
-      <div className={cn('truncate text-[11.5px]', tone === 'strong' ? 'text-white/55' : tone === 'warn' ? 'font-semibold text-warn' : 'text-faint')}>{sub}</div>
+      <div className={cn('text-[12px] font-semibold', tone === 'strong' ? 'text-white/60' : 'text-muted')}>{label}</div>
+      <div className={cn('num mt-0.5 text-[17px] font-bold tracking-[-0.02em]', tone === 'crit' && 'text-crit')}>{eur(Math.abs(value) < 0.005 ? 0 : value)}</div>
+      <div className={cn('truncate text-[12px]', tone === 'strong' ? 'text-white/55' : tone === 'warn' ? 'font-semibold text-warn' : 'text-faint')}>{sub}</div>
     </div>
   )
 }
@@ -133,17 +133,17 @@ function Kpi({ label, value, sub, tone }: { label: string; value: number; sub: s
 function Moves({ a, limit }: { a: LotAccount; limit?: number }) {
   const list = limit ? a.moves.slice(0, limit) : a.moves
   return (
-    <div className="divide-y divide-line rounded-[20px] border border-line bg-white" data-testid="lot-moves">
+    <div className="divide-y divide-line rounded-2xl border border-line bg-white" data-testid="lot-moves">
       {list.length === 0 && <div className="px-4 py-4 text-[13px] text-muted">Aucun mouvement ce mois-ci.</div>}
       {list.map((m, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-2.5">
           <span className={cn('h-2 w-2 shrink-0 rounded-full', KIND_DOT[m.kind])} />
           <span className="w-12 shrink-0 text-[12px] text-faint">{fmtDayMonth(m.date)}</span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13.5px]">{m.label}</span>
-            {m.detail && <span className="block truncate text-[11.5px] text-muted">{m.detail}</span>}
+            <span className="block truncate text-[14px]">{m.label}</span>
+            {m.detail && <span className="block truncate text-[12px] text-muted">{m.detail}</span>}
           </span>
-          <span className={cn('num shrink-0 text-[13.5px] font-semibold', m.amount < 0 ? 'text-body' : 'text-ok')}>{m.amount > 0 ? '+' : '−'} {eur(Math.abs(m.amount), true)}</span>
+          <span className={cn('num shrink-0 text-[14px] font-semibold', m.amount < 0 ? 'text-body' : 'text-ok')}>{m.amount > 0 ? '+' : '−'} {eur(Math.abs(m.amount), true)}</span>
         </div>
       ))}
     </div>
@@ -151,14 +151,14 @@ function Moves({ a, limit }: { a: LotAccount; limit?: number }) {
 }
 
 function LeaseBlock({ a }: { a: LotAccount }) {
-  if (!a.lease || !a.tenant) return <div className="rounded-[20px] border border-line bg-white px-4 py-4 text-[13.5px] text-muted">Lot vacant : aucun bail en cours. Les charges du lot restent imputées à son compte.</div>
+  if (!a.lease || !a.tenant) return <div className="rounded-2xl border border-line bg-white px-4 py-4 text-[14px] text-muted">Lot vacant : aucun bail en cours. Les charges du lot restent imputées à son compte.</div>
   const e = a.echeance
   return (
-    <div className="rounded-[20px] border border-line bg-white p-4 text-[13.5px]">
+    <div className="rounded-2xl border border-line bg-white p-4 text-[14px]">
       <div className="text-[15px] font-bold">
         {a.tenant.firstName} {a.tenant.lastName}
       </div>
-      <div className="text-[12.5px] text-muted">
+      <div className="text-[13px] text-muted">
         Bail {a.lease.ref} · du {fmtDate(a.lease.start)} au {fmtDate(a.lease.end)}
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -176,22 +176,22 @@ function LeaseBlock({ a }: { a: LotAccount }) {
           </div>
         ))}
       </div>
-      <div className="mt-2 text-[11.5px] text-faint">Chaque bail a son propre sous-compte locataire ; les baux précédents restent consultables dans le grand livre du lot.</div>
+      <div className="mt-2 text-[12px] text-faint">Chaque bail a son propre sous-compte locataire ; les baux précédents restent consultables dans le grand livre du lot.</div>
     </div>
   )
 }
 
 function Invoices({ a }: { a: LotAccount }) {
-  if (!a.invoices.length) return <div className="rounded-[20px] border border-line bg-white px-4 py-4 text-[13px] text-muted">Aucune facture pour ce lot.</div>
+  if (!a.invoices.length) return <div className="rounded-2xl border border-line bg-white px-4 py-4 text-[13px] text-muted">Aucune facture pour ce lot.</div>
   return (
-    <div className="divide-y divide-line rounded-[20px] border border-line bg-white">
+    <div className="divide-y divide-line rounded-2xl border border-line bg-white">
       {a.invoices.map((i) => {
         const call = a.calls.find((c) => c.invoiceId === i.id)
         return (
           <div key={i.id} className="px-4 py-3">
             <div className="flex items-start justify-between gap-3">
               <span className="min-w-0">
-                <span className="block text-[13.5px] font-semibold">
+                <span className="block text-[14px] font-semibold">
                   {i.category} · {i.supplier}
                 </span>
                 <span className="block text-[12px] text-muted">
@@ -201,7 +201,7 @@ function Invoices({ a }: { a: LotAccount }) {
               </span>
               <span className="num shrink-0 text-[14px] font-bold">{eur(i.ttc, true)}</span>
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px] font-semibold">
+            <div className="mt-2 flex flex-wrap gap-1.5 text-[12px] font-semibold">
               <span className="rounded-full bg-mist px-2 py-0.5 text-body">Réglée par : {FUNDS_LABEL[i.funds]}</span>
               <span className="rounded-full bg-mist px-2 py-0.5 text-body">Supportée par : {BEARER_LABEL[i.payer]}</span>
               <Status tone={INVOICE_STATUS[i.status].tone}>{INVOICE_STATUS[i.status].label}</Status>
@@ -215,13 +215,13 @@ function Invoices({ a }: { a: LotAccount }) {
 }
 
 function Calls({ a }: { a: LotAccount }) {
-  if (!a.calls.length) return <div className="rounded-[20px] border border-line bg-white px-4 py-4 text-[13px] text-muted">Aucun appel de fonds pour ce lot.</div>
+  if (!a.calls.length) return <div className="rounded-2xl border border-line bg-white px-4 py-4 text-[13px] text-muted">Aucun appel de fonds pour ce lot.</div>
   return (
-    <div className="divide-y divide-line rounded-[20px] border border-line bg-white">
+    <div className="divide-y divide-line rounded-2xl border border-line bg-white">
       {a.calls.map((c) => (
         <div key={c.id} className="flex items-center gap-3 px-4 py-3">
           <span className="min-w-0 flex-1">
-            <span className="block text-[13.5px] font-semibold">
+            <span className="block text-[14px] font-semibold">
               {c.ref} · {c.label}
             </span>
             <span className="block text-[12px] text-muted">
@@ -241,10 +241,10 @@ function Calls({ a }: { a: LotAccount }) {
 function Entries({ a }: { a: LotAccount }) {
   const es = [...a.entries].sort((x, y) => x.date.localeCompare(y.date))
   return (
-    <div className="overflow-x-auto rounded-[20px] border border-line bg-white">
-      <table className="w-full min-w-[560px] text-[12.5px]">
+    <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+      <table className="w-full min-w-[560px] text-[13px]">
         <thead>
-          <tr className="border-b border-line text-left text-[11px] font-semibold tracking-wide text-faint uppercase">
+          <tr className="border-b border-line text-left text-[12px] font-semibold tracking-wide text-faint uppercase">
             <th className="px-3 py-2">Date</th>
             <th className="px-3 py-2">Journal</th>
             <th className="px-3 py-2">Compte</th>
@@ -260,7 +260,7 @@ function Entries({ a }: { a: LotAccount }) {
               <td className="px-3 py-1.5 whitespace-nowrap" title={JOURNALS[e.j]}>
                 {e.j}
               </td>
-              <td className="px-3 py-1.5 font-mono text-[11.5px]">{e.account}</td>
+              <td className="px-3 py-1.5 font-mono text-[12px]">{e.account}</td>
               <td className="px-3 py-1.5">{e.label}</td>
               <td className="num px-3 py-1.5 text-right">{e.debit ? eur(e.debit, true) : ''}</td>
               <td className="num px-3 py-1.5 text-right">{e.credit ? eur(e.credit, true) : ''}</td>

@@ -25,8 +25,8 @@
   --color-mist: #f6f8fd;
   --color-ink: #0b1530;
   --color-body: #3b4560;
-  --color-muted: #6b7591;
-  --color-faint: #9aa3ba;
+  --color-muted: #5b6478;
+  --color-faint: #7b8499;
   --color-line: #e7ebf4;
   --color-line-strong: #d6dceb;
   --color-glow: #ffb98a;
@@ -38,9 +38,9 @@
   --color-crit: #c0352b;
   --color-crit-bg: #fef1ef;
 
-  --shadow-card: 0 1px 2px rgba(11, 21, 48, 0.04);
+  --shadow-card: 0 1px 2px rgba(11, 21, 48, 0.06);
   --shadow-lift: 0 10px 28px -10px rgba(10, 79, 224, 0.18), 0 2px 4px rgba(11, 21, 48, 0.04);
-  --shadow-float: 0 30px 80px -20px rgba(11, 21, 48, 0.28);
+  --shadow-float: 0 16px 40px -16px rgba(11, 21, 48, 0.28);
 }
 
 html,
@@ -117,7 +117,7 @@ button {
 .card {
   background: #fff;
   border: 1px solid var(--color-line);
-  border-radius: 18px;
+  border-radius: 16px;
   box-shadow: var(--shadow-card);
 }
 .card-hover {
@@ -207,3 +207,8 @@ button {
 /* Défilement horizontal sans barre visible */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Écrans conservés à l'identique (mobiles, carte, Opérations) : anciennes formes des composants communs */
+.lm-keep .lm-btn { border-radius: 9999px; }
+.lm-keep .lm-status { height: 24px; }
+.lm-keep input.rounded-xl, .lm-keep select.rounded-xl, .lm-keep textarea.rounded-xl { border-radius: 16px; }

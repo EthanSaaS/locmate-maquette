@@ -177,7 +177,7 @@ function Overview({ onOpen, onTab }: { onOpen: (id: string) => void; onTab: (t: 
                   <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', a.tone === 'crit' ? 'bg-crit' : a.tone === 'warn' ? 'bg-[#f59e0b]' : 'bg-[#8b5cf6]')} />
                   <button onClick={() => onOpen(a.p.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-[14px] font-semibold">{a.label}</span>
-                    <span className="block truncate text-[12.5px] text-muted">
+                    <span className="block truncate text-[13px] text-muted">
                       {a.p.name} · {a.when}
                     </span>
                   </button>
@@ -195,7 +195,7 @@ function Overview({ onOpen, onTab }: { onOpen: (id: string) => void; onTab: (t: 
               )
             })}
           </div>
-          <div className="mt-2 flex items-center gap-2 px-1 text-[12.5px] text-muted">
+          <div className="mt-2 flex items-center gap-2 px-1 text-[13px] text-muted">
             Alerter quand une proposition reste sans réponse après
             <select value={alertDays} onChange={(e) => setAlert(+e.target.value)} className="rounded-lg bg-white px-2 py-1 font-semibold text-ink shadow-[var(--shadow-card)] outline-none">
               {[5, 7, 10, 14].map((n) => (
@@ -219,13 +219,13 @@ function Overview({ onOpen, onTab }: { onOpen: (id: string) => void; onTab: (t: 
                     ['365', '12 mois'],
                   ] as const
                 ).map(([k, l]) => (
-                  <button key={k} onClick={() => setPeriod(k)} className={cn('rounded-full px-2.5 py-1 text-[11.5px] font-semibold', period === k ? 'bg-navy text-white' : 'text-muted')}>
+                  <button key={k} onClick={() => setPeriod(k)} className={cn('rounded-full px-2.5 py-1 text-[12px] font-semibold', period === k ? 'bg-navy text-white' : 'text-muted')}>
                     {l}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="mt-3 divide-y divide-line text-[13.5px]">
+            <div className="mt-3 divide-y divide-line text-[14px]">
               {(
                 [
                   ['Nouveaux prospects', cur.created, prev.created],
@@ -239,7 +239,7 @@ function Overview({ onOpen, onTab }: { onOpen: (id: string) => void; onTab: (t: 
                 <div key={k} className="flex items-center justify-between py-2">
                   <span className="text-muted">{k}</span>
                   <span className="flex items-baseline gap-2">
-                    <span className="text-[11.5px] text-faint">{delta(v, pv)}</span>
+                    <span className="text-[12px] text-faint">{delta(v, pv)}</span>
                     <span className="num w-8 text-right font-bold">{v}</span>
                   </span>
                 </div>
@@ -259,7 +259,7 @@ function Overview({ onOpen, onTab }: { onOpen: (id: string) => void; onTab: (t: 
             <div className="mt-4 flex h-24 items-end gap-2">
               {evo.map((e) => (
                 <div key={e.m} className="flex flex-1 flex-col items-center gap-1">
-                  <span className="num text-[11px] font-semibold text-muted">{e.n || ''}</span>
+                  <span className="num text-[12px] font-semibold text-muted">{e.n || ''}</span>
                   <div className="w-full rounded-md bg-[#8b5cf6]" style={{ height: `${Math.max(4, (e.n / maxEvo) * 64)}px`, opacity: e.m === '2026-10' ? 1 : 0.45 }} />
                   <span className="text-[10.5px] text-faint">{monthLabel(e.m, true).split(' ')[0]}</span>
                 </div>
@@ -276,10 +276,10 @@ function Overview({ onOpen, onTab }: { onOpen: (id: string) => void; onTab: (t: 
 
 function Stat({ k, v, sub, alert, strong, onClick }: { k: string; v: string; sub?: string; alert?: boolean; strong?: boolean; onClick?: () => void }) {
   return (
-    <button onClick={onClick} disabled={!onClick} className={cn('rounded-[20px] p-4 text-left', strong ? 'bg-navy text-white' : 'card')}>
-      <div className={cn('text-[12.5px]', strong ? 'text-white/60' : 'text-muted')}>{k}</div>
+    <button onClick={onClick} disabled={!onClick} className={cn('rounded-2xl p-4 text-left', strong ? 'bg-navy text-white' : 'card')}>
+      <div className={cn('text-[13px]', strong ? 'text-white/60' : 'text-muted')}>{k}</div>
       <div className={cn('num mt-1 text-[22px] font-bold tracking-[-0.02em]', alert && +v > 0 && 'text-crit')}>{v}</div>
-      {sub && <div className={cn('text-[11.5px]', strong ? 'text-white/50' : 'text-faint')}>{sub}</div>}
+      {sub && <div className={cn('text-[12px]', strong ? 'text-white/50' : 'text-faint')}>{sub}</div>}
     </button>
   )
 }
@@ -297,7 +297,7 @@ function Sources({ compact }: { compact?: boolean }) {
   return (
     <div className="card p-5">
       <div className="text-[14px] font-bold">D’où viennent vos prospects</div>
-      {!compact && <p className="mt-0.5 text-[12.5px] text-muted">Demandes reçues et mandats signés par source, depuis le début.</p>}
+      {!compact && <p className="mt-0.5 text-[13px] text-muted">Demandes reçues et mandats signés par source, depuis le début.</p>}
       <div className="mt-3 space-y-2.5">
         {rows.map((r) => (
           <div key={r.o} className="text-[13px]">
@@ -335,7 +335,7 @@ function ProspectsTab({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex h-10 min-w-[240px] flex-1 items-center gap-2 rounded-full bg-white px-4 shadow-[var(--shadow-card)]">
           <Search size={15} className="text-faint" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom, quartier, e-mail, téléphone…" className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom, quartier, e-mail, téléphone…" className="min-w-0 flex-1 bg-transparent text-[14px] outline-none" />
         </div>
         <Select value={stage} onChange={(e) => setStage(e.target.value as typeof stage)} className="!h-10 !w-[180px] !text-[13px]">
           <option value="actifs">En cours</option>
@@ -403,7 +403,7 @@ function Kanban({ onOpen }: { onOpen: (id: string) => void }) {
                 {items.length} · {c.probability} %
               </span>
             </div>
-            <div className="space-y-2 rounded-[20px] bg-mist/70 p-2">
+            <div className="space-y-2 rounded-2xl bg-mist/70 p-2">
               {items.length === 0 && <div className="px-2 py-6 text-center text-[12px] text-faint">Aucun</div>}
               <AnimatePresence>
                 {items.map((p) => (
@@ -416,8 +416,8 @@ function Kanban({ onOpen }: { onOpen: (id: string) => void }) {
                       <div className="mt-1 text-[12px] text-muted">
                         {p.lots} lot{p.lots > 1 ? 's' : ''} · {p.quartier}
                       </div>
-                      <div className="num mt-2 text-[13.5px] font-bold text-brand">{eur(potentialFees(p))} / an</div>
-                      {p.nextAction && <div className={cn('mt-1 text-[11.5px]', overdue(p) ? 'font-semibold text-warn' : 'text-faint')}>{p.nextAction.label} · {fmtDate(p.nextAction.date)}</div>}
+                      <div className="num mt-2 text-[14px] font-bold text-brand">{eur(potentialFees(p))} / an</div>
+                      {p.nextAction && <div className={cn('mt-1 text-[12px]', overdue(p) ? 'font-semibold text-warn' : 'text-faint')}>{p.nextAction.label} · {fmtDate(p.nextAction.date)}</div>}
                       <StateBadge p={p} />
                     </button>
                     {c.key !== 'signe' && (
@@ -446,7 +446,7 @@ function ListView({ rows, onOpen }: { rows: Prospect[]; onOpen: (id: string) => 
   if (rows.length === 0) return null
   return (
     <div className="card overflow-hidden">
-      <div className="hidden grid-cols-[1.6fr_1.1fr_1fr_70px_1fr_1.4fr] border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted md:grid">
+      <div className="hidden grid-cols-[1.6fr_1.1fr_1fr_70px_1fr_1.4fr] border-b border-line bg-mist/60 px-5 py-3 text-[13px] font-semibold text-muted md:grid">
         <span>Prospect</span>
         <span>Étape</span>
         <span>Source</span>
@@ -455,7 +455,7 @@ function ListView({ rows, onOpen }: { rows: Prospect[]; onOpen: (id: string) => 
         <span className="pl-4">Prochaine action</span>
       </div>
       {rows.map((p) => (
-        <button key={p.id} onClick={() => onOpen(p.id)} className="grid w-full grid-cols-[1fr_auto] items-center gap-2 border-b border-line px-5 py-3 text-left text-[13.5px] last:border-0 hover:bg-mist/50 md:grid-cols-[1.6fr_1.1fr_1fr_70px_1fr_1.4fr]">
+        <button key={p.id} onClick={() => onOpen(p.id)} className="grid w-full grid-cols-[1fr_auto] items-center gap-2 border-b border-line px-5 py-3 text-left text-[14px] last:border-0 hover:bg-mist/50 md:grid-cols-[1.6fr_1.1fr_1fr_70px_1fr_1.4fr]">
           <span className="min-w-0">
             <span className="block truncate font-semibold">{p.name}</span>
             <span className="block truncate text-[12px] text-muted">
@@ -468,7 +468,7 @@ function ListView({ rows, onOpen }: { rows: Prospect[]; onOpen: (id: string) => 
           <span className="hidden truncate text-muted md:block">{p.origin}</span>
           <span className="num hidden text-right md:block">{p.lots}</span>
           <span className="num hidden text-right font-semibold md:block">{eur(potentialFees(p))}</span>
-          <span className={cn('hidden truncate pl-4 text-[12.5px] md:block', overdue(p) ? 'font-semibold text-warn' : 'text-muted')}>{p.nextAction ? `${p.nextAction.label} · ${fmtDate(p.nextAction.date).replace(' 2026', '')}` : '—'}</span>
+          <span className={cn('hidden truncate pl-4 text-[13px] md:block', overdue(p) ? 'font-semibold text-warn' : 'text-muted')}>{p.nextAction ? `${p.nextAction.label} · ${fmtDate(p.nextAction.date).replace(' 2026', '')}` : '—'}</span>
         </button>
       ))}
     </div>
@@ -511,23 +511,23 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
       <div className="space-y-7">
         <div className="flex flex-wrap gap-1.5">
           {STAGES.map((s) => (
-            <button key={s.key} onClick={() => setStage(s.key)} className={cn('h-8 rounded-full border px-3 text-[12.5px] font-semibold transition', p.stage === s.key ? (s.key === 'perdu' ? 'border-line-strong bg-mist text-body' : 'border-navy bg-navy text-white') : 'border-line bg-white text-body hover:border-line-strong')}>
+            <button key={s.key} onClick={() => setStage(s.key)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold transition', p.stage === s.key ? (s.key === 'perdu' ? 'border-line-strong bg-mist text-body' : 'border-navy bg-navy text-white') : 'border-line bg-white text-body hover:border-line-strong')}>
               {s.label}
             </button>
           ))}
         </div>
 
         {p.stage === 'signe' && !p.convertedOwnerId && (
-          <div className="rounded-[20px] border border-ok/25 bg-ok-bg/60 p-5">
+          <div className="rounded-2xl border border-ok/25 bg-ok-bg/60 p-5">
             <div className="text-[15px] font-bold text-ok">Mandat signé</div>
-            <p className="mt-1 text-[13.5px] text-body">Le propriétaire, son mandat et ses biens sont repris de cette fiche. Vous vérifiez, vous choisissez le gestionnaire, et le bien apparaît sur la carte et dans la gestion.</p>
+            <p className="mt-1 text-[14px] text-body">Le propriétaire, son mandat et ses biens sont repris de cette fiche. Vous vérifiez, vous choisissez le gestionnaire, et le bien apparaît sur la carte et dans la gestion.</p>
             <Button variant="brand" className="mt-4" icon={<Building2 size={16} />} onClick={() => setConverting(true)}>
               Ajouter au portefeuille de gestion
             </Button>
           </div>
         )}
         {p.convertedOwnerId && (
-          <button onClick={() => nav(`/proprietaires/${p.convertedOwnerId}`)} className="flex w-full items-center justify-between rounded-[20px] bg-ok-bg px-5 py-4 text-left text-[14px] font-semibold text-ok">
+          <button onClick={() => nav(`/proprietaires/${p.convertedOwnerId}`)} className="flex w-full items-center justify-between rounded-2xl bg-ok-bg px-5 py-4 text-left text-[14px] font-semibold text-ok">
             Bien ajouté à votre portefeuille · voir le propriétaire <ArrowRight size={16} />
           </button>
         )}
@@ -554,16 +554,16 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
             </select>
           </div>
         </div>
-        {p.notes && <p className="rounded-2xl bg-mist p-4 text-[13.5px] leading-relaxed text-body">{p.notes}</p>}
+        {p.notes && <p className="rounded-2xl bg-mist p-4 text-[14px] leading-relaxed text-body">{p.notes}</p>}
         {b ? (
-          <button onClick={() => nav(`/immeubles/${b.id}`)} className="flex items-center gap-1.5 text-[13.5px] font-semibold text-brand">
+          <button onClick={() => nav(`/immeubles/${b.id}`)} className="flex items-center gap-1.5 text-[14px] font-semibold text-brand">
             <Building2 size={14} /> Voir {b.name} : les lots du prospect y sont signalés
           </button>
         ) : (
-          <p className="text-[12.5px] text-faint">Adresse non rattachée à un immeuble connu : pas de point sur la carte tant qu’elle n’est pas vérifiée.</p>
+          <p className="text-[13px] text-faint">Adresse non rattachée à un immeuble connu : pas de point sur la carte tant qu’elle n’est pas vérifiée.</p>
         )}
 
-        <div className="rounded-[20px] border border-line p-5">
+        <div className="rounded-2xl border border-line p-5">
           <div className="text-[13px] font-semibold text-body">Potentiel du mandat</div>
           <div className="mt-3 grid grid-cols-3 gap-3">
             <Field label="Lots">
@@ -578,35 +578,35 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
           </div>
           <div className="mt-4 flex items-end justify-between">
             <div>
-              <div className="text-[12.5px] text-muted">Honoraires annuels potentiels</div>
-              <div className="num text-[26px] font-bold tracking-[-0.03em] text-brand">{eur(fees)}</div>
+              <div className="text-[13px] text-muted">Honoraires annuels potentiels</div>
+              <div className="num text-[28px] font-bold tracking-[-0.03em] text-brand">{eur(fees)}</div>
             </div>
-            <div className="text-right text-[12.5px] text-muted">
+            <div className="text-right text-[13px] text-muted">
               {p.lots} × {eur(p.rentEstimate)} × 12 × {p.rate} %
               <br />
               Pondéré ({stageOf(p.stage).probability} %) : {eur(weightedFees(p))}
             </div>
           </div>
-          <p className="mt-2 text-[11.5px] text-faint">Hypothèse de travail, modifiable, jamais un chiffre d’affaires garanti.</p>
+          <p className="mt-2 text-[12px] text-faint">Hypothèse de travail, modifiable, jamais un chiffre d’affaires garanti.</p>
         </div>
 
         <div>
           <div className="mb-3 text-[13px] font-semibold text-body">Prochaine action</div>
           {p.nextAction && (
-            <div className={cn('mb-3 flex items-center justify-between rounded-2xl px-4 py-3 text-[13.5px]', overdue(p) ? 'bg-warn-bg text-warn' : 'bg-frost/60 text-electric')}>
+            <div className={cn('mb-3 flex items-center justify-between rounded-2xl px-4 py-3 text-[14px]', overdue(p) ? 'bg-warn-bg text-warn' : 'bg-frost/60 text-electric')}>
               <span className="font-semibold">{p.nextAction.label}</span>
               <span>{fmtDate(p.nextAction.date)}</span>
             </div>
           )}
           <div className="grid grid-cols-[140px_150px_1fr_auto] gap-2">
-            <Select value={next.kind} onChange={(e) => setNext({ ...next, kind: e.target.value as typeof next.kind })} className="!h-10 !text-[13.5px]">
+            <Select value={next.kind} onChange={(e) => setNext({ ...next, kind: e.target.value as typeof next.kind })} className="!h-10 !text-[14px]">
               <option value="appel">Appel</option>
               <option value="rdv">Rendez-vous</option>
               <option value="relance">Relance</option>
               <option value="proposition">Proposition</option>
             </Select>
-            <Input type="date" value={next.date} onChange={(e) => setNext({ ...next, date: e.target.value })} className="!h-10 !text-[13.5px]" />
-            <Input value={next.label} onChange={(e) => setNext({ ...next, label: e.target.value })} placeholder="Ex. rappeler après le conseil" className="!h-10 !text-[13.5px]" />
+            <Input type="date" value={next.date} onChange={(e) => setNext({ ...next, date: e.target.value })} className="!h-10 !text-[14px]" />
+            <Input value={next.label} onChange={(e) => setNext({ ...next, label: e.target.value })} placeholder="Ex. rappeler après le conseil" className="!h-10 !text-[14px]" />
             <Button
               disabled={!next.label.trim()}
               onClick={() => (
@@ -628,7 +628,7 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
             {[...p.interactions].reverse().map((it, i) => (
               <div key={i} className="relative">
                 <span className="absolute top-1.5 -left-5 h-[11px] w-[11px] rounded-full border-2 border-white bg-brand" />
-                <div className="text-[13.5px]">{it.text}</div>
+                <div className="text-[14px]">{it.text}</div>
                 <div className="text-[12px] text-faint">
                   {fmtDate(it.date)} · {{ appel: 'Appel', rdv: 'Rendez-vous', email: 'E-mail', note: 'Note', proposition: 'Proposition' }[it.kind]} · {it.by}
                 </div>
@@ -636,7 +636,7 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
             ))}
           </div>
           <div className="mt-4 flex gap-2">
-            <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className="!h-11 !w-[150px] !text-[13.5px]">
+            <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className="!h-11 !w-[150px] !text-[14px]">
               <option value="appel">Appel</option>
               <option value="rdv">Compte rendu de RDV</option>
               <option value="email">E-mail</option>
@@ -655,7 +655,7 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
 
         <div>
           <div className="mb-3 text-[13px] font-semibold text-body">Message préparé</div>
-          <Select value={tpl} onChange={(e) => setTpl(e.target.value)} className="!h-11 !text-[13.5px]">
+          <Select value={tpl} onChange={(e) => setTpl(e.target.value)} className="!h-11 !text-[14px]">
             <option value="">Choisir un modèle</option>
             {MESSAGE_TEMPLATES.map((t) => (
               <option key={t.id} value={t.id}>
@@ -664,10 +664,10 @@ function ProspectSheet({ id, onClose }: { id: string | null; onClose: () => void
             ))}
           </Select>
           {filled && (
-            <div className="mt-3 rounded-2xl bg-mist p-4 text-[13.5px] leading-relaxed">
+            <div className="mt-3 rounded-2xl bg-mist p-4 text-[14px] leading-relaxed">
               {filled}
               <div className="mt-3 flex items-center justify-between">
-                <span className="text-[11.5px] text-faint">Préparé, pas envoyé : copiez-le dans votre messagerie.</span>
+                <span className="text-[12px] text-faint">Préparé, pas envoyé : copiez-le dans votre messagerie.</span>
                 <Button size="sm" icon={<Copy size={13} />} onClick={() => (navigator.clipboard?.writeText(filled).catch(() => {}), update(p.id, {}, { kind: 'email', text: `Message préparé : ${template!.label}` }), toast({ title: 'Message copié' }))}>
                   Copier
                 </Button>
@@ -763,7 +763,7 @@ function ConvertDialog({ p, open, onClose }: { p: Prospect; open: boolean; onClo
         </Field>
       </div>
       {b ? (
-        <div className="mt-4 rounded-2xl bg-mist p-4 text-[13.5px]">
+        <div className="mt-4 rounded-2xl bg-mist p-4 text-[14px]">
           <div className="font-semibold">Lots créés dans {b.name}</div>
           <div className="mt-2 flex flex-wrap gap-2">
             {p.units.map((u) => (
@@ -873,7 +873,7 @@ function NewProspect({ open, onClose, onCreated }: { open: boolean; onClose: () 
         {b ? (
           <div className="col-span-2 flex flex-wrap gap-1.5">
             {free.map((u) => (
-              <button key={u} onClick={() => setF({ ...f, units: f.units.includes(u) ? f.units.filter((x) => x !== u) : [...f.units, u] })} className={cn('h-8 rounded-full border px-3 text-[12.5px] font-semibold', f.units.includes(u) ? 'border-brand bg-frost text-electric' : 'border-line text-body')}>
+              <button key={u} onClick={() => setF({ ...f, units: f.units.includes(u) ? f.units.filter((x) => x !== u) : [...f.units, u] })} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', f.units.includes(u) ? 'border-brand bg-frost text-electric' : 'border-line text-body')}>
                 {u}
               </button>
             ))}
@@ -967,10 +967,10 @@ function Deals({ p }: { p: Prospect }) {
       {deals.length === 0 && <div className="rounded-2xl border border-dashed border-line-strong px-4 py-4 text-[13px] text-muted">Préparez une proposition de gestion à partir de cette fiche : coordonnées, biens et honoraires sont repris automatiquement.</div>}
       <div className="space-y-3">
         {deals.map((d) => (
-          <div key={d.id} className="rounded-[18px] border border-line p-4">
+          <div key={d.id} className="rounded-2xl border border-line p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[14.5px] font-semibold">{d.kind === 'proposition' ? 'Proposition de gestion' : 'Mandat de gestion'}</div>
+                <div className="text-[15px] font-semibold">{d.kind === 'proposition' ? 'Proposition de gestion' : 'Mandat de gestion'}</div>
                 <div className="text-[12px] text-muted">
                   {DOC_TEMPLATES[d.kind].find((t) => t.id === d.template)?.label} · {String(d.rate).replace('.', ',')} % · préparé le {fmtDate(d.date)}
                   {d.sentAt ? ` · envoyé le ${fmtDate(d.sentAt)}` : ''}
@@ -988,13 +988,13 @@ function Deals({ p }: { p: Prospect }) {
               ))}
             </div>
             {d.kind === 'mandat' && missing.length > 0 && d.status === 'brouillon' && (
-              <div className="mt-3 rounded-xl bg-warn-bg px-3 py-2 text-[12.5px] text-body">
+              <div className="mt-3 rounded-xl bg-warn-bg px-3 py-2 text-[13px] text-body">
                 <b>À compléter avant envoi :</b> {missing.join(', ')}
               </div>
             )}
             {d.kind === 'mandat' &&
               (d.signedFile ? (
-                <div className="mt-3 flex items-center gap-2 text-[12.5px] text-ok">
+                <div className="mt-3 flex items-center gap-2 text-[13px] text-ok">
                   <Check size={14} /> {d.signedFile}
                 </div>
               ) : (
@@ -1010,7 +1010,7 @@ function Deals({ p }: { p: Prospect }) {
           Proposition acceptée ? Préparer le mandat de gestion →
         </button>
       )}
-      <p className="mt-2 text-[11.5px] text-faint">Les envois se font depuis votre messagerie et la signature hors de LocMate : vous indiquez ici le statut. Modèle de mandat à faire valider juridiquement.</p>
+      <p className="mt-2 text-[12px] text-faint">Les envois se font depuis votre messagerie et la signature hors de LocMate : vous indiquez ici le statut. Modèle de mandat à faire valider juridiquement.</p>
       <DealEditor p={p} kind={editing} onClose={() => setEditing(null)} onCreate={(d) => (addDeal(p.id, d), update(p.id, {}, { kind: 'proposition', text: `${d.kind === 'proposition' ? 'Proposition' : 'Mandat'} préparé${d.kind === 'proposition' ? 'e' : ''} (brouillon)` }), setEditing(null), toast({ title: d.kind === 'proposition' ? 'Proposition prête' : 'Mandat prêt', description: 'Prévisualisez le PDF, puis marquez-le envoyé' }))} />
       <HtmlPrintPreview html={preview ? growthDocHtml(preview, p, agency, b, visit) : ''} name={`${preview?.kind ?? 'document'}-${p.name.toLowerCase().replace(/\s+/g, '-')}.html`} title={preview ? `${preview.kind === 'proposition' ? 'Proposition de gestion' : 'Mandat de gestion'} · ${p.name}` : ''} sub="Format A4 · modèle de démonstration" open={!!preview} onClose={() => setPreview(null)} />
     </div>
@@ -1053,7 +1053,7 @@ function DealEditor({ p, kind, onClose, onCreate }: { p: Prospect; kind: null | 
           <Field label="Honoraires de gestion">
             <Input type="number" step="0.5" value={rate} onChange={(e) => setRate(Math.max(0, +e.target.value))} suffix="% TTC" />
           </Field>
-          <div className="rounded-2xl bg-mist px-4 py-3 text-[12.5px]">
+          <div className="rounded-2xl bg-mist px-4 py-3 text-[13px]">
             <div className="text-muted">Honoraires annuels indicatifs</div>
             <div className="num text-[17px] font-bold text-[#7c3aed]">{eur(potentialFees({ lots: p.lots, rentEstimate: p.rentEstimate, rate }))}</div>
           </div>
@@ -1097,19 +1097,19 @@ function Visits({ p }: { p: Prospect }) {
         </button>
       </div>
       {visits.length === 0 && (
-        <button onClick={() => nav(`/visite/nouvelle?prospect=${p.id}`)} className="flex w-full items-center gap-3 rounded-[18px] border border-dashed border-ice bg-frost/40 p-4 text-left">
+        <button onClick={() => nav(`/visite/nouvelle?prospect=${p.id}`)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-ice bg-frost/40 p-4 text-left">
           <span className="btn-brand flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white">
             <Building2 size={18} />
           </span>
           <span>
             <span className="block text-[14px] font-semibold">Démarrer une visite sur téléphone</span>
-            <span className="block text-[12.5px] text-muted">Caractéristiques, photos, loyer envisagé : tout est repris dans la proposition et le mandat.</span>
+            <span className="block text-[13px] text-muted">Caractéristiques, photos, loyer envisagé : tout est repris dans la proposition et le mandat.</span>
           </span>
         </button>
       )}
       <div className="space-y-2">
         {visits.map((v) => (
-          <button key={v.id} onClick={() => nav(`/visite/${v.id}`)} className="flex w-full items-center gap-3 rounded-[18px] border border-line p-3 text-left hover:bg-mist/50">
+          <button key={v.id} onClick={() => nav(`/visite/${v.id}`)} className="flex w-full items-center gap-3 rounded-2xl border border-line p-3 text-left hover:bg-mist/50">
             {v.photos[0] ? <img src={v.photos[0].src} alt="" className="h-14 w-20 shrink-0 rounded-xl object-cover" /> : <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl bg-mist text-faint"><Building2 size={18} /></span>}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold">
@@ -1149,5 +1149,5 @@ function StateBadge({ p }: { p: Prospect }) {
               ? ['Visite à prévoir', 'bg-mist text-body']
               : ['', '']
   if (!label) return null
-  return <span className={cn('mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold', cls)}>{label}</span>
+  return <span className={cn('mt-1.5 inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold', cls)}>{label}</span>
 }

@@ -177,7 +177,7 @@ export default function NewProperty() {
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
           <Symbol size={32} />
-          <Wordmark className="text-[18px]" />
+          <Wordmark className="text-[17px]" />
         </div>
         <div className="flex-1" />
         {showForm && <span className="hidden text-[13px] font-medium text-faint sm:block">Brouillon enregistré</span>}
@@ -190,8 +190,8 @@ export default function NewProperty() {
         <AnimatePresence mode="wait">
           {mode === 'choix' ? (
             <motion.div key="choix" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-              <div className="text-[13.5px] font-semibold text-brand">Nouveau bien</div>
-              <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em] sm:text-[36px]">Comment voulez-vous l’ajouter ?</h1>
+              <div className="text-[14px] font-semibold text-brand">Nouveau bien</div>
+              <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em] sm:text-[32px]">Comment voulez-vous l’ajouter ?</h1>
               <div className="mt-10 grid gap-4 md:grid-cols-2">
                 <Choice icon={<FileText size={22} />} title="À partir du bail" sub="Déposez le bail en cours : LocMate lit le bien, le bailleur et les conditions, et remplit la fiche." badge="Le plus rapide" onClick={() => setMode('bail')} />
                 <Choice icon={<PenLine size={22} />} title="Saisie manuelle" sub="Quatre informations suffisent pour créer la fiche. Vous la complétez ensuite, à votre rythme." onClick={() => setMode('manuel')} />
@@ -201,7 +201,7 @@ export default function NewProperty() {
                   <PenLine size={17} className="text-brand" />
                   <span className="min-w-0 flex-1 text-[14px]">
                     <b>Reprendre le bien commencé</b>
-                    <span className="block text-[12.5px] text-muted">{saved.address || 'Adresse non renseignée'} {saved.number && `· ${saved.number}`}</span>
+                    <span className="block text-[13px] text-muted">{saved.address || 'Adresse non renseignée'} {saved.number && `· ${saved.number}`}</span>
                   </span>
                   <ArrowRight size={16} className="text-brand" />
                 </button>
@@ -213,18 +213,18 @@ export default function NewProperty() {
                 <ArrowLeft size={16} /> Retour
               </button>
               <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Déposez le bail en cours.</h1>
-              <p className="mt-3 text-[15.5px] text-muted">PDF scanné ou numérique. Vous vérifierez tout avant de créer la fiche.</p>
+              <p className="mt-3 text-[15px] text-muted">PDF scanné ou numérique. Vous vérifierez tout avant de créer la fiche.</p>
               {scan === 'drop' ? (
-                <button onClick={runScan} className="mt-8 flex w-full flex-col items-center rounded-[26px] border-2 border-dashed border-ice bg-white/70 py-14 hover:border-brand hover:bg-white">
+                <button onClick={runScan} className="mt-8 flex w-full flex-col items-center rounded-[28px] border-2 border-dashed border-ice bg-white/70 py-14 hover:border-brand hover:bg-white">
                   <span className="btn-brand flex h-14 w-14 items-center justify-center rounded-2xl text-white">
                     <UploadCloud size={24} />
                   </span>
-                  <span className="mt-4 text-[16px] font-semibold">Déposer le bail</span>
+                  <span className="mt-4 text-[15px] font-semibold">Déposer le bail</span>
                   <span className="mt-1 text-[13px] text-muted">Démo : « Bail_Delacroix_Mimosas.pdf » sera utilisé</span>
                 </button>
               ) : (
                 <div className="mt-8 grid gap-6 md:grid-cols-[240px_1fr]">
-                  <div className="relative h-[320px] overflow-hidden rounded-[18px] bg-white p-5 shadow-[0_20px_50px_-24px_rgba(10,79,224,0.4)] ring-1 ring-line">
+                  <div className="relative h-[320px] overflow-hidden rounded-2xl bg-white p-5 shadow-[0_20px_50px_-24px_rgba(10,79,224,0.4)] ring-1 ring-line">
                     <div className="text-[9px] font-bold tracking-[0.14em] text-muted">CONTRAT DE LOCATION</div>
                     <div className="mt-3 space-y-2">
                       {Array.from({ length: 16 }).map((_, i) => (
@@ -238,7 +238,7 @@ export default function NewProperty() {
                   </div>
                   <div className="space-y-2">
                     {READ_FIELDS.map((f, i) => (
-                      <div key={f} className="flex items-center gap-3 text-[14.5px]">
+                      <div key={f} className="flex items-center gap-3 text-[15px]">
                         {found > i ? <Check size={16} className="text-brand" strokeWidth={3} /> : <Spinner className="text-faint" />}
                         <span className={found > i ? 'text-ink' : 'text-faint'}>{f}</span>
                       </div>
@@ -252,11 +252,11 @@ export default function NewProperty() {
               <button onClick={() => (setMode('choix'), setScan('drop'))} className="mb-5 flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
                 <ArrowLeft size={16} /> Retour
               </button>
-              <div className="text-[13.5px] font-semibold text-brand">Nouveau bien · l’essentiel</div>
+              <div className="text-[14px] font-semibold text-brand">Nouveau bien · l’essentiel</div>
               <h1 className="mt-2 text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Quatre informations, et la fiche est créée.</h1>
-              <p className="mt-2 text-[14.5px] text-muted">Le reste se complète dans la fiche, à votre rythme : tout est enregistré automatiquement.</p>
+              <p className="mt-2 text-[15px] text-muted">Le reste se complète dans la fiche, à votre rythme : tout est enregistré automatiquement.</p>
               {mode === 'bail' && (
-                <p className="mt-4 flex items-start gap-2 rounded-2xl bg-frost px-4 py-3 text-[13.5px] text-electric">
+                <p className="mt-4 flex items-start gap-2 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">
                   <Sparkles size={15} className="mt-0.5 shrink-0" /> Lu dans le bail : vérifiez ci-dessous. La composition, l’état, les conditions financières et l’indexation seront ajoutés à la fiche.
                 </p>
               )}
@@ -264,18 +264,18 @@ export default function NewProperty() {
               <Section n={1} title="Secteur" help="Il décide des champs demandés dans la fiche et du modèle de bail proposé." err={tried && !d.sector}>
                 <div className="grid gap-2 sm:grid-cols-3" data-testid="sector-choices">
                   {SECTORS.map((k) => (
-                    <button key={k} onClick={() => set('sector', k)} className={cn('rounded-[18px] border bg-white p-4 text-left transition-all', d.sector === k ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
+                    <button key={k} onClick={() => set('sector', k)} className={cn('rounded-2xl border bg-white p-4 text-left transition-all', d.sector === k ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-[#c3d6fb]')}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[15.5px] font-bold">{cfg.sectors[k].label}</span>
+                        <span className="text-[15px] font-bold">{cfg.sectors[k].label}</span>
                         {d.sector === k && <Check size={16} className="text-brand" strokeWidth={3} />}
                       </div>
-                      <div className="mt-0.5 text-[12.5px] text-muted">{cfg.sectors[k].law}</div>
-                      {suggested === k && !d.sector && <div className="mt-1.5 text-[11.5px] font-semibold text-brand">Suggéré · immeuble récent</div>}
+                      <div className="mt-0.5 text-[13px] text-muted">{cfg.sectors[k].law}</div>
+                      {suggested === k && !d.sector && <div className="mt-1.5 text-[12px] font-semibold text-brand">Suggéré · immeuble récent</div>}
                     </button>
                   ))}
                 </div>
                 {d.sector && (
-                  <p className="mt-2 text-[12.5px] text-muted" data-testid="sector-law">
+                  <p className="mt-2 text-[13px] text-muted" data-testid="sector-law">
                     Loi applicable : <b className="text-ink">{cfg.sectors[d.sector].law}</b>. {cfg.sectors[d.sector].template ? 'Modèle de bail disponible.' : 'Pas encore de modèle de bail pour ce secteur.'}
                   </p>
                 )}
@@ -328,7 +328,7 @@ export default function NewProperty() {
                   </L>
                 </div>
                 {duplicate && (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-crit-bg px-4 py-3 text-[13.5px]" data-testid="duplicate-lot">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-crit-bg px-4 py-3 text-[14px]" data-testid="duplicate-lot">
                     <span>
                       <b className="text-crit">Ce bien existe déjà :</b> {existing!.name} · n° {duplicate.number}.
                     </span>
@@ -338,7 +338,7 @@ export default function NewProperty() {
                   </div>
                 )}
                 <div className="mt-4">
-                  <span className="mb-1.5 block text-[12.5px] font-medium text-muted">Propriétaire</span>
+                  <span className="mb-1.5 block text-[13px] font-medium text-muted">Propriétaire</span>
                   {newOwner ? (
                     <div className="space-y-3 rounded-2xl bg-white/80 p-4" data-testid="new-owner">
                       <div className="grid grid-cols-2 gap-2">
@@ -406,7 +406,7 @@ function Choice({ icon, title, sub, badge, onClick }: { icon: ReactNode; title: 
   return (
     <button onClick={onClick} className="card card-hover flex flex-col items-start p-6 text-left">
       <span className="btn-brand flex h-12 w-12 items-center justify-center rounded-2xl text-white">{icon}</span>
-      <span className="mt-5 flex items-center gap-2 text-[18px] font-bold">
+      <span className="mt-5 flex items-center gap-2 text-[17px] font-bold">
         {title} {badge && <Status tone="brand">{badge}</Status>}
       </span>
       <span className="mt-1.5 text-[14px] leading-relaxed text-muted">{sub}</span>
@@ -419,10 +419,10 @@ function Section({ n, title, help, err, children }: { n?: number; title: string;
       <div className="mb-3 flex items-baseline gap-2">
         {n && <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold', err ? 'bg-crit text-white' : 'bg-frost text-electric')}>{n}</span>}
         <div>
-          <div className="text-[14.5px] font-semibold text-ink">
+          <div className="text-[15px] font-semibold text-ink">
             {title} {n && <span className="font-normal text-crit">*</span>}
           </div>
-          {help && <div className="text-[12.5px] text-muted">{help}</div>}
+          {help && <div className="text-[13px] text-muted">{help}</div>}
         </div>
       </div>
       {children}
@@ -432,7 +432,7 @@ function Section({ n, title, help, err, children }: { n?: number; title: string;
 function L({ t, children, className }: { t: string; children: ReactNode; className?: string }) {
   return (
     <label className={cn('block', className)}>
-      <span className="mb-1.5 block text-[12.5px] font-medium text-muted">{t}</span>
+      <span className="mb-1.5 block text-[13px] font-medium text-muted">{t}</span>
       {children}
     </label>
   )

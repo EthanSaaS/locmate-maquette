@@ -76,13 +76,13 @@ export function IncidentsTab({ lot, onNew }: { lot: Lot; onNew: () => void }) {
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl bg-mist px-4 py-3">
             <div className="text-[12px] text-muted">Incidents</div>
-            <div className="num text-[18px] font-bold">{tickets.length}</div>
-            <div className="text-[11.5px] text-faint">{open.length} en cours</div>
+            <div className="num text-[17px] font-bold">{tickets.length}</div>
+            <div className="text-[12px] text-faint">{open.length} en cours</div>
           </div>
           <div className="rounded-2xl bg-mist px-4 py-3">
             <div className="text-[12px] text-muted">Montant des factures</div>
-            <div className="num text-[18px] font-bold">{eur(spent)}</div>
-            <div className="text-[11.5px] text-faint">{done.length} clôturé{done.length > 1 ? 's' : ''}</div>
+            <div className="num text-[17px] font-bold">{eur(spent)}</div>
+            <div className="text-[12px] text-faint">{done.length} clôturé{done.length > 1 ? 's' : ''}</div>
           </div>
           <div className="rounded-2xl bg-mist px-4 py-3">
             <div className="text-[12px] text-muted">Entreprises intervenues</div>
@@ -104,15 +104,15 @@ export function IncidentsTab({ lot, onNew }: { lot: Lot; onNew: () => void }) {
             <button key={t.id} onClick={() => nav(`/interventions?id=${t.id}`)} className={cn('block w-full rounded-2xl border p-4 text-left transition hover:border-line-strong', t.stage === 'termine' ? 'border-line bg-mist/40' : t.urgency === 'urgent' ? 'border-crit/25 bg-crit-bg/40' : 'border-line bg-white')}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[14.5px] font-semibold">{t.title}</div>
-                  <div className="text-[12.5px] text-muted">
+                  <div className="text-[15px] font-semibold">{t.title}</div>
+                  <div className="text-[13px] text-muted">
                     {t.category} · {fmtDate(t.reported)}
                     {pv ? ` · ${pv.company}` : ''}
                   </div>
                 </div>
                 <Status tone={t.stage === 'termine' || t.stage === 'resolu' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{stageLabel(t.stage)}</Status>
               </div>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted">
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
                 {t.quotes && t.quotes.length > 0 && <span>Devis : {t.quotes.map((x, i) => `${x.supplier} ${eur(x.amount)}${t.chosen === i ? ' (retenu)' : ''}`).join(' · ')}</span>}
                 {t.invoice && <span className="font-semibold text-ink">Facture {eur(t.invoice.amount)}</span>}
                 {!t.invoice && t.cost && t.stage === 'termine' && <span className="font-semibold text-ink">Coût final {eur(t.cost)}</span>}
@@ -145,7 +145,7 @@ export function PaymentsTab({ lot }: { lot: Lot }) {
           return (
             <div key={e.id} className="flex items-center gap-4 py-3">
               <span className="w-32 text-[14px] font-semibold capitalize">{monthLabel(e.period)}</span>
-              <span className="min-w-0 flex-1 text-[12.5px] text-muted">
+              <span className="min-w-0 flex-1 text-[13px] text-muted">
                 {eur(e.rent)}
                 {e.charges ? ` + ${eur(e.charges)} charges` : ''}
                 {e.vat ? ` + ${eur(e.vat, true)} TVA` : ''}
@@ -217,7 +217,7 @@ export function HistoryTab({ lot }: { lot: Lot }) {
             <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand/60" />
             <div>
               <div className="text-[14px] text-ink">{e.label}</div>
-              <div className="text-[12.5px] text-faint">
+              <div className="text-[13px] text-faint">
                 {fmtDate(e.date)} · {e.who}
               </div>
             </div>
@@ -238,7 +238,7 @@ function Head({ title, count, action }: { title: string; count: number; action?:
     </div>
   )
 }
-const Empty = ({ text }: { text: string }) => <div className="py-4 text-[13.5px] text-faint">{text}</div>
+const Empty = ({ text }: { text: string }) => <div className="py-4 text-[14px] text-faint">{text}</div>
 
 // ── Ajouts depuis la fiche du logement ────────────────────────────
 export function AddDocumentDialog({ lot, open, onClose, preset }: { lot: Lot; open: boolean; onClose: () => void; preset?: { docType: string; label: string } }) {
@@ -269,7 +269,7 @@ export function AddDocumentDialog({ lot, open, onClose, preset }: { lot: Lot; op
         <Field label="Nom (facultatif)">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${preset?.label ?? kind} · lot ${lot.number}`} />
         </Field>
-        <button onClick={() => setFile(true)} className={cn('flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed py-6 text-[13.5px] font-semibold', file ? 'border-ok/40 bg-ok-bg/50 text-ok' : 'border-ice bg-mist text-body')}>
+        <button onClick={() => setFile(true)} className={cn('flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed py-6 text-[14px] font-semibold', file ? 'border-ok/40 bg-ok-bg/50 text-ok' : 'border-ice bg-mist text-body')}>
           {file ? <Check size={16} /> : <Upload size={16} className="text-brand" />} {file ? 'Fichier prêt' : 'Déposer le fichier · démo'}
         </button>
       </div>

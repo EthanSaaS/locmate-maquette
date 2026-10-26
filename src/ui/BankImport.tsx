@@ -52,21 +52,21 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
       {step === 'source' && (
         <>
           <p className="mt-1.5 text-[14px] text-muted">Téléchargez le relevé depuis votre banque, puis déposez-le ici. LocMate lit les opérations, écarte les doublons et reconnaît les paiements.</p>
-          <div className="mt-5 text-[12.5px] font-semibold text-body">Compte</div>
+          <div className="mt-5 text-[13px] font-semibold text-body">Compte</div>
           <div className="mt-1.5 grid grid-cols-2 gap-2">
             {s.bankAccounts.map((a) => (
               <button key={a.id} onClick={() => setAccount(a.id)} className={cn('flex items-center gap-3 rounded-2xl border p-3 text-left', account === a.id ? 'border-brand bg-frost/60' : 'border-line')}>
                 <Landmark size={16} className="text-brand" />
                 <span>
-                  <span className="block text-[13.5px] font-semibold">{a.name}</span>
-                  <span className="block text-[11.5px] text-muted">
+                  <span className="block text-[14px] font-semibold">{a.name}</span>
+                  <span className="block text-[12px] text-muted">
                     {a.bank} · {a.iban}
                   </span>
                 </span>
               </button>
             ))}
           </div>
-          <div className="mt-4 text-[12.5px] font-semibold text-body">Format du fichier</div>
+          <div className="mt-4 text-[13px] font-semibold text-body">Format du fichier</div>
           <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {FORMATS.map((f) => (
               <button key={f.k} onClick={() => setFormat(f.k)} className={cn('flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 text-[12px] font-semibold', format === f.k ? 'border-brand bg-frost/60 text-electric' : 'border-line')}>
@@ -77,22 +77,22 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
           </div>
           {format === 'pdf_scan' && <div className="mt-2 text-[12px] text-warn">PDF scanné : lecture OCR, chaque rapprochement devra être confirmé (vérification renforcée).</div>}
           <input ref={ref} type="file" accept={fmt.accept} className="hidden" onChange={(e) => e.target.files?.[0] && read(e.target.files[0].name)} />
-          <button onClick={() => ref.current?.click()} className="mt-4 flex w-full flex-col items-center rounded-[20px] border-2 border-dashed border-ice bg-mist py-8 hover:border-brand">
+          <button onClick={() => ref.current?.click()} className="mt-4 flex w-full flex-col items-center rounded-2xl border-2 border-dashed border-ice bg-mist py-8 hover:border-brand">
             <Upload size={22} className="text-brand" />
             <span className="mt-2 text-[15px] font-semibold">Déposer le relevé</span>
-            <span className="text-[12.5px] text-muted">{FORMAT_LABEL[format]}</span>
+            <span className="text-[13px] text-muted">{FORMAT_LABEL[format]}</span>
           </button>
-          <button onClick={() => read(fmt.ext)} className="mt-2 w-full text-center text-[12.5px] font-semibold text-brand">
+          <button onClick={() => read(fmt.ext)} className="mt-2 w-full text-center text-[13px] font-semibold text-brand">
             Utiliser le relevé de démonstration ({fmt.ext})
           </button>
-          <div className="mt-4 flex gap-2 rounded-2xl bg-frost/60 px-4 py-3 text-[12.5px] text-body">
+          <div className="mt-4 flex gap-2 rounded-2xl bg-frost/60 px-4 py-3 text-[13px] text-body">
             <Info size={14} className="mt-0.5 shrink-0 text-brand" />
             LocMate ne se connecte à aucune banque et n’exécute aucun virement. Dernier relevé importé : {fmtDayMonth(s.lastStatement.date)}.
           </div>
         </>
       )}
       {step === 'read' && (
-        <div className="mt-6 flex items-center gap-3 rounded-[20px] bg-mist p-6 text-[14px] text-muted">
+        <div className="mt-6 flex items-center gap-3 rounded-2xl bg-mist p-6 text-[14px] text-muted">
           <Spinner className="text-brand" /> Lecture du relevé : période, soldes, opérations, doublons…
         </div>
       )}
@@ -100,9 +100,9 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
         <div className="mt-4 space-y-3">
           <div className="text-[12px] text-faint">Lecture simulée dans la maquette : opérations de démonstration, aucune donnée bancaire réelle.</div>
           {p.alreadyImported ? (
-            <div className="rounded-2xl bg-crit-bg px-4 py-3 text-[13.5px] text-crit">Ce relevé a déjà été importé : toutes ses opérations existent. Rien ne sera ajouté.</div>
+            <div className="rounded-2xl bg-crit-bg px-4 py-3 text-[14px] text-crit">Ce relevé a déjà été importé : toutes ses opérations existent. Rien ne sera ajouté.</div>
           ) : (
-            <div className="grid grid-cols-3 gap-2 text-[12.5px]">
+            <div className="grid grid-cols-3 gap-2 text-[13px]">
               <div className="rounded-2xl bg-mist p-3">
                 <div className="text-muted">Période</div>
                 <div className="font-semibold">
@@ -122,18 +122,18 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
             </div>
           )}
           {p.overlapWith && !p.alreadyImported && (
-            <div className="flex gap-2 rounded-2xl bg-warn-bg px-4 py-2.5 text-[12.5px] text-body">
+            <div className="flex gap-2 rounded-2xl bg-warn-bg px-4 py-2.5 text-[13px] text-body">
               <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" /> La période chevauche le relevé « {p.overlapWith} » : {p.lines.length - fresh.length} opération(s) déjà importée(s), ignorée(s).
             </div>
           )}
-          {p.gapAfter && <div className="rounded-2xl bg-warn-bg px-4 py-2.5 text-[12.5px] text-body">Période manquante après le {fmtDayMonth(p.gapAfter)} : pensez à importer le relevé intermédiaire.</div>}
+          {p.gapAfter && <div className="rounded-2xl bg-warn-bg px-4 py-2.5 text-[13px] text-body">Période manquante après le {fmtDayMonth(p.gapAfter)} : pensez à importer le relevé intermédiaire.</div>}
           <div className="max-h-[300px] overflow-y-auto rounded-2xl border border-line">
             {p.lines.map((l, i) => (
-              <div key={i} className={cn('flex items-center gap-3 border-b border-line px-4 py-2.5 text-[12.5px] last:border-0', l.duplicate && 'opacity-50')}>
+              <div key={i} className={cn('flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0', l.duplicate && 'opacity-50')}>
                 <span className="w-12 shrink-0 text-muted">{fmtDayMonth(l.date)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{l.label}</span>
-                  {l.proposal && <span className="block truncate text-[11.5px] text-muted">{l.proposal.reason}</span>}
+                  {l.proposal && <span className="block truncate text-[12px] text-muted">{l.proposal.reason}</span>}
                 </span>
                 <span className={cn('num w-24 text-right font-bold', l.amount > 0 && 'text-ok')}>
                   {l.amount > 0 ? '+' : '−'}
@@ -169,7 +169,7 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
               {t}
             </div>
           ))}
-          <div className="text-[12.5px] text-muted">Loyers, impayés, comptes propriétaires, factures et écritures sont à jour. Les quittances des loyers soldés sont prêtes.</div>
+          <div className="text-[13px] text-muted">Loyers, impayés, comptes propriétaires, factures et écritures sont à jour. Les quittances des loyers soldés sont prêtes.</div>
           <div className="mt-3 flex justify-end gap-2">
             {res.toCheck + res.unidentified > 0 && onReview && (
               <Button onClick={() => (onClose(), onReview())}>Vérifier les opérations</Button>

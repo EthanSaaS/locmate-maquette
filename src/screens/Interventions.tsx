@@ -58,8 +58,8 @@ export default function Interventions() {
       <ActivityTabs />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[36px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[42px]">Incidents</h1>
-          <p className="mt-2 max-w-[640px] text-[15.5px] text-muted">{caps.artisanPortal ? 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, prévient le locataire, l’artisan et le propriétaire, et garde tout dans l’historique du bien.' : 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, tient le locataire informé et garde tout dans l’historique du bien.'}</p>
+          <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">Incidents</h1>
+          <p className="mt-2 max-w-[640px] text-[15px] text-muted">{caps.artisanPortal ? 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, prévient le locataire, l’artisan et le propriétaire, et garde tout dans l’historique du bien.' : 'Chaque incident avance en 4 étapes. LocMate vous dit quoi faire, tient le locataire informé et garde tout dans l’historique du bien.'}</p>
         </div>
         <Pills value={view} onChange={setView} items={[{ value: 'incidents', label: 'Suivi' }, { value: 'prestataires', label: 'Prestataires', count: s.providers.length }]} />
       </div>
@@ -97,7 +97,7 @@ export default function Interventions() {
 
 function Kpi({ label, value, sub, tone, live }: { label: string; value: string; sub: string; tone?: 'brand' | 'ok'; live?: boolean }) {
   return (
-    <div className={cn('rounded-[22px] border p-5', tone === 'brand' ? 'border-transparent bg-navy text-white' : 'border-line bg-white')}>
+    <div className={cn('rounded-2xl border p-5', tone === 'brand' ? 'border-transparent bg-navy text-white' : 'border-line bg-white')}>
       <div className={cn('flex items-center gap-2 text-[13px]', tone === 'brand' ? 'text-white/70' : 'text-muted')}>
         {live && (
           <span className="relative flex h-2 w-2">
@@ -107,7 +107,7 @@ function Kpi({ label, value, sub, tone, live }: { label: string; value: string; 
         )}
         {label}
       </div>
-      <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">{value}</div>
+      <div className="num mt-1 text-[28px] font-bold tracking-[-0.03em]">{value}</div>
       <div className={cn('text-[12px]', tone === 'brand' ? 'text-white/55' : 'text-faint')}>{sub}</div>
     </div>
   )
@@ -120,10 +120,10 @@ function Group({ title, hint, rows, place, onOpen, empty, primary, footer }: { t
       <div className="mb-3 flex items-baseline gap-3">
         <h2 className="text-[17px] font-bold">{title}</h2>
         <span className="num text-[13px] text-faint">{rows.length}</span>
-        {hint && <span className="hidden text-[12.5px] text-muted sm:inline">{hint}</span>}
+        {hint && <span className="hidden text-[13px] text-muted sm:inline">{hint}</span>}
       </div>
       <div className="card overflow-hidden">
-        {rows.length === 0 && <div className="px-5 py-4 text-[13.5px] text-muted">{empty}</div>}
+        {rows.length === 0 && <div className="px-5 py-4 text-[14px] text-muted">{empty}</div>}
         {rows.map(({ t, pv, sit, fresh }) => (
           <div key={t.id} className="group flex flex-wrap items-center gap-4 border-b border-line px-5 py-3.5 last:border-0 hover:bg-mist/50">
             <button onClick={() => onOpen(t.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
@@ -133,10 +133,10 @@ function Group({ title, hint, rows, place, onOpen, empty, primary, footer }: { t
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   {fresh && <span className="h-2 w-2 shrink-0 rounded-full bg-brand" />}
-                  <span className="truncate text-[14.5px] font-semibold">{t.title}</span>
+                  <span className="truncate text-[15px] font-semibold">{t.title}</span>
                   {t.urgency === 'urgent' && t.stage !== 'termine' && <Status tone="crit">Urgent</Status>}
                 </span>
-                <span className="block truncate text-[12.5px] text-muted">
+                <span className="block truncate text-[13px] text-muted">
                   {place(t.lotId)} · {sit.title}
                   {pv ? ` · ${pv.company}` : ''}
                 </span>
@@ -144,7 +144,7 @@ function Group({ title, hint, rows, place, onOpen, empty, primary, footer }: { t
             </button>
             <div className="hidden w-32 md:block">
               <PhaseBar t={t} compact />
-              <div className="mt-1 text-[11px] text-faint">signalé {daysBetween(t.reported, TODAY) === 0 ? 'aujourd’hui' : `il y a ${daysBetween(t.reported, TODAY)} j`}</div>
+              <div className="mt-1 text-[12px] text-faint">signalé {daysBetween(t.reported, TODAY) === 0 ? 'aujourd’hui' : `il y a ${daysBetween(t.reported, TODAY)} j`}</div>
             </div>
             {primary && sit.primary ? (
               <Button size="sm" variant="brand" onClick={() => onOpen(t.id, sit.primary!.key)}>
@@ -238,25 +238,25 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
       <div className="flex flex-wrap gap-2">
         {t.urgency === 'urgent' && t.stage !== 'termine' && <Status tone="crit">Urgent</Status>}
         {tenant && (
-          <a href={tenant.phone ? `tel:${tenant.phone}` : undefined} className="flex items-center gap-1.5 rounded-full bg-ok-bg px-3 py-1 text-[12.5px] font-semibold text-ok">
+          <a href={tenant.phone ? `tel:${tenant.phone}` : undefined} className="flex items-center gap-1.5 rounded-full bg-ok-bg px-3 py-1 text-[13px] font-semibold text-ok">
             <User size={13} /> {tenant.firstName} {tenant.lastName}
           </a>
         )}
         {pv && (
-          <a href={`tel:${pv.phone}`} className="flex items-center gap-1.5 rounded-full bg-warn-bg px-3 py-1 text-[12.5px] font-semibold text-warn">
+          <a href={`tel:${pv.phone}`} className="flex items-center gap-1.5 rounded-full bg-warn-bg px-3 py-1 text-[13px] font-semibold text-warn">
             <Wrench size={13} /> {pv.company}
           </a>
         )}
-        {owner && <span className="flex items-center gap-1.5 rounded-full bg-mist px-3 py-1 text-[12.5px] font-semibold text-body">Propriétaire · {owner.name}</span>}
+        {owner && <span className="flex items-center gap-1.5 rounded-full bg-mist px-3 py-1 text-[13px] font-semibold text-body">Propriétaire · {owner.name}</span>}
       </div>
 
       <PhaseBar t={t} />
 
       {/* À faire maintenant */}
-      <div className={cn('rounded-[24px] p-5', yours ? 'bg-navy text-white' : t.stage === 'termine' ? 'bg-ok-bg' : 'border border-line bg-white')}>
-        <div className={cn('text-[11.5px] font-semibold tracking-[0.08em] uppercase', yours ? 'text-[#9fc3ff]' : t.stage === 'termine' ? 'text-ok' : 'text-muted')}>{sit.waiting ? WAITING_LABEL[sit.waiting] : 'Terminé'}</div>
-        <div className="mt-1 text-[19px] leading-snug font-bold">{sit.title}</div>
-        {sit.detail && <div className={cn('mt-1 text-[13.5px]', yours ? 'text-white/70' : 'text-muted')}>{sit.detail}</div>}
+      <div className={cn('rounded-[28px] p-5', yours ? 'bg-navy text-white' : t.stage === 'termine' ? 'bg-ok-bg' : 'border border-line bg-white')}>
+        <div className={cn('text-[12px] font-semibold tracking-[0.08em] uppercase', yours ? 'text-[#9fc3ff]' : t.stage === 'termine' ? 'text-ok' : 'text-muted')}>{sit.waiting ? WAITING_LABEL[sit.waiting] : 'Terminé'}</div>
+        <div className="mt-1 text-[17px] leading-snug font-bold">{sit.title}</div>
+        {sit.detail && <div className={cn('mt-1 text-[14px]', yours ? 'text-white/70' : 'text-muted')}>{sit.detail}</div>}
         {(sit.primary || sit.secondary.length > 0) && !panel && (
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {sit.primary && (
@@ -265,7 +265,7 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
               </button>
             )}
             {sit.secondary.map((x) => (
-              <button key={x.key} onClick={() => run(x.key)} className={cn('h-11 rounded-full px-4 text-[13.5px] font-semibold', yours ? 'text-white/80 hover:bg-white/10' : 'text-brand hover:bg-frost')}>
+              <button key={x.key} onClick={() => run(x.key)} className={cn('h-11 rounded-full px-4 text-[14px] font-semibold', yours ? 'text-white/80 hover:bg-white/10' : 'text-brand hover:bg-frost')}>
                 {x.label}
               </button>
             ))}
@@ -274,7 +274,7 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
         <AnimatePresence>
           {panel && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-              <div className="mt-4 rounded-[18px] bg-white p-4 text-ink">
+              <div className="mt-4 rounded-2xl bg-white p-4 text-ink">
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-[14px] font-bold">{PANEL_TITLE[panel]}</span>
                   <button onClick={() => setPanel(null)} className="flex h-8 w-8 items-center justify-center rounded-full bg-mist">
@@ -295,13 +295,13 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
       </div>
 
       {t.inspection && (
-        <div className="rounded-[20px] border border-line bg-white p-4" data-testid="desk-inspection">
+        <div className="rounded-2xl border border-line bg-white p-4" data-testid="desk-inspection">
           <div className="flex items-center justify-between text-[12px] font-semibold tracking-wide text-faint uppercase">
             <span>Constat sur place · {fmtDayMonth(t.inspection.date)} · {t.inspection.by}</span>
             <span className={cn('rounded-full px-2 py-0.5 normal-case', t.inspection.severity === 'importante' ? 'bg-crit-bg text-crit' : t.inspection.severity === 'moderee' ? 'bg-warn-bg text-warn' : 'bg-mist text-body')}>Gravité {({ faible: 'faible', moderee: 'modérée', importante: 'importante' } as const)[t.inspection.severity]}</span>
           </div>
           <div className="mt-1.5 text-[14px]">{t.inspection.observations}</div>
-          {t.inspection.zones.length > 0 && <div className="mt-1 text-[12.5px] text-muted">Zones : {t.inspection.zones.join(', ')}</div>}
+          {t.inspection.zones.length > 0 && <div className="mt-1 text-[13px] text-muted">Zones : {t.inspection.zones.join(', ')}</div>}
           {t.inspection.photos.length > 0 && (
             <div className="mt-2 flex gap-1.5">
               {t.inspection.photos.slice(0, 6).map((ph) => (
@@ -309,7 +309,7 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
               ))}
             </div>
           )}
-          <div className="mt-2 text-[12.5px]">
+          <div className="mt-2 text-[13px]">
             <b>{{ resolu: 'Résolu sur place', a_traiter: 'Reste à traiter', surveiller: 'À surveiller' }[t.inspection.outcome]}</b>
             {t.inspection.needsIntervention ? ' · intervention nécessaire' : ''}
             {t.inspection.recommendations ? ` · ${t.inspection.recommendations}` : ''}
@@ -326,8 +326,8 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
         <div className="flex items-start gap-3 rounded-2xl border border-line bg-white p-3.5">
           <Sparkles size={16} className="mt-0.5 shrink-0 text-brand" />
           <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-semibold">{sugg[0].title}</div>
-            <div className="text-[12.5px] text-muted">{sugg[0].detail}</div>
+            <div className="text-[14px] font-semibold">{sugg[0].title}</div>
+            <div className="text-[13px] text-muted">{sugg[0].detail}</div>
           </div>
           {sugg[0].apply && (
             <Button size="sm" onClick={() => (s.updateTicket(t.id, sugg[0].apply!.patch, sugg[0].apply!.log), s.toast({ title: 'Suggestion appliquée' }))}>
@@ -354,13 +354,13 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
         {t.stage !== 'termine' && (
           <div className="mt-3">
             <Composer t={t} from="agence" targets={[...(['locataire'] as const), ...(link && caps.artisanPortal ? (['artisan', 'tous'] as const) : []), ...(t.insurance && caps.insurance ? (['assurance'] as const) : [])]} />
-            <div className="mt-1.5 px-1 text-[11.5px] text-faint">{caps.artisanPortal ? 'Le locataire ne voit jamais vos échanges avec l’artisan, ni les montants.' : 'Le locataire voit vos messages dans son espace. Il ne voit jamais les montants.'}</div>
+            <div className="mt-1.5 px-1 text-[12px] text-faint">{caps.artisanPortal ? 'Le locataire ne voit jamais vos échanges avec l’artisan, ni les montants.' : 'Le locataire voit vos messages dans son espace. Il ne voit jamais les montants.'}</div>
           </div>
         )}
       </div>
 
       {/* Le reste, rangé */}
-      <div className="divide-y divide-line rounded-[20px] border border-line">
+      <div className="divide-y divide-line rounded-2xl border border-line">
         <Section id="devis" open={section} setOpen={setSection} title="Devis" count={t.quotes?.length}>
           {t.quotes?.length ? <ComparePanel t={t} onAccept={() => run('accept')} /> : <div className="text-[13px] text-muted">Aucun devis pour l’instant.</div>}
           <button onClick={() => (setSection(null), setPanel('addQuote'))} className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
@@ -412,10 +412,10 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
               </button>
             ))}
           </div>
-          <div className="mt-2 text-[11.5px] text-faint">Pour les cas particuliers : un incident simple peut sauter des étapes.</div>
+          <div className="mt-2 text-[12px] text-faint">Pour les cas particuliers : un incident simple peut sauter des étapes.</div>
         </Section>
       </div>
-      <div className="text-center text-[11.5px] text-faint">
+      <div className="text-center text-[12px] text-faint">
         {building.name} · {lot.number} · signalé le {fmtDate(t.reported)} par {t.reportedBy.toLowerCase()}
       </div>
     </div>
@@ -438,7 +438,7 @@ function Section({ id, open, setOpen, title, count, children }: { id: string; op
   return (
     <div>
       <button onClick={() => setOpen(on ? null : id)} className="flex w-full items-center justify-between px-4 py-3.5 text-left">
-        <span className="text-[13.5px] font-semibold">
+        <span className="text-[14px] font-semibold">
           {title}
           {count ? <span className="ml-1.5 text-faint">{count}</span> : null}
         </span>
@@ -495,13 +495,13 @@ function SendPanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
         {list.slice(0, 4).map((p) => (
           <button key={p.id} onClick={() => setPid(p.id)} className={cn('rounded-2xl border p-3 text-left transition', pid === p.id ? 'border-brand bg-frost/50' : 'border-line hover:border-line-strong')}>
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-[13.5px] font-semibold">{p.company}</span>
+              <span className="truncate text-[14px] font-semibold">{p.company}</span>
               {pid === p.id && <Check size={14} className="text-brand" />}
             </div>
-            <div className="text-[11.5px] text-muted">
+            <div className="text-[12px] text-muted">
               {p.trade} · {p.contact}
             </div>
-            {past(p.id) > 0 && <div className="mt-1 text-[11px] font-semibold text-ok">Déjà intervenu {past(p.id)} fois</div>}
+            {past(p.id) > 0 && <div className="mt-1 text-[12px] font-semibold text-ok">Déjà intervenu {past(p.id)} fois</div>}
           </button>
         ))}
       </div>
@@ -512,8 +512,8 @@ function SendPanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
           </option>
         ))}
       </Select>
-      <Textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={2} className="text-[13.5px]" />
-      <div className="flex flex-wrap gap-4 text-[12.5px]">
+      <Textarea value={msg} onChange={(e) => setMsg(e.target.value)} rows={2} className="text-[14px]" />
+      <div className="flex flex-wrap gap-4 text-[13px]">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={share.tenantContact} onChange={(e) => setShare({ ...share, tenantContact: e.target.checked })} className="accent-[#1f6bff]" /> Prénom et téléphone du locataire
         </label>
@@ -549,7 +549,7 @@ function BookPanel({ t, pvId, onDone }: { t: Ticket; pvId?: string; onDone: () =
         </Select>
       )}
       <Input value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Consignes pour l’artisan (facultatif)" />
-      <div className="text-[12.5px] text-muted">Choisissez un créneau où le locataire est disponible{t.tenantSlots?.length ? '' : ' (ou n’importe quel créneau s’il n’a rien indiqué)'} :</div>
+      <div className="text-[13px] text-muted">Choisissez un créneau où le locataire est disponible{t.tenantSlots?.length ? '' : ' (ou n’importe quel créneau s’il n’a rien indiqué)'} :</div>
       <SlotGrid
         days={nextDays(addDays(TODAY, -1), 6)}
         t={t}
@@ -641,7 +641,7 @@ function ComparePanel({ t, onAccept }: { t: Ticket; onAccept: () => void }) {
               </div>
             )}
             {x.status !== 'refuse' && x.status !== 'valide' && t.stage !== 'termine' && (
-              <div className="mt-2.5 flex gap-4 text-[12.5px] font-semibold">
+              <div className="mt-2.5 flex gap-4 text-[13px] font-semibold">
                 {sel ? (
                   <button onClick={onAccept} className="text-brand">
                     Accepter ce devis
@@ -659,7 +659,7 @@ function ComparePanel({ t, onAccept }: { t: Ticket; onAccept: () => void }) {
           </div>
         )
       })}
-      <div className="text-[11.5px] text-faint">{ownerApproval ? `Au-delà de ${eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé dans son espace (seuil de démonstration, réglable par mandat).` : `Au-delà de ${eur(OWNER_THRESHOLD)}, vérifiez l’accord du propriétaire prévu au mandat. Validation en ligne par le propriétaire : offre Connecter.`}</div>
+      <div className="text-[12px] text-faint">{ownerApproval ? `Au-delà de ${eur(OWNER_THRESHOLD)}, l’accord du propriétaire est demandé dans son espace (seuil de démonstration, réglable par mandat).` : `Au-delà de ${eur(OWNER_THRESHOLD)}, vérifiez l’accord du propriétaire prévu au mandat. Validation en ligne par le propriétaire : offre Connecter.`}</div>
     </div>
   )
 }
@@ -694,12 +694,12 @@ function ClosePanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
   }
   return (
     <div className="space-y-3">
-      {t.artisanReport?.invoice && <div className="rounded-xl bg-ok-bg px-3 py-2 text-[12.5px] text-ok">Facture de l’artisan reçue : {t.artisanReport.invoice.file}</div>}
+      {t.artisanReport?.invoice && <div className="rounded-xl bg-ok-bg px-3 py-2 text-[13px] text-ok">Facture de l’artisan reçue : {t.artisanReport.invoice.file}</div>}
       <Input type="number" value={amount || ''} onChange={(e) => setAmount(+e.target.value)} suffix="€" placeholder="Montant TTC de la facture" />
       {q && amount > 0 && Math.abs(amount - q.amount) > 0.01 && <div className="text-[12px] text-warn">Écart avec le devis : {eur(amount - q.amount)}</div>}
       <div className="grid grid-cols-3 gap-2">
         {(['proprietaire', 'recuperable', 'agence'] as const).map((k) => (
-          <button key={k} onClick={() => setPayer(k)} className={cn('rounded-xl border px-2 py-2.5 text-[12.5px] font-semibold', payer === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+          <button key={k} onClick={() => setPayer(k)} className={cn('rounded-xl border px-2 py-2.5 text-[13px] font-semibold', payer === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
             {PAYER[k]}
           </button>
         ))}
@@ -722,17 +722,17 @@ function LinksPanel({ t, onSend, onOpen }: { t: Ticket; onSend: () => void; onOp
         return (
           <div key={l.token} className={cn('flex flex-wrap items-center gap-3 rounded-2xl border border-line p-3', l.status !== 'actif' && 'opacity-50')}>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13.5px] font-semibold">{pv?.company}</span>
-              <span className="block text-[11.5px] text-muted">
+              <span className="block text-[14px] font-semibold">{pv?.company}</span>
+              <span className="block text-[12px] text-muted">
                 Envoyé le {fmtDayMonth(l.createdAt)} · {l.status !== 'actif' ? 'désactivé' : l.openedAt ? 'ouvert par l’artisan' : 'pas encore ouvert'}
               </span>
             </span>
             {l.status === 'actif' && (
               <>
-                <button onClick={() => onOpen(l.token)} className="text-[12.5px] font-semibold text-brand">
+                <button onClick={() => onOpen(l.token)} className="text-[13px] font-semibold text-brand">
                   Voir son portail
                 </button>
-                <button onClick={() => s.revokeArtisanLink(l.token)} className="text-[12.5px] font-semibold text-muted">
+                <button onClick={() => s.revokeArtisanLink(l.token)} className="text-[13px] font-semibold text-muted">
                   Désactiver
                 </button>
               </>
@@ -753,7 +753,7 @@ function Mini({ label, value, sub }: { label: string; value: string; sub: string
   return (
     <div className="rounded-2xl border border-line px-4 py-3">
       <div className="text-[12px] text-muted">{label}</div>
-      <div className="num mt-0.5 text-[16px] font-bold">{value}</div>
+      <div className="num mt-0.5 text-[15px] font-bold">{value}</div>
       <div className="truncate text-[12px] text-faint">{sub}</div>
     </div>
   )
@@ -810,7 +810,7 @@ function InterventionTab({ t }: { t: Ticket }) {
     <div className="space-y-5">
       <HtmlPrintPreview html={interventionHtml(data)} name={`fiche-intervention-${t.id}.html`} title="Fiche d’intervention · aperçu" sub="Format A4 · à transmettre uniquement au prestataire mandaté" open={pdf} onClose={() => setPdf(false)} />
       {scheduled && iv0 && (
-        <div className="flex items-center gap-3 rounded-2xl bg-frost/60 px-4 py-3 text-[13.5px] text-electric">
+        <div className="flex items-center gap-3 rounded-2xl bg-frost/60 px-4 py-3 text-[14px] text-electric">
           <CalendarClock size={17} />
           <span className="flex-1">
             Programmée le <b>{fmtDate(iv0.date, 'long')}</b> à {iv0.time.replace(':', ' h ')}
@@ -820,7 +820,7 @@ function InterventionTab({ t }: { t: Ticket }) {
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1.5 sm:col-span-2">
-          <span className="text-[12.5px] font-semibold text-body">Entreprise</span>
+          <span className="text-[13px] font-semibold text-body">Entreprise</span>
           <Select value={f.providerId} onChange={(e) => setF({ ...f, providerId: e.target.value, technician: '' })}>
             <option value="">Choisir…</option>
             {s.providers.map((p) => (
@@ -831,23 +831,23 @@ function InterventionTab({ t }: { t: Ticket }) {
           </Select>
         </label>
         <label className="space-y-1.5">
-          <span className="text-[12.5px] font-semibold text-body">Technicien</span>
+          <span className="text-[13px] font-semibold text-body">Technicien</span>
           <Input value={f.technician} onChange={(e) => setF({ ...f, technician: e.target.value })} />
         </label>
         <label className="space-y-1.5">
-          <span className="text-[12.5px] font-semibold text-body">Contact sur place</span>
+          <span className="text-[13px] font-semibold text-body">Contact sur place</span>
           <Input value={f.onSite} onChange={(e) => setF({ ...f, onSite: e.target.value })} />
         </label>
         <label className="space-y-1.5">
-          <span className="text-[12.5px] font-semibold text-body">Date</span>
+          <span className="text-[13px] font-semibold text-body">Date</span>
           <Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
         </label>
         <label className="space-y-1.5">
-          <span className="text-[12.5px] font-semibold text-body">Heure</span>
+          <span className="text-[13px] font-semibold text-body">Heure</span>
           <Input type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
         </label>
         <label className="space-y-1.5 sm:col-span-2">
-          <span className="text-[12.5px] font-semibold text-body">Consignes</span>
+          <span className="text-[13px] font-semibold text-body">Consignes</span>
           <Textarea value={f.instructions} onChange={(e) => setF({ ...f, instructions: e.target.value })} placeholder="Ex. couper l’arrivée d’eau avant intervention, protéger le parquet" className="min-h-[64px] text-[14px]" />
         </label>
       </div>
@@ -855,17 +855,17 @@ function InterventionTab({ t }: { t: Ticket }) {
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line p-4">
           <input type="checkbox" checked={f.shareAccess} onChange={(e) => setF({ ...f, shareAccess: e.target.checked })} className="mt-1 accent-[#1f6bff]" />
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-[13.5px] font-semibold">
+            <span className="flex items-center gap-1.5 text-[14px] font-semibold">
               <KeyRound size={14} /> Transmettre le code d’accès à ce prestataire
             </span>
-            <span className="block text-[12.5px] text-muted">{f.shareAccess ? `Code ${building.access.digicode} · ${building.access.notes ?? ''}` : 'Masqué par défaut : jamais visible des locataires, propriétaires ou prestataires non autorisés.'}</span>
+            <span className="block text-[13px] text-muted">{f.shareAccess ? `Code ${building.access.digicode} · ${building.access.notes ?? ''}` : 'Masqué par défaut : jamais visible des locataires, propriétaires ou prestataires non autorisés.'}</span>
           </span>
         </label>
       )}
 
-      <div className="rounded-[20px] border border-line bg-mist/40 p-4">
+      <div className="rounded-2xl border border-line bg-mist/40 p-4">
         <div className="mb-2 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">Fiche préremplie</div>
-        <pre className="text-[12.5px] leading-relaxed whitespace-pre-wrap text-body" style={{ fontFamily: 'inherit' }}>
+        <pre className="text-[13px] leading-relaxed whitespace-pre-wrap text-body" style={{ fontFamily: 'inherit' }}>
           {interventionText(data)}
         </pre>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -902,7 +902,7 @@ function Documents({ t }: { t: Ticket }) {
   const KIND = { photo: 'Photo', devis: 'Devis', facture: 'Facture', autre: 'Autre' } as const
   return (
     <div className="space-y-4">
-      {!files.length && <div className="rounded-2xl border border-dashed border-line-strong px-4 py-6 text-center text-[13.5px] text-muted">Aucun document.</div>}
+      {!files.length && <div className="rounded-2xl border border-dashed border-line-strong px-4 py-6 text-center text-[14px] text-muted">Aucun document.</div>}
       <div className="space-y-2">
         {files.map((f, i) => (
           <div key={i} className="flex items-center gap-3 rounded-2xl border border-line px-4 py-3">
@@ -942,7 +942,7 @@ function Historique({ t }: { t: Ticket }) {
         <div key={i} className="relative">
           <span className={cn('absolute top-1.5 -left-5 h-[11px] w-[11px] rounded-full border-2 border-white', l.label.startsWith('Décision') ? 'bg-warn' : l.label.startsWith('Commentaire') ? 'bg-line-strong' : 'bg-brand')} />
           <div className="text-[14px]">{l.label}</div>
-          <div className="text-[12.5px] text-faint">{fmtDate(l.date)}</div>
+          <div className="text-[13px] text-faint">{fmtDate(l.date)}</div>
         </div>
       ))}
     </div>
@@ -987,7 +987,7 @@ function ProvidersView() {
               <div className="mt-1 text-[13px] text-muted">
                 {p.contact} · {p.phone}
               </div>
-              <div className="mt-3 flex gap-4 text-[12.5px] text-muted">
+              <div className="mt-3 flex gap-4 text-[13px] text-muted">
                 <span>
                   <b className="text-ink">{x.ts.length}</b> dossier{x.ts.length > 1 ? 's' : ''}
                 </span>
@@ -1028,7 +1028,7 @@ function ProvidersView() {
                         <span className="text-[14px] font-semibold">{t.title}</span>
                         <span className="text-[12px] text-muted">{TICKET_STAGE[t.stage].agency}</span>
                       </div>
-                      <div className="text-[12.5px] text-muted">
+                      <div className="text-[13px] text-muted">
                         {place(t.lotId)} · {fmtDate(t.intervention?.date ?? t.reported)}
                         {q ? ` · devis ${eur(q.amount)}` : ''}
                         {t.invoice?.providerId === pv.id ? ` · facture ${eur(t.invoice.amount)}` : ''}
@@ -1095,7 +1095,7 @@ function InsurePanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
             ['immeuble', 'Assurance de l’immeuble'],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} onClick={() => setHolder(k)} className={cn('rounded-xl border px-2 py-2.5 text-[12.5px] font-semibold', holder === k ? 'border-[#7c3aed] bg-[#f3efff] text-[#7c3aed]' : 'border-line')}>
+          <button key={k} onClick={() => setHolder(k)} className={cn('rounded-xl border px-2 py-2.5 text-[13px] font-semibold', holder === k ? 'border-[#7c3aed] bg-[#f3efff] text-[#7c3aed]' : 'border-line')}>
             {l}
           </button>
         ))}
@@ -1127,14 +1127,14 @@ function ClaimCard({ t, onOpen }: { t: Ticket; onOpen: () => void }) {
     s.toast({ title: 'Estimation ajoutée aux devis' })
   }
   return (
-    <div className="rounded-[20px] border border-[#7c3aed]/25 bg-[#faf8ff] p-4">
+    <div className="rounded-2xl border border-[#7c3aed]/25 bg-[#faf8ff] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-[14px] font-bold">
           <ShieldCheck size={16} className="text-[#7c3aed]" /> Assurance · {ins.name}
         </span>
         <span className={cn('rounded-full px-2.5 py-0.5 text-[12px] font-semibold', st.tone === 'ok' ? 'bg-ok-bg text-ok' : st.tone === 'crit' ? 'bg-crit-bg text-crit' : st.tone === 'warn' ? 'bg-warn-bg text-warn' : 'bg-[#f3efff] text-[#7c3aed]')}>{st.label}</span>
       </div>
-      <div className="mt-2 grid gap-1 text-[12.5px] text-body sm:grid-cols-2">
+      <div className="mt-2 grid gap-1 text-[13px] text-body sm:grid-cols-2">
         <span>{c.claimNumber ? `N° de sinistre ${c.claimNumber}` : 'Numéro de sinistre en attente'}</span>
         <span>{c.openedAt ? `Dossier consulté le ${fmtDayMonth(c.openedAt)}` : 'Pas encore consulté'}</span>
         {c.expert && <span>Expertise : {c.expert.name}, {fmtDayMonth(c.expert.date)} à {c.expert.time.replace(':', ' h ')}</span>}
@@ -1142,7 +1142,7 @@ function ClaimCard({ t, onOpen }: { t: Ticket; onOpen: () => void }) {
         {c.decision && <span>{c.decision.accepted ? `Accepté${c.decision.franchise ? ` · franchise ${eur(c.decision.franchise)}` : ''}` : `Refusé : ${c.decision.reason}`}</span>}
         {c.indemnity && <span>Indemnité : {eur(c.indemnity.amount, true)} ({c.indemnity.payee === 'artisan' ? 'à l’artisan' : c.indemnity.payee === 'proprietaire' ? 'au propriétaire' : 'à l’assuré'})</span>}
       </div>
-      <div className="mt-3 flex flex-wrap gap-3 text-[12.5px] font-semibold">
+      <div className="mt-3 flex flex-wrap gap-3 text-[13px] font-semibold">
         <button onClick={onOpen} className="text-[#7c3aed]">
           Voir le dossier côté assureur
         </button>

@@ -56,10 +56,10 @@ function Loyers() {
 
   return (
     <>
-      <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[40px]">
+      <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">
         {capitalize(month)} : {pct(m.collectionRate * 100, 0)} des loyers encaissés.
       </h1>
-      <p className="mt-3 text-[16px] text-muted">
+      <p className="mt-3 text-[15px] text-muted">
         <Count value={m.collected} format={(n) => eur(n)} className="font-semibold text-ink" /> reçus sur {eur(m.called)}. {late.length} locataires en retard, {partial.length} paiements partiels.
       </p>
       <Bar value={m.collectionRate * 100} className="mt-6 h-2.5" />
@@ -73,14 +73,14 @@ function Loyers() {
                 <div className="flex items-center gap-3">
                   <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={38} />
                   <div className="min-w-0">
-                    <div className="truncate text-[14.5px] font-semibold">
+                    <div className="truncate text-[15px] font-semibold">
                       {t.firstName} {t.lastName}
                     </div>
-                    <div className="truncate text-[12.5px] text-muted">{place(t.lotId!)}</div>
+                    <div className="truncate text-[13px] text-muted">{place(t.lotId!)}</div>
                   </div>
                 </div>
                 <div className="num mt-5 text-[24px] font-bold tracking-[-0.02em] text-crit">{eur(total)}</div>
-                <div className="text-[12.5px] text-muted">{n > 1 ? `${n} échéances impayées` : '1 échéance impayée'}</div>
+                <div className="text-[13px] text-muted">{n > 1 ? `${n} échéances impayées` : '1 échéance impayée'}</div>
                 <Button variant="brand" size="sm" className="mt-5" icon={<Send size={14} />} onClick={() => setRelance(t.id)}>
                   Relancer
                 </Button>
@@ -100,7 +100,7 @@ function Loyers() {
                 <div key={e.id} className="flex flex-wrap items-center gap-4 px-6 py-4">
                   <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={34} />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[14.5px] font-semibold">
+                    <div className="text-[15px] font-semibold">
                       {t.firstName} {t.lastName}
                     </div>
                     <div className="text-[13px] text-muted">
@@ -125,11 +125,11 @@ function Loyers() {
           const s = statusOf(e)
           return (
             <div key={e.id} className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-3.5 last:border-0 md:grid-cols-[1.3fr_1.3fr_0.6fr_0.7fr]">
-              <span className="truncate text-[14.5px] font-medium">
+              <span className="truncate text-[15px] font-medium">
                 {t.firstName} {t.lastName}
               </span>
               <span className="hidden truncate text-[14px] text-muted md:block">{place(e.lotId)}</span>
-              <span className="num hidden text-right text-[14.5px] font-semibold md:block">{eur(totalOf(e))}</span>
+              <span className="num hidden text-right text-[15px] font-semibold md:block">{eur(totalOf(e))}</span>
               <span className="md:justify-self-end">
                 <Status tone={echeanceStatusMeta[s].tone}>{s === 'paye' ? `Payé le ${fmtDayMonth(e.payments[e.payments.length - 1].date)}` : echeanceStatusMeta[s].label}</Status>
               </span>
@@ -206,8 +206,8 @@ export function Reversements() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="text-[34px] leading-[1.1] font-bold tracking-[-0.03em] md:text-[40px]">{ready.length ? `${ready.length} reversements approuvés · ${eur(total)}.` : 'Aucun reversement en attente.'}</h1>
-          <p className="mt-3 max-w-[620px] text-[16px] text-muted">Chaque montant est calculé à partir du mandat et expliqué ligne par ligne. Vous saisissez les virements dans votre banque ; LocMate les confirme au relevé suivant.</p>
+          <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{ready.length ? `${ready.length} reversements approuvés · ${eur(total)}.` : 'Aucun reversement en attente.'}</h1>
+          <p className="mt-3 max-w-[620px] text-[15px] text-muted">Chaque montant est calculé à partir du mandat et expliqué ligne par ligne. Vous saisissez les virements dans votre banque ; LocMate les confirme au relevé suivant.</p>
         </div>
         {ready.length > 0 && (
           <Button variant="brand" size="lg" icon={<Send size={17} />} onClick={() => setBatch(true)}>
@@ -224,7 +224,7 @@ export function Reversements() {
               <span className="truncate text-[15px] font-semibold">{owner.name}</span>
             </span>
             <span className="hidden text-[14px] text-muted md:block">{st.lines.length} biens</span>
-            <span className="num hidden text-right text-[16px] font-bold md:block">{eur(st.net, true)}</span>
+            <span className="num hidden text-right text-[15px] font-bold md:block">{eur(st.net, true)}</span>
             <span className="md:justify-self-end">
               <Status tone={revStatusMeta[rev.status].tone}>{revStatusMeta[rev.status].label}</Status>
             </span>
@@ -257,13 +257,13 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
     <Sheet open={!!owner} onClose={onClose} width={560} title={owner?.name} subtitle={mandate ? `Mandat ${mandate.ref} · honoraires ${pct(mandate.rate, mandate.rate % 1 ? 1 : 0)} TTC` : ''}>
       {owner && st && mandate && (
         <div className="space-y-7">
-          <div className="luminous rounded-[22px] border border-line p-6">
-            <div className="text-[13.5px] font-medium text-muted">À verser le {mandate.reversementDay} octobre</div>
+          <div className="luminous rounded-2xl border border-line p-6">
+            <div className="text-[14px] font-medium text-muted">À verser le {mandate.reversementDay} octobre</div>
             <div className="num mt-1 text-[38px] font-bold tracking-[-0.035em] text-ink">{eur(st.net, true)}</div>
             <div className="mt-1 font-mono text-[12px] text-faint">{owner.iban}</div>
           </div>
           {status === 'a_verifier' && (
-            <div className="flex items-start gap-3 rounded-2xl bg-warn-bg p-4 text-[13.5px] text-warn">
+            <div className="flex items-start gap-3 rounded-2xl bg-warn-bg p-4 text-[14px] text-warn">
               <AlertTriangle size={17} className="mt-0.5 shrink-0" />
               <div className="flex-1">Un solde débiteur de {eur(Math.abs(st.previousBalance), true)} est reporté du mois dernier. Vérifiez-le avant d’envoyer.</div>
               <Button size="sm" variant="brand" onClick={onValidate}>
@@ -271,7 +271,7 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
               </Button>
             </div>
           )}
-          {status === 'bloque' && <div className="rounded-2xl bg-crit-bg p-4 text-[13.5px] text-crit">IBAN modifié récemment : confirmation du propriétaire requise avant tout virement.</div>}
+          {status === 'bloque' && <div className="rounded-2xl bg-crit-bg p-4 text-[14px] text-crit">IBAN modifié récemment : confirmation du propriétaire requise avant tout virement.</div>}
 
           <div className="space-y-3 text-[15px]">
             <L k="Loyers encaissés" v={eur(st.rentCollected, true)} />
@@ -296,10 +296,10 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
                 return (
                   <div key={l.lot.id}>
                     <button onClick={() => setOpenLot(on ? null : l.lot.id)} className="flex w-full items-center gap-3 px-5 py-3.5 text-left">
-                      <span className="flex-1 text-[14.5px] font-medium">
+                      <span className="flex-1 text-[15px] font-medium">
                         {b.name} · {l.lot.number}
                       </span>
-                      <span className="num text-[14.5px] font-semibold">{eur(l.net, true)}</span>
+                      <span className="num text-[15px] font-semibold">{eur(l.net, true)}</span>
                       <ChevronDown size={16} className={cn('text-faint transition-transform', on && 'rotate-180')} />
                     </button>
                     <AnimatePresence>
@@ -330,7 +330,7 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
               })}
             </div>
           </div>
-          <p className="text-[12.5px] text-faint">Charges ({eur(st.chargesKept)}) et dépôts de garantie ({eur(st.depositsHeld)}) restent sur leurs comptes propres et ne sont pas reversés. Règles de calcul d’exemple, à valider par un expert-comptable.</p>
+          <p className="text-[13px] text-faint">Charges ({eur(st.chargesKept)}) et dépôts de garantie ({eur(st.depositsHeld)}) restent sur leurs comptes propres et ne sont pas reversés. Règles de calcul d’exemple, à valider par un expert-comptable.</p>
         </div>
       )}
     </Sheet>
@@ -369,14 +369,14 @@ function BatchDialog({ open, onClose, rows, total, onDone }: { open: boolean; on
           <p className="mt-1.5 text-[14px] text-muted">LocMate n’exécute aucun virement. Saisissez-les depuis votre banque habituelle (compte mandant), puis indiquez-le ici.</p>
           <div className="luminous mt-5 rounded-2xl border border-line p-5">
             <div className="text-[13px] text-muted">Montant total</div>
-            <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">{eur(total, true)}</div>
+            <div className="num mt-1 text-[28px] font-bold tracking-[-0.03em]">{eur(total, true)}</div>
           </div>
           <div className="mt-4 max-h-[220px] overflow-y-auto rounded-2xl border border-line">
             {rows.map((r) => (
               <div key={r.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{r.name}</span>
-                  <span className="block font-mono text-[11px] text-faint">{r.iban}</span>
+                  <span className="block font-mono text-[12px] text-faint">{r.iban}</span>
                 </span>
                 <span className="num font-semibold">{eur(r.amount, true)}</span>
               </div>

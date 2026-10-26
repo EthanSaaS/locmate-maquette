@@ -124,7 +124,7 @@ export default function Messages() {
         {/* Liste */}
         <div className="flex min-h-0 flex-col border-b border-line lg:border-r lg:border-b-0">
           <div className="px-5 pt-5">
-            <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em]">Messages <span className="rounded-full bg-frost px-2 py-0.5 text-[11px] font-semibold tracking-normal text-electric">V1 bis</span></h1>
+            <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em]">Messages <span className="rounded-full bg-frost px-2 py-0.5 text-[12px] font-semibold tracking-normal text-electric">V1 bis</span></h1>
             <div className="relative mt-4">
               <Search size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher une personne" className="h-10 w-full rounded-full bg-mist pr-4 pl-10 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20" />
@@ -159,7 +159,7 @@ export default function Messages() {
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
                         <span className={cn('truncate text-[14px]', t.unread ? 'font-bold' : 'font-semibold')}>{w.name}</span>
-                        <span className="shrink-0 text-[11.5px] text-faint">{last.at.replace(' · ', ' ')}</span>
+                        <span className="shrink-0 text-[12px] text-faint">{last.at.replace(' · ', ' ')}</span>
                       </span>
                       <span className="block truncate text-[12px] text-faint">{t.kind === 'locataire' ? place(t.lotId) : 'Propriétaire'}</span>
                       <span className="mt-0.5 flex items-center gap-1.5">
@@ -169,7 +169,7 @@ export default function Messages() {
                           {last.from === 'agence' ? 'Vous : ' : last.from === 'auto' ? 'Auto : ' : ''}
                           {last.text}
                         </span>
-                        {t.unread > 0 && <span className="num ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white">{t.unread}</span>}
+                        {t.unread > 0 && <span className="num ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[12px] font-bold text-white">{t.unread}</span>}
                       </span>
                     </span>
                   </motion.button>
@@ -185,8 +185,8 @@ export default function Messages() {
             <div className="flex items-center gap-3 border-b border-line px-6 py-4">
               <Avatar name={who(sel).name} hue={who(sel).hue} size={40} square={who(sel).square} />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[15.5px] font-bold">{who(sel).name}</div>
-                <div className="flex items-center gap-1.5 text-[12.5px] text-muted">
+                <div className="truncate text-[15px] font-bold">{who(sel).name}</div>
+                <div className="flex items-center gap-1.5 text-[13px] text-muted">
                   <Smartphone size={12} /> {sel.kind === 'locataire' ? `Espace locataire en ligne · ${place(sel.lotId)}` : 'Espace propriétaire'}
                 </div>
               </div>
@@ -234,7 +234,7 @@ export default function Messages() {
                   onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send())}
                   rows={draft.length > 90 ? 3 : 1}
                   placeholder="Écrire un message…"
-                  className="max-h-40 min-h-11 flex-1 resize-none rounded-[22px] bg-mist px-4 py-3 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20"
+                  className="max-h-40 min-h-11 flex-1 resize-none rounded-2xl bg-mist px-4 py-3 text-[14px] outline-none placeholder:text-faint focus:ring-2 focus:ring-brand/20"
                 />
                 <button onClick={() => sel && (post(sel.personId, sel.kind, { from: 'agence', type: 'document', text: 'Document joint', date: TODAY, at: 'À l’instant', meta: { doc: 'devis_intervention.pdf · 240 Ko' } }), toast({ title: 'Pièce jointe envoyée', description: 'PDF vérifié (type et taille) · visible par ce seul destinataire · simulation' }))} title="Joindre un PDF, une photo ou un devis (10 Mo max)" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mist text-muted hover:text-ink">
                   <Paperclip size={16} />
@@ -248,7 +248,7 @@ export default function Messages() {
                   <Send size={16} />
                 </button>
               </div>
-              <div className="mt-2 pl-[52px] text-[11.5px] text-faint">Envoyé dans l’espace locataire en ligne. Pour un e-mail ou un WhatsApp, copiez le message.</div>
+              <div className="mt-2 pl-[52px] text-[12px] text-faint">Envoyé dans l’espace locataire en ligne. Pour un e-mail ou un WhatsApp, copiez le message.</div>
             </div>
           </div>
         ) : (
@@ -270,7 +270,7 @@ function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?
   const dayLabel = msg.date === TODAY ? 'Aujourd’hui' : msg.at.includes('Hier') ? 'Hier' : msg.at.split(' · ')[0]
   return (
     <>
-      {day && <div className="py-2 text-center text-[11.5px] font-semibold text-faint">{dayLabel}</div>}
+      {day && <div className="py-2 text-center text-[12px] font-semibold text-faint">{dayLabel}</div>}
       <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cn('group flex items-end gap-2', mine ? 'justify-end' : 'justify-start')}>
         {mine && (
           <button onClick={onCopy} title="Copier" className="mb-1 flex h-8 w-8 items-center justify-center rounded-full text-faint opacity-0 transition group-hover:opacity-100 hover:bg-white hover:text-ink">
@@ -280,23 +280,23 @@ function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?
         {msg.type === 'incident' ? (
           <IncidentCard msg={msg} ticket={tickets.find((t) => t.id === msg.meta?.ticketId)} onOpen={onTicket} />
         ) : msg.type === 'document' ? (
-          <div className="flex max-w-[80%] items-center gap-3 rounded-[20px] bg-white px-4 py-3 shadow-[var(--shadow-card)]">
+          <div className="flex max-w-[80%] items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[var(--shadow-card)]">
             <span className="flex h-9 w-8 items-center justify-center rounded-lg bg-frost text-[9px] font-bold text-brand">PDF</span>
             <span>
-              <span className="block text-[13.5px] font-semibold">{msg.meta?.doc}</span>
+              <span className="block text-[14px] font-semibold">{msg.meta?.doc}</span>
               <span className="block text-[12px] text-muted">{msg.from === 'auto' ? 'Envoyé automatiquement' : 'Pièce jointe'} · {msg.at}</span>
             </span>
           </div>
         ) : (
-          <div className={cn('max-w-[78%] rounded-[22px] px-4 py-3 text-[14px] leading-relaxed', msg.from === 'contact' ? 'rounded-bl-md bg-white text-ink shadow-[var(--shadow-card)]' : msg.type === 'relance' ? 'rounded-br-md border border-warn/20 bg-warn-bg text-ink' : msg.from === 'auto' ? 'rounded-br-md bg-frost text-ink' : 'btn-brand rounded-br-md text-white')}>
+          <div className={cn('max-w-[78%] rounded-2xl px-4 py-3 text-[14px] leading-relaxed', msg.from === 'contact' ? 'rounded-bl-md bg-white text-ink shadow-[var(--shadow-card)]' : msg.type === 'relance' ? 'rounded-br-md border border-warn/20 bg-warn-bg text-ink' : msg.from === 'auto' ? 'rounded-br-md bg-frost text-ink' : 'btn-brand rounded-br-md text-white')}>
             {(msg.type === 'relance' || msg.from === 'auto') && (
-              <div className={cn('mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold', msg.type === 'relance' ? 'text-warn' : 'text-electric')}>
+              <div className={cn('mb-1 flex items-center gap-1.5 text-[12px] font-semibold', msg.type === 'relance' ? 'text-warn' : 'text-electric')}>
                 {msg.type === 'relance' ? <BellRing size={12} /> : <Zap size={12} />}
                 {msg.type === 'relance' ? `Relance ${msg.from === 'auto' ? 'automatique' : ''} · niveau ${msg.meta?.level ?? 1}` : 'Message automatique'}
               </div>
             )}
             {msg.text}
-            <div className={cn('mt-1 text-right text-[11px]', msg.from === 'agence' && msg.type !== 'relance' ? 'text-white/70' : 'text-faint')}>
+            <div className={cn('mt-1 text-right text-[12px]', msg.from === 'agence' && msg.type !== 'relance' ? 'text-white/70' : 'text-faint')}>
               {msg.at.split(' · ').pop()}
               {mine && ' · Lu'}
             </div>
@@ -310,12 +310,12 @@ function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?
 const ticketStage: Record<string, string> = Object.fromEntries(Object.entries(TICKET_STAGE).map(([k, v]) => [k, v.agency]))
 function IncidentCard({ msg, ticket, onOpen }: { msg: ThreadMsg; ticket?: { id: string; title: string; stage: string; urgency: string }; onOpen: (id: string) => void }) {
   return (
-    <div className="w-[min(380px,85%)] overflow-hidden rounded-[22px] rounded-bl-md bg-white shadow-[var(--shadow-card)]">
+    <div className="w-[min(380px,85%)] overflow-hidden rounded-2xl rounded-bl-md bg-white shadow-[var(--shadow-card)]">
       <div className="flex items-center gap-2 bg-crit-bg px-4 py-2 text-[12px] font-semibold text-crit">
         <Wrench size={13} /> Signalement depuis l’espace en ligne
       </div>
       <div className="px-4 py-3">
-        <div className="text-[14.5px] font-semibold">{ticket?.title ?? msg.text}</div>
+        <div className="text-[15px] font-semibold">{ticket?.title ?? msg.text}</div>
         <div className="mt-1 text-[13px] text-muted">{msg.text}</div>
         {ticket && (
           <div className="mt-3 flex items-center justify-between">
@@ -351,10 +351,10 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
             <div className="mt-0.5 text-[15px] font-bold">
               {b.name} · {lot.number}
             </div>
-            <div className="text-[12.5px] text-muted">
+            <div className="text-[13px] text-muted">
               {lot.type} · {lot.surface} m² · {b.quartier}
             </div>
-            {lease && <div className="mt-2 text-[12.5px] text-muted">Loyer {eur(lease.rent + lease.charges)} charges comprises</div>}
+            {lease && <div className="mt-2 text-[13px] text-muted">Loyer {eur(lease.rent + lease.charges)} charges comprises</div>}
           </div>
           <div className={cn('mt-3 rounded-2xl p-4', owed > 0 ? 'bg-crit-bg' : 'bg-ok-bg')}>
             <div className={cn('text-[12px] font-medium', owed > 0 ? 'text-crit' : 'text-ok')}>Compte locataire</div>
@@ -369,7 +369,7 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
             <button key={t.id} onClick={() => nav(`/interventions?id=${t.id}`)} className="mt-3 flex items-center gap-3 rounded-2xl bg-white p-3.5 text-left shadow-[var(--shadow-card)]">
               <Wrench size={16} className="text-crit" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-semibold">{t.title}</span>
+                <span className="block truncate text-[14px] font-semibold">{t.title}</span>
                 <span className="block text-[12px] text-muted">{ticketStage[t.stage]}</span>
               </span>
             </button>
@@ -389,7 +389,7 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
           <div className="rounded-2xl bg-mist p-4">
             <div className="text-[12px] text-faint">Propriétaire</div>
             <div className="mt-0.5 text-[15px] font-bold">{owner.name}</div>
-            <div className="text-[12.5px] text-muted">{allLots.filter((l) => l.ownerId === owner.id).length} biens confiés</div>
+            <div className="text-[13px] text-muted">{allLots.filter((l) => l.ownerId === owner.id).length} biens confiés</div>
           </div>
           <div className="mt-auto space-y-2 pt-5">
             <Button className="w-full" onClick={() => nav(`/proprietaires/${owner.id}`)}>
@@ -449,26 +449,26 @@ export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () =>
             const done = sent.includes(p.t.id)
             const text = relanceText(p.rule.level, p.t.civility, p.t.lastName, p.amount)
             return (
-              <motion.div layout key={p.t.id} className={cn('rounded-[20px] border p-5 transition', done ? 'border-ok/25 bg-ok-bg/50' : 'border-line bg-white')}>
+              <motion.div layout key={p.t.id} className={cn('rounded-2xl border p-5 transition', done ? 'border-ok/25 bg-ok-bg/50' : 'border-line bg-white')}>
                 <div className="flex items-start gap-3">
                   <Avatar name={`${p.t.firstName} ${p.t.lastName}`} hue={p.t.hue} size={38} />
                   <div className="min-w-0 flex-1">
                     <div className="text-[15px] font-semibold">
                       {p.t.firstName} {p.t.lastName}
                     </div>
-                    <div className="text-[12.5px] text-muted">
+                    <div className="text-[13px] text-muted">
                       {place(p.t.lotId!)} · {p.late} jours de retard
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="num text-[16px] font-bold text-crit">{eur(p.amount)}</div>
+                    <div className="num text-[15px] font-bold text-crit">{eur(p.amount)}</div>
                     <Status tone={p.rule.level === 3 ? 'crit' : 'warn'}>{p.rule.label}</Status>
                   </div>
                 </div>
-                <p className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[13.5px] leading-relaxed text-body">{text}</p>
+                <p className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[14px] leading-relaxed text-body">{text}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {done ? (
-                    <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ok">
+                    <span className="flex items-center gap-1.5 text-[14px] font-semibold text-ok">
                       <Check size={15} strokeWidth={3} /> {p.rule.channel === 'app' ? 'Envoyée dans l’application' : 'Marquée comme envoyée'}
                     </span>
                   ) : p.rule.channel === 'app' ? (
@@ -497,10 +497,10 @@ export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () =>
             {rules.map((r) => (
               <div key={r.level} className="flex items-center gap-4 px-5 py-4">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[14.5px] font-semibold">
+                  <div className="text-[15px] font-semibold">
                     {r.label} · J+{r.day}
                   </div>
-                  <div className="text-[12.5px] text-muted">{r.channel === 'app' ? 'Message dans l’application' : 'Courrier, envoyé hors de LocMate (modèle à copier)'}</div>
+                  <div className="text-[13px] text-muted">{r.channel === 'app' ? 'Message dans l’application' : 'Courrier, envoyé hors de LocMate (modèle à copier)'}</div>
                 </div>
                 {r.channel === 'app' && (
                   <button onClick={() => toggleRule(r.level, { mode: r.mode === 'auto' ? 'validation' : 'auto' })} className={cn('rounded-full px-3 py-1 text-[12px] font-semibold', r.mode === 'auto' ? 'bg-frost text-electric' : 'bg-mist text-muted')}>

@@ -125,13 +125,13 @@ function Workspace({ memberId, onMember }: { memberId: string; onMember: (id: st
       <div className="flex flex-wrap items-center gap-3">
         <Avatar name={member.name} hue={member.hue} size={44} />
         <div className="min-w-0 flex-1 basis-[200px]">
-          <div className="text-[18px] font-bold">{member.id === me.id ? 'Mon espace de travail' : `Espace de ${member.name}`}</div>
+          <div className="text-[17px] font-bold">{member.id === me.id ? 'Mon espace de travail' : `Espace de ${member.name}`}</div>
           <div className="text-[13px] text-muted">
             {ROLES[member.role].short} · {buildings.length} immeuble{buildings.length > 1 ? 's' : ''} · {myLots.length} lot{myLots.length > 1 ? 's' : ''} sous sa responsabilité
           </div>
         </div>
         {me.role === 'admin' && (
-          <Select value={memberId} onChange={(e) => onMember(e.target.value)} className="!h-10 !w-full !text-[13.5px] sm:!w-[220px]">
+          <Select value={memberId} onChange={(e) => onMember(e.target.value)} className="!h-10 !w-full !text-[14px] sm:!w-[220px]">
             {t.team.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.id === me.id ? 'Mon espace' : m.name}
@@ -164,7 +164,7 @@ function Workspace({ memberId, onMember }: { memberId: string; onMember: (id: st
               return (
                 <button key={bId} onClick={() => nav(`/immeubles/${bId}`)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-mist">
                   <Building2 size={15} className="text-brand" />
-                  <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{b.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{b.name}</span>
                   <span className="text-[12px] text-muted">{n === all ? `${n} lots` : `${n}/${all} lots`}</span>
                 </button>
               )
@@ -177,7 +177,7 @@ function Workspace({ memberId, onMember }: { memberId: string; onMember: (id: st
 }
 
 function Banner({ children, tone }: { children: ReactNode; tone?: 'warn' }) {
-  return <div className={cn('flex items-center gap-2.5 rounded-2xl px-4 py-3 text-[13.5px]', tone === 'warn' ? 'bg-warn-bg text-body' : 'bg-frost/70 text-body')}><Repeat size={15} className={tone === 'warn' ? 'text-warn' : 'text-brand'} /> {children}</div>
+  return <div className={cn('flex items-center gap-2.5 rounded-2xl px-4 py-3 text-[14px]', tone === 'warn' ? 'bg-warn-bg text-body' : 'bg-frost/70 text-body')}><Repeat size={15} className={tone === 'warn' ? 'text-warn' : 'text-brand'} /> {children}</div>
 }
 
 function Bucket({ title, items, tone }: { title: string; items: Item[]; tone?: 'crit' }) {
@@ -272,7 +272,7 @@ function SharedInbox() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-[640px] text-[13.5px] text-muted">Toutes les nouvelles demandes de l’agence au même endroit : incidents, messages, réponses des propriétaires, demandes de gestion. Attribuez-les, rien ne se perd.</p>
+        <p className="max-w-[640px] text-[14px] text-muted">Toutes les nouvelles demandes de l’agence au même endroit : incidents, messages, réponses des propriétaires, demandes de gestion. Attribuez-les, rien ne se perd.</p>
         <Pills
           value={filter}
           onChange={setFilter}
@@ -290,7 +290,7 @@ function SharedInbox() {
           <div key={i.key} className="flex flex-wrap items-center gap-3 px-5 py-3.5 md:flex-nowrap">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-frost text-brand">{i.icon}</span>
             <button onClick={() => nav(i.to)} className="min-w-0 flex-1 text-left">
-              <span className="block text-[11.5px] font-semibold text-brand">{i.type}</span>
+              <span className="block text-[12px] font-semibold text-brand">{i.type}</span>
               <span className="block truncate text-[14px] font-semibold">{i.title}</span>
               <span className="block truncate text-[12px] text-muted">
                 {i.sub} · {short(i.date)}
@@ -343,7 +343,7 @@ function Overview({ onMember }: { onMember: (id: string) => void }) {
       </div>
       <div className="card overflow-x-auto">
         <div className="min-w-[700px]">
-        <div className={cn('grid gap-3 border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted', canGrowth ? 'grid-cols-[1.6fr_repeat(4,1fr)_1.2fr]' : 'grid-cols-[1.6fr_repeat(3,1fr)_1.2fr]')}>
+        <div className={cn('grid gap-3 border-b border-line bg-mist/60 px-5 py-3 text-[13px] font-semibold text-muted', canGrowth ? 'grid-cols-[1.6fr_repeat(4,1fr)_1.2fr]' : 'grid-cols-[1.6fr_repeat(3,1fr)_1.2fr]')}>
           <span>Collaborateur</span>
           <span className="text-right">Lots attribués</span>
           <span className="text-right">Incidents ouverts</span>
@@ -367,7 +367,7 @@ function Overview({ onMember }: { onMember: (id: string) => void }) {
               <span className="num text-right font-bold">{openInc.filter((x) => t.owner(x) === m.id).length}</span>
               <span className={cn('num text-right font-bold', t.tasks.some((x) => !x.done && x.due < TODAY && x.assigneeId === m.id) && 'text-crit')}>{t.tasks.filter((x) => !x.done && x.due < TODAY && x.assigneeId === m.id).length}</span>
               {canGrowth && <span className="num text-right font-bold">{t.prospects.filter((p) => p.assigneeId === m.id && p.nextAction && p.nextAction.date <= TODAY && p.stage !== 'perdu').length}</span>}
-              <span className="pl-4 text-[12.5px]">{abs ? <span className="font-semibold text-warn">Absent · remplacé</span> : next ? <span className="text-muted">Absent dès le {short(next.from)}</span> : <span className="text-ok">Disponible</span>}</span>
+              <span className="pl-4 text-[13px]">{abs ? <span className="font-semibold text-warn">Absent · remplacé</span> : next ? <span className="text-muted">Absent dès le {short(next.from)}</span> : <span className="text-ok">Disponible</span>}</span>
             </button>
           )
         })}
@@ -380,10 +380,10 @@ function Overview({ onMember }: { onMember: (id: string) => void }) {
           {ending.map((l) => {
             const who = t.team.find((m) => m.id === principalOf(t.teamState, l.lotId))
             return (
-              <button key={l.id} onClick={() => nav(`/biens/${l.lotId}`)} className="flex w-full items-center gap-3 py-2.5 text-left text-[13.5px]">
+              <button key={l.id} onClick={() => nav(`/biens/${l.lotId}`)} className="flex w-full items-center gap-3 py-2.5 text-left text-[14px]">
                 <span className="w-16 shrink-0 font-semibold text-brand">{short(l.end)}</span>
                 <span className="min-w-0 flex-1 truncate">Fin de bail · {t.place(l.lotId)}</span>
-                <span className="text-[12.5px] text-muted">{who?.name ?? 'Sans gestionnaire'}</span>
+                <span className="text-[13px] text-muted">{who?.name ?? 'Sans gestionnaire'}</span>
               </button>
             )
           })}
@@ -434,7 +434,7 @@ function Portfolios() {
       <p className="-mt-2 text-[13px] text-muted">Le gestionnaire principal reçoit les incidents et les échéances de ses biens ; le remplaçant prend le relais pendant ses absences. Ces attributions ne changent pas les droits d’accès.</p>
 
       <div className="card overflow-x-auto">
-        <div className="grid min-w-[620px] grid-cols-[1.6fr_70px_1fr_1fr] gap-3 border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted">
+        <div className="grid min-w-[620px] grid-cols-[1.6fr_70px_1fr_1fr] gap-3 border-b border-line bg-mist/60 px-5 py-3 text-[13px] font-semibold text-muted">
           <span>Immeuble</span>
           <span className="text-right">Lots</span>
           <span>Gestionnaire principal</span>
@@ -442,7 +442,7 @@ function Portfolios() {
         </div>
         <div className="max-h-[440px] min-w-[620px] overflow-y-auto">
           {buildings.map((b) => (
-            <div key={b.id} className="grid grid-cols-[1.6fr_70px_1fr_1fr] items-center gap-3 border-b border-line px-5 py-2.5 text-[13.5px] last:border-0">
+            <div key={b.id} className="grid grid-cols-[1.6fr_70px_1fr_1fr] items-center gap-3 border-b border-line px-5 py-2.5 text-[14px] last:border-0">
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{b.name}</span>
                 <span className="block text-[12px] text-muted">{b.quartier}</span>
@@ -472,11 +472,11 @@ function Portfolios() {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card p-5">
           <div className="text-[14px] font-bold">Logements attribués individuellement</div>
-          <p className="mt-0.5 text-[12.5px] text-muted">Pour un appartement suivi par quelqu’un d’autre que le gestionnaire de l’immeuble.</p>
+          <p className="mt-0.5 text-[13px] text-muted">Pour un appartement suivi par quelqu’un d’autre que le gestionnaire de l’immeuble.</p>
           <div className="mt-3 divide-y divide-line">
             {overrides.length === 0 && <div className="py-3 text-[13px] text-faint">Aucun.</div>}
             {overrides.map(([lotId, m]) => (
-              <div key={lotId} className="flex items-center gap-3 py-2 text-[13.5px]">
+              <div key={lotId} className="flex items-center gap-3 py-2 text-[14px]">
                 <span className="min-w-0 flex-1 truncate">{t.place(lotId)}</span>
                 <span className="text-muted">{name(m)}</span>
                 <button onClick={() => t.setLotManager(lotId, '')} title="Revenir au gestionnaire de l’immeuble" className="flex h-7 w-7 items-center justify-center rounded-full text-faint hover:bg-mist">
@@ -512,7 +512,7 @@ function Portfolios() {
           <div className="mt-2 divide-y divide-line">
             {t.absences.length === 0 && <div className="py-3 text-[13px] text-faint">Aucune absence déclarée.</div>}
             {t.absences.map((a) => (
-              <div key={a.id} className="flex items-center gap-3 py-2.5 text-[13.5px]">
+              <div key={a.id} className="flex items-center gap-3 py-2.5 text-[14px]">
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{name(a.memberId)}</span>
                   <span className="block text-[12px] text-muted">
@@ -529,7 +529,7 @@ function Portfolios() {
           <div className="mt-4 text-[14px] font-bold">Historique des attributions</div>
           <div className="mt-2 max-h-[180px] space-y-2 overflow-y-auto">
             {t.assignmentLog.map((l) => (
-              <div key={l.id} className="text-[12.5px]">
+              <div key={l.id} className="text-[13px]">
                 <div>{l.label}</div>
                 <div className="text-faint">
                   {short(l.date)} · {l.by}
@@ -701,12 +701,12 @@ function Rules() {
             Lancer maintenant
           </Button>
         </div>
-        <p className="mb-4 text-[13.5px] text-muted">Chaque matin, LocMate crée les tâches pour le responsable du bien (ou son remplaçant). Rien n’est envoyé ni décidé sans un collaborateur.</p>
+        <p className="mb-4 text-[14px] text-muted">Chaque matin, LocMate crée les tâches pour le responsable du bien (ou son remplaçant). Rien n’est envoyé ni décidé sans un collaborateur.</p>
         <div className="card divide-y divide-line">
           <div className="flex items-center gap-4 px-5 py-3.5">
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-semibold">Attribution automatique des incidents</div>
-              <div className="text-[12.5px] text-muted">Un incident déclaré par un locataire va au gestionnaire du bien, ou à son remplaçant pendant une absence. Modifiable à tout moment.</div>
+              <div className="text-[13px] text-muted">Un incident déclaré par un locataire va au gestionnaire du bien, ou à son remplaçant pendant une absence. Modifiable à tout moment.</div>
             </div>
             <Status tone="ok">Toujours active</Status>
           </div>
@@ -714,7 +714,7 @@ function Rules() {
             <div key={w.id} className="flex items-center gap-4 px-5 py-3.5">
               <div className="min-w-0 flex-1">
                 <div className="text-[14px] font-semibold">{w.label}</div>
-                <div className="text-[12.5px] text-muted">{w.description}</div>
+                <div className="text-[13px] text-muted">{w.description}</div>
               </div>
               <button onClick={() => t.toggleWorkflow(w.id)} role="switch" aria-checked={w.enabled} className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', w.enabled ? 'bg-brand' : 'bg-line-strong')}>
                 <motion.span className="absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow" animate={{ x: w.enabled ? 20 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
@@ -727,9 +727,9 @@ function Rules() {
         <h2 className="mb-4 text-[17px] font-bold">Dernières actions automatiques</h2>
         <div className="card divide-y divide-line">
           {t.automationLog.slice(0, 6).map((e) => (
-            <div key={e.id} className="px-5 py-3 text-[13.5px]">
+            <div key={e.id} className="px-5 py-3 text-[14px]">
               <div>{e.label}</div>
-              <div className="text-[11.5px] text-faint">
+              <div className="text-[12px] text-faint">
                 {fmtDate(e.date)} · {e.channel}
               </div>
             </div>

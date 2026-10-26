@@ -54,7 +54,7 @@ export function VatPanel({ lot }: { lot: Lot }) {
       {line.exempt ? (
         <p className="mt-2 text-[14px] text-muted">{USAGE_LABEL[usageOf(lot)]} · {cfg.regime === 'accessoire' ? 'suit la location principale' : 'aucune TVA sur le loyer'}.</p>
       ) : (
-        <div className="mt-4 space-y-2.5 text-[14.5px]">
+        <div className="mt-4 space-y-2.5 text-[15px]">
           <Row k="Loyer HT taxable" v={eur(line.base, true)} />
           <Row k="TVA facturée" v={eur(line.vat, true)} />
           <Row k="TVA exigible estimée" v={eur(line.vatDue, true)} strong />
@@ -63,27 +63,27 @@ export function VatPanel({ lot }: { lot: Lot }) {
         </div>
       )}
 
-      <button onClick={() => setOpen(!open)} className="mt-4 flex items-center gap-1.5 text-[13.5px] font-semibold text-brand">
+      <button onClick={() => setOpen(!open)} className="mt-4 flex items-center gap-1.5 text-[14px] font-semibold text-brand">
         Fiscalité & TVA <ChevronDown size={15} className={cn('transition-transform', open && 'rotate-180')} />
       </button>
       <AnimatePresence>
         {open && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-            <div className="mt-3 space-y-2 rounded-2xl bg-mist p-4 text-[13.5px]">
+            <div className="mt-3 space-y-2 rounded-2xl bg-mist p-4 text-[14px]">
               <Row k="Usage" v={USAGE_LABEL[usageOf(lot)]} />
               <Row k="Régime" v={REGIME_LABEL[cfg.regime]} />
               {cfg.optionSince && <Row k="Option depuis le" v={fmtDate(cfg.optionSince)} />}
               {!line.exempt && <Row k="Charges" v={cfg.charges === 'suit_loyer' ? 'Soumises comme le loyer' : 'Hors TVA'} />}
               {!line.exempt && <Row k="Exigibilité" v={cfg.exigibilite === 'encaissement' ? 'À l’encaissement' : 'D’après les débits'} />}
               <Row k="Statut" v={cfg.status === 'confirme' ? `Confirmé${cfg.by ? ` par ${cfg.by}` : ''}` : cfg.status === 'a_verifier' ? 'À vérifier' : 'Proposé par LocMate'} />
-              {cfg.basis && <p className="pt-1 text-[12.5px] text-muted">{cfg.basis}</p>}
+              {cfg.basis && <p className="pt-1 text-[13px] text-muted">{cfg.basis}</p>}
               {log.slice(0, 2).map((l) => (
                 <p key={l.id} className="text-[12px] text-faint">
                   {fmtDate(l.date)} · {l.label} · {l.actor}
                 </p>
               ))}
               <div className="flex items-center justify-between gap-3 pt-2">
-                <span className="text-[11.5px] text-faint">{VAT_SOURCE}</span>
+                <span className="text-[12px] text-faint">{VAT_SOURCE}</span>
                 <Button size="sm" onClick={() => setEdit(true)}>
                   Modifier
                 </Button>
@@ -151,7 +151,7 @@ export function VatDialog({ lot, open, onClose }: { lot: Lot; open: boolean; onC
             ))}
           </Select>
         </Field>
-        <div className="text-[12.5px] text-muted">{VAT_RULES[usage].note}</div>
+        <div className="text-[13px] text-muted">{VAT_RULES[usage].note}</div>
         <Pills value={regime} onChange={setRegime} items={allowed.map((r) => ({ value: r, label: REGIME_LABEL[r] }))} />
         {regime === 'option' && (
           <Field label="Date d’effet de l’option">
@@ -190,7 +190,7 @@ export function VatDialog({ lot, open, onClose }: { lot: Lot; open: boolean; onC
           <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="Ex. lettre d’option du bailleur du 3 octobre 2026" />
         </Field>
       </div>
-      <div className="mt-4 flex gap-2 rounded-2xl bg-warn-bg/60 px-4 py-3 text-[12.5px] text-body">
+      <div className="mt-4 flex gap-2 rounded-2xl bg-warn-bg/60 px-4 py-3 text-[13px] text-body">
         <Info size={14} className="mt-0.5 shrink-0 text-warn" /> S’applique aux prochaines échéances. Les échéances déjà émises conservent leur TVA. Règle à confirmer par un fiscaliste.
       </div>
       <Button variant="brand" className="mt-5 w-full" disabled={!ok} onClick={save}>
@@ -252,14 +252,14 @@ export function VatOverview() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={period} onChange={(e) => setPeriod(e.target.value)} className="!h-10 !w-[160px] !text-[13.5px]">
+        <Select value={period} onChange={(e) => setPeriod(e.target.value)} className="!h-10 !w-[160px] !text-[14px]">
           {PERIODS.map((p) => (
             <option key={p} value={p}>
               {monthLabel(p)}
             </option>
           ))}
         </Select>
-        <Select value={ownerId} onChange={(e) => setOwner(e.target.value)} className="!h-10 !w-[220px] !text-[13.5px]">
+        <Select value={ownerId} onChange={(e) => setOwner(e.target.value)} className="!h-10 !w-[220px] !text-[14px]">
           <option value="">Tous les propriétaires</option>
           {owners.map((o) => (
             <option key={o.id} value={o.id}>
@@ -267,7 +267,7 @@ export function VatOverview() {
             </option>
           ))}
         </Select>
-        <Select value={bId} onChange={(e) => setB(e.target.value)} className="!h-10 !w-[200px] !text-[13.5px]">
+        <Select value={bId} onChange={(e) => setB(e.target.value)} className="!h-10 !w-[200px] !text-[14px]">
           <option value="">Tous les immeubles</option>
           {buildings.map((b) => (
             <option key={b.id} value={b.id}>
@@ -275,7 +275,7 @@ export function VatOverview() {
             </option>
           ))}
         </Select>
-        <Select value={pay} onChange={(e) => setPay(e.target.value as typeof pay)} className="!h-10 !w-[180px] !text-[13.5px]">
+        <Select value={pay} onChange={(e) => setPay(e.target.value as typeof pay)} className="!h-10 !w-[180px] !text-[14px]">
           <option value="tous">Tous les statuts</option>
           <option value="encaisse">Encaissés</option>
           <option value="partiel">Encaissés en partie</option>
@@ -304,13 +304,13 @@ export function VatOverview() {
           </div>
         </div>
       </div>
-      <p className="flex items-start gap-2 text-[12.5px] text-muted">
+      <p className="flex items-start gap-2 text-[13px] text-muted">
         <Percent size={13} className="mt-0.5 shrink-0" /> Deux redevables distincts : la TVA des loyers est due par chaque propriétaire, celle des honoraires par l’agence. Montants estimés, à confirmer par le comptable.
       </p>
 
       {issues.length > 0 && (
         <div className="rounded-2xl bg-warn-bg/70 p-4">
-          <div className="flex items-center gap-2 text-[13.5px] font-bold text-warn">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-warn">
             <AlertTriangle size={15} /> {issues.length} point{issues.length > 1 ? 's' : ''} à vérifier
           </div>
           {issues.slice(0, 4).map((i, k) => (
@@ -322,16 +322,16 @@ export function VatOverview() {
       )}
 
       <div className="card overflow-hidden">
-        <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_1fr] border-b border-line bg-mist/60 px-5 py-3 text-[12.5px] font-semibold text-muted">
+        <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_1fr] border-b border-line bg-mist/60 px-5 py-3 text-[13px] font-semibold text-muted">
           <span>Biens taxables</span>
           <span className="text-right">Base HT</span>
           <span className="text-right">TVA facturée</span>
           <span className="text-right">Exigible estimée</span>
           <span className="text-right">Statut</span>
         </div>
-        {taxableRows.length === 0 && <div className="px-5 py-4 text-[13.5px] text-muted">Aucun bien taxable dans cette sélection : tous les loyers sont exonérés.</div>}
+        {taxableRows.length === 0 && <div className="px-5 py-4 text-[14px] text-muted">Aucun bien taxable dans cette sélection : tous les loyers sont exonérés.</div>}
         {taxableRows.map(({ lot, line }) => (
-          <div key={lot.id} className="grid grid-cols-[1.6fr_1fr_1fr_1fr_1fr] items-center border-b border-line px-5 py-3 text-[13.5px] last:border-0">
+          <div key={lot.id} className="grid grid-cols-[1.6fr_1fr_1fr_1fr_1fr] items-center border-b border-line px-5 py-3 text-[14px] last:border-0">
             <span className="min-w-0">
               <span className="block truncate font-semibold">{place(lot)}</span>
               <span className="block truncate text-[12px] text-muted">
@@ -341,7 +341,7 @@ export function VatOverview() {
             <span className="num text-right">{eur(line.base, true)}</span>
             <span className="num text-right">{eur(line.vat, true)}</span>
             <span className="num text-right font-semibold">{eur(line.vatDue, true)}</span>
-            <span className="text-right text-[12.5px] text-muted">{statusLabel(line.collected, line.ttc)}</span>
+            <span className="text-right text-[13px] text-muted">{statusLabel(line.collected, line.ttc)}</span>
           </div>
         ))}
       </div>
@@ -352,7 +352,7 @@ export function VatOverview() {
 function Kpi({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   return (
     <div>
-      <div className="text-[12.5px] text-muted">{k}</div>
+      <div className="text-[13px] text-muted">{k}</div>
       <div className={cn('num mt-0.5 text-[20px] tracking-[-0.02em]', strong ? 'font-bold text-ink' : 'font-semibold text-body')}>{v}</div>
     </div>
   )
@@ -380,7 +380,7 @@ export function OwnerVatSummary({ ownerId, compact }: { ownerId: string; compact
       ['Total', '', '', '', sum.taxableHT, sum.invoiced, sum.due],
     ])
   if (!anyTaxable)
-    return <div className={cn('text-[13.5px] text-muted', !compact && 'card p-5')}>TVA : tous les loyers de {compact ? 'vos biens' : 'ce propriétaire'} sont exonérés.</div>
+    return <div className={cn('text-[14px] text-muted', !compact && 'card p-5')}>TVA : tous les loyers de {compact ? 'vos biens' : 'ce propriétaire'} sont exonérés.</div>
   return (
     <div className={cn(!compact && 'card p-6')}>
       <div className="flex items-center justify-between gap-3">

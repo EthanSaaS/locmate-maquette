@@ -70,7 +70,7 @@ export function AcquisitionTab({ onOpen }: { onOpen: (id: string) => void }) {
             {fromTools.length === 0 && <div className="py-4 text-[13px] text-faint">Aucune demande pour l’instant.</div>}
             {fromTools.slice(0, 6).map((p) => (
               <button key={p.id} onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 py-3 text-left">
-                <span className={cn('rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold', p.origin === 'Simulateur' ? 'bg-[#f3efff] text-[#7c3aed]' : 'bg-frost text-electric')}>{p.origin === 'Simulateur' ? 'Simulateur' : 'Formulaire'}</span>
+                <span className={cn('rounded-full px-2.5 py-0.5 text-[12px] font-semibold', p.origin === 'Simulateur' ? 'bg-[#f3efff] text-[#7c3aed]' : 'bg-frost text-electric')}>{p.origin === 'Simulateur' ? 'Simulateur' : 'Formulaire'}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-semibold">{p.name}</span>
                   <span className="block truncate text-[12px] text-muted">
@@ -83,7 +83,7 @@ export function AcquisitionTab({ onOpen }: { onOpen: (id: string) => void }) {
             ))}
           </div>
         </div>
-        <div className="rounded-[20px] bg-mist p-5 text-[13px] leading-relaxed text-body">
+        <div className="rounded-2xl bg-mist p-5 text-[13px] leading-relaxed text-body">
           <div className="flex items-center gap-2 font-bold text-ink">
             <Lock size={14} /> Données personnelles
           </div>
@@ -100,7 +100,7 @@ function Tool({ icon, title, desc, url, count, onOpen, onCopy }: { icon: ReactNo
     <div className="card flex flex-col p-6">
       <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f3efff] text-[#7c3aed]">{icon}</span>
       <div className="mt-4 text-[17px] font-bold">{title}</div>
-      <p className="mt-1 flex-1 text-[13.5px] leading-relaxed text-muted">{desc}</p>
+      <p className="mt-1 flex-1 text-[14px] leading-relaxed text-muted">{desc}</p>
       <div className="mt-4 truncate rounded-xl bg-mist px-3 py-2 font-mono text-[12px] text-body">{url}</div>
       <div className="mt-3 flex items-center gap-2">
         <Button size="sm" icon={<ExternalLink size={14} />} onClick={onOpen}>
@@ -109,7 +109,7 @@ function Tool({ icon, title, desc, url, count, onOpen, onCopy }: { icon: ReactNo
         <Button size="sm" icon={<Copy size={14} />} onClick={onCopy}>
           Copier le lien
         </Button>
-        <span className="ml-auto text-[12.5px] text-muted">
+        <span className="ml-auto text-[13px] text-muted">
           {count} demande{count > 1 ? 's' : ''} reçue{count > 1 ? 's' : ''}
         </span>
       </div>
@@ -123,7 +123,7 @@ function PublicShell({ children }: { children: ReactNode }) {
   const agency = useStore((s) => s.agency)
   return (
     <div className="luminous min-h-full">
-      <div className="bg-navy px-5 py-2 text-center text-[12.5px] text-white/80">
+      <div className="bg-navy px-5 py-2 text-center text-[13px] text-white/80">
         Aperçu de la page publique de votre agence · les demandes envoyées ici arrivent dans Growth{' '}
         <button onClick={() => nav('/growth?vue=acquisition')} className="ml-2 inline-flex items-center gap-1 font-semibold text-white underline underline-offset-2">
           <ArrowLeft size={12} /> Retour à LocMate
@@ -133,14 +133,14 @@ function PublicShell({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-navy text-[15px] font-bold text-white">{agency.name.slice(0, 2).toUpperCase()}</span>
           <div>
-            <div className="text-[16px] font-bold">{agency.name}</div>
-            <div className="text-[12.5px] text-muted">
+            <div className="text-[15px] font-bold">{agency.name}</div>
+            <div className="text-[13px] text-muted">
               {agency.address} · {agency.phone}
             </div>
           </div>
         </div>
         {children}
-        <div className="mt-8 text-center text-[11.5px] text-faint">Propulsé par LocMate</div>
+        <div className="mt-8 text-center text-[12px] text-faint">Propulsé par LocMate</div>
       </div>
     </div>
   )
@@ -186,7 +186,7 @@ function Consent({ f, setF }: { f: Lead; setF: (f: Lead) => void }) {
     <>
       {/* Champ piège anti-spam : invisible pour un humain */}
       <input value={f.trap} onChange={(e) => setF({ ...f, trap: e.target.value })} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-      <label className="mt-4 flex cursor-pointer items-start gap-3 text-[12.5px] leading-relaxed text-body">
+      <label className="mt-4 flex cursor-pointer items-start gap-3 text-[13px] leading-relaxed text-body">
         <input type="checkbox" checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} className="mt-0.5 h-4 w-4 accent-[#1f6bff]" />
         J’accepte que {agency.name} utilise ces informations pour me recontacter au sujet de la gestion de mon bien. Elles ne sont ni revendues ni utilisées à d’autres fins, et je peux demander leur suppression à tout moment.
       </label>
@@ -197,7 +197,7 @@ function Consent({ f, setF }: { f: Lead; setF: (f: Lead) => void }) {
 function Sent({ name }: { name: string }) {
   const nav = useNavigate()
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-8 rounded-[24px] bg-white p-8 text-center shadow-[var(--shadow-card)]">
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-8 rounded-[28px] bg-white p-8 text-center shadow-[var(--shadow-card)]">
       <div className="btn-brand mx-auto flex h-14 w-14 items-center justify-center rounded-full text-white">
         <Check size={26} strokeWidth={2.5} />
       </div>
@@ -220,9 +220,9 @@ export function LeadFormPage() {
         <Sent name={sent} />
       ) : (
         <>
-          <h1 className="mt-8 text-[30px] leading-tight font-bold tracking-[-0.03em]">Vous possédez un appartement à Monaco ?</h1>
+          <h1 className="mt-8 text-[28px] leading-tight font-bold tracking-[-0.03em]">Vous possédez un appartement à Monaco ?</h1>
           <p className="mt-2 text-[15px] text-muted">Découvrez comment notre agence peut simplifier sa gestion : loyers, locataires, travaux et relevés, sans vous en occuper.</p>
-          <div className="relative mt-6 rounded-[24px] bg-white p-6 shadow-[var(--shadow-card)]">
+          <div className="relative mt-6 rounded-[28px] bg-white p-6 shadow-[var(--shadow-card)]">
             <ContactFields f={f} setF={setF} />
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="Surface approximative (facultatif)">
@@ -239,7 +239,7 @@ export function LeadFormPage() {
             <Button variant="brand" size="lg" className="mt-5 w-full" disabled={!valid(f)} onClick={() => (submit({ name: f.name.trim(), email: f.email || undefined, phone: f.phone || undefined, quartier: f.quartier, propertyType: f.type, surface: +f.surface || undefined, rent: +f.rent || undefined, message: f.message || undefined, origin: 'Formulaire LocMate' }), setSent(f.name))}>
               Recevoir une proposition de gestion
             </Button>
-            <button onClick={() => setF({ ...blank, name: 'Mme Elena Varga', email: 'elena.varga@exemple.com', quartier: 'Fontvieille', type: '3 pièces', surface: '85', rent: '6200', message: 'Je pars vivre à l’étranger et souhaite confier la location de mon appartement.', consent: true })} className="mt-3 w-full text-center text-[12.5px] font-semibold text-brand">
+            <button onClick={() => setF({ ...blank, name: 'Mme Elena Varga', email: 'elena.varga@exemple.com', quartier: 'Fontvieille', type: '3 pièces', surface: '85', rent: '6200', message: 'Je pars vivre à l’étranger et souhaite confier la location de mon appartement.', consent: true })} className="mt-3 w-full text-center text-[13px] font-semibold text-brand">
               Remplir (démo)
             </button>
           </div>
@@ -263,9 +263,9 @@ export function SimulatorPage() {
         <Sent name={sent} />
       ) : (
         <>
-          <h1 className="mt-8 text-[30px] leading-tight font-bold tracking-[-0.03em]">Simulez vos revenus locatifs</h1>
+          <h1 className="mt-8 text-[28px] leading-tight font-bold tracking-[-0.03em]">Simulez vos revenus locatifs</h1>
           <p className="mt-2 text-[15px] text-muted">Une projection simple à partir de vos propres hypothèses. Elle ne remplace pas une estimation de votre bien.</p>
-          <div className="mt-6 grid gap-4 rounded-[24px] bg-white p-6 shadow-[var(--shadow-card)] sm:grid-cols-2">
+          <div className="mt-6 grid gap-4 rounded-[28px] bg-white p-6 shadow-[var(--shadow-card)] sm:grid-cols-2">
             <Field label="Loyer mensuel envisagé">
               <Input type="number" value={sim.rent} onChange={(e) => num('rent', e.target.value, 200000)} suffix="€" />
             </Field>
@@ -279,7 +279,7 @@ export function SimulatorPage() {
               <Input type="number" value={sim.charges} onChange={(e) => num('charges', e.target.value, 100000)} suffix="€ / mois" />
             </Field>
           </div>
-          <div className="mt-4 rounded-[24px] bg-navy p-6 text-white">
+          <div className="mt-4 rounded-[28px] bg-navy p-6 text-white">
             {(
               [
                 ['Loyers bruts annuels', r.gross],
@@ -296,7 +296,7 @@ export function SimulatorPage() {
               <span className="text-[14px] text-white/70">Résultat indicatif après charges</span>
               <span className="num text-[28px] font-bold">{eur(r.net)}</span>
             </div>
-            <p className="mt-3 text-[11.5px] leading-relaxed text-white/55">
+            <p className="mt-3 text-[12px] leading-relaxed text-white/55">
               Hypothèses : {eur(sim.rent)} par mois sur {12 - sim.vacancyMonths} mois loués, honoraires de {sim.rate} % TTC des loyers encaissés, {eur(sim.charges)} de charges par mois. Résultat indicatif, avant impôts éventuels, sans garantie de revenus. Aucune donnée de marché n’est utilisée.
             </p>
           </div>
@@ -305,14 +305,14 @@ export function SimulatorPage() {
               Recevoir une proposition personnalisée
             </Button>
           ) : (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="relative mt-5 rounded-[24px] bg-white p-6 shadow-[var(--shadow-card)]">
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="relative mt-5 rounded-[28px] bg-white p-6 shadow-[var(--shadow-card)]">
               <div className="mb-4 text-[15px] font-bold">Vos coordonnées</div>
               <ContactFields f={f} setF={setF} />
               <Consent f={f} setF={setF} />
               <Button variant="brand" size="lg" className="mt-5 w-full" disabled={!valid(f)} onClick={() => (submit({ name: f.name.trim(), email: f.email || undefined, phone: f.phone || undefined, quartier: f.quartier, propertyType: f.type, origin: 'Simulateur', simulation: sim, rent: sim.rent }), setSent(f.name))}>
                 Envoyer ma demande
               </Button>
-              <button onClick={() => setF({ ...blank, name: 'M. Thomas Keller', phone: '+377 6 40 50 60 70', quartier: 'Larvotto', type: '4 pièces et plus', consent: true })} className="mt-3 w-full text-center text-[12.5px] font-semibold text-brand">
+              <button onClick={() => setF({ ...blank, name: 'M. Thomas Keller', phone: '+377 6 40 50 60 70', quartier: 'Larvotto', type: '4 pièces et plus', consent: true })} className="mt-3 w-full text-center text-[13px] font-semibold text-brand">
                 Remplir (démo)
               </button>
             </motion.div>

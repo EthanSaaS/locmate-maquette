@@ -30,16 +30,16 @@ export default function InsurancePortal({ token }: { token: string }) {
     if (enabled && t?.insurance && !t.insurance.openedAt) s.updateClaim(t.id, { openedAt: TODAY }, 'Dossier consulté par l’assureur', 'agence')
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
   const back = s.loggedIn && (
-    <button onClick={() => nav(t ? `/interventions?id=${t.id}` : '/interventions')} className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-navy px-4 py-2 text-[12.5px] font-semibold text-white shadow-xl">
+    <button onClick={() => nav(t ? `/interventions?id=${t.id}` : '/interventions')} className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-navy px-4 py-2 text-[13px] font-semibold text-white shadow-xl">
       <ArrowLeft size={13} /> Démo : revenir dans LocMate (vue agence)
     </button>
   )
   if (!enabled || !t?.insurance)
     return (
       <Wrap agency={s.agency.name} back={back}>
-        <div className="mt-16 rounded-[24px] bg-white p-6 text-center shadow-[var(--shadow-card)]">
+        <div className="mt-16 rounded-[28px] bg-white p-6 text-center shadow-[var(--shadow-card)]">
           <Lock size={26} className="mx-auto text-faint" />
-          <div className="mt-3 text-[18px] font-bold">Dossier introuvable</div>
+          <div className="mt-3 text-[17px] font-bold">Dossier introuvable</div>
           <p className="mt-1 text-[14px] text-muted">Ce lien n’est plus actif. Contactez l’agence.</p>
         </div>
       </Wrap>
@@ -68,7 +68,7 @@ export default function InsurancePortal({ token }: { token: string }) {
   ]
   return (
     <Wrap agency={s.agency.name} back={back}>
-      <div className="overflow-hidden rounded-[26px] bg-white shadow-[var(--shadow-card)]">
+      <div className="overflow-hidden rounded-[28px] bg-white shadow-[var(--shadow-card)]">
         <div className="bg-[#2b1a5e] px-6 pt-5 pb-6 text-white">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-white/60">
             <span>Déclaration de sinistre · dossier LocMate {t.id.toUpperCase()}</span>
@@ -88,8 +88,8 @@ export default function InsurancePortal({ token }: { token: string }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 px-6 py-3">
-          <span className={cn('rounded-full px-3 py-1 text-[12.5px] font-semibold', CLAIM_STATUS[c.status].tone === 'ok' ? 'bg-ok-bg text-ok' : CLAIM_STATUS[c.status].tone === 'crit' ? 'bg-crit-bg text-crit' : CLAIM_STATUS[c.status].tone === 'warn' ? 'bg-warn-bg text-warn' : 'bg-[#f3efff] text-[#7c3aed]')}>{CLAIM_STATUS[c.status].label}</span>
-          {c.claimNumber && <span className="text-[12.5px] text-muted">N° de sinistre {c.claimNumber}</span>}
+          <span className={cn('rounded-full px-3 py-1 text-[13px] font-semibold', CLAIM_STATUS[c.status].tone === 'ok' ? 'bg-ok-bg text-ok' : CLAIM_STATUS[c.status].tone === 'crit' ? 'bg-crit-bg text-crit' : CLAIM_STATUS[c.status].tone === 'warn' ? 'bg-warn-bg text-warn' : 'bg-[#f3efff] text-[#7c3aed]')}>{CLAIM_STATUS[c.status].label}</span>
+          {c.claimNumber && <span className="text-[13px] text-muted">N° de sinistre {c.claimNumber}</span>}
         </div>
       </div>
 
@@ -99,7 +99,7 @@ export default function InsurancePortal({ token }: { token: string }) {
             <Kv k="Assuré" v={`${insured}${c.policy ? ` · contrat ${c.policy}` : ''}`} />
             <Kv k="Nature" v={`${t.category} · signalé le ${fmtDate(t.reported)}`} />
             <Kv k="Lieu" v={`${b.name}, ${b.address}, 98000 Monaco · appartement ${lot.number}`} />
-            <p className="mt-2 rounded-xl bg-mist p-3 text-[13.5px] leading-relaxed text-body">{t.description}</p>
+            <p className="mt-2 rounded-xl bg-mist p-3 text-[14px] leading-relaxed text-body">{t.description}</p>
             {!!t.photos && (
               <div className="mt-2 flex items-center gap-2">
                 {Array.from({ length: Math.min(t.photos, 4) }).map((_, i) => (
@@ -115,22 +115,22 @@ export default function InsurancePortal({ token }: { token: string }) {
             {(t.quotes ?? [])
               .filter((q) => q.status !== 'refuse')
               .map((q, i) => (
-                <div key={i} className="flex items-center justify-between border-b border-line py-2 text-[13.5px] last:border-0">
+                <div key={i} className="flex items-center justify-between border-b border-line py-2 text-[14px] last:border-0">
                   <span>
                     {q.supplier}
-                    <span className="block text-[11.5px] text-muted">{q.file}</span>
+                    <span className="block text-[12px] text-muted">{q.file}</span>
                   </span>
                   <span className="num font-semibold">{eur(q.amount, true)}</span>
                 </div>
               ))}
-            {t.intervention && <div className="mt-2 text-[12.5px] text-muted">Intervention de l’artisan : {fmtDate(t.intervention.date, 'long')} à {t.intervention.time.replace(':', ' h ')}</div>}
+            {t.intervention && <div className="mt-2 text-[13px] text-muted">Intervention de l’artisan : {fmtDate(t.intervention.date, 'long')} à {t.intervention.time.replace(':', ' h ')}</div>}
           </Card>
           <Card title="Documents du dossier">
             {c.docs.map((d, i) => (
               <div key={i} className="flex items-center gap-3 border-b border-line py-2 text-[13px] last:border-0">
                 <FileText size={15} className={d.from === 'assurance' ? 'text-[#7c3aed]' : 'text-brand'} />
                 <span className="min-w-0 flex-1 truncate">{d.name}</span>
-                <span className="text-[11.5px] text-faint">
+                <span className="text-[12px] text-faint">
                   {d.from === 'assurance' ? 'Assureur' : 'Agence'} · {fmtDayMonth(d.date)}
                 </span>
               </div>
@@ -172,7 +172,7 @@ export default function InsurancePortal({ token }: { token: string }) {
               <Composer t={t} from="assurance" targets={['agence']} />
             </div>
           </Card>
-          <div className="flex items-start gap-2 pb-16 text-[11.5px] leading-relaxed text-faint">
+          <div className="flex items-start gap-2 pb-16 text-[12px] leading-relaxed text-faint">
             <ShieldCheck size={14} className="mt-0.5 shrink-0" /> Lien sécurisé transmis par l’agence, sans compte. Seules les informations utiles au sinistre sont partagées. Documents simulés dans cette démonstration.
           </div>
         </div>
@@ -189,7 +189,7 @@ function Wrap({ children, back, agency }: { children: ReactNode; back?: ReactNod
           <span className="flex items-center gap-2 text-[14px] font-bold">
             <ShieldCheck size={18} className="text-[#7c3aed]" /> Espace assureur · {agency}
           </span>
-          <span className="flex items-center gap-1.5 text-[11.5px] text-muted">
+          <span className="flex items-center gap-1.5 text-[12px] text-muted">
             via <Symbol size={18} glow={false} /> <Wordmark className="text-[13px]" />
           </span>
         </div>
@@ -201,19 +201,19 @@ function Wrap({ children, back, agency }: { children: ReactNode; back?: ReactNod
 }
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-[22px] bg-white p-5 shadow-[var(--shadow-card)]">
-      <div className="mb-3 text-[11.5px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</div>
+    <div className="rounded-2xl bg-white p-5 shadow-[var(--shadow-card)]">
+      <div className="mb-3 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">{title}</div>
       {children}
     </div>
   )
 }
 const Kv = ({ k, v }: { k: string; v: string }) => (
-  <div className="flex gap-3 py-1 text-[13.5px]">
+  <div className="flex gap-3 py-1 text-[14px]">
     <span className="w-16 shrink-0 text-muted">{k}</span>
     <span className="font-medium">{v}</span>
   </div>
 )
-const inp = 'h-11 w-full rounded-xl border border-line-strong bg-white px-3 text-[14.5px] outline-none focus:border-[#7c3aed]'
+const inp = 'h-11 w-full rounded-xl border border-line-strong bg-white px-3 text-[15px] outline-none focus:border-[#7c3aed]'
 const Btn = ({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) => (
   <button disabled={disabled} onClick={onClick} className="h-11 w-full rounded-xl bg-[#7c3aed] text-[14px] font-semibold text-white disabled:opacity-40">
     {children}
@@ -236,7 +236,7 @@ function ExpertForm({ t, onSave }: { t: Parameters<typeof SlotGrid>[0]['t']; onS
   return (
     <div className="space-y-3">
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom de l’expert ou du cabinet" className={inp} />
-      <div className="text-[12.5px] text-muted">Rendez-vous d’expertise, parmi les disponibilités de l’occupant :</div>
+      <div className="text-[13px] text-muted">Rendez-vous d’expertise, parmi les disponibilités de l’occupant :</div>
       <SlotGrid days={nextDays(addDays(TODAY, -1), 6)} t={t} allowAny={!t.tenantSlots?.length} pickLabel="Fixer l’expertise" onPick={(date, time) => name.trim().length > 2 && onSave({ name: name.trim(), date, time })} />
       {name.trim().length <= 2 && <div className="text-[12px] text-warn">Indiquez d’abord le nom de l’expert.</div>}
     </div>
@@ -282,15 +282,15 @@ function DecisionForm({ onSave }: { onSave: (d: { accepted: boolean; franchise?:
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
-        <button onClick={() => setAcc(true)} className={cn('flex h-11 items-center justify-center gap-1.5 rounded-xl border text-[13.5px] font-semibold', acc === true ? 'border-ok bg-ok-bg text-ok' : 'border-line')}>
+        <button onClick={() => setAcc(true)} className={cn('flex h-11 items-center justify-center gap-1.5 rounded-xl border text-[14px] font-semibold', acc === true ? 'border-ok bg-ok-bg text-ok' : 'border-line')}>
           <Check size={14} /> Accepter
         </button>
-        <button onClick={() => setAcc(false)} className={cn('flex h-11 items-center justify-center gap-1.5 rounded-xl border text-[13.5px] font-semibold', acc === false ? 'border-crit bg-crit-bg text-crit' : 'border-line')}>
+        <button onClick={() => setAcc(false)} className={cn('flex h-11 items-center justify-center gap-1.5 rounded-xl border text-[14px] font-semibold', acc === false ? 'border-crit bg-crit-bg text-crit' : 'border-line')}>
           <X size={14} /> Refuser
         </button>
       </div>
       {acc === true && (
-        <label className="block text-[12.5px] font-semibold">
+        <label className="block text-[13px] font-semibold">
           Franchise applicable (€)
           <input type="number" value={franchise} onChange={(e) => setFranchise(+e.target.value)} className={cn(inp, 'mt-1')} />
         </label>
@@ -316,7 +316,7 @@ function IndemnityForm({ suggested, onSave }: { suggested: number; onSave: (i: {
             ['proprietaire', 'Propriétaire'],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} onClick={() => setPayee(k)} className={cn('h-10 rounded-xl border text-[12.5px] font-semibold', payee === k ? 'border-[#7c3aed] bg-[#f3efff] text-[#7c3aed]' : 'border-line')}>
+          <button key={k} onClick={() => setPayee(k)} className={cn('h-10 rounded-xl border text-[13px] font-semibold', payee === k ? 'border-[#7c3aed] bg-[#f3efff] text-[#7c3aed]' : 'border-line')}>
             {l}
           </button>
         ))}

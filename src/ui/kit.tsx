@@ -83,8 +83,8 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
       ref={ref}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition-all duration-150 select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40',
-        { sm: 'h-8 px-3.5 text-[13px]', md: 'h-10 px-4.5 text-[14px]', lg: 'h-12 px-6 text-[15px]' }[size],
+        'lm-btn inline-flex shrink-0 items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-all duration-150 select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40',
+        { sm: 'h-8 px-3 text-[13px]', md: 'h-10 px-4.5 text-[14px]', lg: 'h-12 px-5.5 text-[15px]' }[size],
         {
           brand: 'btn-brand text-white',
           white: 'bg-white text-navy shadow-[0_8px_24px_-10px_rgba(0,0,0,0.4)] hover:bg-frost',
@@ -124,7 +124,7 @@ const tones: Record<Tone, string> = {
 const dots: Record<Tone, string> = { neutral: 'bg-faint', ok: 'bg-ok', warn: 'bg-warn', crit: 'bg-crit', brand: 'bg-brand' }
 export function Status({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
-    <span className={cn('inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', tones[tone], className)}>
+    <span className={cn('lm-status inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', tones[tone], className)}>
       <span className={cn('h-1.5 w-1.5 rounded-full', dots[tone])} />
       {children}
     </span>
@@ -221,7 +221,7 @@ export function Seg<T extends string>({ value, onChange, items }: { value: T; on
 }
 
 // ── Formulaires ───────────────────────────────────────────────────
-const inputCls = 'h-12 w-full rounded-2xl border border-line-strong bg-white px-4 text-[15px] text-ink outline-none transition placeholder:text-faint hover:border-[#bcd0f7] focus:border-brand focus:ring-4 focus:ring-brand/12'
+const inputCls = 'h-12 w-full rounded-xl border border-line-strong bg-white px-4 text-[15px] text-ink outline-none transition placeholder:text-faint hover:border-[#bcd0f7] focus:border-brand focus:ring-4 focus:ring-brand/12'
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <label className={cn('block', className)}>
@@ -297,7 +297,7 @@ export function Sheet({ open, onClose, children, width = 560, title, subtitle, f
         <div className="fixed inset-0 z-[60]">
           <motion.div className="absolute inset-0 bg-navy/25 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.aside
-            className="absolute top-3 right-3 bottom-3 flex max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[24px] bg-white shadow-[var(--shadow-float)]"
+            className="absolute top-3 right-3 bottom-3 flex max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[28px] bg-white shadow-[var(--shadow-float)]"
             style={{ width }}
             initial={{ x: 40, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
@@ -306,7 +306,7 @@ export function Sheet({ open, onClose, children, width = 560, title, subtitle, f
           >
             <header className="flex items-start justify-between gap-4 px-8 pt-7 pb-5">
               <div className="min-w-0">
-                {title && <h2 className="text-[22px] font-bold tracking-[-0.02em]">{title}</h2>}
+                {title && <h2 className="text-[24px] font-extrabold tracking-[-0.02em]">{title}</h2>}
                 {subtitle && <p className="mt-1 text-[14px] text-muted">{subtitle}</p>}
               </div>
               <button onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-frost hover:text-ink">
@@ -330,7 +330,7 @@ export function Dialog({ open, onClose, children, width = 480 }: { open: boolean
       {open && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
           <motion.div className="absolute inset-0 bg-navy/30 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-          <motion.div className="relative w-full overflow-hidden rounded-[24px] bg-white p-8 shadow-[var(--shadow-float)]" style={{ maxWidth: width }} initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
+          <motion.div className="relative w-full overflow-hidden rounded-[28px] bg-white p-8 shadow-[var(--shadow-float)]" style={{ maxWidth: width }} initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
             <button onClick={onClose} className="absolute top-5 right-5 flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-frost hover:text-ink">
               <X size={18} />
             </button>

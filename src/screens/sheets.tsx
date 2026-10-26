@@ -49,7 +49,7 @@ export function TenantSheet() {
             </div>
             <div className={cn('rounded-2xl p-5', balance > 0 ? 'bg-crit-bg' : 'bg-ok-bg')}>
               <div className={cn('text-[13px] font-medium', balance > 0 ? 'text-crit' : 'text-ok')}>Situation</div>
-              <div className={cn('num mt-1 text-[26px] font-bold tracking-[-0.02em]', balance > 0 ? 'text-crit' : 'text-ok')}>{balance > 0 ? `${eur(balance, true)} dus` : 'À jour de ses loyers'}</div>
+              <div className={cn('num mt-1 text-[28px] font-bold tracking-[-0.02em]', balance > 0 ? 'text-crit' : 'text-ok')}>{balance > 0 ? `${eur(balance, true)} dus` : 'À jour de ses loyers'}</div>
               <div className="mt-4 flex flex-wrap gap-2">
                 {balance > 0 && (
                   <Button variant="brand" size="sm" icon={<Send size={14} />} onClick={() => setRelance(t.id)}>

@@ -38,16 +38,16 @@ export default function AccountantPortal({ token }: { token: string }) {
   }
   const byJournal = useMemo(() => (Object.keys(JOURNALS) as (keyof typeof JOURNALS)[]).map((j) => ({ j, n: ledger.entries.filter((e) => e.j === j).length })).filter((x) => x.n), [ledger.entries])
   const back = s.loggedIn && (
-    <button onClick={() => nav('/argent?vue=compta&espace=comptes&sous=exports')} className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-navy px-4 py-2 text-[12.5px] font-semibold text-white shadow-xl">
+    <button onClick={() => nav('/argent?vue=compta&espace=comptes&sous=exports')} className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-navy px-4 py-2 text-[13px] font-semibold text-white shadow-xl">
       <ArrowLeft size={13} /> Démo : revenir dans LocMate (vue agence)
     </button>
   )
   if (!enabled || !acc || acc.status !== 'actif')
     return (
       <Wrap back={back} agency={s.agency.name}>
-        <div className="mx-auto mt-16 max-w-md rounded-[24px] bg-white p-6 text-center shadow-[var(--shadow-card)]">
+        <div className="mx-auto mt-16 max-w-md rounded-[28px] bg-white p-6 text-center shadow-[var(--shadow-card)]">
           <Lock size={26} className="mx-auto text-faint" />
-          <div className="mt-3 text-[18px] font-bold">Accès désactivé</div>
+          <div className="mt-3 text-[17px] font-bold">Accès désactivé</div>
           <p className="mt-1 text-[14px] text-muted">Demandez un nouveau lien à l’agence.</p>
         </div>
       </Wrap>
@@ -87,7 +87,7 @@ export default function AccountantPortal({ token }: { token: string }) {
       </div>
 
       {/* Tout récupérer */}
-      <div className="mt-6 rounded-[26px] bg-navy p-6 text-white">
+      <div className="mt-6 rounded-[28px] bg-navy p-6 text-white">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-[13px] text-white/60">
@@ -95,11 +95,11 @@ export default function AccountantPortal({ token }: { token: string }) {
             </div>
             <div className="mt-1 text-[20px] font-bold">Écritures, balance, grand livre, relevés bancaires et pièces</div>
           </div>
-          <button onClick={pack} className="flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[14.5px] font-semibold text-navy hover:bg-frost">
+          <button onClick={pack} className="flex h-12 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-semibold text-navy hover:bg-frost">
             <Download size={16} /> Télécharger le pack
           </button>
         </div>
-        <div className="mt-5 text-[12.5px] text-white/60">Format de votre logiciel</div>
+        <div className="mt-5 text-[13px] text-white/60">Format de votre logiciel</div>
         <div className="mt-2 flex flex-wrap gap-2">
           {(Object.keys(SOFTWARE) as Software[]).map((k) => (
             <button key={k} onClick={() => setSw(k)} className={cn('h-10 rounded-full px-4 text-[13px] font-semibold transition', sw === k ? 'bg-white text-navy' : 'bg-white/10 text-white hover:bg-white/15')}>
@@ -129,7 +129,7 @@ export default function AccountantPortal({ token }: { token: string }) {
                 </button>
               ))}
           </div>
-          <div className="mt-3 text-[11.5px] text-faint">Débit total {eur(ledger.debit, true)} = crédit total {eur(ledger.credit, true)} · chaque écriture porte l’identifiant de l’opération d’origine.</div>
+          <div className="mt-3 text-[12px] text-faint">Débit total {eur(ledger.debit, true)} = crédit total {eur(ledger.credit, true)} · chaque écriture porte l’identifiant de l’opération d’origine.</div>
         </Card>
 
         <Card icon={<Landmark size={16} />} title="Relevés bancaires" right={`${s.bankStatements.length} relevés`}>
@@ -137,7 +137,7 @@ export default function AccountantPortal({ token }: { token: string }) {
             <div key={st.id} className="flex items-center gap-3 border-b border-line py-2.5 text-[13px] last:border-0">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{st.file}</span>
-                <span className="block text-[11.5px] text-muted">
+                <span className="block text-[12px] text-muted">
                   {fmtDayMonth(st.periodStart)} → {fmtDayMonth(st.periodEnd)} · {FORMAT_LABEL[st.format]} · solde final {eur(st.closing, true)}
                 </span>
               </span>
@@ -146,7 +146,7 @@ export default function AccountantPortal({ token }: { token: string }) {
               </button>
             </div>
           ))}
-          <div className="mt-2 text-[11.5px] text-faint">Chaque ligne avec son affectation (loyer, facture, reversement…) et son statut de rapprochement.</div>
+          <div className="mt-2 text-[12px] text-faint">Chaque ligne avec son affectation (loyer, facture, reversement…) et son statut de rapprochement.</div>
         </Card>
 
         <Card icon={<FileText size={16} />} title="Pièces justificatives" right={`${s.invoices.length} factures${missing.length ? ` · ${missing.length} manquante${missing.length > 1 ? 's' : ''}` : ''}`}>
@@ -160,10 +160,10 @@ export default function AccountantPortal({ token }: { token: string }) {
             </div>
           ))}
           <div className="mt-3 flex flex-wrap gap-2">
-            <button onClick={() => dl(`locmate-pieces-${slug}.csv`, invoicesIndex(s.invoices, place), `Index des pièces ${period}`)} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[12.5px] font-semibold hover:border-brand">
+            <button onClick={() => dl(`locmate-pieces-${slug}.csv`, invoicesIndex(s.invoices, place), `Index des pièces ${period}`)} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-semibold hover:border-brand">
               <Download size={13} /> Index des pièces (CSV)
             </button>
-            <button onClick={() => (s.accountantSeen(token, `Envoi des pièces vers Dext · ${period}`), s.toast({ title: 'Pièces envoyées vers Dext', description: `${s.invoices.length - missing.length} PDF · envoi simulé` }))} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[12.5px] font-semibold hover:border-brand">
+            <button onClick={() => (s.accountantSeen(token, `Envoi des pièces vers Dext · ${period}`), s.toast({ title: 'Pièces envoyées vers Dext', description: `${s.invoices.length - missing.length} PDF · envoi simulé` }))} className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-semibold hover:border-brand">
               <Send size={13} /> Envoyer les PDF vers Dext
             </button>
           </div>
@@ -184,7 +184,7 @@ export default function AccountantPortal({ token }: { token: string }) {
             open={!!doc}
             onClose={() => setDoc(null)}
           />
-          <div className="mt-2 space-y-1 rounded-xl bg-mist p-3 text-[12.5px]">
+          <div className="mt-2 space-y-1 rounded-xl bg-mist p-3 text-[13px]">
             <div className="flex justify-between">
               <span className="text-muted">Fonds détenus pour compte de tiers</span>
               <span className="num font-semibold">{eur(bal.expected, true)}</span>
@@ -205,7 +205,7 @@ export default function AccountantPortal({ token }: { token: string }) {
         <Card icon={<MessageCircle size={16} />} title="Questions à l’agence">
           <div className="flex gap-2">
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex. il manque la facture du 12 octobre, pouvez-vous la joindre ?" className="h-11 min-w-0 flex-1 rounded-xl border border-line-strong px-3 text-[14px] outline-none focus:border-brand" />
-            <button disabled={q.trim().length < 5} onClick={() => (s.askAgency({ text: q.trim(), by: acc.name }), setQ(''), s.toast({ title: 'Question envoyée', description: 'L’agence la voit dans ses contrôles' }))} className="btn-brand flex h-11 items-center gap-1.5 rounded-xl px-4 text-[13.5px] font-semibold text-white disabled:opacity-40">
+            <button disabled={q.trim().length < 5} onClick={() => (s.askAgency({ text: q.trim(), by: acc.name }), setQ(''), s.toast({ title: 'Question envoyée', description: 'L’agence la voit dans ses contrôles' }))} className="btn-brand flex h-11 items-center gap-1.5 rounded-xl px-4 text-[14px] font-semibold text-white disabled:opacity-40">
               <Send size={14} /> Envoyer
             </button>
           </div>
@@ -213,10 +213,10 @@ export default function AccountantPortal({ token }: { token: string }) {
             {myQs.map((x) => (
               <div key={x.id} className="rounded-xl border border-line p-3 text-[13px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] text-faint">
+                  <span className="text-[12px] text-faint">
                     {x.by} · {fmtDayMonth(x.date)}
                   </span>
-                  <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', x.status === 'repondue' ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>{x.status === 'repondue' ? 'Répondue' : 'En attente'}</span>
+                  <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-semibold', x.status === 'repondue' ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>{x.status === 'repondue' ? 'Répondue' : 'En attente'}</span>
                 </div>
                 <div className="mt-1">{x.text}</div>
                 {x.answer && <div className="mt-2 rounded-lg bg-mist px-2.5 py-1.5 text-body">↳ {x.answer} <span className="text-faint">· {x.answeredBy}</span></div>}
@@ -231,9 +231,9 @@ export default function AccountantPortal({ token }: { token: string }) {
             </div>
             <div className="text-muted">Lecture et export uniquement · aucune modification possible</div>
           </div>
-          <div className="mt-3 text-[11.5px] font-semibold tracking-wide text-muted uppercase">Téléchargements</div>
+          <div className="mt-3 text-[12px] font-semibold tracking-wide text-muted uppercase">Téléchargements</div>
           {acc.downloads.slice(0, 6).map((d, i) => (
-            <div key={i} className="mt-1.5 flex items-center gap-2 text-[12.5px]">
+            <div key={i} className="mt-1.5 flex items-center gap-2 text-[13px]">
               <Check size={12} className="text-ok" /> {d.label} <span className="text-faint">· {fmtDayMonth(d.date)}</span>
             </div>
           ))}
@@ -250,7 +250,7 @@ function Wrap({ children, back, agency }: { children: ReactNode; back?: ReactNod
       <div className="mx-auto max-w-[1120px] px-4 py-5 md:px-8">
         <div className="mb-5 flex items-center justify-between">
           <span className="text-[14px] font-bold">Espace expert-comptable · {agency}</span>
-          <span className="flex items-center gap-1.5 text-[11.5px] text-muted">
+          <span className="flex items-center gap-1.5 text-[12px] text-muted">
             via <Symbol size={18} glow={false} /> <Wordmark className="text-[13px]" />
           </span>
         </div>
@@ -262,7 +262,7 @@ function Wrap({ children, back, agency }: { children: ReactNode; back?: ReactNod
 }
 function Card({ icon, title, right, children }: { icon: ReactNode; title: string; right?: string; children: ReactNode }) {
   return (
-    <div className="rounded-[22px] bg-white p-5 shadow-[var(--shadow-card)]">
+    <div className="rounded-2xl bg-white p-5 shadow-[var(--shadow-card)]">
       <div className="mb-3 flex items-center justify-between">
         <span className="flex items-center gap-2 text-[15px] font-bold">
           <span className="text-brand">{icon}</span> {title}
@@ -275,7 +275,7 @@ function Card({ icon, title, right, children }: { icon: ReactNode; title: string
 }
 const Chip = ({ ok, label }: { ok: boolean; label: string }) => <span className={cn('flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold', ok ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>{ok ? <Check size={12} strokeWidth={3} /> : '!'} {label}</span>
 const Row = ({ k, onClick }: { k: string; onClick: () => void }) => (
-  <button onClick={onClick} className="flex w-full items-center justify-between border-b border-line py-2.5 text-left text-[13.5px] font-semibold hover:text-brand">
+  <button onClick={onClick} className="flex w-full items-center justify-between border-b border-line py-2.5 text-left text-[14px] font-semibold hover:text-brand">
     {k} <Download size={14} className="text-brand" />
   </button>
 )

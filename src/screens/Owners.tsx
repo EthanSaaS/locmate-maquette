@@ -46,13 +46,13 @@ export function Owners() {
             <div className="flex items-center gap-3.5">
               <Avatar name={owner.name} hue={owner.hue} size={44} square={owner.kind === 'societe'} />
               <div className="min-w-0">
-                <div className="truncate text-[15.5px] font-semibold">{owner.name}</div>
+                <div className="truncate text-[15px] font-semibold">{owner.name}</div>
                 <div className="text-[13px] text-muted">{lots.filter((l) => l.ownerId === owner.id).length} biens</div>
               </div>
             </div>
             <div className="mt-6 flex items-end justify-between">
               <div>
-                <div className="text-[12.5px] text-muted">Octobre</div>
+                <div className="text-[13px] text-muted">Octobre</div>
                 <div className="num text-[20px] font-bold tracking-[-0.02em]">{eur(st.net)}</div>
               </div>
               <Status tone={revStatusMeta[rev.status].tone}>{revStatusMeta[rev.status].label}</Status>
@@ -86,7 +86,7 @@ export function Owner() {
         <div className="flex items-center gap-5">
           <Avatar name={owner.name} hue={owner.hue} size={68} square={owner.kind === 'societe'} />
           <div>
-            <h1 className="text-[34px] leading-tight font-bold tracking-[-0.03em] md:text-[40px]">{owner.name}</h1>
+            <h1 className="text-[32px] leading-tight font-bold tracking-[-0.03em]">{owner.name}</h1>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-muted">
               <span className="flex items-center gap-1.5"><Mail size={14} /> {owner.email}</span>
               <span className="flex items-center gap-1.5"><Phone size={14} /> {owner.phone}</span>
@@ -99,20 +99,20 @@ export function Owner() {
       </div>
 
       <div className="grid gap-5 md:grid-cols-3">
-        <div className="luminous rounded-[18px] border border-line p-6">
-          <div className="text-[13.5px] text-muted">Versé en octobre</div>
-          <div className="num mt-2 text-[30px] font-bold tracking-[-0.03em]">{eur(st.net)}</div>
+        <div className="luminous rounded-2xl border border-line p-6">
+          <div className="text-[14px] text-muted">Versé en octobre</div>
+          <div className="num mt-2 text-[28px] font-bold tracking-[-0.03em]">{eur(st.net)}</div>
         </div>
         <div className="card p-6">
-          <div className="text-[13.5px] text-muted">Biens loués</div>
-          <div className="num mt-2 text-[30px] font-bold tracking-[-0.03em]">
+          <div className="text-[14px] text-muted">Biens loués</div>
+          <div className="num mt-2 text-[28px] font-bold tracking-[-0.03em]">
             {occ}/{ol.length}
           </div>
         </div>
         <div className="card p-6">
-          <div className="text-[13.5px] text-muted">Honoraires du mandat</div>
-          <div className="num mt-2 text-[30px] font-bold tracking-[-0.03em]">{pct(mandate.rate, mandate.rate % 1 ? 1 : 0)}</div>
-          <div className="text-[12.5px] text-muted">TTC · sur loyers encaissés</div>
+          <div className="text-[14px] text-muted">Honoraires du mandat</div>
+          <div className="num mt-2 text-[28px] font-bold tracking-[-0.03em]">{pct(mandate.rate, mandate.rate % 1 ? 1 : 0)}</div>
+          <div className="text-[13px] text-muted">TTC · sur loyers encaissés</div>
         </div>
       </div>
 

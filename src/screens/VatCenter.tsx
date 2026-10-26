@@ -38,13 +38,13 @@ export function VatCenter() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-[13px] font-semibold text-muted">TVA · {monthLabel(PERIOD)}</div>
-          <div className="text-[13.5px] text-muted">Deux redevables distincts, jamais additionnés : l’agence pour ses honoraires, chaque propriétaire pour ses loyers taxables.</div>
+          <div className="text-[14px] text-muted">Deux redevables distincts, jamais additionnés : l’agence pour ses honoraires, chaque propriétaire pour ses loyers taxables.</div>
         </div>
         <Steps step={step} />
       </div>
 
       {v.issues.length > 0 && (!v.current || v.changed) && (
-        <div className="rounded-[20px] bg-warn-bg/70 p-4">
+        <div className="rounded-2xl bg-warn-bg/70 p-4">
           <div className="flex items-center gap-2 text-[14px] font-bold text-warn">
             <AlertTriangle size={15} /> Avant de valider · {v.issues.length} point{v.issues.length > 1 ? 's' : ''} à vérifier
           </div>
@@ -65,7 +65,7 @@ export function VatCenter() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-[17px] font-bold">TVA de l’agence</div>
-            <div className="text-[12.5px] text-muted">Sur vos honoraires · déclarée et payée par l’agence</div>
+            <div className="text-[13px] text-muted">Sur vos honoraires · déclarée et payée par l’agence</div>
           </div>
           {v.current && !v.changed ? (
             <Status tone="ok">{v.current.status === 'declaree' ? `Déclarée le ${fmtDayMonth(v.current.declaredAt!)}` : `Validée le ${fmtDayMonth(v.current.validatedAt)} par ${v.current.by}`}</Status>
@@ -81,10 +81,10 @@ export function VatCenter() {
           <Op icon={<Minus size={16} />} />
           <Block label="TVA déductible" sub="sur les frais payés par l’agence" value={v.agency.deductible} active={open === 'deductible'} onClick={() => setOpen(open === 'deductible' ? null : 'deductible')} />
           <Op icon={<Equal size={16} />} />
-          <div className="rounded-[20px] bg-navy p-5 text-white">
-            <div className="text-[12.5px] text-white/60">{v.agency.net >= 0 ? 'TVA nette à payer' : 'Crédit de TVA'}</div>
+          <div className="rounded-2xl bg-navy p-5 text-white">
+            <div className="text-[13px] text-white/60">{v.agency.net >= 0 ? 'TVA nette à payer' : 'Crédit de TVA'}</div>
             <div className="num mt-1 text-[28px] font-bold tracking-[-0.03em]">{eur(Math.abs(v.agency.net), true)}</div>
-            <div className="text-[11.5px] text-white/50">pour {monthLabel(PERIOD)}</div>
+            <div className="text-[12px] text-white/50">pour {monthLabel(PERIOD)}</div>
           </div>
         </div>
 
@@ -97,7 +97,7 @@ export function VatCenter() {
                     {v.agency.collectedSources.map((x) => (
                       <Line key={x.label} k={x.label} sub={`base ${eur(x.base, true)} HT`} v={eur(x.vat, true)} />
                     ))}
-                    <div className="mt-2 text-[11.5px] text-faint">Mêmes montants que l’onglet Revenus de l’agence · honoraires de gestion selon le taux de chaque mandat.</div>
+                    <div className="mt-2 text-[12px] text-faint">Mêmes montants que l’onglet Revenus de l’agence · honoraires de gestion selon le taux de chaque mandat.</div>
                   </>
                 ) : (
                   <>
@@ -135,14 +135,14 @@ export function VatCenter() {
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5 pb-4">
           <div>
             <div className="text-[17px] font-bold">TVA des propriétaires</div>
-            <div className="text-[12.5px] text-muted">Locaux taxables uniquement · chaque propriétaire déclare la sienne, LocMate lui prépare le récapitulatif</div>
+            <div className="text-[13px] text-muted">Locaux taxables uniquement · chaque propriétaire déclare la sienne, LocMate lui prépare le récapitulatif</div>
           </div>
           <div className="text-right">
             <div className="text-[12px] text-muted">{v.byOwner.length} propriétaire{v.byOwner.length > 1 ? 's' : ''} concerné{v.byOwner.length > 1 ? 's' : ''}</div>
             <div className="num text-[17px] font-bold">{eur(v.ownersNet, true)} nets estimés</div>
           </div>
         </div>
-        {v.byOwner.length === 0 && <div className="border-t border-line px-6 py-5 text-[13.5px] text-muted">Aucun local taxable : tous les loyers gérés sont exonérés.</div>}
+        {v.byOwner.length === 0 && <div className="border-t border-line px-6 py-5 text-[14px] text-muted">Aucun local taxable : tous les loyers gérés sont exonérés.</div>}
         {v.byOwner.length > 0 && (
           <div className="hidden grid-cols-[1.6fr_1fr_1fr_1fr_auto] gap-3 border-y border-line bg-mist/60 px-6 py-2.5 text-[12px] font-semibold text-muted md:grid">
             <span>Propriétaire</span>
@@ -160,9 +160,9 @@ export function VatCenter() {
                 {x.taxable.length} local{x.taxable.length > 1 ? 'aux' : ''} taxable{x.taxable.length > 1 ? 's' : ''} · {x.owner.vatNumber ? `n° ${x.owner.vatNumber}` : 'n° TVA à renseigner'}
               </span>
             </span>
-            <span className="num hidden text-right text-[13.5px] md:block">{eur(x.collected, true)}</span>
-            <span className="num hidden text-right text-[13.5px] md:block">{x.deductible ? `− ${eur(x.deductible, true)}` : '—'}</span>
-            <span className="num text-right text-[14.5px] font-bold">{eur(x.net, true)}</span>
+            <span className="num hidden text-right text-[14px] md:block">{eur(x.collected, true)}</span>
+            <span className="num hidden text-right text-[14px] md:block">{x.deductible ? `− ${eur(x.deductible, true)}` : '—'}</span>
+            <span className="num text-right text-[15px] font-bold">{eur(x.net, true)}</span>
             <span className="flex w-24 justify-end gap-1">
               <button
                 title="Exporter"
@@ -198,7 +198,7 @@ export function VatCenter() {
         <section className="card p-6">
           <div className="text-[15px] font-bold">Historique</div>
           {v.history.map((h) => (
-            <div key={h.period} className="mt-3 flex items-center justify-between text-[13.5px]">
+            <div key={h.period} className="mt-3 flex items-center justify-between text-[14px]">
               <span>
                 <b>{monthLabel(h.period)}</b> · nette {eur(h.net, true)} (collectée {eur(h.collected, true)} − déductible {eur(h.deductible, true)})
               </span>
@@ -236,12 +236,12 @@ function Steps({ step }: { step: number }) {
 
 function Block({ label, sub, value, active, onClick }: { label: string; sub: string; value: number; active: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} className={cn('rounded-[20px] border p-5 text-left transition', active ? 'border-brand bg-frost/40' : 'border-line bg-white hover:border-line-strong')}>
-      <div className="flex items-center justify-between text-[12.5px] text-muted">
+    <button onClick={onClick} className={cn('rounded-2xl border p-5 text-left transition', active ? 'border-brand bg-frost/40' : 'border-line bg-white hover:border-line-strong')}>
+      <div className="flex items-center justify-between text-[13px] text-muted">
         {label} <ChevronDown size={14} className={cn('transition', active && 'rotate-180')} />
       </div>
       <div className="num mt-1 text-[24px] font-bold tracking-[-0.02em]">{eur(value, true)}</div>
-      <div className="text-[11.5px] text-faint">{sub}</div>
+      <div className="text-[12px] text-faint">{sub}</div>
     </button>
   )
 }
@@ -251,7 +251,7 @@ function Line({ k, sub, v, warn }: { k: string; sub: string; v: string; warn?: b
     <div className="flex items-center justify-between gap-3 border-b border-line py-2 text-[13px] last:border-0">
       <span>
         <span className="block font-semibold">{k}</span>
-        <span className="block text-[11.5px] text-muted">{sub}</span>
+        <span className="block text-[12px] text-muted">{sub}</span>
       </span>
       <span className={cn('num font-semibold', warn && 'text-warn')}>{v}</span>
     </div>

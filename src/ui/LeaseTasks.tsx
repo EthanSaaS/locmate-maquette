@@ -68,7 +68,7 @@ function Head({ lease }: { lease: Lease }) {
       <div className="font-semibold">
         {t ? `${t.firstName} ${t.lastName}`.trim() : 'Locataire'} · {place(lease.lotId)}
       </div>
-      <div className="text-[12.5px] text-muted">
+      <div className="text-[13px] text-muted">
         Bail {lease.ref} · du {fmtDate(lease.start)} au {fmtDate(lease.end)} · loyer {eur(lease.rent)} + charges {eur(lease.charges)}
       </div>
     </div>
@@ -92,17 +92,17 @@ function Echeance({ task, onClose }: { task: LeaseTask; onClose: () => void }) {
           ['Alerte depuis le', fmtDate(task.from, 'long')],
         ].map(([k, v]) => (
           <div key={k} className="rounded-2xl border border-line px-3 py-2.5">
-            <div className="text-[11.5px] text-muted">{k}</div>
+            <div className="text-[12px] text-muted">{k}</div>
             <div className="font-semibold">{v}</div>
           </div>
         ))}
       </div>
       {task.late ? (
-        <div className="flex gap-2 rounded-2xl bg-crit-bg px-4 py-3 text-[13.5px]">
+        <div className="flex gap-2 rounded-2xl bg-crit-bg px-4 py-3 text-[14px]">
           <AlertTriangle size={16} className="mt-0.5 shrink-0 text-crit" /> La date limite du préavis est passée : sans accord des parties, le bail se renouvellera par tacite reconduction.
         </div>
       ) : (
-        <p className="text-[13.5px] text-muted">La tâche reste dans « À faire aujourd’hui » jusqu’à la fin du bail, sauf si vous enregistrez une décision.</p>
+        <p className="text-[14px] text-muted">La tâche reste dans « À faire aujourd’hui » jusqu’à la fin du bail, sauf si vous enregistrez une décision.</p>
       )}
       <div className="grid gap-2">
         <Choice t="Renouveler le bail" d="Ouvre le renouvellement : seules les dates et le loyer sont à revoir" onClick={() => (mark(task.key, 'Renouvellement préparé'), nav(`/bail?lot=${lease.lotId}&from=${lease.id}`))} />
@@ -117,8 +117,8 @@ function Choice({ t, d, onClick }: { t: string; d: string; onClick: () => void }
   return (
     <button onClick={onClick} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 text-left hover:border-brand/40">
       <span className="min-w-0 flex-1">
-        <span className="block text-[14.5px] font-semibold">{t}</span>
-        <span className="block text-[12.5px] text-muted">{d}</span>
+        <span className="block text-[15px] font-semibold">{t}</span>
+        <span className="block text-[13px] text-muted">{d}</span>
       </span>
       <ChevronRight size={16} className="text-faint" />
     </button>
@@ -140,7 +140,7 @@ function Indexations({ tasks }: { tasks: LeaseTask[] }) {
           <button key={t.key} onClick={() => setSel(t.key)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-mist/50">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold">{place(t.lotId)}</span>
-              <span className="block text-[12.5px] text-muted">
+              <span className="block text-[13px] text-muted">
                 Révision au {fmtDate(t.date)} · {INDEX_LABEL[rulesOf(l).index]} · loyer actuel {eur(l.rent)}
               </span>
             </span>
@@ -174,7 +174,7 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
   return (
     <div className="space-y-4" data-testid="index-form">
       {onBack && (
-        <button onClick={onBack} className="flex items-center gap-1.5 text-[13.5px] font-medium text-muted hover:text-ink">
+        <button onClick={onBack} className="flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
           <ArrowLeft size={15} /> Toutes les indexations
         </button>
       )}
@@ -200,11 +200,11 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
       </div>
       <p className="-mt-2 text-[12px] text-muted">Valeurs publiées par l’INSEE : LocMate n’en invente aucune.</p>
       {ok && (
-        <div className="rounded-2xl bg-frost px-4 py-3 text-[13.5px]" data-testid="index-result">
+        <div className="rounded-2xl bg-frost px-4 py-3 text-[14px]" data-testid="index-result">
           <div className="text-[15px] font-bold text-ink">
             {eur(lease.rent, true)} → {eur(ok.newRent, true)} <span className="text-[13px] font-semibold text-brand">({pctTxt(ok.applied)})</span>
           </div>
-          <ul className="mt-1 space-y-0.5 text-[12.5px] text-body">
+          <ul className="mt-1 space-y-0.5 text-[13px] text-body">
             {ok.explain.map((x) => (
               <li key={x}>· {x}</li>
             ))}
@@ -269,7 +269,7 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
   return (
     <div className="space-y-3">
       {blocked > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-warn-bg px-4 py-3 text-[13.5px]">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-warn-bg px-4 py-3 text-[14px]">
           <AlertTriangle size={16} className="shrink-0 text-warn" />
           <span className="min-w-0 flex-1">
             {blocked} avis attend{blocked > 1 ? 'ent' : ''} une indexation à appliquer d’abord, pour que le montant soit juste.
@@ -286,16 +286,16 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
               <input type="checkbox" disabled={!!blocker} checked={!blocker && !off.includes(t.key)} onChange={(e) => setOff(e.target.checked ? off.filter((k) => k !== t.key) : [...off, t.key])} className="accent-[#1f6bff]" aria-label={`Envoyer l’avis ${l.ref}`} />
               <button onClick={() => setOpen(open === t.key ? null : t.key)} className="min-w-0 flex-1 text-left">
                 <span className="block truncate text-[14px] font-semibold">{place(l.lotId)}</span>
-                <span className="block text-[12.5px] text-muted">
+                <span className="block text-[13px] text-muted">
                   {fmtDate(line.parts[0].from)} → {fmtDate(line.parts[line.parts.length - 1].to)}
                   {line.prorata ? ' · prorata' : ''}
                   {line.parts.some((p) => p.note) ? ' · loyer indexé' : ''}
                   {blocker ? ` · indexation du ${fmtDate(blocker.date)} à appliquer` : ''}
                 </span>
               </button>
-              <span className="num text-[14.5px] font-bold">{eur(line.total, true)}</span>
+              <span className="num text-[15px] font-bold">{eur(line.total, true)}</span>
             </div>
-            {open === t.key && <pre className="mt-2 rounded-xl bg-mist p-3 font-sans text-[12.5px] whitespace-pre-wrap text-body">{text}</pre>}
+            {open === t.key && <pre className="mt-2 rounded-xl bg-mist p-3 font-sans text-[13px] whitespace-pre-wrap text-body">{text}</pre>}
           </div>
         ))}
       </div>
@@ -339,7 +339,7 @@ function Assurance({ tasks }: { tasks: LeaseTask[] }) {
                 <span className="block truncate text-[14px] font-semibold">
                   {ten ? `${ten.firstName} ${ten.lastName}` : ''} · {place(t.lotId)}
                 </span>
-                <span className="block text-[12.5px] text-muted">Expire le {fmtDate(t.date)}</span>
+                <span className="block text-[13px] text-muted">Expire le {fmtDate(t.date)}</span>
               </span>
               <Button size="sm" onClick={() => ask([t])}>
                 Demander

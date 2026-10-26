@@ -228,7 +228,7 @@ function Panel({ title, sub, children, right }: { title: ReactNode; sub?: ReactN
     <div className="card p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          {sub && <div className="text-[12.5px] font-semibold text-brand">{sub}</div>}
+          {sub && <div className="text-[13px] font-semibold text-brand">{sub}</div>}
           <div className="text-[20px] font-bold tracking-[-0.02em]">{title}</div>
         </div>
         {right}
@@ -308,17 +308,17 @@ function CommonPanel({ buildingId, items, intro }: { buildingId: string; items: 
   const docs = items.filter((i) => i.kind === 'document')
   return (
     <Panel title="Parties communes" sub={intro ? 'Touchez un étage ou un logement' : 'Immeuble'}>
-      {canIncidents && <div className="text-[12.5px] font-semibold text-muted">Incidents</div>}
+      {canIncidents && <div className="text-[13px] font-semibold text-muted">Incidents</div>}
       <div className={cn('space-y-2', canIncidents && 'mt-2')}>
         {canIncidents && incidents.length === 0 && <div className="text-[13px] text-faint">Aucun incident en cours.</div>}
         {incidents.map((i) => (
           <div key={i.id} className="rounded-2xl bg-mist px-3.5 py-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-[13.5px] font-semibold">
+              <span className="flex min-w-0 items-center gap-2 text-[14px] font-semibold">
                 <AlertTriangle size={14} className={i.status === 'termine' ? 'text-ok' : 'text-warn'} />
                 <span className="truncate">{i.title}</span>
               </span>
-              <span className="shrink-0 text-[11.5px] text-muted">{i.status === 'termine' ? 'Terminé' : i.status === 'en_cours' ? 'En cours' : 'Ouvert'}</span>
+              <span className="shrink-0 text-[12px] text-muted">{i.status === 'termine' ? 'Terminé' : i.status === 'en_cours' ? 'En cours' : 'Ouvert'}</span>
             </div>
             <div className="mt-0.5 text-[12px] text-muted">
               {i.area} · {fmtDate(i.date)}
@@ -327,13 +327,13 @@ function CommonPanel({ buildingId, items, intro }: { buildingId: string; items: 
           </div>
         ))}
       </div>
-      <div className={cn('text-[12.5px] font-semibold text-muted', canIncidents && 'mt-5')}>Documents</div>
+      <div className={cn('text-[13px] font-semibold text-muted', canIncidents && 'mt-5')}>Documents</div>
       <div className="mt-2 space-y-1.5">
         {docs.map((d) => (
-          <div key={d.id} className="flex items-center gap-2.5 rounded-xl px-1 py-1.5 text-[13.5px]">
+          <div key={d.id} className="flex items-center gap-2.5 rounded-xl px-1 py-1.5 text-[14px]">
             <FileText size={14} className="text-brand" />
             <span className="min-w-0 flex-1 truncate">{d.title}</span>
-            <span className="text-[11.5px] text-faint">{fmtDate(d.date)}</span>
+            <span className="text-[12px] text-faint">{fmtDate(d.date)}</span>
           </div>
         ))}
       </div>

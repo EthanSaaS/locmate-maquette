@@ -165,12 +165,12 @@ export function DemoGuide() {
   }
   return (
     <>
-      <button onClick={() => setOpen(!open)} className="fixed bottom-5 left-5 z-[80] flex h-11 items-center gap-2 rounded-full bg-navy px-4 text-[13.5px] font-semibold text-white shadow-[0_14px_30px_-12px_rgba(11,21,48,0.6)]">
+      <button onClick={() => setOpen(!open)} className="fixed bottom-5 left-5 z-[80] flex h-11 items-center gap-2 rounded-full bg-navy px-4 text-[14px] font-semibold text-white shadow-[0_14px_30px_-12px_rgba(11,21,48,0.6)]">
         <Play size={14} /> Démo
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} className="fixed bottom-20 left-5 z-[80] w-[360px] max-w-[calc(100vw-40px)] rounded-[24px] bg-white p-5 shadow-[0_30px_80px_-20px_rgba(11,21,48,0.45)] ring-1 ring-line">
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} className="fixed bottom-20 left-5 z-[80] w-[360px] max-w-[calc(100vw-40px)] rounded-[28px] bg-white p-5 shadow-[0_30px_80px_-20px_rgba(11,21,48,0.45)] ring-1 ring-line">
             <div className="flex items-center justify-between">
               <div className="text-[15px] font-bold">Parcours de démonstration</div>
               <button onClick={() => setOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-mist">
@@ -179,8 +179,8 @@ export function DemoGuide() {
             </div>
             <div className="mt-3 space-y-1.5" data-testid="demo-plans">
               {PLAN_ORDER.map((p) => (
-                <div key={p} className={cn('flex items-center gap-2 rounded-[14px] p-1', plan === p ? 'bg-frost/70' : 'bg-mist')}>
-                  <span className="w-[82px] shrink-0 pl-2 text-[11.5px] font-bold text-muted">{PLANS[p].label}</span>
+                <div key={p} className={cn('flex items-center gap-2 rounded-2xl p-1', plan === p ? 'bg-frost/70' : 'bg-mist')}>
+                  <span className="w-[82px] shrink-0 pl-2 text-[12px] font-bold text-muted">{PLANS[p].label}</span>
                   <div className="flex flex-1 flex-wrap gap-1">
                     {SCENARIOS.map((x, i) =>
                       x.plan !== p ? null : (
@@ -204,16 +204,16 @@ export function DemoGuide() {
                 const ok = done.includes(`${sc}-${i}`)
                 return (
                   <button key={st.t} onClick={() => go(st, i)} className="flex w-full items-start gap-3 rounded-2xl px-2.5 py-2 text-left hover:bg-mist">
-                    <span className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11.5px] font-bold', ok ? 'bg-brand text-white' : 'bg-frost text-brand')}>{ok ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
+                    <span className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold', ok ? 'bg-brand text-white' : 'bg-frost text-brand')}>{ok ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
                     <span>
-                      <span className="block text-[13.5px] font-semibold">{st.t}</span>
+                      <span className="block text-[14px] font-semibold">{st.t}</span>
                       <span className="block text-[12px] leading-snug text-muted">{st.d}</span>
                     </span>
                   </button>
                 )
               })}
             </div>
-            <p className="mt-3 text-[11.5px] text-faint">Données fictives. Signatures, paiements, e-mails et banque sont simulés et signalés comme tels.</p>
+            <p className="mt-3 text-[12px] text-faint">Données fictives. Signatures, paiements, e-mails et banque sont simulés et signalés comme tels.</p>
           </motion.div>
         )}
       </AnimatePresence>

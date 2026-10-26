@@ -48,15 +48,15 @@ export function SectorSettings() {
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Seg value={sector} onChange={setSector} items={SECTORS.map((k) => ({ value: k, label: cfg.sectors[k].name }))} />
-          {!admin && <span className="text-[12.5px] text-muted">Lecture seule : réservé à l’administrateur</span>}
+          {!admin && <span className="text-[13px] text-muted">Lecture seule : réservé à l’administrateur</span>}
         </div>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block text-[12.5px] font-medium text-muted">Loi applicable (affichée dans la fiche)</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">Loi applicable (affichée dans la fiche)</span>
             <Input value={def.law} disabled={!admin} onChange={(e) => setDef({ law: e.target.value })} aria-label="Loi applicable" />
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-[12.5px] font-medium text-muted">Modèle de bail proposé</span>
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">Modèle de bail proposé</span>
             <Select value={def.template ?? ''} disabled={!admin} onChange={(e) => setDef({ template: e.target.value || null })} aria-label="Modèle de bail du secteur">
               <option value="">Aucun modèle (« Modèle de bail non disponible pour ce secteur »)</option>
               {Object.values(TEMPLATES).map((t) => (
@@ -68,8 +68,8 @@ export function SectorSettings() {
           </label>
         </div>
 
-        <div className="mt-6 text-[13.5px] font-semibold">Champs de la fiche</div>
-        <p className="text-[12.5px] text-muted">« bail » : repris dans le contrat. Un champ obligatoire et marqué « bail » doit être renseigné pour créer un bail.</p>
+        <div className="mt-6 text-[14px] font-semibold">Champs de la fiche</div>
+        <p className="text-[13px] text-muted">« bail » : repris dans le contrat. Un champ obligatoire et marqué « bail » doit être renseigné pour créer un bail.</p>
         <div className="mt-3 space-y-4">
           {SECTIONS.filter((s) => s.id !== 'documents').map((s) => (
             <div key={s.id}>
@@ -82,7 +82,7 @@ export function SectorSettings() {
                       <span className="min-w-0 flex-1">
                         {f.label}
                         {f.bail && <span className="ml-1.5 rounded-full bg-frost px-1.5 py-px text-[10.5px] font-semibold text-electric">bail</span>}
-                        {f.when && <span className="ml-1.5 text-[11px] text-faint">conditionnel</span>}
+                        {f.when && <span className="ml-1.5 text-[12px] text-faint">conditionnel</span>}
                       </span>
                       {f.def === 'locked' ? (
                         <span className="text-[12px] text-muted">Toujours obligatoire</span>
@@ -103,22 +103,22 @@ export function SectorSettings() {
           ))}
         </div>
 
-        <div className="mt-6 text-[13.5px] font-semibold">Règles propres au {def.name.toLowerCase()}</div>
-        <p className="text-[12.5px] text-muted">Emplacements à compléter par l’agence. LocMate n’en déduit aucun calcul : ils servent de référence aux gestionnaires et aux futurs modèles de bail.</p>
+        <div className="mt-6 text-[14px] font-semibold">Règles propres au {def.name.toLowerCase()}</div>
+        <p className="text-[13px] text-muted">Emplacements à compléter par l’agence. LocMate n’en déduit aucun calcul : ils servent de référence aux gestionnaires et aux futurs modèles de bail.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {Object.keys(RULE_LABELS).map((k) => (
             <label key={k} className="block">
-              <span className="mb-1.5 block text-[12.5px] font-medium text-muted">{RULE_LABELS[k]}</span>
+              <span className="mb-1.5 block text-[13px] font-medium text-muted">{RULE_LABELS[k]}</span>
               <Input value={def.rules[k] ?? ''} disabled={!admin} onChange={(e) => setDef({ rules: { ...def.rules, [k]: e.target.value } })} placeholder="À définir" aria-label={`Règle ${RULE_LABELS[k]}`} />
             </label>
           ))}
         </div>
 
-        <div className="mt-6 text-[13.5px] font-semibold">Diagnostics et documents obligatoires (tous secteurs)</div>
-        <p className="text-[12.5px] text-muted">Chaque document ajouté ici apparaît dans la section Documents de chaque fiche.</p>
+        <div className="mt-6 text-[14px] font-semibold">Diagnostics et documents obligatoires (tous secteurs)</div>
+        <p className="text-[13px] text-muted">Chaque document ajouté ici apparaît dans la section Documents de chaque fiche.</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {cfg.diagnostics.map((d) => (
-            <span key={d} className="flex h-8 items-center gap-1 rounded-full bg-frost pr-1.5 pl-3 text-[12.5px] font-semibold text-electric">
+            <span key={d} className="flex h-8 items-center gap-1 rounded-full bg-frost pr-1.5 pl-3 text-[13px] font-semibold text-electric">
               {d}
               {admin && (
                 <button onClick={() => setCfg({ ...cfg, diagnostics: cfg.diagnostics.filter((x) => x !== d) })} aria-label={`Retirer ${d}`}>
@@ -127,7 +127,7 @@ export function SectorSettings() {
               )}
             </span>
           ))}
-          {!cfg.diagnostics.length && <span className="text-[12.5px] text-faint">Aucun pour l’instant.</span>}
+          {!cfg.diagnostics.length && <span className="text-[13px] text-faint">Aucun pour l’instant.</span>}
         </div>
         {admin && (
           <div className="mt-2 flex gap-2">

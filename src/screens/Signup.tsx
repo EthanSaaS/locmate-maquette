@@ -65,10 +65,10 @@ export default function Signup() {
             <motion.div key={step} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.25 }}>
               {step === 0 && (
                 <>
-                  <h1 className="mt-8 text-[30px] font-bold tracking-[-0.03em]">Choisissez votre offre</h1>
+                  <h1 className="mt-8 text-[28px] font-bold tracking-[-0.03em]">Choisissez votre offre</h1>
                   <p className="mt-2 text-[15px] text-muted">Prix mensuels hors taxes pour votre portefeuille. Vos données restent les mêmes si vous changez d’offre.</p>
                   <div className="mt-5 flex flex-wrap items-center gap-4 rounded-2xl bg-mist px-5 py-4">
-                    <label className="text-[13.5px] font-semibold" htmlFor="lots">Lots gérés</label>
+                    <label className="text-[14px] font-semibold" htmlFor="lots">Lots gérés</label>
                     <input id="lots" type="range" min={1} max={300} value={lots} onChange={(e) => setOffer({ lots: +e.target.value })} className="min-w-[160px] flex-1 accent-[#1f6bff]" />
                     <input type="number" min={1} max={300} value={lots} onChange={(e) => setOffer({ lots: Math.max(1, Math.min(300, +e.target.value || 1)) })} aria-label="Nombre de lots" className="num w-20 rounded-xl border border-line bg-white px-3 py-1.5 text-[15px] font-bold outline-none focus:border-brand" />
                     <span className="w-full text-[12px] text-muted">{INCLUDED_LOTS} lots inclus. Votre tarif s’adapte à la taille de votre portefeuille.</span>
@@ -77,18 +77,18 @@ export default function Signup() {
                     {PLAN_ORDER.map((k) => {
                       const on = plan === k
                       return (
-                        <button key={k} onClick={() => setPlan(k)} className={cn('relative rounded-[22px] border bg-white p-6 text-left transition', on ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-line-strong')}>
-                          {k === 'automatiser' && <span className="absolute top-4 right-4 rounded-full bg-frost px-2.5 py-1 text-[11px] font-bold text-electric">Notre recommandation</span>}
+                        <button key={k} onClick={() => setPlan(k)} className={cn('relative rounded-2xl border bg-white p-6 text-left transition', on ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line hover:border-line-strong')}>
+                          {k === 'automatiser' && <span className="absolute top-4 right-4 rounded-full bg-frost px-2.5 py-1 text-[12px] font-bold text-electric">Notre recommandation</span>}
                           <div className="text-[15px] font-semibold text-muted">{PLANS[k].label}</div>
                           <div className="mt-2 flex items-baseline gap-1">
-                            <span className="num text-[30px] font-bold tracking-[-0.03em]">{money(priceFor(k, lots))}</span>
+                            <span className="num text-[28px] font-bold tracking-[-0.03em]">{money(priceFor(k, lots))}</span>
                             <span className="text-[13px] text-muted">HT / mois</span>
                           </div>
                           <div className="num text-[12px] text-muted">soit {perLot(k, lots).toFixed(2).replace('.', ',')} € par lot</div>
                           <div className="mt-1 min-h-[40px] text-[13px] leading-snug text-body">{PLANS[k].promise}</div>
                           <div className="mt-4 space-y-2">
                             {PLANS[k].highlights.map((f) => (
-                              <div key={f} className="flex items-center gap-2 text-[13.5px]">
+                              <div key={f} className="flex items-center gap-2 text-[14px]">
                                 <Check size={14} strokeWidth={3} className="shrink-0 text-brand" /> {f}
                               </div>
                             ))}
@@ -107,7 +107,7 @@ export default function Signup() {
                 <>
                   <div className="mt-8 flex items-end justify-between gap-4">
                     <div>
-                      <h1 className="text-[30px] font-bold tracking-[-0.03em]">Créez votre compte</h1>
+                      <h1 className="text-[28px] font-bold tracking-[-0.03em]">Créez votre compte</h1>
                       <p className="mt-2 text-[15px] text-muted">Vous serez l’administrateur de l’agence et pourrez inviter votre équipe ensuite.</p>
                     </div>
                     <button onClick={demoFill} className="shrink-0 text-[13px] font-semibold text-brand">
@@ -131,7 +131,7 @@ export default function Signup() {
                       <Input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} />
                     </Field>
                   </div>
-                  <label className="mt-5 flex cursor-pointer items-start gap-3 text-[13.5px] text-body">
+                  <label className="mt-5 flex cursor-pointer items-start gap-3 text-[14px] text-body">
                     <input type="checkbox" checked={cgu} onChange={(e) => setCgu(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#1f6bff]" />
                     J’accepte les conditions générales et la politique de confidentialité (documents de démonstration).
                   </label>
@@ -141,7 +141,7 @@ export default function Signup() {
 
               {step === 2 && (
                 <>
-                  <h1 className="mt-8 text-[30px] font-bold tracking-[-0.03em]">Récapitulatif de l’abonnement</h1>
+                  <h1 className="mt-8 text-[28px] font-bold tracking-[-0.03em]">Récapitulatif de l’abonnement</h1>
                   <p className="mt-2 text-[15px] text-muted">
                     {p.label} · {lots} lots · <b className="text-ink">{money(price)} HT / mois</b>. Moyen de règlement indicatif : aucun paiement réel dans cette maquette.
                   </p>
@@ -155,8 +155,8 @@ export default function Signup() {
                       <button key={k} onClick={() => setMethod(k)} className={cn('flex items-center gap-3 rounded-2xl border bg-white p-4 text-left transition', method === k ? 'border-brand shadow-[0_0_0_4px_rgba(31,107,255,0.12)]' : 'border-line')}>
                         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-frost text-brand">{icon}</span>
                         <span>
-                          <span className="block text-[14.5px] font-semibold">{t}</span>
-                          <span className="block text-[12.5px] text-muted">{d}</span>
+                          <span className="block text-[15px] font-semibold">{t}</span>
+                          <span className="block text-[13px] text-muted">{d}</span>
                         </span>
                       </button>
                     ))}
@@ -169,7 +169,7 @@ export default function Signup() {
                       <Input value={method === 'sepa' ? 'MC00 0000 0000 0000 0000 DÉMO' : '0000 0000 0000 DÉMO'} readOnly />
                     </Field>
                   </div>
-                  <div className="mt-5 flex items-center gap-2 text-[12.5px] text-muted">
+                  <div className="mt-5 flex items-center gap-2 text-[13px] text-muted">
                     <Lock size={13} /> Simulation : rien n’est débité ni enregistré.
                   </div>
                   <Nav
@@ -190,7 +190,7 @@ export default function Signup() {
                     <Check size={36} strokeWidth={2.5} />
                   </motion.div>
                   <h1 className="mt-7 text-[32px] font-bold tracking-[-0.03em]">Bienvenue chez LocMate, {first || 'Sophie'}.</h1>
-                  <p className="mx-auto mt-3 max-w-md text-[15.5px] leading-relaxed text-muted">
+                  <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-muted">
                     Votre abonnement {p.label} pour {lots} lots est enregistré. Une confirmation est envoyée à {email || 'votre adresse'}. Prenons dix minutes pour configurer {agency || 'votre agence'}.
                   </p>
                   <Button variant="brand" size="lg" className="mt-8" iconRight={<ArrowRight size={17} />} onClick={() => startSignup({ name: agency || 'Riviera Gestion', legal: `${agency || 'Riviera Gestion'} SARL`, plan, lots }, { name: `${first || 'Sophie'} ${last || 'Lambert'}`, email: email || 'sophie.lambert@riviera-gestion.mc' })}>
@@ -202,17 +202,17 @@ export default function Signup() {
           </AnimatePresence>
         </div>
 
-        <aside className="h-fit rounded-[22px] bg-navy p-7 text-white">
+        <aside className="h-fit rounded-2xl bg-navy p-7 text-white">
           <div className="text-[13px] text-white/60">Votre formule</div>
           <div className="mt-1 text-[24px] font-bold">{p.label}</div>
           <div className="num mt-1 text-[15px] text-white/80">
             {money(price)} HT / mois · {lots} lots
           </div>
-          <div className="num text-[12.5px] text-white/55">soit {perLot(plan, lots).toFixed(2).replace('.', ',')} € par lot</div>
-          <div className="mt-2 text-[13.5px] text-white/70">{p.promise}</div>
+          <div className="num text-[13px] text-white/55">soit {perLot(plan, lots).toFixed(2).replace('.', ',')} € par lot</div>
+          <div className="mt-2 text-[14px] text-white/70">{p.promise}</div>
           <div className="mt-6 space-y-2.5">
             {p.highlights.map((f) => (
-              <div key={f} className="flex items-center gap-2.5 text-[13.5px] text-white/85">
+              <div key={f} className="flex items-center gap-2.5 text-[14px] text-white/85">
                 <Check size={14} strokeWidth={3} className="shrink-0 text-[#9fd0ff]" /> {f}
               </div>
             ))}
@@ -232,7 +232,7 @@ function Steps({ step }: { step: number }) {
     <div className="flex items-center gap-2">
       {['Offre', 'Agence', 'Récapitulatif', 'Configuration'].map((s, i) => (
         <div key={s} className="flex items-center gap-2">
-          <span className={cn('flex h-7 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold', i < step ? 'bg-frost text-brand' : i === step ? 'bg-navy text-white' : 'bg-mist text-faint')}>
+          <span className={cn('flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold', i < step ? 'bg-frost text-brand' : i === step ? 'bg-navy text-white' : 'bg-mist text-faint')}>
             {i < step && <Check size={12} strokeWidth={3} />}
             {s}
           </span>

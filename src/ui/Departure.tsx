@@ -38,12 +38,12 @@ export function DepartureDialog({ lot, open, onClose, defaultDate }: { lot: Lot;
           <DoorOpen size={15} /> Fin de location
         </div>
         <h2 className="mt-1 text-[22px] font-bold tracking-[-0.02em]">Départ de {tenant ? `${tenant.firstName} ${tenant.lastName}` : 'l’occupant'}</h2>
-        <p className="mt-1 text-[13.5px] text-muted">
+        <p className="mt-1 text-[14px] text-muted">
           {b?.name} · {lot.number} · {regimeMeta[regime].label}
         </p>
         <div className="mt-5 space-y-3">
           <label className="block">
-            <span className="mb-1.5 block text-[12.5px] font-semibold text-body">Date effective du départ</span>
+            <span className="mb-1.5 block text-[13px] font-semibold text-body">Date effective du départ</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-12 w-full rounded-2xl border border-line-strong bg-white px-4 text-[15px] outline-none" aria-label="Date de départ" />
           </label>
           <div className={cn('flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[13px]', exit ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-body')}>
@@ -57,7 +57,7 @@ export function DepartureDialog({ lot, open, onClose, defaultDate }: { lot: Lot;
               )}
             </span>
           </div>
-          <label className="flex items-center gap-2.5 text-[13.5px]">
+          <label className="flex items-center gap-2.5 text-[14px]">
             <input type="checkbox" checked={keys} onChange={(e) => setKeys(e.target.checked)} className="h-4 w-4 accent-[#1f6bff]" /> Clés et badges restitués
           </label>
           <div className="rounded-2xl bg-mist px-4 py-3 text-[13px] text-body">
@@ -79,7 +79,7 @@ export function DepartureDialog({ lot, open, onClose, defaultDate }: { lot: Lot;
                 <li>· Secteur libre : aucune déclaration de vacance prévue</li>
               )}
             </ul>
-            {needsLegalSteps(regime) && <div className="mt-1.5 text-[11.5px] text-faint">Délais et procédures à confirmer juridiquement.</div>}
+            {needsLegalSteps(regime) && <div className="mt-1.5 text-[12px] text-faint">Délais et procédures à confirmer juridiquement.</div>}
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-2">
@@ -114,7 +114,7 @@ export function ObligationsPanel({ lotId, compact }: { lotId?: string; compact?:
           <div className="flex items-center gap-2 text-[15px] font-bold">
             <Scale size={15} className="text-brand" /> Obligations légales
           </div>
-          <div className="text-[12.5px] text-muted">Créées automatiquement au départ d’un locataire (lois n° 887 et n° 1.235) · délais à confirmer juridiquement</div>
+          <div className="text-[13px] text-muted">Créées automatiquement au départ d’un locataire (lois n° 887 et n° 1.235) · délais à confirmer juridiquement</div>
         </div>
       </div>
       {list.map((o) => {
@@ -123,8 +123,8 @@ export function ObligationsPanel({ lotId, compact }: { lotId?: string; compact?:
         return (
           <div key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 py-3.5 last:border-0 md:px-6">
             <span className="min-w-0 basis-full md:basis-0 md:flex-1">
-              <span className="block text-[14.5px] font-semibold">{OBLIGATION[o.kind].label}</span>
-              <span className="block text-[12.5px] text-muted">
+              <span className="block text-[15px] font-semibold">{OBLIGATION[o.kind].label}</span>
+              <span className="block text-[13px] text-muted">
                 {!lotId && (
                   <button onClick={() => nav(`/biens/${o.lotId}`)} className="font-semibold text-body hover:text-brand">
                     {place(o.lotId)}
@@ -151,7 +151,7 @@ export function ObligationsPanel({ lotId, compact }: { lotId?: string; compact?:
       <Dialog open={!!doing} onClose={() => setDoing(null)} width={440}>
         {doing && (
           <div className="p-6">
-            <div className="text-[18px] font-bold">{OBLIGATION[doing.kind].label}</div>
+            <div className="text-[17px] font-bold">{OBLIGATION[doing.kind].label}</div>
             <div className="mt-1 text-[13px] text-muted">{place(doing.lotId)}</div>
             <div className="mt-4 grid gap-2">
               <input type="date" value={form.date} max={TODAY} onChange={(e) => setForm({ ...form, date: e.target.value })} className="h-11 rounded-xl border border-line-strong px-3 text-[14px] outline-none" aria-label="Date" />
