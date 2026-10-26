@@ -40,7 +40,7 @@ export function AgencyIncome() {
     { k: 'travaux' as Tab, label: 'Suivi de travaux', sub: `${r.works.length} chantier${r.works.length > 1 ? 's' : ''} · ${r.scale.worksRate} % au-delà de ${eur(r.scale.worksThreshold)}`, v: r.worksHT, c: 'bg-[#f5a524]' },
   ]
   const steps: { done: boolean; wait?: boolean; title: string; sub: string; action?: ReactNode }[] = [
-    { done: false, title: 'Facture d’honoraires de gestion', sub: `HON-2026-10 · ${eur(r.gestionTTC, true)} TTC, prélevés sur le compte mandant`, action: <Button size="sm" icon={<FileText size={14} />} onClick={() => setInvoice(true)}>Voir</Button> },
+    { done: false, title: 'Facture d’honoraires de gestion', sub: `HON-2026-10 · ${eur(r.gestionTTC, true)} TTC, prélevés sur le compte mandant`, action: <Button size="sm" onClick={() => setInvoice(true)}>Voir</Button> },
     {
       done: !pending && remaining <= 0.01,
       wait: !!pending,
@@ -51,12 +51,12 @@ export function AgencyIncome() {
           ? `${confirmed.length ? `${eur(confirmed.reduce((a, f) => a + f.amount, 0), true)} déjà confirmés · reste ` : ''}${eur(remaining, true)} à transférer depuis votre banque · LocMate n’exécute aucun virement`
           : `Confirmé par le relevé du ${fmtDayMonth(confirmed[confirmed.length - 1]?.confirmedAt ?? PERIOD)}`,
       action: !pending && remaining > 0.01 && (
-        <Button size="sm" variant="brand" icon={<Check size={14} />} onClick={() => (s.transmitFees(PERIOD, remaining), s.toast({ title: 'Transfert noté', description: 'Il sera confirmé automatiquement au prochain relevé importé' }))}>
+        <Button size="sm" variant="brand" onClick={() => (s.transmitFees(PERIOD, remaining), s.toast({ title: 'Transfert noté', description: 'Il sera confirmé automatiquement au prochain relevé importé' }))}>
           J’ai fait le virement
         </Button>
       ),
     },
-    { done: false, title: 'Factures de mise en location', sub: `${r.newLeases.length * 2} factures (locataires et bailleurs) · ${eur(r.locationHT + r.forfaitsHT, true)} HT`, action: <Button size="sm" icon={<FileText size={14} />} onClick={() => s.toast({ title: 'Factures préparées', description: `${r.newLeases.length * 2} factures d’honoraires de location · simulation` })}>Préparer</Button> },
+    { done: false, title: 'Factures de mise en location', sub: `${r.newLeases.length * 2} factures (locataires et bailleurs) · ${eur(r.locationHT + r.forfaitsHT, true)} HT`, action: <Button size="sm" onClick={() => s.toast({ title: 'Factures préparées', description: `${r.newLeases.length * 2} factures d’honoraires de location · simulation` })}>Préparer</Button> },
     {
       done: !!vat.current && !vat.changed,
       title: 'TVA de l’agence',
@@ -67,33 +67,35 @@ export function AgencyIncome() {
   const max = Math.max(r.totalHT, 1)
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
-        <div className="luminous rounded-[28px] border border-line p-7">
-          <div className="text-[14px] font-medium text-muted">Ce que l’agence a gagné · {monthLabel(PERIOD)}</div>
-          <div className="num mt-2 text-[44px] leading-none font-bold tracking-[-0.04em]">{eur(r.totalHT, true)}</div>
-          <div className="mt-2 text-[14px] text-muted">
+      <div className="grid items-start gap-5 lg:grid-cols-[1.15fr_1fr]">
+        <div className="luminous rounded-[28px] border border-white p-6 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]">
+          <div className="text-[13px] text-muted">Ce que l’agence a gagné · {monthLabel(PERIOD)}</div>
+          <div className="num mt-2 text-[36px] leading-none font-extrabold tracking-[-0.04em]">{eur(r.totalHT, true)}</div>
+          <div className="mt-2 text-[13px] text-muted">
             HT · {eur(r.totalHT + vatTotal, true)} TTC, dont <b className="text-ink">{eur(vatTotal, true)} de TVA</b> qui ne vous appartient pas
           </div>
 
           {/* Cascade : du chiffre d'affaires à la marge */}
-          <div className="mt-6 space-y-2.5">
+          <div className="mt-5 space-y-3">
             <Bar label="Revenus HT" v={r.totalHT} max={max} tone="brand" />
             <Bar label="Commissions des collaborateurs" v={-r.commissions} max={max} tone="neutral" />
             {r.agencyCostsHT > 0 && <Bar label="Interventions payées par l’agence (HT)" v={-r.agencyCostsHT} max={max} tone="neutral" />}
             <Bar label="Ce qu’il reste à l’agence" v={r.margin} max={max} tone="ok" strong />
           </div>
-          <div className="mt-3 text-[12px] text-faint">Avant charges de structure (loyer, salaires fixes…), non suivies dans LocMate.</div>
+          <div className="mt-4 text-[12px] text-[#6b7487]">Avant charges de structure (loyer, salaires fixes…), non suivies dans LocMate.</div>
         </div>
 
         <div className="card p-6">
           <div className="text-[17px] font-bold">À faire ce mois-ci</div>
-          <div className="mt-4 space-y-3">
+          <div className="mt-2 divide-y divide-[#f1f3f8]">
             {steps.map((x) => (
-              <div key={x.title} className="flex items-start gap-3">
-                <span className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full', x.done ? 'bg-ok-bg text-ok' : x.wait ? 'bg-frost text-brand' : 'bg-mist text-faint')}>{x.done ? <Check size={13} strokeWidth={3} /> : x.wait ? <Clock size={12} /> : <span className="h-1.5 w-1.5 rounded-full bg-faint" />}</span>
+              <div key={x.title} className="flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[14px] font-semibold">{x.title}</div>
-                  <div className="text-[13px] text-muted">{x.sub}</div>
+                  <div className={cn('text-[14px] font-semibold', x.done && 'text-[#0f7a4a]')}>
+                    {x.title}
+                    {x.done ? ' · fait' : ''}
+                  </div>
+                  <div className="text-[12.5px] text-muted">{x.sub}</div>
                 </div>
                 {x.action}
               </div>
@@ -103,23 +105,16 @@ export function AgencyIncome() {
       </div>
 
       {/* D'où viennent les revenus */}
-      <div className="card p-6">
-        <div className="flex h-3 gap-1 overflow-hidden rounded-full">
-          {sources.map((p, i) => (
-            <motion.div key={p.label} className={cn('h-full first:rounded-l-full last:rounded-r-full', p.c)} initial={{ width: 0 }} animate={{ width: `${(p.v / max) * 100}%` }} transition={{ duration: 0.8, delay: i * 0.06 }} />
-          ))}
-        </div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {sources.map((p) => (
-            <button key={p.label} onClick={() => setTab(p.k)} className={cn('rounded-2xl border p-4 text-left transition hover:border-line-strong', tab === p.k ? 'border-brand bg-frost/40' : 'border-line')}>
-              <div className="flex items-center gap-2 text-[13px] text-muted">
-                <span className={cn('h-2 w-2 rounded-full', p.c)} /> {p.label}
-              </div>
-              <div className="num mt-1 text-[17px] font-bold">{eur(p.v, true)}</div>
-              <div className="truncate text-[12px] text-faint">{p.sub}</div>
-            </button>
-          ))}
-        </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {sources.map((p) => (
+          <button key={p.label} onClick={() => setTab(p.k)} className={cn('card p-5 text-left transition hover:shadow-[var(--shadow-lift)]', tab === p.k && p.k !== 'gestion' && 'ring-1 ring-brand')}>
+            <div className="flex items-center gap-2 text-[13px] text-muted">
+              <span className={cn('h-2 w-2 rounded-full', p.c)} /> {p.label}
+            </div>
+            <div className="num mt-1 text-[22px] font-extrabold tracking-[-0.025em]">{eur(p.v, true)}</div>
+            <div className="truncate text-[12.5px] text-muted">{p.sub}</div>
+          </button>
+        ))}
       </div>
 
       <div>
@@ -159,17 +154,17 @@ export function AgencyIncome() {
 
 function Bar({ label, v, max, tone, strong }: { label: string; v: number; max: number; tone: 'brand' | 'neutral' | 'ok'; strong?: boolean }) {
   return (
-    <div className="grid grid-cols-[1fr_auto] items-center gap-3">
-      <div>
-        <div className={cn('text-[13px]', strong ? 'font-bold text-ink' : 'text-body')}>{label}</div>
-        <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/70">
-          <motion.div className={cn('h-full rounded-full', tone === 'brand' ? 'bg-brand' : tone === 'ok' ? 'bg-ok' : 'bg-line-strong')} initial={{ width: 0 }} animate={{ width: `${(Math.abs(v) / max) * 100}%` }} transition={{ duration: 0.7 }} />
-        </div>
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className={cn('text-[14px]', strong ? 'font-bold text-ink' : 'text-body')}>{label}</span>
+        <span className={cn('num text-[14px]', strong ? 'text-[17px] font-extrabold text-[#0f7a4a]' : 'font-semibold')}>
+          {v < 0 ? '−' : ''}
+          {eur(Math.abs(v), true)}
+        </span>
       </div>
-      <span className={cn('num w-32 text-right text-[15px]', strong ? 'text-[17px] font-bold text-ok' : 'font-semibold')}>
-        {v < 0 ? '− ' : ''}
-        {eur(Math.abs(v), true)}
-      </span>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/70">
+        <motion.div className={cn('h-full rounded-full', tone === 'brand' ? 'bg-brand' : tone === 'ok' ? 'bg-[#0f7a4a]' : 'bg-[#a3acbd]')} initial={{ width: 0 }} animate={{ width: `${(Math.abs(v) / max) * 100}%` }} transition={{ duration: 0.7 }} />
+      </div>
     </div>
   )
 }
@@ -180,9 +175,9 @@ function ByMandate() {
   const rows = useMemo(() => m.statements.map((x) => ({ ...x, md: mandates.find((d) => d.ownerId === x.owner.id)! })).sort((a, b) => b.st.commission + b.st.fees - (a.st.commission + a.st.fees)), [m.statements, mandates])
   return (
     <div className="card overflow-hidden">
-      <div className="hidden grid-cols-[1.6fr_1fr_0.6fr_0.8fr_0.8fr] gap-4 border-b border-line px-6 py-3 text-[13px] font-semibold text-faint md:grid">
+      <div className="hidden grid-cols-[1.6fr_1fr_0.6fr_0.8fr_0.8fr] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
         <span>Propriétaire · mandat</span>
-        <span className="text-right">Loyers encaissés (assiette)</span>
+        <span className="text-right">Loyers encaissés</span>
         <span className="text-right">Taux</span>
         <span className="text-right">HT</span>
         <span className="text-right">TTC</span>
@@ -190,10 +185,9 @@ function ByMandate() {
       {rows.map(({ owner, st, md }) => (
         <div key={owner.id} className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-3 last:border-0 md:grid-cols-[1.6fr_1fr_0.6fr_0.8fr_0.8fr]">
           <span className="flex min-w-0 items-center gap-3">
-            <Avatar name={owner.name} hue={owner.hue} size={30} square={owner.kind === 'societe'} />
             <span className="min-w-0">
-              <span className="block truncate text-[14px] font-semibold">{owner.name}</span>
-              <span className="block truncate text-[12px] text-faint">
+              <span className="block truncate text-[15px] font-semibold">{owner.name}</span>
+              <span className="block truncate text-[12.5px] text-muted">
                 {md.ref} · {baseLabels[md.base].toLowerCase()}
                 {md.cap ? ` · plafond ${eur(md.cap)}` : ''}
                 {md.fees.length ? ` · ${md.fees.map((f) => f.label.toLowerCase()).join(', ')}` : ''}

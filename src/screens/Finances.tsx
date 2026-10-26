@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, Send } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
 import type { Owner } from '../data/types'
@@ -189,70 +189,94 @@ function PayDialog({ echeanceId, onClose }: { echeanceId: string | null; onClose
 }
 
 // ── Reversements ──────────────────────────────────────────────────
-export function Reversements() {
+export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?: () => void }) {
   const m = useMetrics()
   const approve = useStore((s) => s.approveReversements)
   const transmit = useStore((s) => s.transmitReversements)
   const toast = useStore((s) => s.toast)
   const [open, setOpen] = useState<string | null>(null)
   const [batch, setBatch] = useState(false)
+  const [off, setOff] = useState<string[]>([])
   const ready = m.statements.filter((s) => s.rev.status === 'pret')
   const total = ready.reduce((a, s) => a + s.st.net, 0)
   const row = m.statements.find((s) => s.owner.id === open)
   const order = { a_verifier: 0, bloque: 1, rejete: 2, pret: 3, en_cours: 4, vire: 5, annule: 6 }
   const list = [...m.statements].sort((a, b) => order[a.rev.status] - order[b.rev.status] || b.st.net - a.st.net)
   const toCheck = m.statements.filter((s) => s.rev.status === 'a_verifier')
+  const picked = toCheck.filter((x) => !off.includes(x.owner.id))
+  const pickedTotal = picked.reduce((a, x) => a + x.st.net, 0)
   const step = (st: string) => ({ a_verifier: 0, bloque: 0, rejete: 0, pret: 1, en_cours: 2, vire: 3, annule: -1 })[st] ?? 0
+  const STEP_LABEL: Record<string, string> = { a_verifier: 'Calculé', pret: 'Approuvé', en_cours: 'Transmis à la banque', vire: 'Confirmé par relevé', bloque: 'Bloqué · à vérifier', rejete: 'Rejeté', annule: 'Annulé' }
+  const mask = (iban: string) => `${iban.slice(0, 4)} •••• ${iban.replace(/\s/g, '').slice(-4)}`
+  const grid = 'md:grid-cols-[28px_minmax(0,1.8fr)_60px_110px_110px_110px_minmax(0,1.3fr)]'
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">{ready.length ? `${ready.length} reversements approuvés · ${eur(total)}.` : 'Aucun reversement en attente.'}</h1>
-          <p className="mt-3 max-w-[620px] text-[15px] text-muted">Chaque montant est calculé à partir du mandat et expliqué ligne par ligne. Vous saisissez les virements dans votre banque ; LocMate les confirme au relevé suivant.</p>
-        </div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        {tabs}
         <div className="flex flex-wrap gap-2">
-          {toCheck.length > 0 && (
-            <Button variant={ready.length ? 'secondary' : 'brand'} size="lg" icon={<Check size={17} />} onClick={() => (approve(toCheck.map((x) => x.owner.id)), toast({ title: `${toCheck.length} reversements approuvés`, description: 'Prêts à être saisis dans votre banque' }))} data-testid="approve-all">
-              Valider les {toCheck.length} reversements
+          {onReleves && <Button onClick={onReleves}>Aperçu des relevés</Button>}
+          {toCheck.length > 0 && ready.length > 0 && <Button onClick={() => setBatch(true)}>Préparer les virements · {ready.length}</Button>}
+          {toCheck.length > 0 ? (
+            <Button variant="brand" disabled={!picked.length} onClick={() => (approve(picked.map((x) => x.owner.id)), setOff([]), toast({ title: `${picked.length} reversements approuvés`, description: 'Prêts à être saisis dans votre banque' }))} data-testid="approve-all">
+              Valider les {picked.length} reversements · {eur(pickedTotal)}
             </Button>
-          )}
-          {ready.length > 0 && (
-            <Button variant="brand" size="lg" icon={<Send size={17} />} onClick={() => setBatch(true)}>
-              Préparer les virements
-            </Button>
+          ) : (
+            ready.length > 0 && (
+              <Button variant="brand" onClick={() => setBatch(true)}>
+                Préparer les virements · {eur(total)}
+              </Button>
+            )
           )}
         </div>
       </div>
 
-      <div className="card mt-8 overflow-hidden">
-        <div className="hidden grid-cols-[1.6fr_0.5fr_0.8fr_150px_0.9fr_20px] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-faint md:grid">
-          <span>Propriétaire</span>
-          <span>Biens</span>
-          <span className="text-right">Net à reverser</span>
-          <span>À vérifier · approuvé · transmis · viré</span>
-          <span className="text-right">Statut</span>
+      <div className="card overflow-hidden" data-testid="reversements">
+        <div className={cn('hidden gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid', grid)}>
           <span />
+          <span>Propriétaire</span>
+          <span className="text-right">Biens</span>
+          <span className="text-right">Encaissé</span>
+          <span className="text-right">Honoraires</span>
+          <span className="text-right">À reverser</span>
+          <span>Étape</span>
         </div>
-        {list.map(({ owner, st, rev }) => (
-          <button key={owner.id} onClick={() => setOpen(owner.id)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-4 text-left last:border-0 hover:bg-frost/40 md:grid-cols-[1.6fr_0.5fr_0.8fr_150px_0.9fr_20px]">
-            <span className="flex min-w-0 items-center gap-3">
-              <Avatar name={owner.name} hue={owner.hue} size={38} square={owner.kind === 'societe'} />
-              <span className="truncate text-[15px] font-semibold">{owner.name}</span>
-            </span>
-            <span className="hidden text-[14px] text-muted md:block">{st.lines.length} biens</span>
-            <span className="num hidden text-right text-[15px] font-bold md:block">{eur(st.net, true)}</span>
-            <span className="hidden items-center gap-1.5 md:flex" aria-label={`Étape ${step(rev.status) + 1} sur 4`}>
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} className={cn('h-2.5 w-2.5 rounded-full', rev.status === 'bloque' || rev.status === 'rejete' ? (i === 0 ? 'bg-crit' : 'bg-line') : i <= step(rev.status) ? (step(rev.status) === 3 ? 'bg-ok' : 'bg-brand') : 'bg-line')} />
-              ))}
-            </span>
-            <span className="md:justify-self-end">
-              <Status tone={revStatusMeta[rev.status].tone}>{revStatusMeta[rev.status].label}</Status>
-            </span>
-            <ChevronRight size={18} className="hidden text-faint group-hover:text-brand md:block" />
-          </button>
-        ))}
+        {list.map(({ owner, st, rev }) => {
+          const can = rev.status === 'a_verifier'
+          const on = can && !off.includes(owner.id)
+          const k = step(rev.status)
+          const bad = rev.status === 'bloque' || rev.status === 'rejete'
+          return (
+            <div key={owner.id} onClick={() => setOpen(owner.id)} className={cn('grid cursor-pointer grid-cols-[28px_1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 last:border-0 hover:bg-frost/40', grid)}>
+              <span onClick={(e) => e.stopPropagation()}>
+                {can ? <input type="checkbox" checked={on} onChange={() => setOff(on ? [...off, owner.id] : off.filter((x) => x !== owner.id))} className="h-4 w-4 accent-[#1f6bff]" aria-label={`Valider ${owner.name}`} /> : <span className="block h-4 w-4 rounded border border-[#dfe4ee] bg-[#f6f8fc]" />}
+              </span>
+              <span className="flex min-w-0 items-center gap-3">
+                <Avatar name={owner.name} hue={owner.hue} size={36} square={owner.kind === 'societe'} />
+                <span className="min-w-0">
+                  <span className="block truncate text-[15px] font-semibold">{owner.name}</span>
+                  <span className="block truncate text-[12.5px] text-muted">{mask(owner.iban)}</span>
+                </span>
+              </span>
+              <span className="num hidden text-right text-[14px] md:block">{st.lines.length}</span>
+              <span className="num hidden text-right text-[14px] md:block">{eur(st.collected)}</span>
+              <span className="num hidden text-right text-[14px] text-muted md:block">{eur(st.commission)}</span>
+              <span className="num text-right text-[15px] font-bold">{eur(st.net)}</span>
+              <span className="hidden items-center gap-2.5 md:flex" aria-label={`Étape ${k + 1} sur 4`}>
+                <span className="flex gap-1">
+                  {[0, 1, 2, 3].map((i) => (
+                    <span key={i} className={cn('h-2 w-2 rounded-full', bad ? (i === 0 ? 'bg-[#b42318]' : 'bg-[#e6eaf2]') : i <= k ? (k === 3 ? 'bg-[#0f7a4a]' : 'bg-brand') : 'bg-[#e6eaf2]')} />
+                  ))}
+                </span>
+                <span className={cn('truncate text-[13px]', bad ? 'text-[#b42318]' : 'text-body')}>{STEP_LABEL[rev.status]}</span>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-[#6b7487]">
+        <span>Étapes : calculé · approuvé · transmis à la banque · confirmé par relevé</span>
+        <span>LocMate n’exécute aucun virement.</span>
       </div>
 
       <OwnerSheet

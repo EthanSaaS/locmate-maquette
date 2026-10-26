@@ -86,10 +86,10 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
         'lm-btn inline-flex shrink-0 items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-all duration-150 select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40',
         { sm: 'h-8 px-3 text-[13px]', md: 'h-10 px-4.5 text-[14px]', lg: 'h-12 px-5.5 text-[15px]' }[size],
         {
-          brand: 'btn-brand text-white',
+          brand: 'lm-brand text-white',
           white: 'bg-white text-navy shadow-[0_8px_24px_-10px_rgba(0,0,0,0.4)] hover:bg-frost',
-          secondary: 'border border-line-strong bg-white text-ink hover:border-[#bcd0f7] hover:bg-frost/60',
-          ghost: 'text-body hover:bg-frost hover:text-ink',
+          secondary: 'border border-[#dfe4ee] bg-white text-ink hover:border-[#bcd0f7] hover:bg-frost/60',
+          ghost: 'lm-ghost text-brand hover:bg-frost',
           dark: 'bg-navy text-white hover:bg-navy-2',
           danger: 'border border-crit/20 bg-crit-bg text-crit hover:border-crit/40',
         }[variant],
@@ -114,18 +114,12 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 // ── Statut ────────────────────────────────────────────────────────
-const tones: Record<Tone, string> = {
-  neutral: 'bg-mist text-muted',
-  ok: 'bg-ok-bg text-ok',
-  warn: 'bg-warn-bg text-warn',
-  crit: 'bg-crit-bg text-crit',
-  brand: 'bg-frost text-electric',
-}
+const tones: Record<Tone, string> = { neutral: 'st-neutral', ok: 'st-ok', warn: 'st-warn', crit: 'st-crit', brand: 'st-brand' }
 const dots: Record<Tone, string> = { neutral: 'bg-faint', ok: 'bg-ok', warn: 'bg-warn', crit: 'bg-crit', brand: 'bg-brand' }
 export function Status({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
     <span className={cn('lm-status inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', tones[tone], className)}>
-      <span className={cn('h-1.5 w-1.5 rounded-full', dots[tone])} />
+      <span className={cn('lm-dot h-1.5 w-1.5 rounded-full', dots[tone])} />
       {children}
     </span>
   )
@@ -186,13 +180,13 @@ export function Pills<T extends string>({ value, onChange, items, dark }: { valu
             key={it.value}
             onClick={() => it.value !== value && (keepTabInView(bar.current), onChange(it.value))}
             className={cn(
-              'relative inline-flex h-9 items-center gap-2 rounded-full border px-4 text-[13.5px] font-semibold transition-colors duration-200',
-              on ? (dark ? 'border-white text-navy' : 'border-navy text-white') : dark ? 'border-white/15 text-white/70 hover:text-white' : 'border-line bg-white text-body hover:border-line-strong',
+              'relative inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-[14px] font-semibold transition-colors duration-200',
+              on ? (dark ? 'border-white text-navy' : 'border-navy text-white') : dark ? 'border-white/15 text-white/70 hover:text-white' : 'border-[#dfe4ee] bg-white text-ink hover:border-line-strong',
             )}
           >
             {on && <motion.span layoutId={pill} className={cn('absolute -inset-px rounded-full', dark ? 'bg-white' : 'bg-navy')} transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
             <span className="relative">{it.label}</span>
-            {it.count !== undefined && <span className={cn('num relative text-[12px]', on ? 'opacity-70' : 'text-faint')}>{it.count}</span>}
+            {it.count !== undefined && <span className={cn('num relative ml-0.5 text-[13px]', on ? 'opacity-70' : 'text-[#6b7487]')}>{it.count}</span>}
           </button>
         )
       })}
@@ -205,14 +199,14 @@ export function Seg<T extends string>({ value, onChange, items }: { value: T; on
   const pill = useId()
   const bar = useRef<HTMLDivElement>(null)
   return (
-    <div ref={bar} className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-mist p-1">
+    <div ref={bar} className="inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[#eef1f6] p-1">
       {items.map((it) => {
         const on = it.value === value
         return (
-          <button key={it.value} onClick={() => it.value !== value && (keepTabInView(bar.current), onChange(it.value))} className={cn('relative inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors', on ? 'text-ink' : 'text-muted hover:text-ink')}>
-            {on && <motion.span layoutId={pill} className="absolute inset-0 rounded-full bg-white shadow-sm" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+          <button key={it.value} onClick={() => it.value !== value && (keepTabInView(bar.current), onChange(it.value))} className={cn('relative inline-flex h-[30px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors', on ? 'text-ink' : 'text-muted hover:text-ink')}>
+            {on && <motion.span layoutId={pill} className="absolute inset-0 rounded-full bg-white shadow-[0_1px_2px_rgba(11,21,48,0.08)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
             <span className="relative">{it.label}</span>
-            {!!it.count && <span className="num relative rounded-full bg-warn-bg px-1.5 text-[11px] font-bold text-warn">{it.count}</span>}
+            {!!it.count && <span className="num relative rounded-full bg-[#fde8e8] px-1.5 text-[11px] font-bold text-[#b42318]">{it.count}</span>}
           </button>
         )
       })}

@@ -35,12 +35,9 @@ export function VatCenter() {
     ])
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[13px] font-semibold text-muted">TVA · {monthLabel(PERIOD)}</div>
-          <div className="text-[14px] text-muted">Deux redevables distincts, jamais additionnés : l’agence pour ses honoraires, chaque propriétaire pour ses loyers taxables.</div>
-        </div>
+      <div className="flex flex-wrap items-center gap-3">
         <Steps step={step} />
+        <span className="text-[13px] text-muted">Deux redevables distincts, jamais additionnés : l’agence pour ses honoraires, chaque propriétaire pour ses loyers taxables.</span>
       </div>
 
       {v.issues.length > 0 && (!v.current || v.changed) && (
@@ -64,8 +61,8 @@ export function VatCenter() {
       <section className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-[17px] font-bold">TVA de l’agence</div>
-            <div className="text-[13px] text-muted">Sur vos honoraires · déclarée et payée par l’agence</div>
+            <div className="text-[17px] font-bold">TVA de l’agence · {monthLabel(PERIOD)}</div>
+            <div className="text-[13px] text-muted">Sur vos honoraires · déclarée et payée par l’agence.</div>
           </div>
           {v.current && !v.changed ? (
             <Status tone="ok">{v.current.status === 'declaree' ? `Déclarée le ${fmtDayMonth(v.current.declaredAt!)}` : `Validée le ${fmtDayMonth(v.current.validatedAt)} par ${v.current.by}`}</Status>
@@ -114,16 +111,16 @@ export function VatCenter() {
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {(!v.current || v.changed) && (
-            <Button variant="brand" icon={<Check size={15} />} onClick={() => (s.validateVat({ period: PERIOD, collected: v.agency.collected, deductible: v.agency.deductible, net: v.agency.net }), s.toast({ title: 'TVA de l’agence validée', description: 'Écriture de liquidation passée · contrôle TVA de la révision validé' }))}>
+            <Button variant="brand" onClick={() => (s.validateVat({ period: PERIOD, collected: v.agency.collected, deductible: v.agency.deductible, net: v.agency.net }), s.toast({ title: 'TVA de l’agence validée', description: 'Écriture de liquidation passée · contrôle TVA de la révision validé' }))}>
               {v.changed ? 'Valider le nouveau montant' : 'Valider le montant'}
             </Button>
           )}
           {v.current && !v.changed && v.current.status === 'validee' && (
-            <Button variant="brand" icon={<Send size={15} />} onClick={() => (s.declareVat(PERIOD), s.toast({ title: 'Marquée comme déclarée', description: 'Déclaration et paiement effectués hors LocMate, auprès de l’administration' }))}>
+            <Button variant="brand" onClick={() => (s.declareVat(PERIOD), s.toast({ title: 'Marquée comme déclarée', description: 'Déclaration et paiement effectués hors LocMate, auprès de l’administration' }))}>
               Marquer comme déclarée
             </Button>
           )}
-          <Button icon={<Download size={15} />} onClick={exportAgency}>
+          <Button onClick={exportAgency}>
             Export pour le comptable
           </Button>
           <span className="text-[12px] text-faint">LocMate prépare le montant ; la déclaration se fait auprès de l’administration fiscale.</span>
@@ -163,9 +160,9 @@ export function VatCenter() {
             <span className="num hidden text-right text-[14px] md:block">{eur(x.collected, true)}</span>
             <span className="num hidden text-right text-[14px] md:block">{x.deductible ? `− ${eur(x.deductible, true)}` : '—'}</span>
             <span className="num text-right text-[15px] font-bold">{eur(x.net, true)}</span>
-            <span className="flex w-24 justify-end gap-1">
+            <span className="flex w-28 justify-end gap-3 text-[13px] font-semibold">
               <button
-                title="Exporter"
+                title="Exporter le récapitulatif"
                 onClick={() =>
                   csvDownload(`tva-${x.owner.name.replace(/\s+/g, '-').toLowerCase()}-${PERIOD}.csv`, [
                     ['Propriétaire', x.owner.name, 'N° TVA', x.owner.vatNumber ?? 'non renseigné'],
@@ -181,12 +178,12 @@ export function VatCenter() {
                     ['Nette estimée', x.net],
                   ])
                 }
-                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-mist"
+                className="text-brand"
               >
-                <Download size={14} className="text-muted" />
+                Récapitulatif
               </button>
-              <button title="Envoyer dans son espace" onClick={() => (s.notify({ role: 'proprietaire', to: x.owner.id, title: 'Votre récapitulatif TVA est disponible', body: `${monthLabel(PERIOD)} · TVA nette estimée ${eur(x.net, true)}`, tab: 'documents' }), s.toast({ title: 'Récapitulatif envoyé', description: `${x.owner.name} · dans son espace propriétaire` }))} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-mist">
-                <Send size={14} className="text-muted" />
+              <button title="Envoyer dans son espace" aria-label="Envoyer dans son espace" onClick={() => (s.notify({ role: 'proprietaire', to: x.owner.id, title: 'Votre récapitulatif TVA est disponible', body: `${monthLabel(PERIOD)} · TVA nette estimée ${eur(x.net, true)}`, tab: 'documents' }), s.toast({ title: 'Récapitulatif envoyé', description: `${x.owner.name} · dans son espace propriétaire` }))} className="text-muted hover:text-brand">
+                <Send size={14} />
               </button>
             </span>
           </div>
@@ -223,9 +220,8 @@ function Steps({ step }: { step: number }) {
     <div className="flex items-center gap-2">
       {items.map((x, i) => (
         <div key={x} className="flex items-center gap-2">
-          <span className={cn('flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold', i < step ? 'bg-ok-bg text-ok' : i === step ? 'bg-navy text-white' : 'bg-mist text-faint')}>
-            {i < step ? <Check size={11} strokeWidth={3} /> : <span>{i + 1}</span>}
-            {x}
+          <span className={cn('flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold', i < step ? 'bg-[#e4f6ec] text-[#0f7a4a]' : i === step ? 'bg-navy text-white' : 'bg-[#eef1f6] text-[#3a4356]')}>
+            {i + 1} · {x}
           </span>
           {i < items.length - 1 && <span className="h-px w-4 bg-line-strong" />}
         </div>

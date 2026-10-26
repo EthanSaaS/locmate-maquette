@@ -150,72 +150,98 @@ export function FundCallsView() {
   return (
     <div data-testid="fund-calls">
       <HtmlPrintPreview html={pdf ? fundCallsHtml(calls, accts.all, s.owners, s.invoices, s.agency) : ''} name={`appels-de-fonds-${PERIOD}.html`} title={`Appels de fonds · ${monthLabel(PERIOD)}`} sub="Récapitulatif du mois et lettre par propriétaire, détaillée par lot" open={pdf} onClose={() => setPdf(false)} />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="grid flex-1 grid-cols-3 gap-2">
-          {groups.map((g) => {
-            const cs = calls.filter((c) => c.status === g.k)
-            return <Tile key={g.k} label={g.t.split(' ·')[0]} value={eur(cs.reduce((a, c) => a + c.amount, 0))} sub={`${cs.length} appel${cs.length > 1 ? 's' : ''}`} strong={g.k === 'a_valider' && cs.length > 0} />
-          })}
-        </div>
-        <Button icon={<FileText size={15} />} onClick={() => setPdf(true)}>
-          PDF des appels du mois
-        </Button>
-      </div>
-      {groups.map((g) => {
-        const cs = calls.filter((c) => c.status === g.k)
-        if (!cs.length) return null
-        return (
-          <section key={g.k} className="card mb-4 overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-              <div>
-                <div className="text-[15px] font-bold">{g.t}</div>
-                <div className="text-[13px] text-muted">{g.d}</div>
-              </div>
-              {g.k === 'a_valider' && (
-                <Button variant="brand" size="sm" icon={<Send size={14} />} disabled={!sel.length} onClick={() => (s.sendFundCalls(sel), s.toast({ title: `${sel.length} appel${sel.length > 1 ? 's' : ''} de fonds envoyé${sel.length > 1 ? 's' : ''}`, description: 'Propriétaires prévenus dans leur espace · e-mail simulé' }), setSel([]))}>
-                  Valider et envoyer{sel.length ? ` (${sel.length})` : ''}
-                </Button>
-              )}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {(() => {
+          const sent = calls.filter((c) => c.status === 'envoye')
+          const paid = calls.filter((c) => c.status === 'regle')
+          const n = (k: number) => `${k} appel${k > 1 ? 's' : ''}`
+          return [
+            ['À valider', n(toValidate.length), 'préparés à partir des factures'],
+            ['Envoyés · en attente', eur(sent.reduce((a, c) => a + c.amount, 0)), 'rapprochés à l’import du relevé'],
+            ['Réglés ce mois', n(paid.length), 'versement reçu sur le compte mandant'],
+          ].map(([k, v, d]) => (
+            <div key={k} className="card p-5">
+              <div className="text-[13px] text-muted">{k}</div>
+              <div className="num mt-1 text-[22px] font-extrabold tracking-[-0.025em]">{v}</div>
+              <div className="text-[12.5px] text-muted">{d}</div>
             </div>
-            {cs.map((c) => {
-              const inv = s.invoices.find((i) => i.id === c.invoiceId)
-              const on = sel.includes(c.id)
-              return (
-                <div key={c.id} className={cn('flex flex-wrap items-center gap-3 border-b border-line px-5 py-3 last:border-0', on && 'bg-frost/50')} data-testid="fund-call-row">
-                  {g.k === 'a_valider' && <input type="checkbox" checked={on} onChange={() => setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])} className="h-4 w-4 accent-[#1f6bff]" aria-label={`Sélectionner ${c.ref}`} />}
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[14px] font-semibold">
-                      {s.owners.find((o) => o.id === c.ownerId)?.name} · <button onClick={() => setLot(c.lotId)} className="text-brand hover:underline">{place(c.lotId)}</button>
-                    </span>
-                    <span className="block text-[13px] text-muted">
-                      {c.ref} · {c.label} · {FUND_REASON[c.reason]}
-                      {inv ? ` · réglée par : ${FUNDS_LABEL[inv.funds].toLowerCase()}` : ''}
-                      {c.sentAt ? ` · envoyé le ${fmtDayMonth(c.sentAt)}` : ''}
-                      {c.paidAt ? ` · réglé le ${fmtDayMonth(c.paidAt)}` : ''}
-                    </span>
+          ))
+        })()}
+      </div>
+      <div className="mt-6 mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-[17px] font-bold">À valider</h2>
+          <p className="text-[13px] text-muted">Préparés par LocMate à partir des factures : rien n’est envoyé sans vous.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={() => setPdf(true)}>PDF du mois</Button>
+          <Button
+            variant="brand"
+            disabled={!toValidate.length}
+            onClick={() => {
+              const ids = sel.length ? sel : toValidate.map((c) => c.id)
+              s.sendFundCalls(ids)
+              s.toast({ title: `${ids.length} appel${ids.length > 1 ? 's' : ''} de fonds envoyé${ids.length > 1 ? 's' : ''}`, description: 'Propriétaires prévenus dans leur espace · e-mail simulé' })
+              setSel([])
+            }}
+          >
+            Valider et envoyer · {sel.length || toValidate.length}
+          </Button>
+        </div>
+      </div>
+      {calls.length > 0 && (
+        <section className="card overflow-hidden">
+          <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.5fr)_120px_170px] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
+            <span>Propriétaire · lot</span>
+            <span>Motif</span>
+            <span className="text-right">Montant</span>
+            <span className="text-right">Statut</span>
+          </div>
+          {[...calls].sort((x, y) => ['a_valider', 'envoye', 'regle'].indexOf(x.status) - ['a_valider', 'envoye', 'regle'].indexOf(y.status)).map((c) => {
+            const inv = s.invoices.find((i) => i.id === c.invoiceId)
+            const on = sel.includes(c.id)
+            const pending = c.status === 'a_valider'
+            const toggle = () => pending && setSel(on ? sel.filter((x) => x !== c.id) : [...sel, c.id])
+            return (
+              <div key={c.id} onClick={toggle} className={cn('grid grid-cols-1 items-center gap-x-4 gap-y-1 border-b border-[#f1f3f8] px-6 py-3.5 last:border-0 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.5fr)_120px_170px]', pending && 'cursor-pointer', on ? 'bg-frost/60' : pending && 'hover:bg-mist/60')} data-testid="fund-call-row">
+                {pending && <input type="checkbox" checked={on} onChange={toggle} onClick={(e) => e.stopPropagation()} className="sr-only" aria-label={`Sélectionner ${c.ref}`} />}
+                <span className="min-w-0">
+                  <span className="block truncate text-[15px] font-semibold">{s.owners.find((o) => o.id === c.ownerId)?.name}</span>
+                  <span className="block truncate text-[13px] text-muted">
+                    <button onClick={(e) => (e.stopPropagation(), setLot(c.lotId))} className="hover:text-brand hover:underline">{place(c.lotId)}</button> · {c.ref}
                   </span>
-                  <Status tone={FUND_CALL_STATUS[c.status].tone}>{FUND_CALL_STATUS[c.status].label}</Status>
-                  <span className="num w-24 text-right text-[15px] font-bold">{eur(c.amount, true)}</span>
-                  {g.k === 'a_valider' && (
-                    <button onClick={() => s.cancelFundCall(c.id)} className="text-[12px] font-semibold text-muted hover:text-crit">
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[15px] font-semibold">
+                    {c.label}
+                    {inv?.supplier ? ` · ${inv.supplier}` : ''}
+                  </span>
+                  <span className="block truncate text-[13px] text-muted">{FUND_REASON[c.reason]}</span>
+                </span>
+                <span className="num text-[15px] font-bold md:text-right">{eur(c.amount, true)}</span>
+                <span className="flex items-center gap-2 md:justify-end">
+                  {pending && (
+                    <button onClick={(e) => (e.stopPropagation(), s.cancelFundCall(c.id))} className="text-[12px] font-semibold text-[#6b7487] hover:text-crit">
                       Annuler
                     </button>
                   )}
-                </div>
-              )
-            })}
-          </section>
-        )
-      })}
+                  <Status tone={FUND_CALL_STATUS[c.status].tone}>{c.status === 'regle' && c.paidAt ? `Réglé le ${fmtDayMonth(c.paidAt)}` : c.status === 'envoye' ? 'Envoyé · en attente' : FUND_CALL_STATUS[c.status].label}</Status>
+                </span>
+              </div>
+            )
+          })}
+        </section>
+      )}
       {calls.length === 0 && <div className="card px-5 py-6 text-[14px] text-muted">Aucun appel de fonds : les factures des lots sont couvertes par leurs fonds.</div>}
-      {toValidate.length > 0 && <p className="text-[12px] text-faint">Un appel est préparé quand l’agence avance une facture, ou quand le solde du lot ne suffit pas à la régler. Le versement du propriétaire est reconnu sur le relevé bancaire (référence ou nom et montant).</p>}
+      {toValidate.length > 0 && <p className="mt-3 text-[12px] text-[#6b7487]">Touchez des lignes pour n’en valider qu’une partie. Un appel est préparé quand l’agence avance une facture, ou quand le solde du lot ne suffit pas à la régler. Le versement du propriétaire est reconnu sur le relevé bancaire (référence ou nom et montant).</p>}
       <LotAccountSheet lotId={lot} onClose={() => setLot(undefined)} />
     </div>
   )
 }
 
 /** Documents pour le comptable, le commissaire aux comptes et les propriétaires : tout est tenu par lot. */
-export function DocumentsCenter() {
+/** Les documents du comptable (les mêmes partout) : titre, description, aperçu PDF et export CSV. */
+export function useAccountantDocs() {
   const s = useStore()
   const accts = useLotAccounts().all
   const ledger = useLedger()
@@ -253,9 +279,15 @@ export function DocumentsCenter() {
     { icon: <Landmark size={18} />, t: 'État de rapprochement bancaire', d: 'Solde du relevé, solde attendu, écart et mouvements restant à affecter', who: 'Comptable · CAC', pdf: () => open('État de rapprochement', monthLabel(PERIOD), reconciliationHtml(bal, s.bankLines, s.agency), `rapprochement-${PERIOD}.html`) },
     { icon: <ShieldCheck size={18} />, t: 'Dossier de contrôle (CAC)', d: 'Concordance, justification du compte mandant, soldes des lots, dépôts, encaissements, factures, appels, attestation', who: 'Commissaire aux comptes', pdf: () => open('Dossier de contrôle (CAC)', monthLabel(PERIOD), cacDossierHtml({ accounts: accts, j: bal, lines: s.bankLines, invoices: s.invoices, calls: s.fundCalls, entries: ledger.entries, balanced: ledger.balanced, checks }, s.agency), `dossier-cac-${PERIOD}.html`) },
   ]
+  const preview = <HtmlPrintPreview html={doc?.html ?? ''} name={doc?.name ?? 'document.html'} title={doc?.title ?? ''} sub={doc?.sub ?? ''} open={!!doc} onClose={() => setDoc(null)} />
+  return { items, checks, preview, open, owner, setOwner, ownerAccts, s }
+}
+
+export function DocumentsCenter() {
+  const { items, checks, preview, open, owner, setOwner, ownerAccts, s } = useAccountantDocs()
   return (
     <div data-testid="documents-center">
-      <HtmlPrintPreview html={doc?.html ?? ''} name={doc?.name ?? 'document.html'} title={doc?.title ?? ''} sub={doc?.sub ?? ''} open={!!doc} onClose={() => setDoc(null)} />
+      {preview}
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white px-4 py-3 text-[13px]">
         <Scale size={15} className="text-brand" />
         <span className="font-semibold">Contrôles du mois</span>

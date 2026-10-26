@@ -56,10 +56,15 @@ export function Essentiel() {
   const fees = perLot.reduce((a, x) => a + x.st.commission, 0)
 
   const upcomingTotal = upcoming.reduce((a, e) => a + dueOf(e), 0)
+  // Une ligne par locataire : total dû, retard de l'échéance la plus ancienne ; le règlement s'impute sur la plus ancienne
+  const lateTenants = [...new Set(late.map((e) => e.tenantId))].map((id) => {
+    const es = late.filter((e) => e.tenantId === id).sort((a, b) => a.due.localeCompare(b.due))
+    return { id, oldest: es[0], total: es.reduce((a, e) => a + dueOf(e), 0), days: daysLate(es[0]), partial: es.some((e) => statusOf(e) === 'partiel') }
+  }).sort((a, b) => b.days - a.days)
   return (
     <div className="space-y-6" data-testid="finance-accueil">
       {/* Deux colonnes : qui est en retard (à gauche), le mois en un coup d'œil (à droite) */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="mt-1 grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section className="min-w-0">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-[17px] font-bold">Locataires en retard</h2>
@@ -67,23 +72,22 @@ export function Essentiel() {
               Relances
             </button>
           </div>
-          <p className="mt-1 mb-3 text-[13px] text-muted">Selon le relevé du {fmtDayMonth(lastStatement.date)} : un paiement reçu entre deux relevés ? Enregistrez-le : la relance disparaît, le relevé suivant le confirmera.</p>
-          <div className="card divide-y divide-line overflow-hidden">
-            {late.length === 0 && <div className="py-8 text-center text-[14px] text-muted">Aucun retard. Tout est encaissé.</div>}
-            {late.slice(0, 8).map((e) => {
-              const t = tenants.find((x) => x.id === e.tenantId)
+          <p className="mt-1 mb-3 text-[13px] text-muted">D’après le relevé du {fmtDayMonth(lastStatement.date)} Un paiement reçu entre deux relevés ? Enregistrez-le.</p>
+          <div className="card divide-y divide-[#f1f3f8] overflow-hidden">
+            {lateTenants.length === 0 && <div className="py-8 text-center text-[14px] text-muted">Aucun retard. Tout est encaissé.</div>}
+            {lateTenants.slice(0, 5).map((r) => {
+              const t = tenants.find((x) => x.id === r.id)
               return (
-                <div key={e.id} className="flex items-center gap-3.5 px-5 py-3.5" data-testid="accueil-late">
-                  <Avatar name={tName(e.tenantId)} hue={t?.hue} size={40} />
+                <div key={r.id} className="flex items-center gap-3.5 px-5 py-3.5" data-testid="accueil-late">
+                  <Avatar name={tName(r.id)} hue={t?.hue} size={40} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[15px] font-semibold">{tName(e.tenantId)}</div>
+                    <div className="truncate text-[15px] font-semibold">{tName(r.id)}</div>
                     <div className="truncate text-[13px] text-muted">
-                      {place(e.lotId)} · {daysLate(e)} j de retard
-                      {statusOf(e) === 'partiel' ? ' · partiel' : ''}
+                      {place(r.oldest.lotId)} · {r.days} j de retard
                     </div>
                   </div>
-                  <span className="num shrink-0 text-right text-[15px] font-bold">{eur(dueOf(e))}</span>
-                  <Button size="sm" icon={<Check size={14} />} onClick={() => setPay(e)} className="shrink-0">
+                  <span className="num shrink-0 text-right text-[15px] font-bold">{eur(r.total)}</span>
+                  <Button size="sm" onClick={() => setPay(r.oldest)} className="shrink-0">
                     Règlement reçu
                   </Button>
                 </div>
@@ -112,7 +116,7 @@ export function Essentiel() {
               </div>
               <div className="mt-1 divide-y divide-line">
                 {upcoming.length === 0 && <div className="py-4 text-[13px] text-muted">Aucune échéance dans les trois prochaines semaines.</div>}
-                {upcoming.slice(0, 5).map((e) => (
+                {upcoming.slice(0, 4).map((e) => (
                   <button key={e.id} onClick={() => setPay(e)} title="Enregistrer un règlement" className="flex w-full items-center gap-3 py-2.5 text-left text-[14px] hover:bg-mist/40">
                     <span className="w-14 shrink-0 font-bold text-electric">{fmtDayMonth(e.due)}</span>
                     <span className="min-w-0 flex-1 truncate">
@@ -132,48 +136,6 @@ export function Essentiel() {
         </section>
       </div>
 
-      <section className="card p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-[17px] font-bold">Situation par bien</div>
-            <div className="text-[13px] text-muted">Loyer appelé, encaissé, honoraires et montant dû au propriétaire en {monthLabel(PERIOD).split(' ')[0]}.</div>
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Bien, propriétaire, locataire" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[14px] outline-none focus:border-brand" />
-          </div>
-        </div>
-        <div className="no-scrollbar mt-4 overflow-x-auto">
-          <table className="w-full min-w-[640px] text-[14px]">
-            <thead>
-              <tr className="text-left text-[12px] text-muted">
-                <th className="pb-2 font-semibold">Bien</th>
-                <th className="pb-2 text-right font-semibold">Appelé</th>
-                <th className="pb-2 text-right font-semibold">Encaissé</th>
-                <th className="pb-2 text-right font-semibold">Honoraires</th>
-                <th className="pb-2 text-right font-semibold">Frais</th>
-                <th className="pb-2 text-right font-semibold">Dû au propriétaire</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.slice(0, 12).map(({ l, st, owner }) => (
-                <tr key={l.id} onClick={() => nav(`/biens/${l.id}`)} className="cursor-pointer hover:bg-mist/50">
-                  <td className="py-2.5">
-                    <div className="font-semibold">{place(l.id)}</div>
-                    <div className="text-[12px] text-muted">{owner?.name}</div>
-                  </td>
-                  <td className="num text-right">{eur(st.called)}</td>
-                  <td className={cn('num text-right', st.collected < st.called && 'font-semibold text-crit')}>{eur(st.collected)}</td>
-                  <td className="num text-right">{eur(st.commission)}</td>
-                  <td className="num text-right">{st.expenses.length ? eur(st.expenses.reduce((a, x) => a + x.amount, 0)) : '—'}</td>
-                  <td className="num text-right font-bold">{eur(st.net)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {rows.length > 12 && <div className="pt-3 text-center text-[13px] text-muted">{rows.length - 12} autres biens · affinez la recherche</div>}
-        </div>
-      </section>
 
       <PaymentDialog e={pay} label={pay ? `${tName(pay.tenantId)} · ${place(pay.lotId)}` : ''} onClose={() => setPay(null)} />
     </div>

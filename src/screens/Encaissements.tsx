@@ -226,7 +226,7 @@ export function Echeances() {
   const buildings = useStore((s) => s.buildings)
   const toast = useStore((s) => s.toast)
   const sendRelance = useStore((s) => s.sendRelance)
-  const [f, setF] = useState<'tous' | EcheanceStatus>('tous')
+  const f = 'tous' as 'tous' | EcheanceStatus
   const [sel, setSel] = useState<string[]>([])
   const [limit, setLimit] = useState(15)
   const order = { retard: 0, partiel: 1, a_venir: 2, paye: 3 }
@@ -235,28 +235,46 @@ export function Echeances() {
   const selected = m.cur.filter((e) => sel.includes(e.id))
   const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
 
+  const declared = m.cur.filter((e) => e.payments.some((p) => p.confirmed === false))
+  const collected = m.cur.reduce((a, e) => a + paidOf(e), 0)
+  const called = m.cur.reduce((a, e) => a + totalOf(e), 0)
+  const open = m.cur.filter((e) => dueOf(e) > 0)
+  const shortName = (bid: string) => (buildings.find((b) => b.id === bid)?.name ?? '').replace(/^(Résidence|Le|La|Les|Palais|Villa|L’)\s+/i, '')
+  const sub = (e: (typeof rows)[number]) => {
+    const st = statusOf(e)
+    const last = [...e.payments].sort((x, y) => y.date.localeCompare(x.date))[0]
+    if (last?.confirmed === false) return `${last.mode.toLowerCase()} déclaré le ${fmtDayMonth(last.date)}`
+    if (st === 'paye') return last ? `${last.mode.toLowerCase()} reçu le ${fmtDayMonth(last.date)}` : 'payé'
+    if (st === 'a_venir') return 'à venir'
+    const n = m.cur.filter((x) => x.tenantId === e.tenantId && dueOf(x) > 0).length + echeancesBefore(e)
+    return st === 'partiel' ? `reste ${eur(dueOf(e))}` : n > 1 ? `${n} échéances` : `reste ${eur(dueOf(e))}`
+  }
+  const allEch = useStore((s) => s.echeances)
+  function echeancesBefore(e: (typeof rows)[number]) {
+    return allEch.filter((x) => x.tenantId === e.tenantId && x.period < e.period && dueOf(x) > 0).length
+  }
+
   return (
     <>
-      <div className="mb-5">
-        <Pills
-          value={f}
-          onChange={(v) => (setF(v), setSel([]))}
-          items={[
-            { value: 'tous', label: 'Toutes', count: m.cur.length },
-            { value: 'retard', label: 'En retard', count: count('retard') },
-            { value: 'partiel', label: 'Partielles', count: count('partiel') },
-            { value: 'paye', label: 'Payées', count: count('paye') },
-            { value: 'a_venir', label: 'À venir', count: count('a_venir') },
-          ]}
-        />
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          [`Encaissé en ${monthLabel(PERIOD).split(' ')[0]}`, eur(collected), `${called ? Math.round((collected / called) * 100) : 0} % des loyers appelés`],
+          ['Reste à encaisser', eur(m.cur.reduce((a, e) => a + dueOf(e), 0)), `${open.length} échéances ouvertes`],
+          ['Paiements déclarés', String(declared.length), 'en attente du prochain relevé'],
+        ].map(([k, v, d]) => (
+          <div key={k} className="card p-5">
+            <div className="text-[13px] text-muted">{k}</div>
+            <div className="num mt-1 text-[22px] font-extrabold tracking-[-0.025em]">{v}</div>
+            <div className="text-[12.5px] text-muted">{d}</div>
+          </div>
+        ))}
       </div>
-      <div className="card overflow-hidden">
-        <div className="hidden grid-cols-[28px_1.3fr_1.2fr_0.7fr_0.7fr_0.8fr] gap-4 border-b border-line px-6 py-3.5 text-[13px] font-semibold text-faint md:grid">
-          <input type="checkbox" className="accent-[#1f6bff]" checked={sel.length > 0 && sel.length === rows.slice(0, limit).length} onChange={(e) => setSel(e.target.checked ? rows.slice(0, limit).map((r) => r.id) : [])} />
+      <div className="card mt-5 overflow-hidden" data-testid="loyers-mois">
+        <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_110px_120px_140px] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
           <span>Locataire</span>
           <span>Bien</span>
-          <span className="text-right">Appelé</span>
-          <span className="text-right">Reçu</span>
+          <span className="text-right">Échéance</span>
+          <span className="text-right">Montant</span>
           <span className="text-right">Statut</span>
         </div>
         {rows.slice(0, limit).map((e) => {
@@ -264,20 +282,21 @@ export function Echeances() {
           const l = lots.find((x) => x.id === e.lotId)!
           const s = statusOf(e)
           const on = sel.includes(e.id)
+          const isDeclared = e.payments.some((p) => p.confirmed === false)
           return (
-            <div key={e.id} onClick={() => toggle(e.id)} className={cn('grid cursor-pointer grid-cols-[28px_1fr_auto] items-center gap-4 border-b border-line px-6 py-3.5 last:border-0 md:grid-cols-[28px_1.3fr_1.2fr_0.7fr_0.7fr_0.8fr]', on ? 'bg-frost/60' : 'hover:bg-mist')}>
-              <input type="checkbox" className="accent-[#1f6bff]" checked={on} readOnly />
-              <span className="truncate text-[15px] font-semibold">
-                {t.firstName} {t.lastName}
+            <div key={e.id} onClick={() => toggle(e.id)} className={cn('grid cursor-pointer grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-[14px] last:border-0 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_110px_120px_140px]', on ? 'bg-frost/60' : 'hover:bg-mist')} aria-selected={on}>
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold">
+                  {t.firstName} {t.lastName}
+                </span>
+                <span className="block truncate text-[12.5px] text-muted">{sub(e)}</span>
               </span>
-              <span className="hidden truncate text-[14px] text-muted md:block">
-                {buildings.find((b) => b.id === l.buildingId)?.name} · {l.number}
+              <span className="hidden truncate text-body md:block">
+                {shortName(l.buildingId)} · {l.number}
               </span>
-              <span className="num hidden text-right text-[14px] md:block">{eur(totalOf(e))}</span>
-              <span className="num hidden text-right text-[14px] font-semibold md:block">{eur(paidOf(e))}</span>
-              <span className="text-right">
-                <Status tone={echeanceStatusMeta[s].tone}>{echeanceStatusMeta[s].label}</Status>
-              </span>
+              <span className="num hidden text-right md:block">{fmtDayMonth(e.due)}</span>
+              <span className="num hidden text-right font-bold md:block">{eur(totalOf(e))}</span>
+              <span className="text-right">{isDeclared && s !== 'paye' ? <Status tone="brand">Déclaré</Status> : <Status tone={echeanceStatusMeta[s].tone}>{echeanceStatusMeta[s].label}</Status>}</span>
             </div>
           )
         })}
@@ -287,6 +306,7 @@ export function Echeances() {
           </button>
         )}
       </div>
+      <p className="mt-3 text-[12px] text-[#6b7487]">Touchez des lignes pour envoyer des quittances ou des relances groupées.</p>
 
       {/* Barre d'actions groupées */}
       <AnimatePresence>
@@ -345,7 +365,7 @@ export function Impayes() {
     <>
       {/* Une ligne par locataire : on compare d'un coup d'œil le montant dû et l'avancement des relances */}
       <section className="card overflow-hidden">
-        <div className="hidden grid-cols-[minmax(0,1.5fr)_110px_minmax(0,1fr)_auto] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-muted md:grid">
+        <div className="hidden grid-cols-[minmax(0,1.6fr)_120px_minmax(0,1.4fr)_300px] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-muted md:grid">
           <span>Locataire</span>
           <span className="text-right">Dû</span>
           <span>Relances</span>
@@ -353,7 +373,7 @@ export function Impayes() {
         </div>
         {files.length === 0 && <div className="px-6 py-10 text-center text-[14px] text-muted">Aucun retard. Tout est encaissé.</div>}
         {files.map(({ t, total, n, level }) => (
-          <motion.div layout key={t.id} className="grid grid-cols-1 items-center gap-4 border-b border-line px-6 py-4 last:border-0 md:grid-cols-[minmax(0,1.5fr)_110px_minmax(0,1fr)_auto]" data-testid="late-row">
+          <motion.div layout key={t.id} className="grid grid-cols-1 items-center gap-4 border-b border-line px-6 py-4 last:border-0 md:grid-cols-[minmax(0,1.6fr)_120px_minmax(0,1.4fr)_300px]" data-testid="late-row">
             <div className="flex min-w-0 items-center gap-3">
               <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={40} />
               <div className="min-w-0">
@@ -379,11 +399,11 @@ export function Impayes() {
               </div>
               <div className="mt-1.5 text-[12px] text-muted">{level ? `${relanceLevels[level - 1].label} envoyé` : 'Aucune relance'}</div>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2 md:flex-nowrap">
-              <Button variant="brand" size="sm" icon={<Send size={14} />} onClick={() => setRelance(t.id)} disabled={level >= 3}>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button variant="brand" size="sm" onClick={() => setRelance(t.id)} disabled={level >= 3}>
                 {level >= 3 ? 'Relances envoyées' : relanceLevels[level].label}
               </Button>
-              <Button size="sm" icon={<Check size={14} />} onClick={() => setPay(oldest(t.id))} title="Enregistrer un règlement">
+              <Button size="sm" onClick={() => setPay(oldest(t.id))} title="Enregistrer un règlement">
                 Règlement reçu
               </Button>
               <TenantStatementButton tenantId={t.id} className="h-8 rounded-xl px-2.5 text-[13px] font-semibold text-brand hover:bg-frost">

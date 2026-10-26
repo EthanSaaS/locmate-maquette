@@ -3,7 +3,7 @@ import { Check, ChevronRight, CircleAlert, FileText, Lock, Scale, Send, Sparkles
 import { useMemo, useState } from 'react'
 import { PERIOD, TODAY } from '../data/seed'
 import { dueOf, ownerStatement, paidOf, r2 } from '../lib/finance'
-import { eur, fmtDate, pct } from '../lib/format'
+import { fmtDayMonth, eur, fmtDate, pct } from '../lib/format'
 import { useMetrics, useStatementInput } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Avatar, Button, Pills, Sheet, Spinner, Status, cn } from '../ui/kit'
@@ -205,7 +205,7 @@ export function Regularisation() {
   const toast = useStore((s) => s.toast)
   // Vue d'ensemble de tous les immeubles d'abord, puis le détail d'un immeuble
   const [b, setB] = useState<string | null>(null)
-  const [sent, setSent] = useState<string[]>([])
+  const [sent, setSent] = useState<Record<string, string>>({})
   const rowsOf = (bid: string) =>
     lots
       .filter((l) => l.buildingId === bid && l.tenantId)
@@ -217,122 +217,141 @@ export function Regularisation() {
   const all = buildings
     .map((x) => ({ building: x, rows: rowsOf(x.id) }))
     .filter((x) => x.rows.length)
-    .map((x) => ({ ...x, prov: x.rows.reduce((a, r) => a + r.prov, 0), real: x.rows.reduce((a, r) => a + r.real, 0), diff: x.rows.reduce((a, r) => a + r.diff, 0), done: x.rows.every((r) => sent.includes(r.l.id)) }))
-  const sentCount = all.filter((x) => x.done).length
+    .map((x) => ({ ...x, prov: x.rows.reduce((a, r) => a + r.prov, 0), real: x.rows.reduce((a, r) => a + r.real, 0), done: sent[x.building.id] }))
+  const short = (name: string) => name.replace(/^(Résidence|Le|La|Les|Palais|Villa|L’)\s+/i, '')
+  const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${eur(Math.abs(n))}`
+  const sendBuilding = (bid: string) => {
+    rowsOf(bid).forEach((r) => post(r.t.id, 'locataire', { from: 'agence', type: 'document', text: 'Décompte de charges 2025', date: TODAY, at: 'À l’instant', meta: { doc: `Décompte de charges 2025 · ${r.diff > 0 ? `${eur(r.diff)} à régler` : `${eur(-r.diff)} remboursés`}` } }))
+    setSent((x) => ({ ...x, [bid]: TODAY }))
+  }
+  const Kpis = ({ items }: { items: [string, string, string, string?][] }) => (
+    <div className="mt-5 grid gap-3 sm:grid-cols-3">
+      {items.map(([k, v, d, tone]) => (
+        <div key={k} className="card p-5">
+          <div className="text-[13px] text-muted">{k}</div>
+          <div className={cn('num mt-1 text-[22px] font-extrabold tracking-[-0.025em]', tone)}>{v}</div>
+          <div className="text-[12.5px] text-muted">{d}</div>
+        </div>
+      ))}
+    </div>
+  )
+  const picker = (
+    <select value={b ?? ''} onChange={(e) => setB(e.target.value || null)} className="h-10 rounded-xl border border-[#dfe4ee] bg-white px-4 text-[14px] font-semibold outline-none" aria-label="Immeuble">
+      <option value="">Tous les immeubles</option>
+      {all.map((x) => (
+        <option key={x.building.id} value={x.building.id}>
+          {x.building.name}
+        </option>
+      ))}
+    </select>
+  )
+
   if (!b) {
-    const tot = all.reduce((a, x) => ({ prov: a.prov + x.prov, real: a.real + x.real, diff: a.diff + x.diff }), { prov: 0, real: 0, diff: 0 })
+    const tot = all.reduce((a, x) => ({ prov: a.prov + x.prov, real: a.real + x.real, n: a.n + x.rows.length }), { prov: 0, real: 0, n: 0 })
+    const ready = all.filter((x) => !x.done)
+    const bal = tot.prov - tot.real
     return (
       <div data-testid="regul-overview">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="text-[13px] font-semibold text-body">Exercice 2025 · charges récupérables</div>
-            <div className="mt-1 text-[17px] font-bold">Tous les immeubles</div>
-            <div className="text-[13px] text-muted">
-              {sentCount} sur {all.length} immeubles envoyés · solde global {tot.diff > 0 ? '+' : ''}
-              {eur(tot.diff)}
-            </div>
+            <h2 className="text-[17px] font-bold">Exercice 2025 · tous les immeubles</h2>
+            <p className="text-[13px] text-muted">Choisissez un immeuble pour voir le détail par locataire et envoyer les décomptes.</p>
           </div>
+          <Button variant="brand" disabled={!ready.length} onClick={() => (ready.forEach((x) => sendBuilding(x.building.id)), toast({ title: `Décomptes envoyés pour ${ready.length} immeubles`, description: 'Dans l’application de chaque locataire · soldes ajoutés à la prochaine échéance' }))}>
+            Envoyer les décomptes prêts · {ready.length} immeubles
+          </Button>
         </div>
-        <div className="card overflow-hidden">
-          <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_150px] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-faint">
+        <Kpis
+          items={[
+            ['Provisions versées', eur(tot.prov), `par ${tot.n} locataires en 2025`],
+            ['Charges réelles', eur(tot.real), 'selon les décomptes des syndics'],
+            ['Solde global', signed(bal), bal >= 0 ? 'à rembourser aux locataires' : 'à réclamer aux locataires'],
+          ]}
+        />
+        <div className="card mt-5 overflow-hidden">
+          <div className="hidden grid-cols-[minmax(0,1.8fr)_110px_130px_120px_180px] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
             <span>Immeuble</span>
             <span className="text-right">Provisions</span>
             <span className="text-right">Charges réelles</span>
             <span className="text-right">Solde</span>
-            <span />
+            <span className="text-right">Étape</span>
           </div>
-          {all.map((x) => (
-            <button key={x.building.id} onClick={() => setB(x.building.id)} className="grid w-full grid-cols-[1.6fr_1fr_1fr_1fr_150px] items-center gap-4 border-b border-line px-6 py-3.5 text-left text-[14px] last:border-0 hover:bg-mist/50" data-testid="regul-building">
-              <span className="min-w-0">
-                <span className="block truncate text-[15px] font-semibold">{x.building.name}</span>
-                <span className="block text-[13px] text-muted">
-                  {x.rows.length} locataire{x.rows.length > 1 ? 's' : ''} · syndic {x.building.syndic}
+          {all.map((x) => {
+            const d = x.prov - x.real
+            return (
+              <button key={x.building.id} onClick={() => setB(x.building.id)} className="grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-left text-[14px] last:border-0 hover:bg-mist/50 md:grid-cols-[minmax(0,1.8fr)_110px_130px_120px_180px]" data-testid="regul-building">
+                <span className="min-w-0">
+                  <span className="block truncate text-[15px] font-semibold">{x.building.name}</span>
+                  <span className="block text-[13px] text-muted">
+                    {x.rows.length} locataire{x.rows.length > 1 ? 's' : ''} · {x.building.quartier}
+                  </span>
                 </span>
-              </span>
-              <span className="num text-right">{eur(x.prov)}</span>
-              <span className="num text-right">{eur(x.real)}</span>
-              <span className={cn('num text-right font-bold', x.diff > 0 ? 'text-crit' : 'text-ok')}>
-                {x.diff > 0 ? '+' : ''}
-                {eur(x.diff)}
-              </span>
-              <span className="flex justify-end">
-                <Status tone={x.done ? 'ok' : 'warn'}>{x.done ? 'Décomptes envoyés' : 'À envoyer'}</Status>
-              </span>
-            </button>
-          ))}
-          <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_150px] gap-4 bg-mist/60 px-6 py-3 text-[14px] font-bold">
-            <span>Total</span>
-            <span className="num text-right">{eur(tot.prov)}</span>
-            <span className="num text-right">{eur(tot.real)}</span>
-            <span className="num text-right">{eur(tot.diff)}</span>
-            <span />
-          </div>
+                <span className="num hidden text-right md:block">{eur(x.prov)}</span>
+                <span className="num hidden text-right md:block">{eur(x.real)}</span>
+                <span className={cn('num hidden text-right font-bold md:block', d < 0 ? 'text-[#b42318]' : 'text-[#0f7a4a]')}>{signed(d)}</span>
+                <span className="text-right">{x.done ? <Status tone="ok">Envoyé le {fmtDayMonth(x.done)}</Status> : <Status tone="brand">Prêt à envoyer</Status>}</span>
+              </button>
+            )
+          })}
         </div>
-        <p className="mt-4 text-[13px] text-faint">Ouvrez un immeuble pour vérifier le détail par locataire, puis envoyer ses décomptes. Montants d’exemple.</p>
       </div>
     )
   }
   const rows = rowsOf(b)
   const building = buildings.find((x) => x.id === b)!
-  const total = rows.reduce((a, r) => a + r.diff, 0)
+  const prov = rows.reduce((a, r) => a + r.prov, 0)
+  const real = rows.reduce((a, r) => a + r.real, 0)
+  const bal = prov - real
   return (
-    <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+    <div data-testid="regul-detail">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <button onClick={() => setB(null)} className="text-[13px] font-semibold text-brand" data-testid="regul-back">
-            ← Tous les immeubles
-          </button>
-          <div className="mt-1 text-[13px] font-semibold text-body">Exercice 2025 · charges récupérables</div>
-          <select value={b} onChange={(e) => setB(e.target.value)} className="mt-2 h-10 rounded-xl border border-line-strong bg-white px-4 text-[15px] font-semibold outline-none" aria-label="Immeuble">
-            {all.map((x) => (
-              <option key={x.building.id} value={x.building.id}>
-                {x.building.name}
-              </option>
-            ))}
-          </select>
+          <h2 className="text-[17px] font-bold">Exercice 2025 · charges récupérables</h2>
+          <p className="text-[13px] text-muted">{building.name} · charges réelles réparties d’après les tantièmes transmis par le syndic.</p>
         </div>
-        <Button
-          variant="brand"
-          icon={<Send size={16} />}
-          disabled={rows.every((r) => sent.includes(r.l.id))}
-          onClick={() => {
-            rows.forEach((r) => post(r.t.id, 'locataire', { from: 'agence', type: 'document', text: 'Décompte de charges 2025', date: TODAY, at: 'À l’instant', meta: { doc: `Décompte de charges 2025 · ${r.diff > 0 ? `${eur(r.diff)} à régler` : `${eur(-r.diff)} remboursés`}` } }))
-            setSent((x) => [...x, ...rows.map((r) => r.l.id)])
-            toast({ title: `${rows.length} décomptes envoyés dans l’application`, description: 'Les soldes sont ajoutés à la prochaine échéance' })
-          }}
-        >
-          Envoyer les décomptes
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {picker}
+          <Button variant="brand" disabled={!!sent[b]} onClick={() => (sendBuilding(b), toast({ title: `${rows.length} décomptes envoyés dans l’application`, description: 'Les soldes sont ajoutés à la prochaine échéance' }))}>
+            {sent[b] ? 'Décomptes envoyés' : 'Envoyer les décomptes'}
+          </Button>
+        </div>
       </div>
-      <div className="card overflow-hidden">
-        <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-faint">
+      <Kpis
+        items={[
+          ['Provisions versées', eur(prov), `par ${rows.length} locataires en 2025`],
+          ['Charges réelles', eur(real), 'selon le décompte du syndic'],
+          ['Solde de l’immeuble', signed(bal), bal >= 0 ? 'à rembourser aux locataires' : 'à réclamer aux locataires', bal < 0 ? 'text-[#b42318]' : 'text-[#0f7a4a]'],
+        ]}
+      />
+      <div className="card mt-5 overflow-hidden">
+        <div className="hidden grid-cols-[minmax(0,1.8fr)_150px_150px_170px] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
           <span>Locataire</span>
           <span className="text-right">Provisions versées</span>
           <span className="text-right">Charges réelles</span>
           <span className="text-right">Solde</span>
         </div>
         {rows.map((r) => (
-          <div key={r.l.id} className="grid grid-cols-[1.4fr_1fr_1fr_1fr] items-center gap-4 border-b border-line px-6 py-3.5 text-[14px] last:border-0">
-            <span>
-              <span className="block font-semibold">
+          <div key={r.l.id} className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-[14px] last:border-0 md:grid-cols-[minmax(0,1.8fr)_150px_150px_170px]">
+            <span className="min-w-0">
+              <span className="block truncate text-[15px] font-semibold">
                 {r.t.firstName} {r.t.lastName}
               </span>
-              <span className="block text-[12px] text-muted">Lot {r.l.number}</span>
+              <span className="block text-[13px] text-muted">
+                {short(building.name)} · {r.l.number}
+                {r.l.sheet?.tantiemes ? ` · ${r.l.sheet.tantiemes} tantièmes` : ''}
+              </span>
             </span>
-            <span className="num text-right">{eur(r.prov)}</span>
-            <span className="num text-right">{eur(r.real)}</span>
-            <span className={cn('num text-right font-bold', r.diff > 0 ? 'text-crit' : 'text-ok')}>
-              {r.diff > 0 ? `+${eur(r.diff)} à régler` : `${eur(-r.diff)} à rembourser`}
-              {sent.includes(r.l.id) && <Check size={14} className="ml-1.5 inline text-ok" />}
+            <span className="num hidden text-right md:block">{eur(r.prov)}</span>
+            <span className="num hidden text-right md:block">{eur(r.real)}</span>
+            <span className={cn('num text-right font-bold', r.diff > 0 ? 'text-[#b42318]' : 'text-[#0f7a4a]')}>
+              {r.diff > 0 ? `+${eur(r.diff)} à payer` : `−${eur(-r.diff)} à rembourser`}
+              {sent[b] && <Check size={14} className="ml-1.5 inline text-ok" />}
             </span>
           </div>
         ))}
       </div>
-      <p className="mt-4 text-[13px] text-faint">
-        Charges réelles réparties d’après les tantièmes transmis par le syndic ({building.syndic}). Solde de l’immeuble : {total > 0 ? '+' : ''}
-        {eur(total)}. Montants d’exemple.
-      </p>
-    </>
+      <p className="mt-3 text-[12px] text-[#6b7487]">Les soldes sont ajoutés à la prochaine échéance de chaque locataire, avec le décompte dans son application. Montants d’exemple.</p>
+    </div>
   )
 }
 

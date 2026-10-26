@@ -102,8 +102,9 @@ export default function Argent() {
   const go = (n: Nav) => setParams(navParams({ ...n, lot: n.voir === 'biens' ? (params.get('lot') ?? undefined) : undefined }), { replace: true })
 
   return (
-    <div className="mx-auto w-full max-w-[1080px] px-5 pt-[104px] pb-20 md:px-10">
+    <div className="mx-auto w-full max-w-[1200px] px-5 pt-[104px] pb-20 md:px-10">
       {/* Solde */}
+      <div className="lm-keep">
       <section className="luminous relative overflow-hidden rounded-[32px] border border-white p-8 shadow-[0_30px_80px_-40px_rgba(10,79,224,0.45)] md:p-10" data-testid="finance-hero">
         <div className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-end">
           <div>
@@ -144,6 +145,7 @@ export default function Argent() {
         <Mini label="À reverser" value={<Count value={m.toReverse} format={(n) => eur(n)} />} sub={`${m.readyVirements} virements prêts`} onClick={() => go({ vue: 'proprietaires', sous: 'reversements' })} />
         <Mini label="Appels de fonds en cours" value={<Count value={callsOpen} format={(n) => eur(n)} />} sub={callsToValidate ? `${callsToValidate} à valider` : 'aucun à valider'} onClick={() => go({ vue: 'loyers', sous: 'appels' })} />
       </section>
+      </div>
 
       <div className="mt-10 mb-6 flex flex-wrap items-center justify-between gap-4" data-testid="finance-nav">
         <Pills
@@ -165,7 +167,6 @@ export default function Argent() {
         {vue === 'operations' && <div className="lm-keep"><Operations key={cur.filtre ?? 'tout'} initial={(cur.filtre as OpState) ?? 'tout'} voir={cur.voir} go={(voir) => go({ vue: 'operations', voir })} /></div>}
         {vue === 'loyers' && (
           <>
-            {(cur.sous ?? 'echeances') === 'echeances' && <ObligationsPanel />}
             <div className="mb-5">
               <Seg
                 value={cur.sous === 'impayes' || cur.sous === 'appels' || cur.sous === 'charges' || cur.sous === 'depots' ? cur.sous : 'echeances'}
@@ -180,21 +181,31 @@ export default function Argent() {
               />
             </div>
             {cur.sous === 'impayes' ? <Impayes /> : cur.sous === 'appels' ? <FundCallsView /> : cur.sous === 'charges' ? <Regularisation /> : cur.sous === 'depots' ? <DepositsView /> : <Echeances />}
+            {(cur.sous ?? 'echeances') === 'echeances' && <div className="mt-8"><ObligationsPanel /></div>}
           </>
         )}
         {vue === 'proprietaires' && (
           <>
-            <div className="mb-5">
-              <Seg
-                value={cur.sous === 'releves' ? 'releves' : 'reversements'}
-                onChange={(x) => go({ vue: 'proprietaires', sous: x })}
-                items={[
-                  { value: 'reversements', label: 'Reversements', count: m.readyVirements },
-                  { value: 'releves', label: 'Relevés de gestion' },
-                ]}
-              />
-            </div>
-            {cur.sous === 'releves' ? <Moteur /> : <Reversements />}
+            {(() => {
+              const tabs = (
+                <Seg
+                  value={cur.sous === 'releves' ? 'releves' : 'reversements'}
+                  onChange={(x) => go({ vue: 'proprietaires', sous: x })}
+                  items={[
+                    { value: 'reversements', label: 'Reversements', count: m.readyVirements },
+                    { value: 'releves', label: 'Relevés de gestion' },
+                  ]}
+                />
+              )
+              return cur.sous === 'releves' ? (
+                <>
+                  <div className="mb-5">{tabs}</div>
+                  <Moteur />
+                </>
+              ) : (
+                <Reversements tabs={tabs} onReleves={() => go({ vue: 'proprietaires', sous: 'releves' })} />
+              )
+            })()}
           </>
         )}
         {vue === 'mois' && <MonthEnd tab={((cur.sous as MonthTab) ?? 'controles')} go={(t) => go({ vue: 'mois', sous: t })} />}

@@ -64,7 +64,7 @@ export default function App() {
   if (!loggedIn)
     return (
       <div className="h-full overflow-y-auto">
-        {authView === 'signup' ? <Signup /> : authView === 'login' ? <Login /> : <Landing />}
+        {authView === 'signup' ? <Signup /> : authView === 'login' ? <Login /> : <div className="lm-keep contents"><Landing /></div>}
         <Toaster />
       </div>
     )

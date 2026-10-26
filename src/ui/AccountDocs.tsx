@@ -105,7 +105,7 @@ export function OwnerYearButton({ ownerId, children, className }: { ownerId: str
 }
 
 /** Fin de mois › Clôturer : l'exercice, ses à-nouveaux et sa clôture (après décembre). */
-export function YearEndCard() {
+export function YearEndCard({ compact }: { compact?: boolean } = {}) {
   const accts = useLotAccounts().all
   const leases = useStore((s) => s.leases)
   const settlements = useStore((s) => s.depositSettlements)
@@ -123,6 +123,31 @@ export function YearEndCard() {
   const december = closedPeriods.includes(`${YEAR}-12`)
   const y = useMemo(() => yearEnd({ lots: accts.map((a) => ({ lot: a.lot, available: a.available })), leases, settlements, tenants, input, invoices, lines }), [accts, leases, settlements, tenants, input, invoices, lines])
   const monthsClosed = closedPeriods.filter((p) => p.startsWith(YEAR)).length
+  const previewEl = <HtmlPrintPreview html={open ? yearEndHtml(YEAR, y, (lot) => lotName({ lot, building: accts.find((a) => a.lot.id === lot.id)?.building }), agency) : ''} name={`cloture-${YEAR}.html`} title={`Clôture ${YEAR} · à-nouveaux`} sub="Soldes repris sur l’exercice suivant" open={open} onClose={() => setOpen(false)} />
+  if (compact)
+    return (
+      <section className="card p-5" data-testid="year-end">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-bold">Exercice {YEAR}</h2>
+          <span className={cn('rounded-full px-2.5 py-1 text-[12px] font-semibold', closed ? 'bg-[#e4f6ec] text-[#0f7a4a]' : 'bg-[#eef1f6] text-[#3a4356]')}>{closed ? 'Clôturé' : 'En cours'}</span>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {[
+            ['Comptes des lots', y.lotsTotal],
+            ['Dépôts détenus', y.deposits],
+          ].map(([k, v]) => (
+            <div key={k as string} className="rounded-xl bg-[#f6f8fc] px-3 py-2.5">
+              <div className="text-[12px] text-muted">{k}</div>
+              <div className="num text-[15px] font-bold">{eur(v as number)}</div>
+            </div>
+          ))}
+        </div>
+        <button onClick={() => setOpen(true)} className="mt-3 text-[13px] font-semibold text-brand">
+          Aperçu des à-nouveaux
+        </button>
+        {previewEl}
+      </section>
+    )
   return (
     <section className="card mt-5 p-6" data-testid="year-end">
       <div className="flex flex-wrap items-start justify-between gap-3">

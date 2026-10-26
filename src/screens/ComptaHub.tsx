@@ -12,7 +12,7 @@ import { revStatusMeta } from '../lib/status'
 import { useStore, usePlanHas } from '../store/store'
 import { planHas } from '../lib/access'
 import { useLotAccounts } from '../lib/lotAccounts'
-import { DocumentsCenter } from './FinanceLots'
+import { DocumentsCenter, useAccountantDocs } from './FinanceLots'
 import { AgencyIncome } from './AgencyIncome'
 import { BankImportDialog } from '../ui/BankImport'
 import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn, Seg } from '../ui/kit'
@@ -988,44 +988,100 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
   const opsMap = useOps()
   const label = (r: Ref) => opsMap.find((o) => JSON.stringify(o.ref) === JSON.stringify(r))
   const done = c.checks.filter((x) => x.status === 'valide').length
+  const left = c.checks.length - done
+  const closed = s.closedPeriods.includes(PERIOD)
+  const month = monthLabel(PERIOD).split(' ')[0]
+  const refsOf = (key: string) => c.actions.find((a) => a.key === key)?.refs ?? []
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-    <div className="flex min-w-0 flex-col gap-8">
-      <div>
-        <div className="mb-3 text-[17px] font-bold">À traiter</div>
-        {c.actions.length === 0 && (
-          <div className="card flex items-center gap-3 p-6 text-[14px] text-ok">
-            <ShieldCheck size={20} /> Rien à traiter : tout est identifié, justifié et cohérent.
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0">
+        <section className="card p-6" data-testid="month-checklist">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-[17px] font-bold">Clôture d’{month}</h2>
+            <span className="text-[13px] text-muted">
+              {done} contrôles sur {c.checks.length} validés
+            </span>
           </div>
-        )}
-        <div className="space-y-2">
-          {c.actions.map((a) => (
-            <div key={a.key} className="card overflow-hidden">
-              <button onClick={() => (a.key === 'comptes' ? goComptes('comptes') : a.key === 'cabinet' ? goComptes('exports') : setFocus(focus === a.key ? null : a.key))} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-mist/60">
-                <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', a.key === 'declares' ? 'bg-frost text-brand' : 'bg-warn-bg text-warn')}>{a.key === 'declares' ? <Clock size={16} /> : <AlertTriangle size={16} />}</span>
-                <span className="flex-1 text-[15px] font-semibold">{a.text}</span>
-                <ChevronDown size={16} className={cn('text-faint transition', focus === a.key && 'rotate-180')} />
-              </button>
-              {focus === a.key && a.refs.length > 0 && (
-                <div className="border-t border-line">
-                  {a.refs.map((r) => {
-                    const o = label(r)
-                    return (
-                      <button key={JSON.stringify(r)} onClick={() => onOpen(r)} className="flex w-full items-center gap-3 border-b border-line px-5 py-2.5 text-left text-[13px] last:border-0 hover:bg-frost/40">
-                        <span className="min-w-0 flex-1 truncate">
-                          {o?.title} <span className="text-muted">· {o ? fmtDayMonth(o.date) : ''}</span>
-                        </span>
-                        <span className="num font-semibold">{o ? eur(Math.abs(o.amount), true) : ''}</span>
-                        <ChevronRight size={14} className="text-faint" />
-                      </button>
-                    )
-                  })}
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#eef1f6]">
+            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${(done / c.checks.length) * 100}%` }} />
+          </div>
+          <div className="mt-3 divide-y divide-[#f1f3f8]">
+            {c.checks.map((x) => {
+              const openRow = focus === x.key
+              const refs = x.fix && x.fix !== 'tva' ? refsOf(x.fix) : []
+              return (
+                <div key={x.key} className="py-3">
+                  <button onClick={() => setFocus(openRow ? null : x.key)} className="flex w-full items-center gap-3 text-left">
+                    <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', x.status === 'valide' ? 'bg-[#e4f6ec] text-[#0f7a4a]' : x.status === 'bloquant' ? 'bg-[#fde8e8] text-[#b42318]' : x.status === 'a_verifier' ? 'bg-[#fff4e0] text-[#9a5a00]' : 'bg-[#eef1f6] text-[#6b7487]')}>{x.status === 'valide' ? <Check size={14} strokeWidth={3} /> : x.status === 'bloquant' ? '×' : '!'}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-semibold">{x.label}</span>
+                      <span className="block truncate text-[12.5px] text-muted">{x.detail}</span>
+                    </span>
+                    <Status tone={CHECK[x.status].tone}>{CHECK[x.status].label}</Status>
+                  </button>
+                  {openRow && (
+                    <div className="mt-2 ml-10 space-y-2 text-[13px]">
+                      {x.validation ? (
+                        <div className="text-[#0f7a4a]">
+                          Validé par {x.validation.by} le {fmtDayMonth(x.validation.at)}
+                          {x.validation.note ? ` · « ${x.validation.note} »` : ''}
+                        </div>
+                      ) : x.status === 'valide' && x.auto ? (
+                        <div className="text-[#6b7487]">Validé automatiquement · déjà contrôlé dans le parcours métier</div>
+                      ) : null}
+                      {refs.slice(0, 6).map((r) => {
+                        const o = label(r)
+                        return (
+                          <button key={JSON.stringify(r)} onClick={() => onOpen(r)} className="flex w-full items-center gap-3 rounded-xl bg-[#f6f8fc] px-3 py-2 text-left hover:bg-frost">
+                            <span className="min-w-0 flex-1 truncate">
+                              {o?.title} <span className="text-muted">· {o ? fmtDayMonth(o.date) : ''}</span>
+                            </span>
+                            <span className="num font-semibold">{o ? eur(Math.abs(o.amount), true) : ''}</span>
+                          </button>
+                        )
+                      })}
+                      {x.status !== 'valide' && (
+                        <div className="flex flex-wrap gap-4 font-semibold">
+                          {x.fix === 'tva' && (
+                            <button onClick={() => goComptes('tva')} className="text-brand">
+                              Ouvrir la TVA
+                            </button>
+                          )}
+                          {x.status !== 'bloquant' && (x.manual || x.status === 'a_faire') && (
+                            <button onClick={() => (setNoteFor(x.key), setNote(''))} className="text-brand">
+                              Valider ce contrôle
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {noteFor === x.key && (
+                        <div className="flex gap-2">
+                          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Justification (facultatif)" />
+                          <Button size="sm" variant="brand" onClick={() => (s.validateCheck(x.key, PERIOD, note.trim() || undefined), setNoteFor(null), s.toast({ title: 'Contrôle validé', description: 'Justification conservée dans l’historique' }))}>
+                            Valider
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
-        </div>
-        <button onClick={() => setTech(!tech)} className="mt-5 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
+              )
+            })}
+          </div>
+          <div className="mt-4">
+            {closed ? (
+              <div className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#e4f6ec] text-[15px] font-bold text-[#0f7a4a]">
+                <Lock size={16} /> {monthLabel(PERIOD)} clôturé
+              </div>
+            ) : (
+              <Button variant="brand" size="lg" className="w-full" disabled={!c.ready} onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `${monthLabel(PERIOD)} clôturé`, description: 'Écritures verrouillées · export prêt pour le cabinet comptable' }))}>
+                Clôturer {monthLabel(PERIOD)}
+                {left ? ` · ${left} contrôle${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : ''}
+              </Button>
+            )}
+          </div>
+        </section>
+        <button onClick={() => setTech(!tech)} className="mt-4 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
           <Scale size={14} /> {tech ? 'Masquer' : 'Afficher'} les détails techniques (rapprochement, justification du compte mandant)
         </button>
         {tech && (
@@ -1033,12 +1089,12 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
             <div className="card p-6">
               <div className="text-[15px] font-bold">État de rapprochement</div>
               <div className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
-                <div className="rounded-2xl bg-mist p-3">
+                <div className="rounded-xl bg-[#f6f8fc] p-3">
                   <div className="text-muted">Solde du dernier relevé</div>
                   <div className="num text-[17px] font-bold">{eur(c.last?.closing ?? 0, true)}</div>
                   <div className="text-[12px] text-faint">au {c.last ? fmtDayMonth(c.last.periodEnd) : '—'}</div>
                 </div>
-                <div className="rounded-2xl bg-mist p-3">
+                <div className="rounded-xl bg-[#f6f8fc] p-3">
                   <div className="text-muted">Solde comptable (512100)</div>
                   <div className="num text-[17px] font-bold">{eur(c.book, true)}</div>
                   <div className="text-[12px] text-faint">écart {eur(c.gap, true)}</div>
@@ -1050,113 +1106,33 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
           </div>
         )}
       </div>
-
-      <div className="order-first">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-[17px] font-bold">Révision d’{monthLabel(PERIOD).split(' ')[0]} {PERIOD.slice(0, 4)}</span>
-          <span className="text-[13px] text-muted">
-            {done}/{c.checks.length} validés
-          </span>
-        </div>
-        <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-line">
-          <div className="h-full rounded-full bg-ok transition-all" style={{ width: `${(done / c.checks.length) * 100}%` }} />
-        </div>
-        <div className="card overflow-hidden">
-          {c.checks.map((x) => (
-            <div key={x.key} className="border-b border-line px-5 py-3.5 last:border-0">
-              <div className="flex items-start gap-3">
-                <span className={cn('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full', x.status === 'valide' ? 'bg-ok-bg text-ok' : x.status === 'bloquant' ? 'bg-crit-bg text-crit' : x.status === 'a_verifier' ? 'bg-warn-bg text-warn' : 'bg-mist text-faint')}>{x.status === 'valide' ? <Check size={13} strokeWidth={3} /> : x.status === 'bloquant' ? <Lock size={12} /> : <Clock size={12} />}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[14px] font-semibold">{x.label}</span>
-                    <Status tone={CHECK[x.status].tone}>{CHECK[x.status].label}</Status>
-                  </div>
-                  <div className="text-[13px] text-muted">{x.detail}</div>
-                  {x.validation ? (
-                    <div className="mt-1 text-[12px] text-ok">
-                      Validé par {x.validation.by} le {fmtDayMonth(x.validation.at)}
-                      {x.validation.note ? ` · « ${x.validation.note} »` : ''}
-                    </div>
-                  ) : x.status === 'valide' && x.auto ? (
-                    <div className="mt-1 text-[12px] text-faint">Validé automatiquement · déjà contrôlé dans le parcours métier</div>
-                  ) : null}
-                  {x.status !== 'valide' && (
-                    <div className="mt-2 flex flex-wrap gap-3 text-[13px] font-semibold">
-                      {x.fix && (
-                        <button onClick={() => (x.fix === 'tva' ? goComptes('tva') : setFocus(x.fix!))} className="text-brand">
-                          {x.fix === 'tva' ? 'Ouvrir la TVA' : 'Voir les opérations'}
-                        </button>
-                      )}
-                      {x.status !== 'bloquant' && (x.manual || x.status === 'a_faire') && (
-                        <button onClick={() => (setNoteFor(x.key), setNote(''))} className="text-brand">
-                          Valider ce contrôle
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {noteFor === x.key && (
-                    <div className="mt-2 flex gap-2">
-                      <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Justification (facultatif)" />
-                      <Button size="sm" variant="brand" onClick={() => (s.validateCheck(x.key, PERIOD, note.trim() || undefined), setNoteFor(null), s.toast({ title: 'Contrôle validé', description: 'Justification conservée dans l’historique' }))}>
-                        Valider
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className={cn('mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-[14px] font-semibold', c.ready ? 'bg-ok-bg text-ok' : 'bg-mist text-muted')}>
-          {c.ready ? <Check size={16} /> : <Lock size={15} />}
-          {c.ready ? 'Tous les contrôles sont validés : la période peut être clôturée.' : 'La clôture sera possible quand tous les contrôles seront validés.'}
-          {c.ready && (
-            <button onClick={() => goComptes("cloture")} className="ml-auto text-brand underline">
-              Clôturer
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
       <MonthAside go={goComptes} />
     </div>
   )
 }
 
 /** À droite des contrôles : les documents du comptable (les 7 existants) et l'exercice en cours. */
-const DOC_TITLES = ['Grand livre détaillé par lot', 'Balance des comptes de lots', 'Récapitulatif des honoraires de gestion', 'Appels de fonds du mois', 'État de rapprochement bancaire', 'Dossier de contrôle (CAC)', 'Écritures pour l’expert-comptable (FEC)']
 function MonthAside({ go }: { go: (tab?: string) => void }) {
-  const closedPeriods = useStore((s) => s.closedPeriods)
-  const closedYears = useStore((s) => s.closedYears)
-  const year = PERIOD.slice(0, 4)
-  const months = closedPeriods.filter((p) => p.startsWith(year)).length
+  const { items, preview } = useAccountantDocs()
   return (
-    <aside className="space-y-4 lg:sticky lg:top-24" data-testid="month-aside">
-      <div className="card p-5">
-        <div className="text-[15px] font-bold">Documents pour le comptable</div>
-        <ul className="mt-3 space-y-2">
-          {DOC_TITLES.map((t) => (
-            <li key={t} className="flex items-center gap-2 text-[13px] text-body">
-              <FileText size={14} className="shrink-0 text-faint" /> {t}
-            </li>
-          ))}
-        </ul>
-        <button onClick={() => go('documents')} className="mt-4 text-[13px] font-semibold text-brand">
-          Ouvrir les documents →
-        </button>
-      </div>
-      <div className="card p-5">
-        <div className="text-[13px] text-muted">Exercice {year}</div>
-        <div className="mt-0.5 text-[17px] font-bold">{closedYears.includes(year) ? 'Clôturé' : `${months} mois clôturé${months > 1 ? 's' : ''}`}</div>
-        <div className="mt-3 flex gap-1">
-          {Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).map((p) => (
-            <span key={p} title={p} className={cn('h-2 flex-1 rounded-full', closedPeriods.includes(p) ? 'bg-ok' : p === PERIOD ? 'bg-brand' : 'bg-line')} />
+    <aside className="space-y-4" data-testid="month-aside">
+      <section className="card p-5">
+        <h2 className="text-[15px] font-bold">Documents pour le comptable</h2>
+        <p className="text-[12.5px] text-muted">Ce que votre cabinet demande à chaque clôture.</p>
+        <div className="mt-2 divide-y divide-[#f1f3f8]">
+          {[...items.map((it) => ({ t: it.t, kind: 'PDF', act: it.pdf })), { t: 'Écritures pour l’expert-comptable (FEC)', kind: 'CSV', act: () => go('documents') }].map((d) => (
+            <div key={d.t} className="flex items-center gap-3 py-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#eef4ff] text-[9px] font-bold text-brand">{d.kind}</span>
+              <span className="min-w-0 flex-1 truncate text-[13.5px]">{d.t}</span>
+              <button onClick={d.act} className="shrink-0 text-[13px] font-semibold text-brand">
+                Télécharger
+              </button>
+            </div>
           ))}
         </div>
-        <button onClick={() => go('cloture')} className="mt-4 text-[13px] font-semibold text-brand">
-          Clôturer le mois →
-        </button>
-      </div>
+      </section>
+      <YearEndCard compact />
+      {preview}
     </aside>
   )
 }

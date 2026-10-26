@@ -99,10 +99,16 @@ button {
 }
 
 .btn-brand {
+  background: #1f6bff;
+}
+.btn-brand:hover {
+  background: #0a4fe0;
+}
+.lm-keep .btn-brand {
   background: linear-gradient(180deg, #2a74ff 0%, #0a4fe0 100%);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 6px 16px -6px rgba(10, 79, 224, 0.55);
 }
-.btn-brand:hover {
+.lm-keep .btn-brand:hover {
   background: linear-gradient(180deg, #3a80ff 0%, #1458ea 100%);
 }
 
@@ -116,7 +122,7 @@ button {
 
 .card {
   background: #fff;
-  border: 1px solid var(--color-line);
+  border: 1px solid #eef1f6;
   border-radius: 16px;
   box-shadow: var(--shadow-card);
 }
@@ -212,3 +218,22 @@ button {
 .lm-keep .lm-btn { border-radius: 9999px; }
 .lm-keep .lm-status { height: 24px; }
 .lm-keep input.rounded-xl, .lm-keep select.rounded-xl, .lm-keep textarea.rounded-xl { border-radius: 16px; }
+
+/* ─── Monaco lumineux : statuts, boutons (les écrans protégés gardent l'ancien rendu) ─── */
+.st-ok { background: #e4f6ec; color: #0f7a4a; }
+.st-warn { background: #fff4e0; color: #9a5a00; }
+.st-crit { background: #fde8e8; color: #b42318; }
+.st-brand { background: #e8f0ff; color: #0a4fe0; }
+.st-neutral { background: #eef1f6; color: #3a4356; }
+.lm-status .lm-dot { display: none; }
+.lm-keep .lm-status .lm-dot { display: inline-block; }
+.lm-keep .st-ok { background: var(--color-ok-bg); color: var(--color-ok); }
+.lm-keep .st-warn { background: var(--color-warn-bg); color: var(--color-warn); }
+.lm-keep .st-crit { background: var(--color-crit-bg); color: var(--color-crit); }
+.lm-keep .st-brand { background: var(--color-frost); color: var(--color-electric); }
+.lm-keep .st-neutral { background: var(--color-mist); color: var(--color-muted); }
+.lm-brand { background: #1f6bff; }
+.lm-brand:hover { background: #0a4fe0; }
+.lm-keep .lm-brand { background: linear-gradient(180deg, #2a74ff 0%, #0a4fe0 100%); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 6px 16px -6px rgba(10, 79, 224, 0.55); }
+.lm-keep .lm-ghost { color: var(--color-body); }
+.lm-keep .card { border-color: var(--color-line); }

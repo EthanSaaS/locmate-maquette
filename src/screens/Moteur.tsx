@@ -104,83 +104,81 @@ export function Moteur() {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
+      <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
         {/* Liste des propriétaires */}
-        <aside className="card flex max-h-[860px] flex-col overflow-hidden">
-          <div className="space-y-2 border-b border-line p-3">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un propriétaire" className="h-10 w-full rounded-xl border border-line bg-white px-3 text-[14px] outline-none focus:border-brand" />
-            <Select value={period} onChange={(e) => setPeriod(e.target.value)} className="!h-10 !text-[14px]">
-              {PERIODS.map((p) => (
-                <option key={p} value={p}>
-                  {monthLabel(p)}
-                </option>
-              ))}
-            </Select>
-          </div>
+        <aside className="card flex max-h-[860px] flex-col self-start overflow-hidden">
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {list.map(({ o, net, rev: r }) => (
-              <button key={o.id} onClick={() => setOwnerId(o.id)} className={cn('flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left last:border-0', o.id === ownerId ? 'bg-frost/60' : 'hover:bg-mist/60')}>
-                <span className="min-w-0 flex-1">
-                  <span className={cn('block truncate text-[14px]', o.id === ownerId ? 'font-bold' : 'font-semibold')}>{o.name}</span>
-                  <span className="block text-[12px] text-muted">{r ? revStatusMeta[r.status].label : '—'}</span>
-                </span>
-                <span className={cn('num text-[14px] font-bold', net < 0 && 'text-crit')}>{eur(net)}</span>
-              </button>
-            ))}
+            {list.map(({ o, net, rev: r }) => {
+              const n = input.lots.filter((l) => l.ownerId === o.id).length
+              const on = o.id === ownerId
+              return (
+                <button key={o.id} onClick={() => setOwnerId(o.id)} className={cn('flex w-full items-center gap-3 border-b border-l-[3px] border-b-[#f1f3f8] px-4 py-3 text-left last:border-b-0', on ? 'border-l-brand bg-[#eef4ff]' : 'border-l-transparent hover:bg-mist/60')}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-semibold">{o.name}</span>
+                    <span className="block truncate text-[12px] text-muted">
+                      {n} bien{n > 1 ? 's' : ''} · {r ? (r.status === 'vire' || r.status === 'en_cours' ? 'envoyé' : 'à envoyer') : '—'}
+                    </span>
+                  </span>
+                  <span className={cn('num text-[14px] font-bold', net < 0 && 'text-crit')}>{eur(net)}</span>
+                </button>
+              )
+            })}
           </div>
         </aside>
 
         {/* Relevé du propriétaire */}
         <section className="space-y-4">
           <div className="card overflow-hidden">
-            <div className="flex flex-wrap items-start justify-between gap-3 px-6 pt-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 px-6 pt-6">
               <div>
-                <div className="text-[17px] font-bold tracking-[-0.02em]">{owner.name}</div>
-                <div className="text-[13px] text-muted">
-                  {monthLabel(period)} · mandat {mandate.ref} · {lines.length} bien{lines.length > 1 ? 's' : ''}
-                  {closed.includes(period) ? ' · période clôturée' : ''}
-                </div>
+                <label className="relative inline-flex items-center text-[13px] text-muted">
+                  <select value={period} onChange={(e) => setPeriod(e.target.value)} className="cursor-pointer appearance-none bg-transparent pr-4 outline-none" aria-label="Période du relevé">
+                    {PERIODS.map((p) => (
+                      <option key={p} value={p}>
+                        Relevé {/^[aeiouyàâéèêh]/i.test(monthLabel(p)) ? 'd’' : 'de '}
+                        {monthLabel(p)}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="pointer-events-none absolute right-0">▾</span>
+                </label>
+                <div className="text-[20px] font-extrabold tracking-[-0.02em]">{owner.name}</div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" icon={<Download size={14} />} onClick={() => toast({ title: 'Relevé exporté', description: 'PDF et CSV avec le détail des calculs · simulation' })}>
+                <Button size="sm" onClick={() => toast({ title: 'Relevé exporté', description: 'PDF et CSV avec le détail des calculs · simulation' })}>
                   PDF
                 </Button>
-                <OwnerYearButton ownerId={ownerId} />
+                <OwnerYearButton ownerId={ownerId} className="lm-btn inline-flex h-8 items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[13px] font-semibold hover:bg-frost/60">
+                  Récapitulatif annuel {period.slice(0, 4)}
+                </OwnerYearButton>
                 <Button size="sm" variant="brand" onClick={() => (notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: 'Relevé envoyé', description: `${owner.name} · dans son espace propriétaire` }))}>
                   Envoyer au propriétaire
                 </Button>
               </div>
             </div>
-            <div className="grid gap-5 px-6 py-5 md:grid-cols-[1fr_1.3fr]">
-              <div className="rounded-2xl bg-navy p-5 text-white">
-                <div className="text-[13px] text-white/60">Net à reverser</div>
-                <div className="num mt-1 text-[32px] leading-none font-extrabold tracking-[-0.035em]">{eur(st.net, true)}</div>
-                <div className="mt-2 text-[12px] text-white/60">{rev ? revStatusMeta[rev.status].label : ''} · versement le {mandate.reversementDay} du mois</div>
-                <div className="mt-3 flex items-center gap-2 text-[12px] text-white/70">
-                  {okCount === checks.length ? <CheckCircle2 size={13} className="text-[#7ee2b8]" /> : <XCircle size={13} className="text-[#ffb4a8]" />}
-                  {okCount}/{checks.length} contrôles automatiques OK
+            <div className="divide-y divide-[#eef1f6] px-6 pt-4 pb-2 text-[14px]">
+              {[
+                [`Loyers encaissés · ${lines.length} bien${lines.length > 1 ? 's' : ''}`, st.collected],
+                [`Honoraires de gestion · ${String(mandate.rate).replace('.', ',')} % TTC`, -st.commission],
+                ['Charges et travaux', -(st.expenses + st.fees)],
+                ...(st.chargesKept ? [['Provisions de charges conservées', -st.chargesKept] as [string, number]] : []),
+                ['Report du mois précédent', r2(st.previousBalance + st.adjustmentsTotal)],
+              ].map(([k, v]) => (
+                <div key={k as string} className="flex justify-between gap-3 py-2.5">
+                  <span className="text-body">{k}</span>
+                  <span className="num">{(v as number) < 0 ? '−' : ''}{eur(Math.abs(v as number), true)}</span>
                 </div>
-              </div>
-              <div className="space-y-1.5">
-                {flow.map((f) => (
-                  <div key={f.label} className="grid grid-cols-[110px_1fr_92px] items-center gap-2 text-[13px]">
-                    <span className="text-muted">{f.label}</span>
-                    <span className="h-2 overflow-hidden rounded-full bg-mist">
-                      <span className={cn('block h-full rounded-full', f.tone === 'in' ? 'bg-ok' : f.tone === 'adj' ? 'bg-warn' : 'bg-line-strong')} style={{ width: `${Math.min(100, (Math.abs(f.v) / flowMax) * 100)}%` }} />
-                    </span>
-                    <span className={cn('num text-right font-semibold', f.tone === 'in' && 'text-ok')}>
-                      {f.v < 0 ? '− ' : f.tone === 'adj' && f.v > 0 ? '+ ' : ''}
-                      {eur(Math.abs(f.v), true)}
-                    </span>
-                  </div>
-                ))}
-                <div className="grid grid-cols-[110px_1fr_92px] items-center gap-2 border-t border-line pt-1.5 text-[13px] font-bold">
-                  <span>Net</span>
-                  <span />
-                  <span className="num text-right">{eur(st.net, true)}</span>
-                </div>
+              ))}
+              <div className="flex justify-between gap-3 py-3 text-[15px] font-bold">
+                <span>Net à reverser</span>
+                <span className="num">{eur(st.net, true)}</span>
               </div>
             </div>
+            <p className="px-6 pb-5 text-[12px] text-[#6b7487]">
+              Le détail ligne par ligne, lot par lot, figure dans le PDF et dans l’espace du propriétaire. {rev ? `${revStatusMeta[rev.status].label} · ` : ''}versement le {mandate.reversementDay} du mois · {okCount}/{checks.length} contrôles automatiques OK.
+            </p>
+          </div>
+          <div className="card overflow-hidden">
             <div className="border-t border-line px-6 py-3">
               <Pills
                 value={tab}

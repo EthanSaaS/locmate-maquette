@@ -10,7 +10,7 @@ import { anomalies } from '../data/edl'
 import { depositDeadline, proposeDeductions, refundOf, totalDeductions, SOURCE_LABEL, STATUS_LABEL, type DepositDeduction, type DepositSettlement } from '../lib/deposits'
 import { depositSettlementHtml } from '../lib/financeDocs'
 import { dueOf } from '../lib/finance'
-import { eur, fmtDate } from '../lib/format'
+import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { addDays } from '../domain/lease'
 import type { Lease } from '../data/types'
 import { useMe, useStore } from '../store/store'
@@ -188,58 +188,65 @@ export function DepositsView() {
         <Kpi label="À restituer" value={eur(todo.reduce((a, x) => a + (x.settlement ? Math.max(0, refundOf(x.settlement)) : x.lease.deposit), 0))} sub={`${todo.length} fin${todo.length > 1 ? 's' : ''} de bail`} alert={todo.some((x) => (x.settlement?.deadline ?? '9') < TODAY)} />
         <Kpi label="Restitués" value={String(settled)} sub="depuis le début de l’année" />
       </div>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="card overflow-hidden">
-          <div className="px-6 pt-5 pb-3">
-            <h2 className="text-[17px] font-bold">À restituer</h2>
-            <p className="text-[13px] text-muted">Après chaque départ : retenues vérifiées, décompte envoyé au locataire, puis restitution.</p>
-          </div>
-          <div className="divide-y divide-line border-t border-line">
-            {todo.length === 0 && <div className="py-6 text-center text-[14px] text-muted">Aucun dépôt à restituer.</div>}
-            {todo.map(({ lease, settlement }) => {
-              const deadline = settlement?.deadline ?? depositDeadline(lease.end, lease.regime, !!lease.contract).deadline
-              const late = deadline < TODAY
-              const on = cur?.lease.id === lease.id
-              return (
-                <button key={lease.id} onClick={() => setSel(lease.id)} onDoubleClick={() => setOpen(lease.id)} className={cn('flex w-full flex-wrap items-center gap-3 px-6 py-3.5 text-left transition', on ? 'bg-frost/60' : 'hover:bg-mist/50')} data-testid="deposit-row" aria-pressed={on}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">{tName(lease.tenantId)}</span>
-                    <span className="block truncate text-[13px] text-muted">
-                      {place(lease.lotId)} · départ le {fmtDate(lease.end)} · avant le {fmtDate(deadline)}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-6">
+          <section>
+            <h2 className="mb-3 text-[17px] font-bold">À restituer</h2>
+            <div className="card overflow-hidden">
+              <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_170px] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
+                <span>Ancien locataire</span>
+                <span>Départ · date limite</span>
+                <span className="text-right">Statut</span>
+              </div>
+              {todo.length === 0 && <div className="py-6 text-center text-[14px] text-muted">Aucun dépôt à restituer.</div>}
+              {todo.map(({ lease, settlement }) => {
+                const deadline = settlement?.deadline ?? depositDeadline(lease.end, lease.regime, !!lease.contract).deadline
+                const late = deadline < TODAY
+                const on = cur?.lease.id === lease.id
+                return (
+                  <button key={lease.id} onClick={() => setSel(lease.id)} onDoubleClick={() => setOpen(lease.id)} className={cn('grid w-full grid-cols-1 items-center gap-x-4 gap-y-1 border-b border-[#f1f3f8] border-l-[3px] px-6 py-3.5 text-left transition last:border-b-0 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_170px]', on ? 'border-l-brand bg-[#eef4ff]' : 'border-l-transparent hover:bg-mist/50')} data-testid="deposit-row" aria-pressed={on}>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[15px] font-semibold">{tName(lease.tenantId)}</span>
+                      <span className="block truncate text-[13px] text-muted">{place(lease.lotId)}</span>
                     </span>
-                  </span>
-                  <Status tone={late ? 'crit' : settlement ? STATUS_LABEL[settlement.status].tone : 'warn'}>{late ? 'Délai dépassé' : settlement ? STATUS_LABEL[settlement.status].label : 'Décompte à préparer'}</Status>
-                  <span className="num w-28 text-right text-[15px] font-bold">{eur(settlement ? Math.max(0, refundOf(settlement)) : lease.deposit)}</span>
+                    <span>
+                      <span className="block text-[15px] font-semibold">{fmtDate(lease.end)}</span>
+                      <span className="block text-[13px] text-muted">avant le {fmtDayMonth(deadline)}</span>
+                    </span>
+                    <span className="md:text-right">
+                      <Status tone={late ? 'crit' : settlement ? STATUS_LABEL[settlement.status].tone : 'warn'}>{late ? 'Délai dépassé' : settlement ? (settlement.status === 'envoye' ? 'Décompte envoyé' : STATUS_LABEL[settlement.status].label) : 'Décompte à préparer'}</Status>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+          <section>
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <h2 className="text-[17px] font-bold">Registre des dépôts détenus</h2>
+              {held.length > 3 && (
+                <button onClick={() => setAll(!all)} className="text-[13px] font-semibold text-brand">
+                  {all ? 'Réduire' : `Voir les ${held.length} dépôts`}
                 </button>
-              )
-            })}
-          </div>
-        </section>
+              )}
+            </div>
+            <div className="card overflow-hidden">
+              {(all ? held : held.slice(0, 3)).map((l) => (
+                <div key={l.id} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 last:border-0">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[15px] font-semibold">{place(l.lotId)}</span>
+                    <span className="block truncate text-[13px] text-muted">{tName(l.tenantId)}</span>
+                  </span>
+                  <span className="text-[14px] text-muted">depuis le {fmtDate(l.start)}</span>
+                  <span className="num text-right text-[15px] font-bold">{eur(l.deposit)}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[12px] text-[#6b7487]">Un dépôt par bail en cours, conservé pour le compte du locataire : il n’entre jamais dans les reversements.</p>
+          </section>
+        </div>
         {cur && <DepositMiniCard lease={cur.lease} settlement={cur.settlement} who={tName(cur.lease.tenantId)} where={place(cur.lease.lotId)} onOpen={() => setOpen(cur.lease.id)} />}
       </div>
-      <section className="card p-6">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-[17px] font-bold">Registre des dépôts détenus</h2>
-            <p className="text-[13px] text-muted">Un dépôt par bail en cours, conservé pour le compte du locataire : il n’entre jamais dans les reversements.</p>
-          </div>
-        </div>
-        <div className="mt-3 divide-y divide-line text-[14px]">
-          {(all ? held : held.slice(0, 8)).map((l) => (
-            <div key={l.id} className="flex items-center gap-3 py-2">
-              <span className="min-w-0 flex-1 truncate">
-                {place(l.lotId)} <span className="text-muted">· {tName(l.tenantId)} · depuis le {fmtDate(l.start)}</span>
-              </span>
-              <span className="num font-semibold">{eur(l.deposit)}</span>
-            </div>
-          ))}
-        </div>
-        {held.length > 8 && (
-          <button onClick={() => setAll(!all)} className="mt-2 text-[13px] font-semibold text-brand">
-            {all ? 'Réduire' : `Voir les ${held.length} dépôts`}
-          </button>
-        )}
-      </section>
       <DepositDialog leaseId={open} open={!!open} onClose={() => setOpen(null)} />
     </div>
   )
@@ -258,33 +265,45 @@ function DepositMiniCard({ lease, settlement, who, where, onOpen }: { lease: Lea
   const next = reminders.filter((x) => x.date >= TODAY).sort((a, b) => a.date.localeCompare(b.date))[0]
   return (
     <aside className="card p-6 lg:sticky lg:top-24" data-testid="deposit-card">
-      <div className="text-[13px] text-muted">Dépôt de garantie</div>
-      <div className="mt-0.5 text-[17px] font-bold">{who}</div>
-      <div className="text-[13px] text-muted">{where}</div>
-      <div className="mt-4 space-y-2 text-[14px]">
-        <div className="flex justify-between"><span className="text-muted">Dépôt versé</span><span className="num font-semibold">{eur(lease.deposit)}</span></div>
-        <div className="flex justify-between"><span className="text-muted">Retenues</span><span className="num font-semibold">{settlement ? `− ${eur(deductions)}` : 'à vérifier'}</span></div>
-        <div className="flex justify-between border-t border-line pt-2"><span className="font-semibold">{refund < 0 ? 'Reste dû par le locataire' : 'À restituer'}</span><span className="num text-[17px] font-extrabold">{eur(Math.abs(refund))}</span></div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-semibold text-brand">Décompte</span>
+        {settlement ? <Status tone={STATUS_LABEL[settlement.status].tone}>{settlement.status === 'envoye' ? 'Envoyé · à restituer' : STATUS_LABEL[settlement.status].label}</Status> : <Status tone="warn">À préparer</Status>}
       </div>
-      <div className={cn('mt-4 rounded-xl px-3.5 py-2.5 text-[13px]', left < 0 ? 'bg-crit-bg text-crit' : left <= 15 ? 'bg-warn-bg text-warn' : 'bg-mist text-body')}>
-        Date limite le <b>{fmtDate(deadline)}</b> · {left < 0 ? `dépassée de ${-left} j` : `${left} j restants`}
+      <div className="mt-2 text-[17px] font-bold">{who}</div>
+      <div className="text-[13px] text-muted">
+        {where} · départ le {fmtDayMonth(lease.end)}
       </div>
-      {next && <p className="mt-2 text-[12px] text-muted">Prochain rappel automatique le {fmtDate(next.date)} ({next.r.label.toLowerCase()}). Délais réglables dans Paramètres › Relances.</p>}
+      <div className="mt-4 divide-y divide-[#eef1f6] text-[14px]">
+        <div className="flex justify-between py-2"><span className="text-body">Dépôt versé</span><span className="num font-semibold">{eur(lease.deposit, true)}</span></div>
+        {settlement ? (
+          settlement.deductions.filter((d) => d.amount).map((d) => (
+            <div key={d.id} className="flex justify-between gap-3 py-2"><span className="truncate text-body">{d.label}</span><span className="num shrink-0 font-semibold">−{eur(d.amount, true)}</span></div>
+          ))
+        ) : (
+          <div className="flex justify-between py-2"><span className="text-body">Retenues</span><span className="font-semibold text-muted">à vérifier</span></div>
+        )}
+        <div className="flex justify-between pt-3 pb-1"><span className="text-[15px] font-bold">{refund < 0 ? 'Reste dû par le locataire' : 'À restituer'}</span><span className={cn('num text-[17px] font-extrabold', refund < 0 ? 'text-crit' : 'text-[#0f7a4a]')}>{eur(Math.abs(refund), true)}</span></div>
+      </div>
+      <div className={cn('mt-4 rounded-xl px-3.5 py-3 text-[13px]', left < 0 ? 'bg-crit-bg' : 'bg-[#f6f8fc]')}>
+        <div className="flex justify-between gap-2">
+          <span className="text-muted">Date limite</span>
+          <b className={left < 0 ? 'text-crit' : 'text-ink'}>
+            {fmtDate(deadline)} · {left < 0 ? `dépassée de ${-left} j` : `dans ${left} jours`}
+          </b>
+        </div>
+        <div className="mt-1 text-[12.5px] text-muted">{next ? `Relances automatiques : prochain rappel le ${fmtDayMonth(next.date)} (${next.r.label.toLowerCase()})` : 'Relances automatiques réglables dans Paramètres › Relances'}{deductions >= 0 ? ' · locataire prévenu à la restitution' : ''}</div>
+      </div>
       <div className="mt-4 grid gap-2">
         {settlement?.status === 'envoye' && refund > 0 ? (
-          <Button variant="brand" icon={<Check size={15} />} onClick={() => (markRefunded(settlement.id, TODAY), toast({ title: 'Restitution enregistrée', description: 'Virement saisi dans votre banque · confirmé au prochain relevé' }))}>
+          <Button variant="brand" onClick={() => (markRefunded(settlement.id, TODAY), toast({ title: 'Restitution enregistrée', description: 'Virement saisi dans votre banque · confirmé au prochain relevé' }))}>
             J’ai fait le virement de restitution
           </Button>
         ) : (
-          <Button variant="brand" icon={<FileText size={15} />} onClick={onOpen} data-testid="deposit-open">
+          <Button variant="brand" onClick={onOpen} data-testid="deposit-open">
             {settlement ? 'Reprendre le décompte' : 'Préparer le décompte'}
           </Button>
         )}
-        {settlement && (
-          <Button variant="ghost" onClick={onOpen}>
-            Voir le décompte complet
-          </Button>
-        )}
+        {settlement && <Button onClick={onOpen}>Voir le décompte complet</Button>}
       </div>
     </aside>
   )
@@ -294,8 +313,8 @@ function Kpi({ label, value, sub, alert }: { label: string; value: string; sub: 
   return (
     <div className="card p-5">
       <div className="text-[13px] text-muted">{label}</div>
-      <div className={cn('num mt-1 text-[22px] font-bold tracking-[-0.025em]', alert && 'text-crit')}>{value}</div>
-      <div className="mt-0.5 text-[13px] text-muted">{sub}</div>
+      <div className={cn('num mt-1 text-[22px] font-extrabold tracking-[-0.025em]', alert && 'text-crit')}>{value}</div>
+      <div className="text-[12.5px] text-muted">{sub}</div>
     </div>
   )
 }
