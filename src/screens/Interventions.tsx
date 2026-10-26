@@ -58,7 +58,7 @@ export default function Interventions() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Incidents</h1>
-          <p className="mt-2 max-w-[640px] text-[15px] text-muted">Chaque incident avance en 4 étapes : problème, devis, intervention, terminé.</p>
+          <p className="mt-2 max-w-[640px] text-[15px] text-muted">{view === 'prestataires' ? 'Vos artisans de confiance, réutilisés d’un incident à l’autre.' : 'Chaque incident avance en 4 étapes : problème, devis, intervention, terminé.'}</p>
         </div>
         <Seg value={view} onChange={setView} items={[{ value: 'incidents', label: 'Suivi' }, { value: 'prestataires', label: `Prestataires · ${s.providers.length}` }]} />
       </div>
@@ -1075,36 +1075,35 @@ function ProvidersView() {
   }
   return (
     <div className="mt-6">
-      <div className="mb-4 flex justify-end">
-        <Button icon={<Plus size={15} />} onClick={() => setAdding(true)}>
-          Nouveau prestataire
-        </Button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="card overflow-hidden">
+        <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_90px_110px_80px] gap-4 border-b border-[#eef1f6] px-5 py-3 text-[12px] font-semibold text-[#6b7487]">
+          <span>Prestataire</span>
+          <span>Contact</span>
+          <span className="text-right">Dossiers</span>
+          <span className="text-right">Facturé</span>
+          <span />
+        </div>
         {s.providers.map((p) => {
           const x = stats(p.id)
           return (
-            <button key={p.id} onClick={() => setOpen(p.id)} className="card card-hover p-5 text-left">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[15px] font-semibold">{p.company}</span>
-                <Status tone="neutral">{p.trade}</Status>
-              </div>
-              <div className="mt-1 text-[13px] text-muted">
+            <button key={p.id} onClick={() => setOpen(p.id)} className="grid w-full grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_90px_110px_80px] items-center gap-4 border-b border-[#f1f3f8] px-5 py-3 text-left last:border-0 hover:bg-mist/50">
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold">{p.company}</span>
+                <span className="block text-[12.5px] text-muted">{p.trade}</span>
+              </span>
+              <span className="truncate text-[14px] text-body">
                 {p.contact} · {p.phone}
-              </div>
-              <div className="mt-3 flex gap-4 text-[13px] text-muted">
-                <span>
-                  <b className="text-ink">{x.ts.length}</b> dossier{x.ts.length > 1 ? 's' : ''}
-                </span>
-                <span>
-                  <b className="text-ink">{eur(x.invoiced)}</b> facturés
-                </span>
-                {x.last && <span>dernier : {fmtDayMonth(x.last)}</span>}
-              </div>
+              </span>
+              <span className="num text-right text-[14px] font-bold">{x.ts.length}</span>
+              <span className="num text-right text-[14px] font-bold">{eur(x.invoiced)}</span>
+              <span className="text-right text-[13px] font-semibold text-brand">Fiche</span>
             </button>
           )
         })}
       </div>
+      <button onClick={() => setAdding(true)} className="mt-3 text-[13px] font-semibold text-brand">
+        + Nouveau prestataire
+      </button>
       <Sheet open={!!pv} onClose={() => setOpen(null)} width={520} title={pv?.company} subtitle={pv ? `${pv.trade} · fiche prestataire` : undefined}>
         {pv && st && (
           <div className="space-y-5">

@@ -282,7 +282,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
         <div className="flex flex-1 justify-center gap-1.5">
           {ALL_STEPS.map((t, i) => (
             <button key={t} onClick={() => go(i)} title={t} className="py-2">
-              <motion.span className={cn('block h-1 rounded-full', i <= step ? 'bg-brand' : 'bg-ice')} animate={{ width: i === step ? 36 : 16 }} />
+              <span className={cn('block h-1 w-11 rounded-full', i < step ? 'bg-[#0f7a4a]' : i === step ? 'bg-brand' : 'bg-[#e6eaf2]')} />
             </button>
           ))}
         </div>
@@ -294,7 +294,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
         </button>
       </header>
 
-      <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-10 px-4 pb-12 sm:px-6 md:px-10 lg:grid-cols-[minmax(0,560px)_1fr]">
+      <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-10 px-4 pb-12 sm:px-6 md:px-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col pt-4 lg:pt-10">
           {draft && (
             <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-brand/30 bg-white/85 px-4 py-3 text-[14px]" data-testid="libre-draft">

@@ -34,35 +34,34 @@ function useTeam() {
 
 export default function Pilotage() {
   const me = useMe()
-  const [tab, setTab] = useState<Tab>('espace')
+  const [tab, setTab] = useState<Tab>('equipe')
+  const [absence, setAbsence] = useState(false)
   const [viewing, setViewing] = useState(me.id)
   const [adding, setAdding] = useState(false)
   const inboxCount = useInbox().filter((i) => i.status === 'a_traiter').length
   return (
-    <Page width={1200}>
+    <Page>
       <PageHead
-        eyebrow={
-          <>
-            <ListChecks size={15} /> Équipe · offre Connecter
-          </>
-        }
-        title="Chaque bien, chaque demande a un responsable"
-        subtitle="Ce que chacun doit traiter, qui s’occupe de quels biens, et rien qui ne se perde entre deux personnes."
+        title="Équipe"
+        subtitle="Qui gère quoi, les absences et les remplacements."
         right={
-          <Button variant="brand" icon={<Plus size={16} />} onClick={() => setAdding(true)}>
-            Nouvelle tâche
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={() => setAbsence(true)}>Déclarer une absence</Button>
+            <Button variant="brand" onClick={() => setAdding(true)}>
+              + Nouvelle tâche
+            </Button>
+          </div>
         }
       />
-      <div className="mb-6">
+      <div className="-mt-4 mb-6">
         <Pills
           value={tab}
           onChange={setTab}
           items={[
-            { value: 'espace', label: 'Mon espace' },
+            { value: 'equipe', label: 'Portefeuilles' },
+            { value: 'espace', label: 'Tâches' },
             { value: 'boite', label: 'Boîte commune', count: inboxCount },
-            { value: 'equipe', label: 'Vue d’ensemble' },
-            { value: 'portefeuilles', label: 'Portefeuilles' },
+            { value: 'portefeuilles', label: 'Biens attribués' },
             { value: 'regles', label: 'Règles' },
           ]}
         />
@@ -73,6 +72,7 @@ export default function Pilotage() {
       {tab === 'portefeuilles' && <Portfolios />}
       {tab === 'regles' && <Rules />}
       <TaskDialog open={adding} onClose={() => setAdding(false)} />
+      <AbsenceDialog open={absence} onClose={() => setAbsence(false)} />
     </Page>
   )
 }
@@ -334,47 +334,42 @@ function Overview({ onMember }: { onMember: (id: string) => void }) {
   const ending = t.leases.filter((l) => l.status === 'actif' && daysBetween(TODAY, l.end) >= 0 && daysBetween(TODAY, l.end) <= 60).sort((a, b) => a.end.localeCompare(b.end))
   const noOwner = inbox.filter((i) => i.status === 'a_traiter' && !i.assigneeId && !i.suggested).length + openInc.filter((x) => !t.owner(x)).length
   return (
-    <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi k="Demandes sans responsable" v={noOwner} alert />
-        <Kpi k="Tâches en retard" v={lateTasks.length} alert />
-        <Kpi k="Incidents ouverts" v={openInc.length} />
-        <Kpi k="Fins de bail sous 60 jours" v={ending.length} />
-      </div>
+    <div className="space-y-5">
       <div className="card overflow-x-auto">
         <div className="min-w-[700px]">
-        <div className={cn('grid gap-3 border-b border-line bg-mist/60 px-5 py-3 text-[13px] font-semibold text-muted', canGrowth ? 'grid-cols-[1.6fr_repeat(4,1fr)_1.2fr]' : 'grid-cols-[1.6fr_repeat(3,1fr)_1.2fr]')}>
+        <div className="grid grid-cols-[1.6fr_1.2fr_0.6fr_0.7fr_0.7fr_1fr] gap-3 border-b border-[#eef1f6] px-5 py-3 text-[12px] font-semibold text-[#6b7487]">
           <span>Collaborateur</span>
-          <span className="text-right">Lots attribués</span>
-          <span className="text-right">Incidents ouverts</span>
+          <span>Rôle</span>
+          <span className="text-right">Lots</span>
+          <span className="text-right">Incidents</span>
           <span className="text-right">Tâches en retard</span>
-          {canGrowth && <span className="text-right">Relances commerciales</span>}
-          <span className="pl-4">Disponibilité</span>
+          <span className="text-right">Disponibilité</span>
         </div>
         {t.team.map((m) => {
           const abs = absenceOf(t.teamState, m.id, TODAY)
           const next = t.absences.find((a) => a.memberId === m.id && a.from > TODAY)
           return (
-            <button key={m.id} onClick={() => onMember(m.id)} className={cn('grid w-full items-center gap-3 border-b border-line px-5 py-3.5 text-left text-[14px] last:border-0 hover:bg-mist/50', canGrowth ? 'grid-cols-[1.6fr_repeat(4,1fr)_1.2fr]' : 'grid-cols-[1.6fr_repeat(3,1fr)_1.2fr]')}>
+            <button key={m.id} onClick={() => onMember(m.id)} className="grid w-full grid-cols-[1.6fr_1.2fr_0.6fr_0.7fr_0.7fr_1fr] items-center gap-3 border-b border-[#f1f3f8] px-5 py-3 text-left text-[14px] last:border-0 hover:bg-mist/50">
               <span className="flex min-w-0 items-center gap-3">
                 <Avatar name={m.name} hue={m.hue} size={32} />
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold">{m.name}</span>
-                  <span className="block text-[12px] text-muted">{ROLES[m.role].short}</span>
-                </span>
+                <span className="truncate text-[15px] font-semibold">{m.name}</span>
               </span>
-              <span className="num text-right font-bold">{t.lotsOf(m.id).length}</span>
-              <span className="num text-right font-bold">{openInc.filter((x) => t.owner(x) === m.id).length}</span>
-              <span className={cn('num text-right font-bold', t.tasks.some((x) => !x.done && x.due < TODAY && x.assigneeId === m.id) && 'text-crit')}>{t.tasks.filter((x) => !x.done && x.due < TODAY && x.assigneeId === m.id).length}</span>
-              {canGrowth && <span className="num text-right font-bold">{t.prospects.filter((p) => p.assigneeId === m.id && p.nextAction && p.nextAction.date <= TODAY && p.stage !== 'perdu').length}</span>}
-              <span className="pl-4 text-[13px]">{abs ? <span className="font-semibold text-warn">Absent · remplacé</span> : next ? <span className="text-muted">Absent dès le {short(next.from)}</span> : <span className="text-ok">Disponible</span>}</span>
+              <span className="text-body">{ROLES[m.role].short}</span>
+              <span className="num text-right">{m.role === 'comptable' ? '—' : t.lotsOf(m.id).length}</span>
+              <span className="num text-right">{m.role === 'comptable' ? '—' : openInc.filter((x) => t.owner(x) === m.id).length}</span>
+              <span className={cn('num text-right', t.tasks.some((x) => !x.done && x.due < TODAY && x.assigneeId === m.id) && 'font-bold text-crit')}>{t.tasks.filter((x) => !x.done && x.due < TODAY && x.assigneeId === m.id).length}</span>
+              <span className="text-right">{abs ? <Status tone="warn">Absent · remplacé</Status> : next ? <Status tone="neutral">Absent dès le {short(next.from)}</Status> : <Status tone="ok">Disponible</Status>}</span>
             </button>
           )
         })}
       </div>
       </div>
       <div className="card p-5">
-        <div className="text-[14px] font-bold">Échéances importantes</div>
+        <div className="text-[17px] font-bold">Attribution automatique des incidents</div>
+        <div className="text-[13px] text-muted">Un nouvel incident va au gestionnaire du bien, sinon à celui de l’immeuble ; pendant une absence, au remplaçant.{noOwner ? ` ${noOwner} demande${noOwner > 1 ? 's' : ''} sans responsable.` : ''}</div>
+      </div>
+      <div className="card p-5">
+        <div className="text-[17px] font-bold">Échéances importantes</div>
         <div className="mt-2 divide-y divide-line">
           {ending.length === 0 && <div className="py-3 text-[13px] text-faint">Aucune fin de bail dans les 60 jours.</div>}
           {ending.map((l) => {

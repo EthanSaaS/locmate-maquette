@@ -31,7 +31,7 @@ export default function Settings() {
   const toast = useStore((s) => s.toast)
   const tab = (TABS.some((t) => t.value === params.get('section')) ? params.get('section') : 'agence') as Tab
   return (
-    <Page width={920}>
+    <Page>
       <PageHead title="Paramètres" subtitle="Votre agence, votre équipe, et ce que LocMate fait seul." />
       <div className="mb-8">
         <Pills value={tab} onChange={(v) => setParams({ section: v }, { replace: true })} items={TABS.map((t) => ({ value: t.value, label: t.label }))} />
@@ -47,8 +47,7 @@ export default function Settings() {
       {tab === 'equipe' && <Team />}
       {tab === 'relances' && (
         <>
-          <h2 className="mb-1 text-[17px] font-bold">Relances</h2>
-          <p className="mb-5 text-[14px] text-muted">Les délais se règlent ici, famille par famille. Ils s’appliquent aux prochaines relances préparées par LocMate.</p>
+          <p className="mb-4 max-w-[640px] text-[13px] text-muted">Toutes les relances au même endroit. « Automatique » : LocMate envoie seul. « À valider » : LocMate prépare et vous le propose dans « À faire aujourd’hui ». Les courriers à portée juridique sont toujours à valider.</p>
           <RelanceSettings />
           <h2 className="mt-12 mb-4 text-[17px] font-bold">Automatisations</h2>
           <div className="card mb-12 divide-y divide-line">
@@ -99,37 +98,36 @@ function AgencyCard() {
   const lots = useStore((s) => s.agency.lots ?? s.lots.length)
   const plan = PLANS[a.plan]
   return (
-    <div className="mb-12 grid gap-4 md:grid-cols-[1.4fr_1fr]">
-      <div className="card p-6">
-        <div className="text-[13px] font-semibold text-brand">Agence</div>
-        <div className="mt-1 text-[20px] font-bold tracking-[-0.02em]">{a.name}</div>
-        <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[14px]">
+    <div className="mb-8 grid items-start gap-5 md:grid-cols-[1.4fr_1fr]">
+      <div className="card p-5">
+        <div className="text-[17px] font-bold">{a.name}</div>
+        <dl className="mt-2 divide-y divide-[#eef1f6] text-[14px]">
           {[
             ['Raison sociale', `${a.legal}`],
             ['Adresse', a.address],
             ['Carte professionnelle', a.carte],
             ['Immatriculation', a.rci],
             ['Gérant (cité dans les baux)', a.manager ?? '—'],
-            ['Compte mandant', `${a.bank} · ${a.mandantIban.slice(0, 9)}…`],
-            ['Garantie', a.guarantee],
+            ['Compte mandant', `${a.bank} · ${a.mandantIban.slice(0, 4)} •••• ${a.mandantIban.replace(/\s/g, '').slice(-4)}`],
+            ['Garantie financière', a.guarantee],
           ].map(([k, v]) => (
-            <div key={k} className="min-w-0">
-              <div className="text-[12px] text-faint">{k}</div>
-              <div className="truncate font-medium">{v}</div>
+            <div key={k} className="flex justify-between gap-4 py-2">
+              <dt className="shrink-0 text-muted">{k}</dt>
+              <dd className="truncate text-right font-semibold">{v}</dd>
             </div>
           ))}
-        </div>
+        </dl>
       </div>
-      <div className="luminous rounded-2xl border border-line p-6">
-        <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
-          <CreditCard size={14} /> Abonnement
-        </div>
-        <div className="mt-1 text-[20px] font-bold">Offre {plan.label}</div>
+      <div className="rounded-[28px] border border-white bg-[linear-gradient(120deg,#ffffff_0%,#f3f7ff_45%,#e3ecff_100%)] p-5 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]">
+        <div className="text-[13px] font-semibold text-brand">Abonnement</div>
+        <div className="mt-1 text-[22px] font-extrabold tracking-[-0.02em]">Offre {plan.label}</div>
         <div className="num mt-1 text-[14px] text-muted">
           {priceFor(a.plan, lots).toLocaleString('fr-FR')} € HT / mois · {lots} lots ({perLot(a.plan, lots).toFixed(2).replace('.', ',')} € par lot)
         </div>
-        <div className="mt-1 text-[13px] text-body">{plan.promise}</div>
-        <div className="mt-4 text-[13px] text-muted">Tarif : {PRICING[a.plan].base} € pour {INCLUDED_LOTS} lots, puis {PRICING[a.plan].extra.toFixed(2).replace('.', ',')} € par lot supplémentaire · facturation non gérée dans la maquette</div>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/80">
+          <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (INCLUDED_LOTS / Math.max(lots, 1)) * 100)}%` }} />
+        </div>
+        <div className="mt-2 text-[12px] text-[#6b7487]">Tarif : {PRICING[a.plan].base} € pour {INCLUDED_LOTS} lots, puis {PRICING[a.plan].extra.toFixed(2).replace('.', ',')} € par lot supplémentaire · facturation non gérée dans la maquette</div>
       </div>
     </div>
   )

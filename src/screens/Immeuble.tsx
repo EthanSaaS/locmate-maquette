@@ -9,7 +9,7 @@ import { eur, fmtDate } from '../lib/format'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
 import { REGIME_LABEL, effectiveRegime, vatOf } from '../lib/vat'
 import { useCan, usePerm, useStore, type CommonItem, useTickets } from '../store/store'
-import { Button, Dialog, Field, Input, Pills, Select, Status, cn } from '../ui/kit'
+import { Button, Dialog, Field, Input, Pills, Seg, Select, Status, cn } from '../ui/kit'
 
 /**
  * L'immeuble comme espace de gestion : façade 2D étage par étage,
@@ -20,12 +20,12 @@ type Filter = 'tout' | 'incidents' | 'loyers' | 'vacants'
 type Sel = { kind: 'floor'; floor: number } | { kind: 'lot'; id: string } | { kind: 'common' } | null
 
 const tone: Record<string, string> = {
-  ok: 'bg-[#e3f6ec] text-[#067647] ring-[#c4ebd6]',
-  brand: 'bg-gradient-to-br from-[#2a74ff] to-[#0a4fe0] text-white ring-transparent',
-  warn: 'bg-[#fff1d6] text-[#b54708] ring-[#ffe0a3]',
-  crit: 'bg-[#ffe3df] text-[#c0352b] ring-[#ffc9c1]',
-  neutral: 'bg-[#eef2fa] text-muted ring-[#dfe6f3]',
-  faint: 'bg-white/70 text-faint ring-[#e7ebf4]',
+  ok: 'bg-[#f1faf5] text-ink ring-[#cfe9da]',
+  brand: 'bg-[#eef4ff] text-ink ring-[#c9dafc]',
+  warn: 'bg-[#fff8ec] text-ink ring-[#f6dfb2]',
+  crit: 'bg-[#fdf0f0] text-ink ring-[#f3c4c4]',
+  neutral: 'bg-[#f6f8fc] text-ink ring-[#e6eaf2]',
+  faint: 'bg-white text-faint ring-[#eef1f6]',
 }
 
 export default function Immeuble() {
@@ -81,10 +81,10 @@ export default function Immeuble() {
     const tk = ticketOf(l)
     const on = sel?.kind === 'lot' && sel.id === l.id
     return (
-      <motion.button key={l.id} layout whileHover={{ y: -2 }} onClick={(e) => (e.stopPropagation(), setSel({ kind: 'lot', id: l.id }))} className={cn('relative flex h-[46px] min-w-0 flex-1 items-center justify-between rounded-xl px-3 text-left ring-1 transition-shadow', tone[t], on && 'shadow-[0_0_0_3px_rgba(31,107,255,0.45)]')}>
+      <motion.button key={l.id} layout onClick={(e) => (e.stopPropagation(), setSel({ kind: 'lot', id: l.id }))} className={cn('relative flex h-[44px] min-w-0 flex-1 items-center justify-between rounded-xl px-3 text-left ring-1 transition-shadow', tone[t], on && 'shadow-[0_0_0_3px_rgba(31,107,255,0.45)]')}>
         <span className="min-w-0">
           <span className="block text-[13px] leading-tight font-bold">{l.number}</span>
-          <span className="block truncate text-[10.5px] leading-tight opacity-75">{l.type === 'Parking' || l.type === 'Bureau' ? l.type : `${l.surface} m²`}</span>
+          <span className="block truncate text-[12px] leading-tight text-muted">{ticketOf(l)?.urgency === 'urgent' ? 'Incident urgent' : canMoney && late(l) ? 'Retard' : lotStatusMeta[l.status].label}</span>
         </span>
         <span className="flex items-center gap-1">
           {tk && <Wrench size={12} />}
@@ -102,41 +102,37 @@ export default function Immeuble() {
           <span className="font-medium opacity-80">{pr.name.split(' ').slice(-1)[0]}</span>
         </button>
       )
-    return <span key={k} className="flex h-[46px] flex-1 items-center justify-center rounded-xl border border-dashed border-line-strong text-[10.5px] text-faint">non géré</span>
+    return <span key={k} className="flex h-[44px] flex-1 items-center justify-center rounded-xl border border-dashed border-[#e6eaf2] text-[12px] text-faint">non géré</span>
   }
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-5 pt-[104px] pb-20 md:px-10">
-      <button onClick={() => nav('/')} className="mb-5 flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
-        <ArrowLeft size={16} /> Carte · {b.quartier}
-      </button>
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <div className="text-[13px] font-semibold text-brand">{b.quartier}</div>
-          <h1 className="mt-1 text-[38px] leading-[1.08] font-bold tracking-[-0.03em]">{b.name}</h1>
-          <p className="mt-2 text-[15px] text-muted">
-            {b.address} · achevé en {b.built} · {b.floors} étages · {regimeMeta[b.regime].short} · syndic {b.syndic}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {[
-            [`${occ}/${lots.length}`, 'logements loués'],
-            canIncidents ? [String(openTickets), 'incidents ouverts'] : [String(endingSoon), 'baux à échéance (90 j)'],
-            ...(canMoney ? [[String(lateCount), 'loyers en attente']] : []),
-          ].map(([v, l]) => (
-            <div key={l} className="card px-4 py-3">
-              <div className="num text-[20px] font-bold tracking-[-0.02em]">{v}</div>
-              <div className="text-[12px] text-muted">{l}</div>
-            </div>
-          ))}
-        </div>
+      <div className="mb-4 flex items-center gap-1 text-[12.5px] text-muted">
+        <button onClick={() => nav('/')} className="hover:text-ink">
+          Carte
+        </button>
+        <span>›</span>
+        <span className="font-semibold text-ink">{b.name}</span>
+      </div>
+      <div className="mb-6">
+        <h1 className="text-[32px] leading-[1.08] font-extrabold tracking-[-0.035em]">{b.name}</h1>
+        <p className="mt-2 text-[14px] text-muted">
+          {b.address}, {b.quartier} · achevé en {b.built} · {b.floors} étages · {regimeMeta[b.regime].short.toLowerCase()} · syndic {b.syndic}
+          {' · '}
+          {occ}/{lots.length} loués{canIncidents ? ` · ${openTickets} incident${openTickets > 1 ? 's' : ''} ouvert${openTickets > 1 ? 's' : ''}` : ''}
+          {canMoney ? ` · ${lateCount} loyer${lateCount > 1 ? 's' : ''} en attente` : ` · ${endingSoon} bail(aux) à échéance`}
+        </p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        {/* Façade */}
-        <div className="luminous rounded-[28px] border border-line p-6 md:p-8" onClick={() => setSel(null)}>
-          <div className="mb-5 flex items-center justify-between gap-3" onClick={(e) => e.stopPropagation()}>
-            <Pills
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+        {/* Étage par étage */}
+        <div className="card p-5" onClick={() => setSel(null)}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-[17px] font-bold">Étage par étage</h2>
+            <span className="text-[12.5px] text-muted">{lots.length} lots gérés</span>
+          </div>
+          <div className="mb-4" onClick={(e) => e.stopPropagation()}>
+            <Seg
               value={filter}
               onChange={setFilter}
               items={[
@@ -147,50 +143,47 @@ export default function Immeuble() {
               ]}
             />
           </div>
-          <div className="mx-auto max-w-[620px]">
-            {/* Toit */}
-            <div className="mx-6 h-3 rounded-t-[14px] bg-gradient-to-b from-[#c9d7f0] to-[#dde6f6]" />
-            <div className="rounded-t-md border-x border-t border-[#d6dfef] bg-white/60 px-3 pt-3 pb-1 shadow-[0_30px_60px_-40px_rgba(10,63,208,0.5)]">
+          <div>
+            <div>
               {floors.map((f) => {
                 const fl = lots.filter((l) => l.floor === f)
                 const slots = Array.from({ length: b.perFloor }, (_, k) => `${f}${'ABC'[k]}`)
                 const on = sel?.kind === 'floor' && sel.floor === f
                 const hasLots = fl.length > 0
                 return (
-                  <div key={f} className={cn('group mb-2 flex items-center gap-2 rounded-2xl p-1 transition-colors', on ? 'bg-frost' : 'hover:bg-white/80')}>
-                    <button onClick={(e) => (e.stopPropagation(), hasLots && setSel({ kind: 'floor', floor: f }))} className={cn('num w-12 shrink-0 text-right text-[12px] font-semibold', on ? 'text-brand' : 'text-faint group-hover:text-body')}>
+                  <div key={f} className={cn('group mb-1.5 flex items-center gap-2 rounded-xl p-0.5 transition-colors', on ? 'bg-frost' : '')}>
+                    <button onClick={(e) => (e.stopPropagation(), hasLots && setSel({ kind: 'floor', floor: f }))} className={cn('num w-9 shrink-0 text-left text-[12px] font-semibold', on ? 'text-brand' : 'text-muted group-hover:text-body')}>
                       {f === 1 ? '1er' : `${f}e`}
                     </button>
-                    <div className="flex min-w-0 flex-1 gap-2">{hasLots ? slots.map((sl) => ({ sl, l: fl.find((x) => x.number === sl) ?? null })).map(({ sl, l }, k) => (l ? tile(l) : empty(`${f}-${k}`, sl))) : <span className="flex h-[30px] flex-1 items-center justify-center rounded-xl border border-dashed border-line text-[10.5px] text-faint">aucun lot géré</span>}</div>
+                    <div className="flex min-w-0 flex-1 gap-2">{hasLots ? slots.map((sl) => ({ sl, l: fl.find((x) => x.number === sl) ?? null })).map(({ sl, l }, k) => (l ? tile(l) : empty(`${f}-${k}`, sl))) : <span className="flex h-[28px] flex-1 items-center justify-center rounded-xl border border-dashed border-[#eef1f6] text-[12px] text-faint">aucun lot géré</span>}</div>
                   </div>
                 )
               })}
               {/* Rez-de-chaussée : hall + locaux */}
-              <div className="mb-2 flex items-center gap-2 rounded-2xl p-1">
-                <span className="num w-12 shrink-0 text-right text-[12px] font-semibold text-faint">RDC</span>
+              <div className="mb-1.5 flex items-center gap-2 rounded-xl p-0.5">
+                <span className="num w-9 shrink-0 text-left text-[12px] font-semibold text-muted">RDC</span>
                 <div className="flex min-w-0 flex-1 gap-2">
                   {ground.map(tile)}
-                  <button onClick={(e) => (e.stopPropagation(), setSel({ kind: 'common' }))} className={cn('flex h-[46px] flex-1 items-center justify-center gap-2 rounded-xl border bg-white text-[12px] font-semibold text-body', sel?.kind === 'common' ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.25)]' : 'border-line-strong')}>
+                  <button onClick={(e) => (e.stopPropagation(), setSel({ kind: 'common' }))} className={cn('flex h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border bg-white text-[12px] font-semibold text-body', sel?.kind === 'common' ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.25)]' : 'border-line-strong')}>
                     <DoorOpen size={14} className="text-brand" /> Parties communes
                     {canIncidents && common.some((c) => c.kind === 'incident' && c.status !== 'termine') && <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />}
                   </button>
                 </div>
               </div>
             </div>
-            {/* Sol */}
-            <div className="h-1.5 rounded-full bg-gradient-to-r from-transparent via-[#9db6ea] to-transparent" />
+
             {below.length > 0 && (
-              <div className="mt-2 flex items-center gap-2 rounded-2xl bg-[#eef2fa]/70 p-1 px-3">
-                <span className="num w-12 shrink-0 text-right text-[12px] font-semibold text-faint">−1</span>
+              <div className="mt-1.5 flex items-center gap-2 rounded-xl p-0.5">
+                <span className="num w-9 shrink-0 text-left text-[12px] font-semibold text-muted">−1</span>
                 <div className="flex min-w-0 flex-1 gap-2">{below.map(tile)}</div>
               </div>
             )}
           </div>
-          <div className="mt-6 flex flex-wrap justify-center gap-4 text-[12px] text-muted">
-            <Legend c="bg-[#e3f6ec]" t="Loué, à jour" />
-            <Legend c="bg-gradient-to-br from-[#2a74ff] to-[#0a4fe0]" t="À louer" />
-            <Legend c="bg-[#fff1d6]" t="À suivre" />
-            <Legend c="bg-[#ffe3df]" t="Urgent" />
+          <div className="mt-4 flex flex-wrap gap-4 text-[12px] text-muted">
+            <Legend c="bg-[#f1faf5] ring-1 ring-[#cfe9da]" t="Loué, à jour" />
+            <Legend c="bg-[#eef4ff] ring-1 ring-[#c9dafc]" t="À louer" />
+            <Legend c="bg-[#fff8ec] ring-1 ring-[#f6dfb2]" t="À suivre" />
+            <Legend c="bg-[#fdf0f0] ring-1 ring-[#f3c4c4]" t="Urgent" />
             <Legend c="border border-dashed border-line-strong bg-white" t="Non géré par l’agence" />
             {canGrowth && <Legend c="border border-dashed border-[#a78bfa] bg-[#f3efff]" t="Prospect Growth" />}
           </div>
@@ -205,7 +198,27 @@ export default function Immeuble() {
               ) : sel?.kind === 'floor' ? (
                 <FloorPanel floor={sel.floor} lots={lots.filter((l) => l.floor === sel.floor)} onLot={(lid) => setSel({ kind: 'lot', id: lid })} />
               ) : (
-                <CommonPanel buildingId={b.id} items={common} intro={!sel} />
+                <div className="space-y-4">
+                  <section className="card p-5">
+                    <h2 className="text-[17px] font-bold">L’immeuble</h2>
+                    <dl className="mt-2 divide-y divide-[#eef1f6] text-[14px]">
+                      {[
+                        ['Concierge', b.info?.concierge == null ? 'À renseigner' : b.info.concierge ? 'Oui' : 'Non'],
+                        ['Ascenseur', b.info?.elevator == null ? 'À renseigner' : b.info.elevator ? 'Oui' : 'Non'],
+                        ['Chauffage', b.info?.heating ? (b.info.heating === 'collectif' ? 'Collectif' : 'Individuel') : 'À renseigner'],
+                        ['Règlement de copropriété', b.info?.rules ? 'Disponible' : 'À joindre'],
+                        ['Syndic', b.syndic],
+                        ['Accès', 'Digicode transmis au cas par cas'],
+                      ].map(([k, v]) => (
+                        <div key={k} className="flex justify-between gap-3 py-2">
+                          <dt className="text-muted">{k}</dt>
+                          <dd className="truncate text-right font-semibold">{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                  <CommonPanel buildingId={b.id} items={common} intro={!sel} />
+                </div>
               )}
             </motion.div>
           </AnimatePresence>
