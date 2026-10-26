@@ -203,26 +203,90 @@ export function Regularisation() {
   const tenants = useStore((s) => s.tenants)
   const post = useStore((s) => s.postMessage)
   const toast = useStore((s) => s.toast)
-  const [b, setB] = useState('b-helios')
+  // Vue d'ensemble de tous les immeubles d'abord, puis le détail d'un immeuble
+  const [b, setB] = useState<string | null>(null)
   const [sent, setSent] = useState<string[]>([])
-  const rows = lots
-    .filter((l) => l.buildingId === b && l.tenantId)
-    .map((l) => {
-      const prov = l.charges * 12
-      const real = Math.round(prov * (0.86 + ((l.seed % 30) / 100)))
-      return { l, t: tenants.find((x) => x.id === l.tenantId)!, prov, real, diff: real - prov }
-    })
+  const rowsOf = (bid: string) =>
+    lots
+      .filter((l) => l.buildingId === bid && l.tenantId)
+      .map((l) => {
+        const prov = l.charges * 12
+        const real = Math.round(prov * (0.86 + ((l.seed % 30) / 100)))
+        return { l, t: tenants.find((x) => x.id === l.tenantId)!, prov, real, diff: real - prov }
+      })
+  const all = buildings
+    .map((x) => ({ building: x, rows: rowsOf(x.id) }))
+    .filter((x) => x.rows.length)
+    .map((x) => ({ ...x, prov: x.rows.reduce((a, r) => a + r.prov, 0), real: x.rows.reduce((a, r) => a + r.real, 0), diff: x.rows.reduce((a, r) => a + r.diff, 0), done: x.rows.every((r) => sent.includes(r.l.id)) }))
+  const sentCount = all.filter((x) => x.done).length
+  if (!b) {
+    const tot = all.reduce((a, x) => ({ prov: a.prov + x.prov, real: a.real + x.real, diff: a.diff + x.diff }), { prov: 0, real: 0, diff: 0 })
+    return (
+      <div data-testid="regul-overview">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="text-[13px] font-semibold text-body">Exercice 2025 · charges récupérables</div>
+            <div className="mt-1 text-[17px] font-bold">Tous les immeubles</div>
+            <div className="text-[13px] text-muted">
+              {sentCount} sur {all.length} immeubles envoyés · solde global {tot.diff > 0 ? '+' : ''}
+              {eur(tot.diff)}
+            </div>
+          </div>
+        </div>
+        <div className="card overflow-hidden">
+          <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_150px] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-faint">
+            <span>Immeuble</span>
+            <span className="text-right">Provisions</span>
+            <span className="text-right">Charges réelles</span>
+            <span className="text-right">Solde</span>
+            <span />
+          </div>
+          {all.map((x) => (
+            <button key={x.building.id} onClick={() => setB(x.building.id)} className="grid w-full grid-cols-[1.6fr_1fr_1fr_1fr_150px] items-center gap-4 border-b border-line px-6 py-3.5 text-left text-[14px] last:border-0 hover:bg-mist/50" data-testid="regul-building">
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold">{x.building.name}</span>
+                <span className="block text-[13px] text-muted">
+                  {x.rows.length} locataire{x.rows.length > 1 ? 's' : ''} · syndic {x.building.syndic}
+                </span>
+              </span>
+              <span className="num text-right">{eur(x.prov)}</span>
+              <span className="num text-right">{eur(x.real)}</span>
+              <span className={cn('num text-right font-bold', x.diff > 0 ? 'text-crit' : 'text-ok')}>
+                {x.diff > 0 ? '+' : ''}
+                {eur(x.diff)}
+              </span>
+              <span className="flex justify-end">
+                <Status tone={x.done ? 'ok' : 'warn'}>{x.done ? 'Décomptes envoyés' : 'À envoyer'}</Status>
+              </span>
+            </button>
+          ))}
+          <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_150px] gap-4 bg-mist/60 px-6 py-3 text-[14px] font-bold">
+            <span>Total</span>
+            <span className="num text-right">{eur(tot.prov)}</span>
+            <span className="num text-right">{eur(tot.real)}</span>
+            <span className="num text-right">{eur(tot.diff)}</span>
+            <span />
+          </div>
+        </div>
+        <p className="mt-4 text-[13px] text-faint">Ouvrez un immeuble pour vérifier le détail par locataire, puis envoyer ses décomptes. Montants d’exemple.</p>
+      </div>
+    )
+  }
+  const rows = rowsOf(b)
   const building = buildings.find((x) => x.id === b)!
   const total = rows.reduce((a, r) => a + r.diff, 0)
   return (
     <>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-[13px] font-semibold text-body">Exercice 2025 · charges récupérables</div>
-          <select value={b} onChange={(e) => (setB(e.target.value), setSent([]))} className="mt-2 h-11 rounded-2xl border border-line-strong bg-white px-4 text-[15px] font-semibold outline-none">
-            {buildings.filter((x) => lots.some((l) => l.buildingId === x.id && l.tenantId)).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
+          <button onClick={() => setB(null)} className="text-[13px] font-semibold text-brand" data-testid="regul-back">
+            ← Tous les immeubles
+          </button>
+          <div className="mt-1 text-[13px] font-semibold text-body">Exercice 2025 · charges récupérables</div>
+          <select value={b} onChange={(e) => setB(e.target.value)} className="mt-2 h-10 rounded-xl border border-line-strong bg-white px-4 text-[15px] font-semibold outline-none" aria-label="Immeuble">
+            {all.map((x) => (
+              <option key={x.building.id} value={x.building.id}>
+                {x.building.name}
               </option>
             ))}
           </select>
@@ -230,10 +294,10 @@ export function Regularisation() {
         <Button
           variant="brand"
           icon={<Send size={16} />}
-          disabled={sent.length === rows.length}
+          disabled={rows.every((r) => sent.includes(r.l.id))}
           onClick={() => {
             rows.forEach((r) => post(r.t.id, 'locataire', { from: 'agence', type: 'document', text: 'Décompte de charges 2025', date: TODAY, at: 'À l’instant', meta: { doc: `Décompte de charges 2025 · ${r.diff > 0 ? `${eur(r.diff)} à régler` : `${eur(-r.diff)} remboursés`}` } }))
-            setSent(rows.map((r) => r.l.id))
+            setSent((x) => [...x, ...rows.map((r) => r.l.id)])
             toast({ title: `${rows.length} décomptes envoyés dans l’application`, description: 'Les soldes sont ajoutés à la prochaine échéance' })
           }}
         >
@@ -241,7 +305,7 @@ export function Regularisation() {
         </Button>
       </div>
       <div className="card overflow-hidden">
-        <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-4 border-b border-line px-6 py-3 text-[13px] font-semibold text-faint">
+        <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-faint">
           <span>Locataire</span>
           <span className="text-right">Provisions versées</span>
           <span className="text-right">Charges réelles</span>

@@ -19,7 +19,9 @@ export function useLeaseTasks() {
   const tenants = useStore((s) => s.tenants)
   const done = useStore((s) => s.leaseTasksDone)
   const avisLeadDays = useStore((s) => s.avisLeadDays)
-  return useMemo(() => leaseTasks({ leases, tenants, done, today: TODAY, avisLeadDays }), [leases, tenants, done, avisLeadDays])
+  const ins = useStore((s) => s.reminderRules.find((r) => r.id === 'assurance-1'))
+  const insuranceLeadDays = ins?.enabled ? -ins.day : undefined
+  return useMemo(() => leaseTasks({ leases, tenants, done, today: TODAY, avisLeadDays, insuranceLeadDays: insuranceLeadDays === 30 ? undefined : insuranceLeadDays }), [leases, tenants, done, avisLeadDays, insuranceLeadDays])
 }
 
 export type TaskSheetState = { kind: LeaseTaskKind; key?: string } | null

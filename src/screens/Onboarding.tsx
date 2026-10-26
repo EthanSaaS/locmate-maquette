@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, ArrowRight, Building2, Check, FileScan, Image, Landmark, Map as MapIcon, Plus, Settings2, Smartphone, Sparkles, Trash2, TrendingUp, Upload, Users, Wrench } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BellRing, Building2, Check, FileScan, Image, Landmark, Map as MapIcon, Plus, Settings2, Smartphone, Sparkles, Trash2, TrendingUp, Upload, Users, Wrench } from 'lucide-react'
+import { RelanceSettings } from '../ui/RelanceSettings'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ROLES, type Role } from '../data/team'
 import { useMe, useStore } from '../store/store'
@@ -12,10 +13,11 @@ import { Button, Field, Input, Select, Spinner, Symbol, Wordmark, cn } from '../
  * Accueil d'une agence qui vient de s'abonner : 5 étapes courtes, chacune passable,
  * pour que l'espace soit utilisable dès la fin.
  */
-type StepKey = 'agence' | 'compta' | 'donnees' | 'portails' | 'incidents' | 'partenaires' | 'equipe' | 'growth' | 'carte'
+type StepKey = 'agence' | 'compta' | 'relances' | 'donnees' | 'portails' | 'incidents' | 'partenaires' | 'equipe' | 'growth' | 'carte'
 const STEP_META: Record<StepKey, { label: string; icon: ReactNode }> = {
   agence: { label: 'Votre agence', icon: <Building2 size={16} /> },
   compta: { label: 'Comptabilité', icon: <Landmark size={16} /> },
+  relances: { label: 'Relances', icon: <BellRing size={16} /> },
   donnees: { label: 'Vos biens', icon: <Upload size={16} /> },
   portails: { label: 'Portails clients', icon: <Smartphone size={16} /> },
   incidents: { label: 'Incidents et messages', icon: <Settings2 size={16} /> },
@@ -29,7 +31,7 @@ const STEP_META: Record<StepKey, { label: string; icon: ReactNode }> = {
  * (L'étape « growth » reste implémentée mais n'est plus proposée : le CRM est hors des offres commerciales.)
  */
 const stepsFor = (plan: PlanId): StepKey[] =>
-  plan === 'centraliser' ? ['agence', 'compta', 'donnees', 'carte'] : plan === 'automatiser' ? ['agence', 'compta', 'donnees', 'portails', 'incidents', 'carte'] : ['agence', 'compta', 'donnees', 'portails', 'incidents', 'partenaires', 'equipe', 'carte']
+  plan === 'centraliser' ? ['agence', 'compta', 'relances', 'donnees', 'carte'] : plan === 'automatiser' ? ['agence', 'compta', 'relances', 'donnees', 'portails', 'incidents', 'carte'] : ['agence', 'compta', 'relances', 'donnees', 'portails', 'incidents', 'partenaires', 'equipe', 'carte']
 
 type Invite = { name: string; email: string; role: Role; scope: string }
 
@@ -378,6 +380,12 @@ export default function Onboarding() {
                     <Input value={invitePortal.email} onChange={(e) => setInvitePortal({ ...invitePortal, email: e.target.value })} placeholder="adresse e-mail" />
                   </div>
                   <p className="mt-2 text-[13px] text-faint">Démonstration : l’invitation est préparée mais aucun e-mail n’est envoyé tant qu’un service d’envoi n’est pas configuré.</p>
+                </StepHead>
+              )}
+
+              {key === 'relances' && (
+                <StepHead n={step + 1} total={STEPS.length} title="Vos dates de relance" sub="Choisissez quand LocMate relance les locataires et les propriétaires. Vous pourrez les changer à tout moment dans Paramètres › Relances et automatisations.">
+                  <RelanceSettings compact />
                 </StepHead>
               )}
 

@@ -75,7 +75,7 @@ export function nextAvis(l: Lease, today: string) {
   return lines.find((x) => x.parts[0].from > today) ?? null
 }
 
-export function leaseTasks(p: { leases: Lease[]; tenants: Tenant[]; done: Done; today: string; avisLeadDays: number }): LeaseTask[] {
+export function leaseTasks(p: { leases: Lease[]; tenants: Tenant[]; done: Done; today: string; avisLeadDays: number; insuranceLeadDays?: number }): LeaseTask[] {
   const out: LeaseTask[] = []
   const { today } = p
   for (const l of p.leases) {
@@ -95,11 +95,12 @@ export function leaseTasks(p: { leases: Lease[]; tenants: Tenant[]; done: Done; 
       const k = `avis:${l.id}:${due}`
       if (addDays(due, -p.avisLeadDays) <= today && !p.done[k]) out.push({ key: k, kind: 'avis', leaseId: l.id, lotId: l.lotId, tenantId: l.tenantId, date: due, from: addDays(due, -p.avisLeadDays), late: false })
     }
-    // Attestation d'assurance : un mois avant l'expiration
+    // Attestation d'assurance : un mois avant l'expiration (ou le délai réglé dans Paramètres › Relances)
     const t = p.tenants.find((x) => x.id === l.tenantId)
     if (t?.insuranceExpiry) {
       const k = `assurance:${t.id}:${t.insuranceExpiry}`
-      if (addMonths(t.insuranceExpiry, -1) <= today && t.insuranceExpiry >= addDays(today, -60) && !p.done[k]) out.push({ key: k, kind: 'assurance', leaseId: l.id, lotId: l.lotId, tenantId: t.id, date: t.insuranceExpiry, from: addMonths(t.insuranceExpiry, -1), late: today > t.insuranceExpiry })
+      const from = p.insuranceLeadDays == null ? addMonths(t.insuranceExpiry, -1) : addDays(t.insuranceExpiry, -p.insuranceLeadDays)
+      if (from <= today && t.insuranceExpiry >= addDays(today, -60) && !p.done[k]) out.push({ key: k, kind: 'assurance', leaseId: l.id, lotId: l.lotId, tenantId: t.id, date: t.insuranceExpiry, from, late: today > t.insuranceExpiry })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))

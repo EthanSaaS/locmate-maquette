@@ -39,7 +39,7 @@ export function SectorSettings() {
   }
   const without = lots.filter((l) => !(l.regime === 'libre' || l.regime === 'protege' || l.regime === 'loi887')).length
   return (
-    <section className="mt-12" data-testid="sector-settings">
+    <section data-testid="sector-settings">
       <h2 className="mb-1 text-[17px] font-bold">Fiche du bien · configuration par secteur</h2>
       <p className="mb-4 text-[14px] text-muted">
         Le secteur décide des champs demandés dans la fiche et du modèle de bail. Les changements s’appliquent immédiatement à toutes les fiches, sans mise à jour du logiciel.

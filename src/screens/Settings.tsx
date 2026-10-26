@@ -5,63 +5,91 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERM_LABELS, ROLES, type Perm, type Role } from '../data/team'
 import { can, type FeatureKey, FEATURES, INCLUDED_LOTS, perLot, PLAN_ORDER, PLANS, priceFor, PRICING } from '../lib/access'
 import { useMe, usePerm, useStore } from '../store/store'
-import { Avatar, Button, Dialog, Field, Input, Select, Status, cn } from '../ui/kit'
+import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, cn } from '../ui/kit'
+import { RelanceSettings } from '../ui/RelanceSettings'
 import { Page, PageHead } from '../ui/Shell'
 import { REGIME_LABEL, USAGE_LABEL, VAT_RULES, VAT_SOURCE } from '../lib/vat'
 import { SectorSettings } from '../ui/SectorSettings'
 import { CIM_2025, DEFAULT_PARAMS, PARAM_LABELS, type ContractParams } from '../contracts/libre'
 
+const TABS = [
+  { value: 'agence', label: 'Agence et offre' },
+  { value: 'equipe', label: 'Équipe' },
+  { value: 'relances', label: 'Relances et automatisations' },
+  { value: 'fiche', label: 'Fiche du bien' },
+  { value: 'bail', label: 'Modèle de bail' },
+  { value: 'donnees', label: 'Données' },
+] as const
+type Tab = (typeof TABS)[number]['value']
+
 export default function Settings() {
   const nav = useNavigate()
+  const [params, setParams] = useSearchParams()
   const automations = useStore((s) => s.automations)
   const toggle = useStore((s) => s.toggleAutomation)
   const reset = useStore((s) => s.resetDemo)
   const toast = useStore((s) => s.toast)
+  const tab = (TABS.some((t) => t.value === params.get('section')) ? params.get('section') : 'agence') as Tab
   return (
-    <Page width={880}>
+    <Page width={920}>
       <PageHead title="Paramètres" subtitle="Votre agence, votre équipe, et ce que LocMate fait seul." />
+      <div className="mb-8">
+        <Pills value={tab} onChange={(v) => setParams({ section: v }, { replace: true })} items={TABS.map((t) => ({ value: t.value, label: t.label }))} />
+      </div>
 
-      <AgencyCard />
-      <PlanMatrix />
-      <Team />
-      <Trials />
-      <SectorSettings />
-      <LeaseTemplateSettings />
-
-      <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-2xl border border-line p-7 text-left">
-        <span>
-          <span className="block text-[17px] font-bold tracking-[-0.01em]">Importer vos données depuis LOCKimmo</span>
-          <span className="mt-1 block text-[15px] text-muted">Propriétaires, biens, baux et soldes en quelques minutes, sans ressaisie.</span>
-        </span>
-        <span className="btn-brand flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white">
-          <ArrowRight size={18} />
-        </span>
-      </button>
-
-      <AutomationLog />
-      <h2 className="mt-12 mb-4 text-[17px] font-bold">Automatisations</h2>
-      <div className="card divide-y divide-line">
-        {automations.map((a) => (
-          <div key={a.id} className="flex items-center gap-5 px-6 py-5">
-            <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-semibold">{a.label}</div>
-              <div className="mt-0.5 text-[14px] text-muted">{a.description}</div>
-            </div>
-            <span className={cn('hidden shrink-0 text-[13px] font-semibold sm:block', a.mode === 'auto' ? 'text-faint' : 'text-brand')}>{a.mode === 'auto' ? 'Automatique' : 'Avec votre accord'}</span>
-            <button onClick={() => toggle(a.id)} role="switch" aria-checked={a.enabled} className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', a.enabled ? 'bg-brand' : 'bg-line-strong')}>
-              <motion.span className="absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow" animate={{ x: a.enabled ? 20 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
-            </button>
+      {tab === 'agence' && (
+        <>
+          <AgencyCard />
+          <PlanMatrix />
+          <Trials />
+        </>
+      )}
+      {tab === 'equipe' && <Team />}
+      {tab === 'relances' && (
+        <>
+          <h2 className="mb-1 text-[17px] font-bold">Relances</h2>
+          <p className="mb-5 text-[14px] text-muted">Les délais se règlent ici, famille par famille. Ils s’appliquent aux prochaines relances préparées par LocMate.</p>
+          <RelanceSettings />
+          <h2 className="mt-12 mb-4 text-[17px] font-bold">Automatisations</h2>
+          <div className="card mb-12 divide-y divide-line">
+            {automations.map((a) => (
+              <div key={a.id} className="flex items-center gap-5 px-6 py-5">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[15px] font-semibold">{a.label}</div>
+                  <div className="mt-0.5 text-[14px] text-muted">{a.description}</div>
+                </div>
+                <span className={cn('hidden shrink-0 text-[13px] font-semibold sm:block', a.mode === 'auto' ? 'text-faint' : 'text-brand')}>{a.mode === 'auto' ? 'Automatique' : 'Avec votre accord'}</span>
+                <button onClick={() => toggle(a.id)} role="switch" aria-checked={a.enabled} className={cn('relative h-7 w-12 shrink-0 rounded-full transition-colors', a.enabled ? 'bg-brand' : 'bg-line-strong')}>
+                  <motion.span className="absolute top-1 left-1 h-5 w-5 rounded-full bg-white shadow" animate={{ x: a.enabled ? 20 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
+                </button>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-
-      <h2 className="mt-12 mb-4 text-[17px] font-bold">Démonstration</h2>
-      <div className="card flex flex-wrap items-center justify-between gap-4 p-6">
-        <div className="text-[15px] text-muted">Remettre toutes les données fictives dans leur état de départ.</div>
-        <Button icon={<RotateCcw size={16} />} onClick={() => (reset(), toast({ title: 'Démo réinitialisée' }))}>
-          Réinitialiser
-        </Button>
-      </div>
+          <AutomationLog />
+        </>
+      )}
+      {tab === 'fiche' && <SectorSettings />}
+      {tab === 'bail' && <LeaseTemplateSettings />}
+      {tab === 'donnees' && (
+        <>
+          <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-[28px] border border-line p-7 text-left">
+            <span>
+              <span className="block text-[17px] font-bold tracking-[-0.01em]">Importer vos données depuis LOCKimmo</span>
+              <span className="mt-1 block text-[15px] text-muted">Propriétaires, biens, baux et soldes en quelques minutes, sans ressaisie.</span>
+            </span>
+            <span className="btn-brand flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white">
+              <ArrowRight size={18} />
+            </span>
+          </button>
+          <h2 className="mt-12 mb-4 text-[17px] font-bold">Démonstration</h2>
+          <div className="card flex flex-wrap items-center justify-between gap-4 p-6">
+            <div className="text-[15px] text-muted">Remettre toutes les données fictives dans leur état de départ.</div>
+            <Button icon={<RotateCcw size={16} />} onClick={() => (reset(), toast({ title: 'Démo réinitialisée' }))}>
+              Réinitialiser
+            </Button>
+          </div>
+        </>
+      )}
     </Page>
   )
 }
@@ -334,7 +362,7 @@ function LeaseTemplateSettings() {
   const [open, setOpen] = useState(false)
   const keys = Object.keys(PARAM_LABELS) as (keyof ContractParams)[]
   return (
-    <section className="mt-12" data-testid="lease-template-settings">
+    <section data-testid="lease-template-settings">
       <h2 className="mb-1 text-[17px] font-bold">Modèle de bail · habitation, secteur libre</h2>
       <p className="mb-4 text-[14px] text-muted">
         {CIM_2025.name} · version {CIM_2025.version}. Le texte juridique ne se modifie pas ici ; seuls les montants et délais ci-dessous, repris tels quels dans les nouveaux baux.

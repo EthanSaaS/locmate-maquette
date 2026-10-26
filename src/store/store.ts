@@ -11,6 +11,8 @@ import { TICKET_STAGE } from '../data/extra'
 import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
+import * as rem from '../data/reminders'
+import type { ReminderRule } from '../data/reminders'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
 import * as edl from '../data/edl'
 import type { LeaseTerms } from '../domain/lease'
@@ -150,6 +152,7 @@ const freshBase = () => ({
   } as AgencyProfile,
   threads: structuredClone(th.threads) as Thread[],
   relanceRules: structuredClone(th.relanceRules) as RelanceRule[],
+  reminderRules: structuredClone(rem.reminderRules) as ReminderRule[],
   corrections: structuredClone(seed.corrections) as Correction[],
   openingBalances: structuredClone(seed.openingBalances) as OpeningBalance[],
 })
@@ -479,6 +482,7 @@ interface State extends Data {
   postMessage: (personId: string, kind: 'locataire' | 'proprietaire', msg: Omit<ThreadMsg, 'id'>) => void
   readThread: (id: string) => void
   toggleRule: (level: number, patch: Partial<RelanceRule>) => void
+  setReminderRule: (id: string, patch: Partial<ReminderRule>) => void
   archiveMessage: (id: string) => void
   done: string[]
   markDone: (id: string) => void
@@ -1322,6 +1326,7 @@ export const useStore = create<State>((set, get) => ({
       return { threads: [moved, ...next.filter((t) => t.id !== id)] }
     }),
   readThread: (id) => set((s) => ({ threads: s.threads.map((t) => (t.id === id ? { ...t, unread: 0 } : t)) })),
+  setReminderRule: (id, patch) => set((s) => ({ reminderRules: s.reminderRules.map((r) => (r.id === id ? { ...r, ...patch } : r)) })),
   toggleRule: (level, patch) => set((s) => ({ relanceRules: s.relanceRules.map((r) => (r.level === level ? { ...r, ...patch } : r)) })),
   readMessage: (id) => set((s) => ({ messages: s.messages.map((m) => (m.id === id ? { ...m, unread: false } : m)) })),
   archiveMessage: (id) => set((s) => ({ messages: s.messages.filter((m) => m.id !== id) })),

@@ -201,6 +201,8 @@ export function Reversements() {
   const row = m.statements.find((s) => s.owner.id === open)
   const order = { a_verifier: 0, bloque: 1, rejete: 2, pret: 3, en_cours: 4, vire: 5, annule: 6 }
   const list = [...m.statements].sort((a, b) => order[a.rev.status] - order[b.rev.status] || b.st.net - a.st.net)
+  const toCheck = m.statements.filter((s) => s.rev.status === 'a_verifier')
+  const step = (st: string) => ({ a_verifier: 0, bloque: 0, rejete: 0, pret: 1, en_cours: 2, vire: 3, annule: -1 })[st] ?? 0
 
   return (
     <>
@@ -209,22 +211,42 @@ export function Reversements() {
           <h1 className="text-[32px] leading-[1.1] font-bold tracking-[-0.03em]">{ready.length ? `${ready.length} reversements approuvés · ${eur(total)}.` : 'Aucun reversement en attente.'}</h1>
           <p className="mt-3 max-w-[620px] text-[15px] text-muted">Chaque montant est calculé à partir du mandat et expliqué ligne par ligne. Vous saisissez les virements dans votre banque ; LocMate les confirme au relevé suivant.</p>
         </div>
-        {ready.length > 0 && (
-          <Button variant="brand" size="lg" icon={<Send size={17} />} onClick={() => setBatch(true)}>
-            Préparer les virements
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {toCheck.length > 0 && (
+            <Button variant={ready.length ? 'secondary' : 'brand'} size="lg" icon={<Check size={17} />} onClick={() => (approve(toCheck.map((x) => x.owner.id)), toast({ title: `${toCheck.length} reversements approuvés`, description: 'Prêts à être saisis dans votre banque' }))} data-testid="approve-all">
+              Valider les {toCheck.length} reversements
+            </Button>
+          )}
+          {ready.length > 0 && (
+            <Button variant="brand" size="lg" icon={<Send size={17} />} onClick={() => setBatch(true)}>
+              Préparer les virements
+            </Button>
+          )}
+        </div>
       </div>
 
-      <div className="card mt-10 overflow-hidden">
+      <div className="card mt-8 overflow-hidden">
+        <div className="hidden grid-cols-[1.6fr_0.5fr_0.8fr_150px_0.9fr_20px] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-faint md:grid">
+          <span>Propriétaire</span>
+          <span>Biens</span>
+          <span className="text-right">Net à reverser</span>
+          <span>À vérifier · approuvé · transmis · viré</span>
+          <span className="text-right">Statut</span>
+          <span />
+        </div>
         {list.map(({ owner, st, rev }) => (
-          <button key={owner.id} onClick={() => setOpen(owner.id)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-4 text-left last:border-0 hover:bg-frost/40 md:grid-cols-[1.6fr_0.5fr_0.8fr_0.7fr_20px]">
+          <button key={owner.id} onClick={() => setOpen(owner.id)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-4 text-left last:border-0 hover:bg-frost/40 md:grid-cols-[1.6fr_0.5fr_0.8fr_150px_0.9fr_20px]">
             <span className="flex min-w-0 items-center gap-3">
               <Avatar name={owner.name} hue={owner.hue} size={38} square={owner.kind === 'societe'} />
               <span className="truncate text-[15px] font-semibold">{owner.name}</span>
             </span>
             <span className="hidden text-[14px] text-muted md:block">{st.lines.length} biens</span>
             <span className="num hidden text-right text-[15px] font-bold md:block">{eur(st.net, true)}</span>
+            <span className="hidden items-center gap-1.5 md:flex" aria-label={`Étape ${step(rev.status) + 1} sur 4`}>
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} className={cn('h-2.5 w-2.5 rounded-full', rev.status === 'bloque' || rev.status === 'rejete' ? (i === 0 ? 'bg-crit' : 'bg-line') : i <= step(rev.status) ? (step(rev.status) === 3 ? 'bg-ok' : 'bg-brand') : 'bg-line')} />
+              ))}
+            </span>
             <span className="md:justify-self-end">
               <Status tone={revStatusMeta[rev.status].tone}>{revStatusMeta[rev.status].label}</Status>
             </span>
