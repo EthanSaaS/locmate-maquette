@@ -32,6 +32,7 @@ import ArtisanPortal from './screens/ArtisanPortal'
 import InsurancePortal from './screens/InsurancePortal'
 import AccountantPortal from './screens/AccountantPortal'
 import Pilotage from './screens/Pilotage'
+import Planning from './screens/Planning'
 import { DemoGuide } from './ui/DemoGuide'
 
 export default function App() {
@@ -105,6 +106,7 @@ export default function App() {
           <Route path="proprietaires/:id" element={<Guard perm="argent"><Owner /></Guard>} />
           <Route path="comptabilite" element={<Navigate to="/argent?vue=compta" replace />} />
           <Route path="relocation" element={<Navigate to="/" replace />} />
+          <Route path="planning" element={<Planning />} />
           <Route path="interventions" element={<Guard feature="incident_management"><Interventions /></Guard>} />
           <Route path="conformite" element={<Navigate to="/" replace />} />
           <Route path="messages" element={<Guard feature="messaging"><Messages /></Guard>} />

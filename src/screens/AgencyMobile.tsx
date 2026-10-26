@@ -24,13 +24,16 @@ import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
 import { relanceText } from './Messages'
 import { TICKET_STAGE } from '../data/extra'
+import { PlanningCard, MobilePlanningView, MobileEventView } from '../ui/MobilePlanning'
+import { AppointmentDialog } from '../ui/PlanningKit'
+import type { PlanEvent } from '../lib/planning'
 
 /**
  * Application mobile de l'agence : l'essentiel du bureau dans la poche.
  * Carte (la même qu'à l'ordinateur), messages, finances, factures et relevés.
  */
 type Tab = 'accueil' | 'carte' | 'incidents' | 'visites' | 'growth' | 'messages' | 'argent' | 'plus'
-type Overlay = { kind: 'ticket'; id: string; tab?: 'artisan'; constat?: boolean } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | null
+type Overlay = { kind: 'ticket'; id: string; tab?: 'artisan'; constat?: boolean } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | { kind: 'planning' } | { kind: 'event'; ev: PlanEvent } | { kind: 'newAppt' } | null
 
 export default function AgencyMobile() {
   const nav = useNavigate()
@@ -163,9 +166,12 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
             {ov.kind === 'thread' && <ThreadView personId={ov.personId} onBack={() => setOv(null)} />}
             {ov.kind === 'scan' && <ScanInvoice onBack={() => setOv(null)} />}
             {ov.kind === 'releve' && <ImportStatement onBack={() => setOv(null)} />}
+            {(ov.kind === 'planning' || ov.kind === 'newAppt') && <MobilePlanningView onBack={() => setOv(null)} onOpen={(ev) => setOv({ kind: 'event', ev })} onNew={() => setOv({ kind: 'newAppt' })} />}
+            {ov.kind === 'event' && <MobileEventView key={ov.ev.id} ev={ov.ev} onBack={() => setOv({ kind: 'planning' })} />}
           </motion.div>
         )}
       </AnimatePresence>
+      <AppointmentDialog preset={ov?.kind === 'newAppt' ? { date: TODAY } : null} onClose={() => setOv({ kind: 'planning' })} />
     </div>
   )
 }
@@ -270,6 +276,7 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
           </span>
         }
       />
+      <PlanningCard onOpen={(ev) => open({ kind: 'event', ev })} onAll={() => open({ kind: 'planning' })} />
       {canMoney ? (
         <div className="relative overflow-hidden rounded-[26px] bg-navy p-5 text-white">
           <div className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-brand/50 blur-3xl" />

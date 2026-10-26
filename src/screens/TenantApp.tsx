@@ -171,6 +171,8 @@ function HomeTab({ tenantId, lotId, onReport, onTab }: { tenantId: string; lotId
         <ChevronRight size={18} className="text-faint" />
       </button>
 
+      <Appointments tenantId={tenantId} lotId={lotId} />
+
       {tickets.length > 0 && (
         <>
           <div className="mt-8 mb-3 flex items-center justify-between">
@@ -237,16 +239,109 @@ function Requests({ lotId, onReport }: { lotId: string; onReport: () => void }) 
   )
 }
 
+/** Fichier .ics : le locataire ajoute le rendez-vous à l'agenda de son téléphone. */
+function addToCalendar(title: string, date: string, time: string, minutes: number, where: string) {
+  const d = date.replace(/-/g, '')
+  const [h, m] = time.split(':').map(Number)
+  const end = h * 60 + m + minutes
+  const fmt = (x: number) => `${String(Math.floor(x / 60)).padStart(2, '0')}${String(x % 60).padStart(2, '0')}00`
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LocMate//FR', 'BEGIN:VEVENT', `UID:${d}${fmt(h * 60 + m)}@locmate`, `DTSTART:${d}T${fmt(h * 60 + m)}`, `DTEND:${d}T${fmt(end)}`, `SUMMARY:${title}`, `LOCATION:${where}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
+  try {
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'rendez-vous.ics'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch {}
+}
+
+/** Accueil : les prochains rendez-vous du locataire (interventions et rendez-vous de l'agence), reliés au planning de l'agence. */
+function Appointments({ tenantId, lotId }: { tenantId: string; lotId: string }) {
+  const appts = useStore((s) => s.appointments)
+  const tickets = useStore((s) => s.tickets)
+  const providers = useStore((s) => s.providers)
+  const lot = useStore((s) => s.lots.find((l) => l.id === lotId))
+  const b = useStore((s) => s.buildings.find((x) => x.id === lot?.buildingId))
+  const answer = useStore((s) => s.tenantAnswerAppointment)
+  const answerSlot = useStore((s) => s.tenantAnswerSlot)
+  const toast = useStore((s) => s.toast)
+  const where = `${b?.address ?? ''} · ${lot?.number ?? ''}`
+  const mine = appts.filter((a) => a.tenantId === tenantId && a.status === 'prevu' && a.date >= TODAY)
+  const ivs = tickets.filter((t) => t.lotId === lotId && t.intervention && (t.stage === 'programme' || t.stage === 'en_cours'))
+  const proposals = tickets.filter((t) => t.lotId === lotId && t.slotProposal?.status === 'proposee')
+  if (!mine.length && !ivs.length && !proposals.length) return null
+  const when = (d: string, h: string) => `${fmtDate(d, 'long')} à ${h.replace(':', ' h ')}`
+  return (
+    <>
+      <div className="mt-8 mb-3 text-[16px] font-bold">Mes rendez-vous</div>
+      <div className="space-y-2.5" data-testid="tenant-appointments">
+        {proposals.map((t) => (
+          <div key={'p' + t.id} className="rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
+            <div className="text-[12px] font-semibold text-brand">Créneau proposé · {t.title}</div>
+            <div className="mt-0.5 text-[15px] font-bold">{when(t.slotProposal!.date, t.slotProposal!.time)}</div>
+            <div className="text-[12.5px] text-muted">{providers.find((p) => p.id === t.slotProposal!.providerId)?.company}</div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button onClick={() => (answerSlot(t.id, true), toast({ title: 'Rendez-vous confirmé', description: 'L’artisan et votre agence sont prévenus' }))} className="btn-brand h-10 rounded-xl text-[13px] font-semibold text-white" data-testid="tenant-accept-slot">
+                Ça me convient
+              </button>
+              <button onClick={() => (answerSlot(t.id, false), toast({ title: 'Autre créneau demandé', description: 'Indiquez vos disponibilités dans « Demandes »' }))} className="h-10 rounded-xl bg-mist text-[13px] font-semibold">
+                Autre moment
+              </button>
+            </div>
+          </div>
+        ))}
+        {ivs.map((t) => (
+          <div key={t.id} className="rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
+            <div className="text-[12px] font-semibold text-[#9a5a00]">Intervention · {t.title}</div>
+            <div className="mt-0.5 text-[15px] font-bold">{when(t.intervention!.date, t.intervention!.time)}</div>
+            <div className="text-[12.5px] text-muted">{providers.find((p) => p.id === t.intervention!.providerId)?.company}</div>
+            <button onClick={() => (addToCalendar(t.title, t.intervention!.date, t.intervention!.time, 60, where), toast({ title: 'Ajouté à votre agenda' }))} className="mt-2 text-[13px] font-semibold text-brand">
+              Ajouter à mon agenda
+            </button>
+          </div>
+        ))}
+        {mine.map((a) => (
+          <div key={a.id} className="rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]" data-testid="tenant-appointment">
+            <div className="text-[12px] font-semibold text-brand">{a.title}</div>
+            <div className="mt-0.5 text-[15px] font-bold">{when(a.date, a.start)}</div>
+            <div className="text-[12.5px] text-muted">Avec votre agence · {where}</div>
+            {a.tenantConfirmed === undefined ? (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button onClick={() => (answer(a.id, true), toast({ title: 'Présence confirmée', description: 'Votre agence est prévenue' }))} className="btn-brand h-10 rounded-xl text-[13px] font-semibold text-white" data-testid="tenant-confirm">
+                  Je serai là
+                </button>
+                <button onClick={() => (answer(a.id, false), toast({ title: 'Demande envoyée', description: 'Votre agence vous propose un autre moment' }))} className="h-10 rounded-xl bg-mist text-[13px] font-semibold">
+                  Autre moment
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2 flex items-center justify-between text-[13px]">
+                <span className={cn('font-semibold', a.tenantConfirmed ? 'text-ok' : 'text-warn')}>{a.tenantConfirmed ? 'Présence confirmée' : 'Autre moment demandé'}</span>
+                <button onClick={() => (addToCalendar(a.title, a.date, a.start, 60, where), toast({ title: 'Ajouté à votre agenda' }))} className="font-semibold text-brand">
+                  Ajouter à mon agenda
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
 /** Une demande vue par le locataire : 4 étapes, ses disponibilités, ses échanges avec l'agence. Jamais de montants. */
 function RequestCard({ x, providers, onConfirm }: { x: Ticket; providers: { id: string; company: string }[]; onConfirm: (x: Ticket, ok: boolean) => void }) {
   const setSlots = useStore((s) => s.setTenantSlots)
+  const reschedule = useStore((s) => s.tenantReschedule)
+  const answerSlot = useStore((s) => s.tenantAnswerSlot)
   const toast = useStore((s) => s.toast)
   const [open, setOpen] = useState(x.stage !== 'termine')
   const [pick, setPick] = useState(false)
   const iv = x.intervention
   const pv = providers.find((p) => p.id === iv?.providerId)
   const answered = x.log.some((l) => l.label.startsWith('Le locataire confirme') || l.label.startsWith('Le locataire signale que'))
-  const needSlots = !x.tenantSlots?.length && phaseOf(x) < 2
+  const needSlots = !x.tenantSlots?.length && (phaseOf(x) < 2 || (!iv && x.stage !== 'resolu' && x.stage !== 'termine'))
   return (
     <div className="rounded-[22px] bg-white p-5 shadow-[var(--shadow-card)]">
       <button onClick={() => setOpen(!open)} className="flex w-full items-start justify-between gap-2 text-left">
@@ -266,6 +361,30 @@ function RequestCard({ x, providers, onConfirm }: { x: Ticket; providers: { id: 
                 {fmtDate(iv.date, 'long')} à {iv.time.replace(':', ' h ')}
               </div>
               {pv && <div className="text-[12.5px] text-white/70">{pv.company}{iv.technician ? ` · ${iv.technician}` : ''}</div>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button onClick={() => (addToCalendar(x.title, iv.date, iv.time, 60, ''), toast({ title: 'Ajouté à votre agenda' }))} className="h-8 rounded-full bg-white/15 px-3 text-[12.5px] font-semibold">
+                  Ajouter à mon agenda
+                </button>
+                <button onClick={() => (reschedule(x.id), setPick(true), toast({ title: 'Votre agence est prévenue', description: 'Indiquez d’autres disponibilités' }))} className="h-8 rounded-full bg-white/15 px-3 text-[12.5px] font-semibold" data-testid="tenant-reschedule">
+                  Je ne serai pas disponible
+                </button>
+              </div>
+            </div>
+          )}
+          {x.slotProposal?.status === 'proposee' && !iv && (
+            <div className="rounded-2xl bg-frost px-4 py-3">
+              <div className="text-[12px] font-semibold text-brand">Créneau proposé par l’artisan</div>
+              <div className="text-[15px] font-bold">
+                {fmtDate(x.slotProposal.date, 'long')} à {x.slotProposal.time.replace(':', ' h ')}
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button onClick={() => (answerSlot(x.id, true), toast({ title: 'Rendez-vous confirmé', description: 'L’artisan et votre agence sont prévenus' }))} className="btn-brand h-9 rounded-xl text-[13px] font-semibold text-white">
+                  Ça me convient
+                </button>
+                <button onClick={() => (answerSlot(x.id, false), setPick(true))} className="h-9 rounded-xl bg-white text-[13px] font-semibold">
+                  Autre moment
+                </button>
+              </div>
             </div>
           )}
           {needSlots && !pick && (
@@ -277,7 +396,7 @@ function RequestCard({ x, providers, onConfirm }: { x: Ticket; providers: { id: 
               </span>
             </button>
           )}
-          {(pick || (x.tenantSlots?.length && phaseOf(x) < 2)) && <SlotPicker x={x} onSave={(slots) => (setSlots(x.id, slots), setPick(false), toast({ title: 'Disponibilités envoyées', description: 'Votre agence et l’artisan les voient' }))} />}
+          {(pick || (x.tenantSlots?.length && phaseOf(x) < 2 && !iv)) && <SlotPicker x={x} onSave={(slots) => (setSlots(x.id, slots), setPick(false), toast({ title: 'Disponibilités envoyées', description: 'Votre agence et l’artisan les voient' }))} />}
           {x.stage === 'resolu' && !answered && (
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => onConfirm(x, true)} className="h-10 rounded-xl bg-ok-bg text-[13px] font-semibold text-ok">Tout est réglé</button>
@@ -307,12 +426,13 @@ function SlotPicker({ x, onSave }: { x: Ticket; onSave: (slots: { date: string; 
   return (
     <div className="rounded-2xl bg-mist p-3">
       <div className="mb-2 text-[13px] font-semibold">Quand êtes-vous disponible ?</div>
+      <div className="-mt-1 mb-2 text-[11.5px] text-muted">Touchez un jour pour le sélectionner en entier.</div>
       <div className="grid gap-1" style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0,1fr))` }}>
         <span />
         {days.map((d) => (
-          <span key={d} className="text-center text-[10.5px] font-semibold text-muted capitalize">
+          <button key={d} onClick={() => setSel(parts.every((p) => has(d, p)) ? sel.filter((s) => s.date !== d) : [...sel.filter((s) => s.date !== d), ...parts.map((p) => ({ date: d, part: p }))])} className="text-center text-[10.5px] font-semibold text-muted capitalize" title="Toute la journée">
             {new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}
-          </span>
+          </button>
         ))}
         {parts.map((p) => (
           <div key={p} className="contents">

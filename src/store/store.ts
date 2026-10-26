@@ -13,6 +13,7 @@ import * as th from '../data/threads'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import * as rem from '../data/reminders'
 import type { ReminderRule } from '../data/reminders'
+import { initialAppointments, type Appointment } from '../data/appointments'
 import { ROLES, initialTeam, type AgencyProfile, type Member, type Perm, type Role } from '../data/team'
 import * as edl from '../data/edl'
 import type { LeaseTerms } from '../domain/lease'
@@ -357,6 +358,16 @@ interface State extends Data {
   growthGoal: { mandats: number; lots: number }
   setGrowthGoal: (g: { mandats: number; lots: number }) => void
   tasks: Task[]
+  /** Planning : rendez-vous saisis par l'agence. Le reste du planning est calculé (interventions, tâches, échéances). */
+  appointments: Appointment[]
+  addAppointment: (a: Omit<Appointment, 'id' | 'status' | 'log'>, notify?: boolean) => string
+  updateAppointment: (id: string, patch: Partial<Appointment>, log?: string) => void
+  /** Le locataire confirme sa présence, ou demande un autre moment, depuis son application. */
+  tenantAnswerAppointment: (id: string, ok: boolean) => void
+  /** Le locataire n'est plus disponible pour l'intervention prévue : l'agence est prévenue, il redonne ses disponibilités. */
+  tenantReschedule: (ticketId: string) => void
+  /** Le locataire accepte (ou refuse) le créneau proposé par l'artisan : l'agence est prévenue. */
+  tenantAnswerSlot: (ticketId: string, ok: boolean) => void
   addTask: (t: Omit<Task, 'id' | 'done'>) => void
   toggleTask: (id: string) => void
   workflows: Workflow[]
@@ -823,6 +834,43 @@ export const useStore = create<State>((set, get) => ({
     { id: 'tk5', title: 'Rendez-vous SCI Les Oliviers', kind: 'prospect', assigneeId: 'u1', due: '2026-10-21', done: false, link: '/growth?p=pr2', source: 'manuel' },
     { id: 'tk6', title: 'Contrôler le relevé de septembre', kind: 'autre', assigneeId: 'u3', due: '2026-10-10', done: true, source: 'manuel' },
   ] as Task[],
+  appointments: initialAppointments.map((a) => (a.tenantId ? { ...a, tenantId: seed.lots.find((l) => l.id === a.lotId)?.tenantId ?? a.tenantId, withName: ((t) => (t ? `${t.firstName} ${t.lastName}` : a.withName))(seed.tenants.find((t) => t.id === seed.lots.find((l) => l.id === a.lotId)?.tenantId)) } : a)),
+  addAppointment: (a, notify) => {
+    const id = `ap${++uid}`
+    const st = get()
+    const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Agence'
+    set((s) => ({ appointments: [...s.appointments, { ...a, id, status: 'prevu', log: [{ date: seed.TODAY, label: `Rendez-vous créé par ${by}` }] }] }))
+    const when = `${new Date(a.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${a.start.replace(':', ' h ')}`
+    if (notify && a.tenantId) st.notify({ role: 'locataire', to: a.tenantId, title: 'Nouveau rendez-vous', body: `${a.title} · ${when}. Confirmez votre présence dans l’application.`, tab: 'accueil' })
+    if (a.assigneeId && a.assigneeId !== st.meId) st.notify({ role: 'agence', title: 'Rendez-vous attribué', body: `${a.title} · ${when}`, link: '/planning', tab: 'accueil' })
+    return id
+  },
+  updateAppointment: (id, patch, log) =>
+    set((s) => ({ appointments: s.appointments.map((a) => (a.id === id ? { ...a, ...patch, log: log ? [...a.log, { date: seed.TODAY, label: log }] : a.log } : a)) })),
+  tenantAnswerAppointment: (id, ok) => {
+    const st = get()
+    const a = st.appointments.find((x) => x.id === id)
+    if (!a) return
+    st.updateAppointment(id, ok ? { tenantConfirmed: true } : { tenantConfirmed: false }, ok ? 'Le locataire a confirmé sa présence' : 'Le locataire demande un autre moment')
+    st.notify({ role: 'agence', title: ok ? 'Rendez-vous confirmé par le locataire' : 'Le locataire demande un autre moment', body: `${a.title} · ${a.withName ?? ''}`, link: '/planning', tab: 'accueil' })
+  },
+  tenantAnswerSlot: (ticketId, ok) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    const p = t?.slotProposal
+    if (!t || !p) return
+    st.answerSlot(ticketId, ok)
+    st.updateTicket(ticketId, {}, ok ? 'Le locataire a accepté le créneau dans son application' : 'Le locataire a demandé un autre créneau')
+    st.notify({ role: 'agence', title: ok ? 'Créneau accepté par le locataire' : 'Le locataire demande un autre créneau', body: `${t.title} · ${new Date(p.date + 'T12:00:00').toLocaleDateString('fr-FR')} à ${p.time.replace(':', ' h ')}`, link: `/interventions?id=${ticketId}`, tab: 'accueil', ticketId })
+  },
+  tenantReschedule: (ticketId) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    if (!t) return
+    st.updateTicket(ticketId, { tenantSlots: [] }, 'Le locataire n’est plus disponible au rendez-vous prévu : nouvelles disponibilités demandées')
+    st.postIncidentMessage(ticketId, 'locataire', 'agence', 'Je ne serai finalement pas disponible au rendez-vous prévu. Je vous indique d’autres disponibilités.')
+    st.notify({ role: 'agence', title: 'Rendez-vous à replanifier', body: `${t.title} · le locataire n’est plus disponible`, link: `/interventions?id=${ticketId}`, tab: 'accueil', ticketId })
+  },
   addTask: (t) => set((s) => ({ tasks: [{ ...t, id: `tk${++uid}`, done: false }, ...s.tasks] })),
   toggleTask: (id) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) })),
   workflows: [

@@ -7,6 +7,7 @@ import { ROLES } from '../data/team'
 import { dueOf, statusOf } from '../lib/finance'
 import { eur, fmtDate } from '../lib/format'
 import { absenceOf, principalOf, responsibleFor } from '../lib/team'
+import { usePlanEvents } from '../lib/planning'
 import { useCan, useMe, useStore, type InboxStatus, type Task } from '../store/store'
 import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
@@ -34,6 +35,7 @@ function useTeam() {
 
 export default function Pilotage() {
   const me = useMe()
+  const nav = useNavigate()
   const [tab, setTab] = useState<Tab>('equipe')
   const [absence, setAbsence] = useState(false)
   const [viewing, setViewing] = useState(me.id)
@@ -46,6 +48,7 @@ export default function Pilotage() {
         subtitle="Qui gère quoi, les absences et les remplacements."
         right={
           <div className="flex gap-2">
+            <Button onClick={() => nav('/planning?vue=equipe')}>Planning de l’équipe</Button>
             <Button onClick={() => setAbsence(true)}>Déclarer une absence</Button>
             <Button variant="brand" onClick={() => setAdding(true)}>
               + Nouvelle tâche
@@ -100,10 +103,11 @@ function useWorkItems(memberId: string) {
     t.tickets.filter((x) => x.stage !== 'termine' && t.owner(x) === memberId).forEach((x) => items.push({ id: x.id, kind: 'incident', title: x.title, sub: `${t.place(x.lotId)} · ${x.stage === 'nouveau' ? 'à prendre en charge' : x.stage === 'validation' ? 'validation du propriétaire attendue' : 'en cours'}`, date: x.stage === 'nouveau' ? (daysBetween(x.reported, TODAY) > 1 ? x.reported : TODAY) : addDays(TODAY, 3), to: `/interventions?id=${x.id}` }))
     t.echeances.filter((e) => e.period === PERIOD && myLots.has(e.lotId) && (statusOf(e) === 'retard' || statusOf(e) === 'partiel') && dueOf(e) > 0 && !t.relances.some((r) => r.tenantId === e.tenantId && r.date >= addDays(TODAY, -10))).forEach((e) => items.push({ id: e.id, kind: 'relance', title: `Relancer un loyer · reste ${eur(dueOf(e))}`, sub: t.place(e.lotId), date: addDays(e.due, 10), to: `/biens/${e.lotId}` }))
     t.leases.filter((l) => l.status === 'actif' && myLots.has(l.lotId) && daysBetween(TODAY, l.end) >= 0 && daysBetween(TODAY, l.end) <= 90).forEach((l) => items.push({ id: l.id, kind: 'echeance', title: `Fin de bail le ${short(l.end)}`, sub: `${t.place(l.lotId)} · renouvellement ou relocation à préparer`, date: addDays(l.end, -60), to: `/biens/${l.lotId}` }))
+    t.appointments.filter((a) => a.status === 'prevu' && a.assigneeId === memberId && a.date >= TODAY && a.date <= addDays(TODAY, 14)).forEach((a) => items.push({ id: a.id, kind: 'rdv', title: `${a.title} · ${a.start.replace(':', ' h ')}`, sub: [a.lotId ? t.place(a.lotId) : '', a.withName].filter(Boolean).join(' · '), date: a.date, to: '/planning' }))
     if (canGrowth)
       t.prospects.filter((p) => p.assigneeId === memberId && p.stage !== 'perdu' && p.nextAction).forEach((p) => items.push({ id: p.id, kind: p.nextAction!.kind === 'rdv' ? 'rdv' : 'prospect', title: `${p.nextAction!.label}`, sub: p.name, date: p.nextAction!.date, to: `/growth?p=${p.id}` }))
     return items.sort((a, b) => a.date.localeCompare(b.date))
-  }, [t.tasks, t.tickets, t.echeances, t.leases, t.prospects, t.relances, t.lotManager, t.buildingManager, t.absences, memberId, canGrowth])
+  }, [t.tasks, t.tickets, t.echeances, t.leases, t.prospects, t.relances, t.lotManager, t.buildingManager, t.absences, t.appointments, memberId, canGrowth])
 }
 
 function Workspace({ memberId, onMember }: { memberId: string; onMember: (id: string) => void }) {
@@ -333,23 +337,27 @@ function Overview({ onMember }: { onMember: (id: string) => void }) {
   const openInc = t.tickets.filter((x) => x.stage !== 'termine')
   const ending = t.leases.filter((l) => l.status === 'actif' && daysBetween(TODAY, l.end) >= 0 && daysBetween(TODAY, l.end) <= 60).sort((a, b) => a.end.localeCompare(b.end))
   const noOwner = inbox.filter((i) => i.status === 'a_traiter' && !i.assigneeId && !i.suggested).length + openInc.filter((x) => !t.owner(x)).length
+  const plan = usePlanEvents()
+  const week = plan.filter((e) => e.date >= TODAY && e.date <= addDays(TODAY, 6))
   return (
     <div className="space-y-5">
       <div className="card overflow-x-auto">
         <div className="min-w-[700px]">
-        <div className="grid grid-cols-[1.6fr_1.2fr_0.6fr_0.7fr_0.7fr_1fr] gap-3 border-b border-[#eef1f6] px-5 py-3 text-[12px] font-semibold text-[#6b7487]">
+        <div className="grid grid-cols-[1.6fr_1fr_0.5fr_0.6fr_0.8fr_0.6fr_1fr_90px] gap-3 border-b border-[#eef1f6] px-5 py-3 text-[12px] font-semibold text-[#6b7487]">
           <span>Collaborateur</span>
           <span>Rôle</span>
           <span className="text-right">Lots</span>
           <span className="text-right">Incidents</span>
-          <span className="text-right">Tâches en retard</span>
+          <span className="text-right">Rendez-vous · 7 j</span>
+          <span className="text-right">En retard</span>
           <span className="text-right">Disponibilité</span>
+          <span />
         </div>
         {t.team.map((m) => {
           const abs = absenceOf(t.teamState, m.id, TODAY)
           const next = t.absences.find((a) => a.memberId === m.id && a.from > TODAY)
           return (
-            <button key={m.id} onClick={() => onMember(m.id)} className="grid w-full grid-cols-[1.6fr_1.2fr_0.6fr_0.7fr_0.7fr_1fr] items-center gap-3 border-b border-[#f1f3f8] px-5 py-3 text-left text-[14px] last:border-0 hover:bg-mist/50">
+            <button key={m.id} onClick={() => onMember(m.id)} className="grid w-full grid-cols-[1.6fr_1fr_0.5fr_0.6fr_0.8fr_0.6fr_1fr_90px] items-center gap-3 border-b border-[#f1f3f8] px-5 py-3 text-left text-[14px] last:border-0 hover:bg-mist/50">
               <span className="flex min-w-0 items-center gap-3">
                 <Avatar name={m.name} hue={m.hue} size={32} />
                 <span className="truncate text-[15px] font-semibold">{m.name}</span>
@@ -357,8 +365,12 @@ function Overview({ onMember }: { onMember: (id: string) => void }) {
               <span className="text-body">{ROLES[m.role].short}</span>
               <span className="num text-right">{m.role === 'comptable' ? '—' : t.lotsOf(m.id).length}</span>
               <span className="num text-right">{m.role === 'comptable' ? '—' : openInc.filter((x) => t.owner(x) === m.id).length}</span>
+              <span className="num text-right">{week.filter((e) => (e.replacedBy ?? e.assigneeId) === m.id && e.start).length}</span>
               <span className={cn('num text-right', t.tasks.some((x) => !x.done && x.due < TODAY && x.assigneeId === m.id) && 'font-bold text-crit')}>{t.tasks.filter((x) => !x.done && x.due < TODAY && x.assigneeId === m.id).length}</span>
               <span className="text-right">{abs ? <Status tone="warn">Absent · remplacé</Status> : next ? <Status tone="neutral">Absent dès le {short(next.from)}</Status> : <Status tone="ok">Disponible</Status>}</span>
+              <span onClick={(e) => (e.stopPropagation(), nav(`/planning?vue=equipe`))} className="text-right text-[13px] font-semibold text-brand hover:underline" role="link">
+                Planning
+              </span>
             </button>
           )
         })}
