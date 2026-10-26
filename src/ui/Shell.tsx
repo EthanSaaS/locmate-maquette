@@ -50,7 +50,7 @@ function Notifications() {
   const plan = useStore((s) => s.agency.plan)
   const readNotif = useStore((s) => s.readNotif)
   const readAll = useStore((s) => s.readAllNotifs)
-  const [tab, setTab] = useState<'non' | 'toutes'>('non')
+  const [tab, setTab] = useState<'non' | 'toutes'>('toutes')
   const [cleared, setCleared] = useState<string[]>([])
   const nav = useNavigate()
   const obligations = useStore((s) => s.obligations)
@@ -83,7 +83,7 @@ function Notifications() {
     >
       {(close) => (
         <div>
-          <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-2">
+          <div className="-mx-1.5 -mt-1.5 flex items-center justify-between gap-2 border-b border-[#eef1f6] px-4 pt-3 pb-2.5">
             <span className="text-[15px] font-bold">Notifications</span>
             {items.length > 0 && (
               <button onClick={markAll} className="text-[12px] font-semibold text-brand" data-testid="notifs-read-all">
@@ -91,14 +91,14 @@ function Notifications() {
               </button>
             )}
           </div>
-          <div className="mx-3 mb-2 flex gap-1 rounded-full bg-mist p-1 text-[12px] font-semibold">
+          <div className="flex gap-1 px-2.5 py-2 text-[12px] font-semibold">
             {(
               [
-                ['non', `Non lues${items.length ? ` · ${items.length}` : ''}`],
                 ['toutes', 'Toutes'],
+                ['non', `Non lues${items.length ? ` · ${items.length}` : ''}`],
               ] as const
             ).map(([v, l]) => (
-              <button key={v} onClick={() => setTab(v)} className={cn('h-7 flex-1 rounded-full', tab === v ? 'bg-white text-ink shadow-[var(--shadow-card)]' : 'text-muted')}>
+              <button key={v} onClick={() => setTab(v)} className={cn('h-7 rounded-full px-3', tab === v ? 'bg-navy text-white' : 'text-muted hover:text-ink')}>
                 {l}
               </button>
             ))}
@@ -119,13 +119,13 @@ function Notifications() {
           ))}
           {shown.length === 0 && <div className="px-3 py-6 text-center text-[13px] text-muted">{tab === 'non' ? 'Tout est lu.' : 'Aucune notification.'}</div>}
           {shown.slice(0, 8).map((n) => (
-            <button key={n.k} onClick={() => (close(), readNotif(n.k), nav(n.to))} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-frost" data-testid="notif-item">
+            <button key={n.k} onClick={() => (close(), readNotif(n.k), nav(n.to))} className={cn('-mx-1.5 flex w-[calc(100%+12px)] items-start gap-3 border-t border-[#f1f3f8] px-4 py-2.5 text-left hover:bg-frost', !n.read && 'bg-[#f5f8ff]')} data-testid="notif-item">
               <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-brand')} />
               <span className="min-w-0 flex-1">
-                <span className={cn('block text-[14px]', n.read ? 'font-medium text-body' : 'font-semibold')}>{n.t}</span>
-                <span className="block truncate text-[13px] text-muted">{n.d}</span>
+                <span className="block text-[14px] font-semibold">{n.t}</span>
+                <span className="block truncate text-[12.5px] text-muted">{n.d}</span>
+                <span className="block text-[12px] text-[#6b7487]">{n.time}</span>
               </span>
-              <span className="text-[12px] text-faint">{n.time}</span>
             </button>
           ))}
         </div>

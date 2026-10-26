@@ -82,22 +82,20 @@ function DepositBody({ leaseId, onClose }: { leaseId: string; onClose: () => voi
   return (
     <div data-testid="deposit-dialog">
       <HtmlPrintPreview html={print ? depositSettlementHtml(d, tenant, where, s.agency) : ''} name={`depot-${lease.id}.html`} title="Décompte du dépôt de garantie" sub={where} open={print} onClose={() => setPrint(false)} />
-      <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
-        <Wallet size={15} /> Dépôt de garantie
-      </div>
-      <h2 className="mt-1 text-[22px] font-bold tracking-[-0.02em]">{tenant ? `${tenant.firstName} ${tenant.lastName}` : 'Ancien locataire'}</h2>
+      <div className="text-[13px] font-semibold text-brand">Dépôt de garantie</div>
+      <h2 className="mt-1 text-[24px] font-extrabold tracking-[-0.025em]">{tenant ? `${tenant.firstName} ${tenant.lastName}` : 'Ancien locataire'}</h2>
       <p className="mt-0.5 text-[14px] text-muted">
         {where} · départ le {fmtDate(d.departure)}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
         <Status tone={late ? 'crit' : STATUS_LABEL[d.status].tone}>{late ? 'Délai de restitution dépassé' : STATUS_LABEL[d.status].label}</Status>
         <span className="text-muted">
-          À restituer au plus tard le <b className="text-ink">{fmtDate(d.deadline)}</b> · {d.deadlineBasis}
+          À restituer au plus tard le <b className="text-ink">{fmtDate(d.deadline)}</b>
         </span>
       </div>
 
-      <div className="mt-5 overflow-hidden rounded-2xl border border-line">
-        <div className="flex items-center justify-between bg-mist px-4 py-3 text-[14px] font-semibold">
+      <div className="mt-5 overflow-hidden rounded-2xl border border-[#e6eaf2]">
+        <div className="flex items-center justify-between bg-[#f6f8fc] px-4 py-3 text-[15px] font-semibold">
           <span>Dépôt versé à l’entrée</span>
           <span className="num">{eur(d.held, true)}</span>
         </div>
@@ -127,26 +125,22 @@ function DepositBody({ leaseId, onClose }: { leaseId: string; onClose: () => voi
             ))}
           </div>
         )}
-        <div className="flex items-center justify-between border-t border-line px-4 py-2.5 text-[13px] text-muted">
-          <span>Total des retenues</span>
-          <span className="num">− {eur(totalDeductions(d), true)}</span>
-        </div>
-        <div className={cn('flex items-center justify-between px-4 py-3 text-[15px] font-bold', refund >= 0 ? 'bg-ok-bg/60' : 'bg-crit-bg')} data-testid="deposit-refund">
+        <div className={cn('flex items-center justify-between border-t border-[#eef1f6] px-4 py-3.5 text-[16px] font-extrabold', refund >= 0 ? 'bg-[#eef8f2]' : 'bg-[#fdf0f0]')} data-testid="deposit-refund">
           <span>{refund >= 0 ? 'À restituer au locataire' : 'Reste dû par le locataire'}</span>
           <span className="num">{eur(Math.abs(refund), true)}</span>
         </div>
       </div>
       {unpriced > 0 && !locked && <p className="mt-2 text-[13px] text-warn">{unpriced} dégradation{unpriced > 1 ? 's' : ''} de l’état des lieux de sortie à chiffrer (devis ou facture), ou à retirer si rien n’est retenu.</p>}
-      <p className="mt-2 text-[12px] text-faint">Les retenues pour dégradations comparent l’état des lieux de sortie à celui d’entrée. Règles de retenue et délai à valider juridiquement.</p>
+      <p className="mt-2 text-[12px] text-[#6b7487]">Retenues comparées à l’état des lieux d’entrée · total {eur(totalDeductions(d), true)} · {d.deadlineBasis} · règles à valider juridiquement.</p>
 
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" icon={<FileText size={15} />} onClick={() => (d.status === 'brouillon' && s.saveDepositSettlement(d), setPrint(true))}>
+        <Button variant="ghost" onClick={() => (d.status === 'brouillon' && s.saveDepositSettlement(d), setPrint(true))}>
           Aperçu du décompte
         </Button>
         {d.status === 'brouillon' && (
           <>
             <Button onClick={save}>Enregistrer</Button>
-            <Button variant="brand" icon={<Send size={15} />} disabled={unpriced > 0} onClick={send}>
+            <Button variant="brand" disabled={unpriced > 0} onClick={send}>
               Envoyer au locataire
             </Button>
           </>
