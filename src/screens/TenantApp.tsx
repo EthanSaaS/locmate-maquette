@@ -10,7 +10,7 @@ import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { Avatar, Spinner, Symbol, Wordmark, cn } from '../ui/kit'
 import { isTaxable, vatInvoiced, vatOf } from '../lib/vat'
-import { TICKET_STAGE, DAY_PART, type DayPart } from '../data/extra'
+import { TICKET_STAGE, DAY_PART, HOLDER_LABEL, stageText, type DayPart } from '../data/extra'
 import { Composer, PhaseBar, Thread } from '../ui/IncidentKit'
 import { nextDays, phaseOf } from '../lib/incidentFlow'
 import { TenantStatementButton, useTenantAccount } from '../ui/AccountDocs'
@@ -185,7 +185,7 @@ function HomeTab({ tenantId, lotId, onReport, onTab }: { tenantId: string; lotId
             <div key={x.id} className="mb-2.5 rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
               <div className="text-[14.5px] font-semibold">{x.title}</div>
               <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-brand">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand" /> {stageLabel[x.stage]}
+                <span className="h-1.5 w-1.5 rounded-full bg-brand" /> {stageText(x, 'tenant')}
                 {x.stage === 'en_cours' && x.slot ? ` · ${fmtDate(x.slot.slice(0, 10))}` : ''}
               </div>
             </div>
@@ -336,12 +336,16 @@ function RequestCard({ x, providers, onConfirm }: { x: Ticket; providers: { id: 
   const reschedule = useStore((s) => s.tenantReschedule)
   const answerSlot = useStore((s) => s.tenantAnswerSlot)
   const toast = useStore((s) => s.toast)
+  const resolvedFollow = useStore((s) => s.tenantResolvedFollow)
   const [open, setOpen] = useState(x.stage !== 'termine')
   const [pick, setPick] = useState(false)
+  const [resolving, setResolving] = useState(false)
+  const [note, setNote] = useState('')
+  const insurer = x.handledBy === 'assurance' ? x.insurerFollow : undefined
   const iv = x.intervention
   const pv = providers.find((p) => p.id === iv?.providerId)
   const answered = x.log.some((l) => l.label.startsWith('Le locataire confirme') || l.label.startsWith('Le locataire signale que'))
-  const needSlots = !x.tenantSlots?.length && (phaseOf(x) < 2 || (!iv && x.stage !== 'resolu' && x.stage !== 'termine'))
+  const needSlots = !insurer && !x.tenantSlots?.length && (phaseOf(x) < 2 || (!iv && x.stage !== 'resolu' && x.stage !== 'termine'))
   return (
     <div className="rounded-[22px] bg-white p-5 shadow-[var(--shadow-card)]">
       <button onClick={() => setOpen(!open)} className="flex w-full items-start justify-between gap-2 text-left">
@@ -351,9 +355,33 @@ function RequestCard({ x, providers, onConfirm }: { x: Ticket; providers: { id: 
       <div className="mt-3">
         <PhaseBar t={x} compact />
       </div>
-      <div className="mt-2 text-[13px] font-semibold text-brand">{stageLabel[x.stage]}</div>
+      <div className="mt-2 text-[13px] font-semibold text-brand">{stageText(x, 'tenant')}</div>
       {open && (
         <div className="mt-3 space-y-3">
+          {insurer && x.stage !== 'termine' && (
+            <div className="rounded-2xl bg-[#f3efff] px-4 py-3" data-testid="tenant-follow">
+              <div className="text-[12px] font-semibold text-[#7c3aed]">{HOLDER_LABEL[insurer.holder]}{insurer.insurer ? ` · ${insurer.insurer}` : ''}</div>
+              <div className="mt-0.5 text-[13.5px] leading-snug">L’assurance gère la réparation{insurer.claimNumber ? ` (sinistre n° ${insurer.claimNumber})` : ''}. Votre agence suit le dossier : prévenez-la ici dès que le problème est réglé.</div>
+              {!resolving ? (
+                <button onClick={() => setResolving(true)} className="btn-brand mt-3 h-10 w-full rounded-xl text-[13.5px] font-semibold text-white" data-testid="tenant-resolved">
+                  Le problème est résolu
+                </button>
+              ) : (
+                <div className="mt-3 space-y-2">
+                  <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Un mot pour votre agence (facultatif)" className="h-10 w-full rounded-xl border border-line bg-white px-3 text-[13px] outline-none" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button onClick={() => (resolvedFollow(x.id, note.trim() || undefined), setResolving(false), toast({ title: 'Merci, votre agence est prévenue', description: 'Votre demande est clôturée' }))} className="btn-brand h-10 rounded-xl text-[13px] font-semibold text-white" data-testid="tenant-resolved-confirm">
+                      Confirmer
+                    </button>
+                    <button onClick={() => setResolving(false)} className="h-10 rounded-xl bg-white text-[13px] font-semibold">
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {insurer && x.stage === 'termine' && insurer.closedBy === 'locataire' && <div className="rounded-2xl bg-ok-bg px-4 py-3 text-[13px] text-ok">Vous avez indiqué le {fmtDayMonth(insurer.closedAt ?? TODAY)} que le problème est résolu.</div>}
           {(x.stage === 'programme' || x.stage === 'en_cours') && iv && (
             <div className="rounded-2xl bg-navy px-4 py-3 text-white">
               <div className="text-[11.5px] text-white/60">Rendez-vous</div>

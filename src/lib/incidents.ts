@@ -19,6 +19,7 @@ export const chosenQuote = (t: Ticket) => (t.chosen !== undefined ? t.quotes?.[t
 /** Prochaine action, qui doit agir et pour quand : déduits de l'état de l'incident. */
 export function nextAction(t: Ticket): NextAction | null {
   const fast = t.urgency === 'urgent'
+  if (t.handledBy === 'assurance' && t.stage !== 'termine') return { label: 'Géré par l’assurance : le locataire confirme la résolution', who: 'Locataire' }
   if (t.slotProposal?.status === 'proposee' && !['programme', 'en_cours', 'resolu', 'termine'].includes(t.stage)) return { label: 'Répondre au créneau proposé par l’artisan', who: 'Agence', due: TODAY }
   switch (t.stage) {
     case 'nouveau':

@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ShieldCheck, AlertTriangle, ArrowRight, CalendarClock, Check, ChevronDown, ChevronRight, ClipboardCopy, Clock, ExternalLink, FileText, Image, KeyRound, Paperclip, Phone, Plus, Printer, Send, Smartphone, Sparkles, User, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CLAIM_STATUS, STAGE_ORDER, TICKET_STAGE, insurers, type InsuranceClaim, type Quote, type Ticket, type TicketStage } from '../data/extra'
+import { CLAIM_STATUS, HOLDER_LABEL, STAGE_ORDER, TICKET_STAGE, insurers, type InsuranceClaim, type InsurerFollow, type Quote, type Ticket, type TicketStage } from '../data/extra'
 import { AGENCY, TODAY, addDays, daysBetween } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, interventionHtml, interventionText, suggestions } from '../lib/incidents'
@@ -47,6 +47,7 @@ export default function Interventions() {
   )
   const mine = rows.filter((r) => r.sit.waiting === 'vous').sort((a, b) => Number(b.t.urgency === 'urgent') - Number(a.t.urgency === 'urgent') || a.t.reported.localeCompare(b.t.reported))
   const others = rows.filter((r) => r.sit.waiting === 'artisan' || r.sit.waiting === 'proprietaire' || r.sit.waiting === 'locataire').filter((r) => phaseOf(r.t) < 2)
+  const followed = rows.filter((r) => r.sit.waiting === 'assurance')
   const planned = rows.filter((r) => phaseOf(r.t) === 2).sort((a, b) => (a.t.intervention?.date ?? '').localeCompare(b.t.intervention?.date ?? ''))
   const done = rows.filter((r) => r.t.stage === 'termine')
   const closedDurations = done.filter((r) => r.t.invoice).map((r) => daysBetween(r.t.reported, r.t.invoice!.date))
@@ -84,6 +85,7 @@ export default function Interventions() {
 
           <Group title="À vous de jouer" hint="Une action de l’agence fait avancer l’incident" rows={mine} place={place} onOpen={(id, action) => setOpen({ id, action, n: Date.now() })} empty="Rien à faire : tout avance." primary />
           <Group title="En attente des autres" hint={caps.artisanPortal ? 'LocMate relance et vous prévient dès qu’ils répondent' : 'Le locataire est tenu informé'} rows={others} place={place} onOpen={(id) => setOpen({ id })} empty="Personne n’est attendu." />
+          {followed.length > 0 && <Group title="Gérés par l’assurance" hint="Vous suivez seulement : le locataire indique dans son application quand c’est résolu" rows={followed} place={place} onOpen={(id) => setOpen({ id })} empty="—" />}
           <Group title="Interventions prévues" hint="Locataire et propriétaire sont prévenus" rows={planned} place={place} onOpen={(id) => setOpen({ id })} empty="Aucune intervention programmée." />
           <Group title="Terminés" rows={showDone ? done : done.slice(0, 3)} place={place} onOpen={(id) => setOpen({ id })} empty="—" footer={done.length > 3 && <button onClick={() => setShowDone(!showDone)} className="px-5 py-3 text-[13px] font-semibold text-brand">{showDone ? 'Réduire' : `Voir les ${done.length} incidents terminés`}</button>} />
         </>
@@ -231,6 +233,13 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
       case 'remindArtisan':
         s.postIncidentMessage(t.id, 'agence', 'artisan', 'Petit rappel : pouvez-vous nous transmettre votre devis et votre créneau via le lien ? Merci !')
         return toast('Artisan relancé', 'Message déposé sur son lien · SMS simulé')
+      case 'askTenant':
+        s.postIncidentMessage(t.id, 'agence', 'locataire', 'Bonjour, où en est le traitement par l’assurance ? Si le problème est réglé, touchez « Le problème est résolu » dans le suivi de votre demande.')
+        return toast('Locataire relancé', 'Message dans son application')
+      case 'takeBack':
+        s.setTicketStage(t.id, 'pris', { handledBy: 'agence' }, `Gestion reprise par l’agence (${me})`)
+        toast('Gestion reprise par l’agence', 'Le parcours habituel reprend : artisan, devis, intervention')
+        return setPanel(null)
       case 'remindOwner':
         if (owner) s.notify({ role: 'proprietaire', to: owner.id, title: 'Rappel : un devis attend votre accord', body: `${q?.supplier} · ${eur(q?.amount ?? 0)} pour « ${t.title} »`, tab: 'accueil', ticketId: t.id })
         s.updateTicket(t.id, {}, 'Propriétaire relancé')
@@ -303,6 +312,8 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
                 {panel === 'done' && <DonePanel t={t} onDone={() => setPanel(null)} />}
                 {panel === 'close' && <ClosePanel t={t} onDone={() => (setPanel(null), onClose())} />}
                 {panel === 'insure' && caps.insurance && <InsurePanel t={t} onDone={() => setPanel(null)} />}
+                {panel === 'byInsurer' && <ByInsurerPanel t={t} onDone={() => setPanel(null)} />}
+                {panel === 'closeFollow' && <FollowClosePanel t={t} onDone={() => setPanel(null)} />}
               </div>
             </motion.div>
           )}
@@ -355,13 +366,14 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
           </div>
         </div>
       )}
+      {t.handledBy === 'assurance' && t.insurerFollow && <FollowCard t={t} f={t.insurerFollow} onComplete={() => setPanel('closeFollow')} />}
       {t.insurance && caps.insurance && <ClaimCard t={t} onOpen={() => nav(`/assurance/${t.insurance!.token}`)} />}
-      {caps.insurance && !t.insurance && t.stage !== 'termine' && phaseOf(t) >= 1 && phaseOf(t) < 3 && (
+      {caps.insurance && !t.insurance && t.handledBy !== 'assurance' && t.stage !== 'termine' && phaseOf(t) >= 1 && phaseOf(t) < 3 && (
         <button onClick={() => setPanel('insure')} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-line-strong px-4 py-3 text-left text-[13px] text-muted hover:border-[#7c3aed]">
           <ShieldCheck size={16} className="text-[#7c3aed]" /> Sinistre couvert par une assurance (dégât des eaux, bris…) ? <span className="font-semibold text-[#7c3aed]">Déclarer à l’assurance</span>
         </button>
       )}
-      {sugg.length > 0 && phaseOf(t) < 2 && (
+      {sugg.length > 0 && t.handledBy !== 'assurance' && phaseOf(t) < 2 && (
         <div className="flex items-start gap-3 rounded-2xl border border-line bg-white p-3.5">
           <Sparkles size={16} className="mt-0.5 shrink-0 text-brand" />
           <div className="min-w-0 flex-1">
@@ -377,7 +389,7 @@ function Flow({ t, initialAction, onClose }: { t: Ticket; initialAction?: Action
       )}
 
       {/* Créneaux visibles dès qu'ils existent */}
-      {(t.tenantSlots?.length || t.slotProposal || t.intervention) && phaseOf(t) < 3 && panel !== 'book' && panel !== 'reschedule' && (
+      {t.handledBy !== 'assurance' && (t.tenantSlots?.length || t.slotProposal || t.intervention) && phaseOf(t) < 3 && panel !== 'book' && panel !== 'reschedule' && (
         <div>
           <div className="mb-2 flex items-center gap-2 text-[14px] font-bold">
             <CalendarClock size={15} className="text-brand" /> Créneaux
@@ -468,6 +480,8 @@ const PANEL_TITLE: Partial<Record<ActionKey, string>> = {
   addQuote: 'Ajouter un devis reçu',
   compare: 'Devis',
   done: 'Intervention terminée',
+  byInsurer: 'Qui gère la résolution ?',
+  closeFollow: 'Clôturer l’incident',
   close: 'Clôturer l’incident',
   insure: 'Déclarer à l’assurance',
 }
@@ -1161,6 +1175,143 @@ function ProvidersView() {
           </Button>
         </div>
       </Sheet>
+    </div>
+  )
+}
+
+// ── Géré par l'assurance : l'agence suit seulement ───────────────
+function ByInsurerPanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
+  const s = useStore()
+  const [holder, setHolder] = useState<InsuranceClaim['holder']>('locataire')
+  const [insurer, setInsurer] = useState('')
+  const [claim, setClaim] = useState('')
+  const [tell, setTell] = useState(true)
+  const msg = `Bonjour, ce sinistre est géré par ${holder === 'locataire' ? 'votre assurance' : holder === 'proprietaire' ? 'l’assurance du propriétaire' : 'l’assurance de l’immeuble'}. Nous suivons le dossier. Quand le problème est réglé, touchez « Le problème est résolu » dans le suivi de votre demande.`
+  return (
+    <div className="space-y-3" data-testid="by-insurer">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl border border-line px-3 py-2.5 text-[13px] text-muted">
+          <b className="block text-ink">L’agence gère</b>
+          Parcours habituel : artisan, devis, intervention. Rien de plus à faire.
+        </div>
+        <div className="rounded-xl border-2 border-[#7c3aed] bg-[#faf8ff] px-3 py-2.5 text-[13px] text-muted">
+          <b className="block text-[#7c3aed]">L’assurance gère</b>
+          Vous suivez seulement. Le locataire indique quand c’est résolu.
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {(['locataire', 'proprietaire', 'immeuble'] as const).map((k) => (
+          <button key={k} onClick={() => setHolder(k)} className={cn('rounded-xl border px-2 py-2.5 text-[13px] font-semibold', holder === k ? 'border-[#7c3aed] bg-[#f3efff] text-[#7c3aed]' : 'border-line')}>
+            {HOLDER_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Input value={insurer} onChange={(e) => setInsurer(e.target.value)} placeholder="Assureur (facultatif)" />
+        <Input value={claim} onChange={(e) => setClaim(e.target.value)} placeholder="N° de sinistre (facultatif)" />
+      </div>
+      <label className="flex items-start gap-2.5 rounded-xl bg-mist px-3 py-2.5 text-[13px]">
+        <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} className="mt-0.5" />
+        <span>
+          <b>Prévenir le locataire</b>
+          <span className="mt-0.5 block text-muted">{msg}</span>
+        </span>
+      </label>
+      <Button className="w-full" variant="brand" icon={<ShieldCheck size={15} />} data-testid="by-insurer-confirm" onClick={() => (s.followByInsurer(t.id, { holder, insurer: insurer.trim() || undefined, claimNumber: claim.trim() || undefined, message: tell ? msg : undefined }), s.toast({ title: 'Géré par l’assurance', description: 'Vous suivez la résolution ; vous serez prévenu à la clôture' }), onDone())}>
+        Passer en suivi : l’assurance gère
+      </Button>
+    </div>
+  )
+}
+
+const FOLLOW_DOCS = [
+  { kind: 'facture', label: 'Facture des travaux' },
+  { kind: 'rapport', label: 'Rapport d’expertise' },
+  { kind: 'indemnisation', label: 'Courrier d’indemnisation' },
+  { kind: 'autre', label: 'Autre justificatif' },
+] as const
+
+function FollowClosePanel({ t, onDone }: { t: Ticket; onDone: () => void }) {
+  const s = useStore()
+  const f = t.insurerFollow!
+  const closed = t.stage === 'termine'
+  const [summary, setSummary] = useState('')
+  const [claim, setClaim] = useState(f.claimNumber ?? '')
+  const [docs, setDocs] = useState<(typeof FOLLOW_DOCS)[number]['kind'][]>([])
+  const [charge, setCharge] = useState(false)
+  const [amount, setAmount] = useState(0)
+  const [supplier, setSupplier] = useState('')
+  const [payer, setPayer] = useState<keyof typeof PAYER>('proprietaire')
+  const slug = (x: string) => x.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+  const save = () => {
+    const list = docs.map((k) => ({ name: `${slug(FOLLOW_DOCS.find((d) => d.kind === k)!.label)}_${t.id}.pdf`, kind: k, date: TODAY }))
+    s.closeFollow(t.id, { summary: summary.trim() || undefined, claimNumber: claim.trim() || undefined, docs: list, expense: charge && amount > 0 ? { amount, payer, supplier: supplier.trim() || f.insurer || 'Prestataire' } : undefined })
+    s.toast({ title: closed ? 'Dossier complété' : 'Incident clôturé', description: charge && amount > 0 ? 'Dépense enregistrée en comptabilité' : 'Justificatifs rangés dans les documents de l’incident' })
+    onDone()
+  }
+  return (
+    <div className="space-y-3" data-testid="follow-close">
+      {!closed && <Input value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Résumé (facultatif) · ex. réparé par l’entreprise de l’assureur le 20/10" />}
+      <Input value={claim} onChange={(e) => setClaim(e.target.value)} placeholder="N° de sinistre (facultatif)" />
+      <div>
+        <div className="mb-1.5 text-[13px] font-semibold">Justificatifs reçus</div>
+        <div className="flex flex-wrap gap-2">
+          {FOLLOW_DOCS.map((d) => (
+            <button key={d.kind} onClick={() => setDocs(docs.includes(d.kind) ? docs.filter((x) => x !== d.kind) : [...docs, d.kind])} className={cn('flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold', docs.includes(d.kind) ? 'border-brand bg-frost text-electric' : 'border-line')}>
+              {docs.includes(d.kind) ? <Check size={13} /> : <Paperclip size={13} />} {d.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-1 text-[12px] text-faint">Dépôt du fichier simulé dans la maquette.</div>
+      </div>
+      <label className="flex items-center gap-2.5 text-[13px] font-semibold">
+        <input type="checkbox" checked={charge} onChange={(e) => setCharge(e.target.checked)} data-testid="follow-charge" /> Une somme reste à payer (franchise, travaux non couverts…)
+      </label>
+      {charge && (
+        <div className="space-y-2 rounded-xl bg-mist p-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input type="number" value={amount || ''} onChange={(e) => setAmount(+e.target.value)} suffix="€" placeholder="Montant TTC" />
+            <Input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Fournisseur ou assureur" />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {(['proprietaire', 'recuperable', 'agence'] as const).map((k) => (
+              <button key={k} onClick={() => setPayer(k)} className={cn('rounded-xl border bg-white px-2 py-2 text-[13px] font-semibold', payer === k ? 'border-brand text-electric' : 'border-line')}>
+                {PAYER[k]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <Button variant="brand" className="w-full" icon={<Check size={15} />} disabled={closed && !docs.length && !(charge && amount > 0) && claim === (f.claimNumber ?? '')} onClick={save} data-testid="follow-close-confirm">
+        {closed ? 'Ajouter au dossier' : 'Clôturer l’incident'}
+      </Button>
+    </div>
+  )
+}
+
+function FollowCard({ t, f, onComplete }: { t: Ticket; f: InsurerFollow; onComplete: () => void }) {
+  const closed = t.stage === 'termine'
+  return (
+    <div className="rounded-2xl border border-[#7c3aed]/25 bg-[#faf8ff] p-4" data-testid="follow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[14px] font-bold">
+          <ShieldCheck size={16} className="text-[#7c3aed]" /> Géré par l’assurance
+        </span>
+        <span className={cn('rounded-full px-2.5 py-0.5 text-[12px] font-semibold', closed ? 'bg-ok-bg text-ok' : 'bg-[#f3efff] text-[#7c3aed]')}>{closed ? (f.closedBy === 'locataire' ? 'Résolu, confirmé par le locataire' : 'Clôturé par l’agence') : 'Suivi en cours'}</span>
+      </div>
+      <div className="mt-2 grid gap-1 text-[13px] text-body sm:grid-cols-2">
+        <span>{HOLDER_LABEL[f.holder]}{f.insurer ? ` · ${f.insurer}` : ''}</span>
+        <span>{f.claimNumber ? `N° de sinistre ${f.claimNumber}` : 'N° de sinistre non renseigné'}</span>
+        <span>Suivi depuis le {fmtDayMonth(f.since)}</span>
+        {f.closedAt && <span>Clôturé le {fmtDayMonth(f.closedAt)}</span>}
+        {f.summary && <span className="sm:col-span-2">« {f.summary} »</span>}
+        {(f.docs?.length ?? 0) > 0 && <span className="sm:col-span-2">Justificatifs : {f.docs!.map((d) => FOLLOW_DOCS.find((x) => x.kind === d.kind)?.label ?? d.name).join(', ')}</span>}
+      </div>
+      {closed && (
+        <button onClick={onComplete} className="mt-3 text-[13px] font-semibold text-[#7c3aed]" data-testid="follow-complete">
+          Ajouter la facture ou des justificatifs
+        </button>
+      )}
     </div>
   )
 }

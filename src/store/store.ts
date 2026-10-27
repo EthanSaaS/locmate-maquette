@@ -6,7 +6,7 @@ import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQues
 import { propose, demoStatement } from '../lib/reconcile'
 import { lotStatement, ownerStatement } from '../lib/finance'
 import { justify } from '../lib/justify'
-import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim } from '../data/extra'
+import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim, InsurerFollow } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
 import type { Quartier } from '../data/types'
 import * as th from '../data/threads'
@@ -473,6 +473,12 @@ interface State extends Data {
   sendToArtisan: (ticketId: string, providerId: string, share: ArtisanLink['share'], message?: string) => string
   /** Déclare l'incident à l'assurance : dossier sinistre et lien sécurisé pour l'assureur. */
   declareInsurance: (ticketId: string, insurerId: string, holder: InsuranceClaim['holder'], policy?: string) => string
+  /** L'assurance gère la résolution : l'agence passe en simple suivi. */
+  followByInsurer: (ticketId: string, f: { holder: InsuranceClaim['holder']; insurer?: string; claimNumber?: string; message?: string }) => void
+  /** Le locataire indique depuis son application que le problème est résolu : l'incident se clôture. */
+  tenantResolvedFollow: (ticketId: string, note?: string) => void
+  /** Clôture manuelle par l'agence, avec les justificatifs (ou ajout de justificatifs après une clôture par le locataire). */
+  closeFollow: (ticketId: string, c: { summary?: string; claimNumber?: string; docs: NonNullable<InsurerFollow['docs']>; expense?: { amount: number; payer: 'proprietaire' | 'recuperable' | 'agence'; supplier: string } }) => void
   /** Mise à jour du dossier sinistre (par l'agence ou par l'assureur depuis son portail). */
   updateClaim: (ticketId: string, patch: Partial<InsuranceClaim>, log: string, by: 'agence' | 'assurance') => void
   /** L'agence fixe elle-même le rendez-vous, parmi les disponibilités du locataire. */
@@ -1264,6 +1270,44 @@ export const useStore = create<State>((set, get) => ({
     const lot = st.lots.find((l) => l.id === t.lotId)
     if (holder === 'locataire' && lot?.tenantId) get().notify({ role: 'locataire', to: lot.tenantId, title: 'Votre assurance a été prévenue', body: `${ins?.name} a reçu le dossier « ${t.title} ».`, tab: 'demandes', ticketId })
     return token
+  },
+  followByInsurer: (ticketId, f) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    if (!t) return
+    const lot = st.lots.find((l) => l.id === t.lotId)
+    const holder = extra.HOLDER_LABEL[f.holder].toLowerCase()
+    st.updateTicket(ticketId, { stage: t.stage === 'nouveau' || t.stage === 'qualifier' ? 'pris' : t.stage, handledBy: 'assurance', insurerFollow: { holder: f.holder, insurer: f.insurer, claimNumber: f.claimNumber, since: seed.TODAY } }, `Géré par l’${holder}${f.insurer ? ` (${f.insurer})` : ''} · l’agence suit la résolution`)
+    if (f.message) get().postIncidentMessage(ticketId, 'agence', 'locataire', f.message)
+    if (lot?.ownerId) get().notify({ role: 'proprietaire', to: lot.ownerId, title: 'Incident géré par l’assurance', body: `« ${t.title} » · ${extra.HOLDER_LABEL[f.holder]}. Votre agence suit la résolution.`, tab: 'accueil', ticketId })
+  },
+  tenantResolvedFollow: (ticketId, note) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    if (!t || !t.insurerFollow) return
+    const lot = st.lots.find((l) => l.id === t.lotId)
+    const b = st.buildings.find((x) => x.id === lot?.buildingId)
+    st.updateTicket(ticketId, { stage: 'termine', insurerFollow: { ...t.insurerFollow, closedBy: 'locataire', closedAt: seed.TODAY, summary: note } }, `Le locataire indique que le problème est résolu${note ? ` : « ${note} »` : ''} · incident clôturé`)
+    st.addEvent({ date: seed.TODAY, lotId: t.lotId, kind: 'travaux', label: `${t.title} · résolu (géré par l’assurance)`, actor: 'Locataire' })
+    st.notify({ role: 'agence', title: 'Incident clôturé par le locataire', body: `${t.title} · ${b?.name ?? ''} ${lot?.number ?? ''} · géré par l’assurance. Ajoutez la facture ou les justificatifs si besoin.`.trim(), link: `/interventions?id=${t.id}`, tab: 'accueil', ticketId })
+    if (lot?.ownerId) st.notify({ role: 'proprietaire', to: lot.ownerId, title: 'Incident résolu', body: `« ${t.title} » est résolu (géré par l’assurance).`, tab: 'accueil', ticketId })
+  },
+  closeFollow: (ticketId, c) => {
+    const st = get()
+    const t = st.tickets.find((x) => x.id === ticketId)
+    if (!t || !t.insurerFollow) return
+    const lot = st.lots.find((l) => l.id === t.lotId)!
+    const already = t.stage === 'termine'
+    const f = t.insurerFollow
+    const next: InsurerFollow = { ...f, claimNumber: c.claimNumber || f.claimNumber, closedBy: f.closedBy ?? 'agence', closedAt: f.closedAt ?? seed.TODAY, summary: f.closedBy === 'locataire' ? f.summary : c.summary || f.summary, docs: [...(f.docs ?? []), ...c.docs] }
+    const files = [...(t.files ?? []), ...c.docs.map((d) => ({ name: d.name, kind: d.kind === 'facture' ? ('facture' as const) : ('autre' as const), date: d.date }))]
+    if (c.expense) st.addExpense({ lotId: t.lotId, ownerId: lot.ownerId, label: t.title, supplier: c.expense.supplier, amount: c.expense.amount, date: seed.TODAY, nature: c.expense.payer, ticketId })
+    const what = [c.docs.length ? `${c.docs.length} justificatif${c.docs.length > 1 ? 's' : ''}` : '', c.expense ? `dépense ${c.expense.amount.toLocaleString('fr-FR')} €` : ''].filter(Boolean).join(' · ')
+    st.updateTicket(ticketId, { stage: 'termine', insurerFollow: next, files, ...(c.expense ? { cost: c.expense.amount } : {}) }, already ? `Dossier complété${what ? ` · ${what}` : ''}` : `Clôturé par l’agence (géré par l’assurance)${what ? ` · ${what}` : ''}${c.summary ? ` · ${c.summary}` : ''}`)
+    if (!already) {
+      st.addEvent({ date: seed.TODAY, lotId: t.lotId, kind: 'travaux', label: `${t.title} · clôturé (géré par l’assurance)`, actor: 'Agence' })
+      if (lot.tenantId) st.notify({ role: 'locataire', to: lot.tenantId, title: 'Demande clôturée', body: `Votre agence a clôturé « ${t.title} ».`, tab: 'demandes', ticketId })
+    }
   },
   updateClaim: (ticketId, patch, log, by) => {
     const st = get()

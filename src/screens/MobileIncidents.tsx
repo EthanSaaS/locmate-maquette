@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { ArrowLeft, CalendarClock, Camera, Check, ChevronRight, ClipboardCopy, Droplets, FileText, Flame, HelpCircle, Image, KeyRound, MessageCircle, Microwave, Phone, Plus, Search, Send, Wind, Wrench, X, Zap } from 'lucide-react'
 import { demoPhoto } from '../data/growth'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { STAGE_ORDER, TICKET_STAGE, type Quote, type Ticket } from '../data/extra'
+import { HOLDER_LABEL, STAGE_ORDER, TICKET_STAGE, type InsuranceClaim, type Quote, type Ticket, stageText } from '../data/extra'
 import { TODAY, addDays } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, guessCategory, interventionText, nextAction, suggestions } from '../lib/incidents'
@@ -97,7 +97,7 @@ export function IncidentsTab({ onOpen, onNew }: { onOpen: (id: string, tab?: 'ar
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-muted">
                   {news && <span className="h-2 w-2 rounded-full bg-brand" />}
-                  {TICKET_STAGE[t.stage].agency}
+                  {stageText(t, 'agency')}
                 </span>
                 {t.urgency === 'urgent' && t.stage !== 'termine' && t.stage !== 'resolu' && <Status tone="crit">Urgent</Status>}
               </div>
@@ -353,7 +353,7 @@ export function NewIncident({ onBack, onCreated, lotId: initialLot }: { onBack: 
 }
 
 // ── Fiche incident mobile : tout le circuit ───────────────────────
-type SheetKind = null | 'demande' | 'devis' | 'planifier' | 'resolu' | 'facture' | 'note' | 'lien' | 'constat'
+type SheetKind = null | 'demande' | 'devis' | 'planifier' | 'resolu' | 'facture' | 'note' | 'lien' | 'constat' | 'assurance' | 'clotureAssurance'
 
 export function MobileTicket({ id, onBack, initialTab, constat }: { id: string; onBack: () => void; initialTab?: 'suivi' | 'devis' | 'artisan' | 'planning' | 'historique'; constat?: boolean }) {
   const s = useStore()
@@ -396,9 +396,15 @@ export function MobileTicket({ id, onBack, initialTab, constat }: { id: string; 
   }
 
   const actions: { label: string; run: () => void; primary?: boolean }[] = (() => {
+    if (t.handledBy === 'assurance' && t.stage !== 'termine')
+      return [
+        { label: 'Clôturer manuellement', primary: true, run: () => setSheet('clotureAssurance') },
+        { label: 'Demander des nouvelles au locataire', run: () => (s.postIncidentMessage(t.id, 'agence', 'locataire', 'Bonjour, où en est le traitement par l’assurance ? Si le problème est réglé, touchez « Le problème est résolu » dans le suivi de votre demande.'), toast('Locataire relancé', 'Message dans son application')) },
+        { label: 'Reprendre la gestion par l’agence', run: () => (s.setTicketStage(t.id, 'pris', { handledBy: 'agence' }, 'Gestion reprise par l’agence depuis le téléphone'), toast('Gestion reprise par l’agence')) },
+      ]
     switch (t.stage) {
       case 'nouveau':
-        return [{ label: 'Prendre en charge', primary: true, run: () => (s.setTicketStage(t.id, 'qualifier', undefined, `Pris en charge depuis le téléphone par ${s.team.find((m) => m.id === s.meId)?.name}`), toast('Pris en charge', 'Le locataire est prévenu')) }]
+        return [{ label: 'L’agence gère : prendre en charge', primary: true, run: () => (s.setTicketStage(t.id, 'qualifier', undefined, `Pris en charge depuis le téléphone par ${s.team.find((m) => m.id === s.meId)?.name}`), toast('Pris en charge', 'Le locataire est prévenu')) }, { label: 'L’assurance gère : suivre seulement', run: () => setSheet('assurance') }]
       case 'qualifier':
         return [{ label: 'Qualifié : organiser', primary: true, run: () => (s.setTicketStage(t.id, 'pris', undefined, `Qualifié · ${t.category} · ${t.urgency === 'urgent' ? 'urgent' : 'normal'}`), toast('Incident qualifié')) }]
       case 'pris':
@@ -468,7 +474,7 @@ export function MobileTicket({ id, onBack, initialTab, constat }: { id: string; 
           <>
             <div className={card}>
               <div className="flex items-center justify-between">
-                <Status tone={t.stage === 'termine' || t.stage === 'resolu' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{TICKET_STAGE[t.stage].agency}</Status>
+                <Status tone={t.stage === 'termine' || t.stage === 'resolu' ? 'ok' : t.urgency === 'urgent' ? 'crit' : 'brand'}>{stageText(t, 'agency')}</Status>
                 <span className="text-[12px] text-faint">
                   {t.category} · {fmtDayMonth(t.reported)}
                 </span>
@@ -827,6 +833,8 @@ export function MobileTicket({ id, onBack, initialTab, constat }: { id: string; 
       <ResolveSheet t={t} open={sheet === 'resolu'} onClose={() => setSheet(null)} />
       <InvoiceSheet t={t} open={sheet === 'facture'} onClose={() => setSheet(null)} />
       <NoteSheet t={t} open={sheet === 'note'} onClose={() => setSheet(null)} />
+      <InsurerSheet t={t} open={sheet === 'assurance'} onClose={() => setSheet(null)} />
+      <FollowCloseSheet t={t} open={sheet === 'clotureAssurance'} onClose={() => setSheet(null)} />
       {caps.artisanPortal && <LinkSheet t={t} open={sheet === 'lien'} onClose={() => setSheet(null)} />}
       <ConstatSheet t={t} open={sheet === 'constat'} onClose={() => setSheet(null)} onRequest={() => setSheet(caps.artisanPortal ? 'lien' : 'demande')} artisanPortal={caps.artisanPortal} />
     </>
@@ -1121,6 +1129,54 @@ function NoteSheet({ t, open, onClose }: { t: Ticket; open: boolean; onClose: ()
       <div className="flex items-center gap-1.5 text-[12px] text-faint">
         <FileText size={12} /> Visible uniquement par l’agence.
       </div>
+    </BottomSheet>
+  )
+}
+
+// ── Géré par l'assurance : l'agence suit seulement ───────────────
+function InsurerSheet({ t, open, onClose }: { t: Ticket; open: boolean; onClose: () => void }) {
+  const s = useStore()
+  const [holder, setHolder] = useState<InsuranceClaim['holder']>('locataire')
+  const [insurer, setInsurer] = useState('')
+  const msg = `Bonjour, ce sinistre est géré par ${holder === 'locataire' ? 'votre assurance' : holder === 'proprietaire' ? 'l’assurance du propriétaire' : 'l’assurance de l’immeuble'}. Nous suivons le dossier. Quand le problème est réglé, touchez « Le problème est résolu » dans le suivi de votre demande.`
+  return (
+    <BottomSheet open={open} onClose={onClose} title="L’assurance gère" footer={<Primary onClick={() => (s.followByInsurer(t.id, { holder, insurer: insurer.trim() || undefined, message: msg }), s.toast({ title: 'Géré par l’assurance', description: 'Vous suivez la résolution' }), onClose())}>Passer en suivi</Primary>}>
+      <div className="text-[13px] text-muted">Vous suivez seulement. Le locataire indique dans son application quand c’est résolu : l’incident se clôture et vous êtes prévenu.</div>
+      <div className="space-y-2">
+        {(['locataire', 'proprietaire', 'immeuble'] as const).map((k) => (
+          <button key={k} onClick={() => setHolder(k)} className={cn('flex h-12 w-full items-center rounded-2xl border px-4 text-[14.5px] font-semibold', holder === k ? 'border-[#7c3aed] bg-[#f3efff] text-[#7c3aed]' : 'border-line bg-white')}>
+            {HOLDER_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      <input value={insurer} onChange={(e) => setInsurer(e.target.value)} placeholder="Assureur (facultatif)" className="h-12 w-full rounded-2xl border border-line-strong px-4 text-[14.5px] outline-none focus:border-brand" />
+      <div className="rounded-2xl bg-mist px-4 py-3 text-[12.5px] text-muted">Message envoyé au locataire : {msg}</div>
+    </BottomSheet>
+  )
+}
+
+function FollowCloseSheet({ t, open, onClose }: { t: Ticket; open: boolean; onClose: () => void }) {
+  const s = useStore()
+  const [summary, setSummary] = useState('')
+  const [docs, setDocs] = useState<('facture' | 'rapport' | 'indemnisation')[]>([])
+  const LABEL = { facture: 'Facture des travaux', rapport: 'Rapport d’expertise', indemnisation: 'Courrier d’indemnisation' } as const
+  const close = () => {
+    s.closeFollow(t.id, { summary: summary.trim() || undefined, docs: docs.map((k) => ({ name: `${k}_${t.id}.jpg`, kind: k, date: TODAY })) })
+    s.toast({ title: 'Incident clôturé', description: docs.length ? 'Justificatifs rangés dans l’incident' : 'Ajoutez la facture plus tard si besoin' })
+    onClose()
+  }
+  return (
+    <BottomSheet open={open} onClose={onClose} title="Clôturer l’incident" footer={<Primary onClick={close}>Clôturer</Primary>}>
+      <textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} placeholder="Résumé (facultatif) · ex. réparé par l’entreprise de l’assureur" className="w-full rounded-2xl border border-line-strong px-4 py-3 text-[14.5px] outline-none focus:border-brand" />
+      <div className="text-[13px] font-semibold">Justificatifs reçus (photo du document)</div>
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(LABEL) as (keyof typeof LABEL)[]).map((k) => (
+          <button key={k} onClick={() => setDocs(docs.includes(k) ? docs.filter((x) => x !== k) : [...docs, k])} className={cn('flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold', docs.includes(k) ? 'border-brand bg-frost text-electric' : 'border-line bg-white')}>
+            {docs.includes(k) ? <Check size={13} /> : <Camera size={13} />} {LABEL[k]}
+          </button>
+        ))}
+      </div>
+      <div className="text-[12px] text-faint">Une somme restant à payer (franchise…) s’enregistre depuis le bureau.</div>
     </BottomSheet>
   )
 }

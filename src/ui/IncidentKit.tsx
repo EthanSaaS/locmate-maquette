@@ -2,20 +2,22 @@ import { motion } from 'motion/react'
 import { Building2, Camera, Check, FileText, Send, ShieldCheck, User, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { DAY_PART, type DayPart, type Party, type Ticket } from '../data/extra'
-import { PHASES, phaseOf } from '../lib/incidentFlow'
+import { phaseIndex, phasesOf } from '../lib/incidentFlow'
 import { eur, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { cn } from './kit'
 
 /** Suivi façon livraison : 4 étapes, la position actuelle mise en avant. */
 export function PhaseBar({ t, compact, dark, bars }: { t: Ticket; compact?: boolean; dark?: boolean; bars?: boolean }) {
-  const idx = phaseOf(t)
+  const idx = phaseIndex(t)
   const closed = t.stage === 'termine'
-  const dates = [t.reported, t.quotes?.[0]?.date, t.intervention?.date, t.invoice?.date ?? t.artisanReport?.date]
+  const PHASES = phasesOf(t)
+  const n = PHASES.length
+  const dates = t.handledBy === 'assurance' ? [t.reported, t.insurerFollow?.since, t.insurerFollow?.closedAt] : [t.reported, t.quotes?.[0]?.date, t.intervention?.date, t.invoice?.date ?? t.artisanReport?.date]
   // Bureau : 4 barres datées (le mobile garde les pastilles)
   if (bars)
     return (
-      <div className="grid grid-cols-4 gap-2" data-testid="phase-bars">
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }} data-testid="phase-bars">
         {PHASES.map((p, i) => {
           const done = i < idx || closed
           const cur = i === idx && !closed
@@ -39,9 +41,9 @@ export function PhaseBar({ t, compact, dark, bars }: { t: Ticket; compact?: bool
     )
   return (
     <div className="relative">
-      <div className="absolute top-[15px] right-[12.5%] left-[12.5%] h-[3px] rounded-full bg-line" />
-      <motion.div className="absolute top-[15px] left-[12.5%] h-[3px] rounded-full bg-gradient-to-r from-ok to-brand" initial={{ width: 0 }} animate={{ width: `${(closed ? 3 : idx) * 25}%` }} transition={{ duration: 0.8, ease: 'easeOut' }} />
-      <div className="relative grid grid-cols-4">
+      <div className="absolute top-[15px] h-[3px] rounded-full bg-line" style={{ left: `${50 / n}%`, right: `${50 / n}%` }} />
+      <motion.div className="absolute top-[15px] h-[3px] rounded-full bg-gradient-to-r from-ok to-brand" style={{ left: `${50 / n}%` }} initial={{ width: 0 }} animate={{ width: `${((closed ? n - 1 : idx) * 100) / n}%` }} transition={{ duration: 0.8, ease: 'easeOut' }} />
+      <div className="relative grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
         {PHASES.map((p, i) => {
           const done = i < idx || closed
           const cur = i === idx && !closed

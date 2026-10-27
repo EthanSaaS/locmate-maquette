@@ -22,7 +22,7 @@ import { useBalances } from './Compta'
 import { RelanceSheet } from './sheets'
 import { LeaseTaskSheet, useLeaseTasks, type TaskSheetState } from '../ui/LeaseTasks'
 import { copyText, relanceText } from './Messages'
-import { TICKET_STAGE } from '../data/extra'
+import { TICKET_STAGE, stageText } from '../data/extra'
 import { stageOf, type Prospect } from '../data/growth'
 
 type LayerKey = 'occupation' | 'loyers' | 'interventions' | 'relocation' | 'echeances' | 'prospects'
@@ -565,7 +565,7 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-5 pb-4">
         {/* Actions contextuelles */}
         {owed > 0 && tenant && <RelanceCard tenant={tenant} owed={owed} onThread={() => setRelance(tenant.id)} />}
-        {ticket && <Act tone={ticket.urgency === 'urgent' ? 'crit' : 'warn'} title={ticket.title} sub={TICKET_STAGE[ticket.stage].agency} cta="Ouvrir" onClick={() => nav(`/interventions?id=${ticket.id}`)} />}
+        {ticket && <Act tone={ticket.urgency === 'urgent' ? 'crit' : 'warn'} title={ticket.title} sub={stageText(ticket, 'agency')} cta="Ouvrir" onClick={() => nav(`/interventions?id=${ticket.id}`)} />}
         {lot.status === 'preparation' && <Act tone="warn" title="Créé depuis une visite" sub="En préparation · proposition et bail sans ressaisie" cta="Préparer" onClick={() => nav(`/biens/${lot.id}`)} />}
         {free && lot.status !== 'preparation' && <Act tone="brand" title="Prêt à être loué" sub="Fiche du bien, documents et bail" cta="Ouvrir" onClick={() => nav(`/biens/${lot.id}`)} />}
         {lease?.status === 'brouillon' && <Act tone="warn" title="Bail préparé à valider" sub={`Entrée le ${fmtDate(lease.start)}`} cta="Relire" onClick={() => nav(`/biens/${lot.id}`)} />}

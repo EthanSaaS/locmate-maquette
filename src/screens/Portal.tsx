@@ -14,7 +14,7 @@ import { useLotAccounts } from '../lib/lotAccounts'
 import { lotStatementHtml, ownerMultiHtml } from '../lib/financeDocs'
 import { OwnerYearButton } from '../ui/AccountDocs'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
-import { TICKET_STAGE } from '../data/extra'
+import { TICKET_STAGE, stageText } from '../data/extra'
 
 type Tab = 'accueil' | 'finances' | 'documents'
 
@@ -245,7 +245,7 @@ function HomeTab({ ownerId, onTab }: { ownerId: string; onTab: (t: Tab) => void 
         <News icon={<Check size={15} strokeWidth={3} />} title="Loyers d’octobre encaissés" sub={`${eur(st.rentCollected)} reçus`} />
         {st.unpaid > 0 && <News icon={<Bell size={15} />} title="Un loyer est en attente" sub={`${eur(st.unpaid)} · votre agence s’en occupe, relance envoyée`} />}
         {tickets.filter((t) => t.stage !== 'termine' && t.id !== pending?.id && ol.some((l) => l.id === t.lotId)).map((t) => (
-          <News key={t.id} icon={<Wrench size={15} />} title={`Intervention · ${t.title}`} sub={TICKET_STAGE[t.stage].owner} />
+          <News key={t.id} icon={<Wrench size={15} />} title={`Intervention · ${t.title}`} sub={stageText(t, 'owner')} />
         ))}
         {notices.map((l) => (
           <News key={l.id} icon={<Home size={15} />} title="Départ annoncé" sub={`Fin de bail le ${fmtDate(l.end)} · remise en location préparée par l’agence`} />

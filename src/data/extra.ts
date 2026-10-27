@@ -96,6 +96,24 @@ export interface InsuranceClaim {
   indemnity?: { amount: number; payee: 'locataire' | 'proprietaire' | 'artisan'; date: string }
   docs: { name: string; kind: 'constat' | 'photo' | 'devis' | 'rapport' | 'accord' | 'autre'; date: string; from: 'agence' | 'assurance' }[]
 }
+export interface InsurerFollow {
+  holder: InsuranceClaim['holder']
+  /** Assureur, en texte libre (l'agence n'est pas forcément en relation avec lui). */
+  insurer?: string
+  claimNumber?: string
+  since: string
+  closedBy?: 'locataire' | 'agence'
+  closedAt?: string
+  /** Mot du locataire ou résumé de l'agence à la clôture. */
+  summary?: string
+  /** Justificatifs ajoutés à la clôture (factures, rapport d'expertise, courrier d'indemnisation…). */
+  docs?: { name: string; kind: 'facture' | 'rapport' | 'indemnisation' | 'autre'; date: string }[]
+}
+export const HOLDER_LABEL: Record<InsuranceClaim['holder'], string> = { locataire: 'Assurance du locataire', proprietaire: 'Assurance du propriétaire', immeuble: 'Assurance de l’immeuble' }
+/** Libellé d'un statut, en tenant compte du mode « géré par l'assurance ». */
+export const FOLLOW_STAGE = { agency: 'Géré par l’assurance · suivi', tenant: 'Gérée par l’assurance · votre agence suit', owner: 'Géré par l’assurance · suivi par votre agence' } as const
+export const stageText = (t: Pick<Ticket, 'stage' | 'handledBy'>, who: keyof typeof FOLLOW_STAGE) => (t.handledBy === 'assurance' && t.stage !== 'termine' ? FOLLOW_STAGE[who] : TICKET_STAGE[t.stage][who])
+
 export interface Intervention {
   providerId?: string
   technician?: string
@@ -157,6 +175,10 @@ export interface Ticket {
   slotProposal?: { providerId: string; date: string; time: string; note?: string; status: 'proposee' | 'acceptee' | 'refusee'; at: string }
   /** Dossier sinistre, quand l'assurance (du locataire le plus souvent) prend l'incident en charge. */
   insurance?: InsuranceClaim
+  /** Qui gère la résolution : l'agence (parcours habituel, par défaut) ou l'assurance (l'agence suit seulement). */
+  handledBy?: 'agence' | 'assurance'
+  /** Suivi d'un incident géré par l'assurance : clôturé par le locataire (« c'est résolu ») ou par l'agence. */
+  insurerFollow?: InsurerFollow
   /** Disponibilités données par le locataire : l'artisan choisit parmi elles. */
   tenantSlots?: { date: string; part: DayPart }[]
   /** Fil d'échanges à trois (locataire, agence, artisan). */
@@ -234,6 +256,12 @@ export const tickets: Ticket[] = [
     id: 'i6', lotId: 'helios-5B', title: 'Remplacement du mitigeur', category: 'Plomberie', urgency: 'normal', stage: 'termine', reportedBy: 'Locataire', reported: '2026-10-02',
     description: 'Fuite au mitigeur de la salle de bains.', cost: 120, quotes: [{ supplier: 'Plomberie Démo SARL', amount: 120, delay: '24 h' }], chosen: 0,
     log: [{ date: '2026-10-02', label: 'Signalé' }, { date: '2026-10-04', label: 'Intervention réalisée' }, { date: '2026-10-06', label: 'Facture imputée au propriétaire · 120 €' }],
+  },
+  {
+    id: 'i8', lotId: 'mirabel-3B', title: 'Dégât des eaux venant de l’appartement du dessus', category: 'Plomberie', urgency: 'normal', stage: 'pris', reportedBy: 'Locataire', reported: '2026-10-07',
+    description: 'Auréole au plafond de la chambre après une fuite chez le voisin du dessus. Constat amiable rempli avec le voisin.',
+    handledBy: 'assurance', insurerFollow: { holder: 'locataire', insurer: 'Mutuelle Méditerranée Démo', claimNumber: 'MM-2026-48812', since: '2026-10-08' },
+    log: [{ date: '2026-10-07', label: 'Signalé par le locataire via son espace' }, { date: '2026-10-08', label: 'Géré par l’assurance du locataire (Mutuelle Méditerranée Démo) · l’agence suit la résolution' }],
   },
   {
     id: 'i7', lotId: 'helios-8A', title: 'Rénovation cuisine et salle d’eau', category: 'Menuiserie', urgency: 'normal', stage: 'en_cours', reportedBy: 'Agence', reported: '2026-08-21',
