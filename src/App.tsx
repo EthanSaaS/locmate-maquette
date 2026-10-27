@@ -15,6 +15,7 @@ import Portal from './screens/Portal'
 import TenantApp from './screens/TenantApp'
 import NewProperty from './screens/NewProperty'
 import Import from './screens/Import'
+import Reprise from './screens/Reprise'
 import Settings from './screens/Settings'
 import { TenantSheet } from './screens/sheets'
 import Signup from './screens/Signup'
@@ -39,6 +40,7 @@ export default function App() {
   const loc = useLocation()
   const loggedIn = useStore((s) => s.loggedIn)
   const authView = useStore((s) => s.authView)
+  const migrated = useStore((s) => s.migrated)
   const onboarded = useStore((s) => s.onboarded)
   // Portail artisan : lien sécurisé, sans compte ni connexion à LocMate
   if (loc.pathname.startsWith('/assurance/'))
@@ -69,6 +71,13 @@ export default function App() {
         <Toaster />
       </div>
     )
+  if (!migrated && loc.pathname !== '/reprise')
+    return (
+      <div className="h-full overflow-y-auto">
+        <Reprise />
+        <Toaster />
+      </div>
+    )
   if (!onboarded)
     return (
       <div className="h-full overflow-y-auto">
@@ -81,6 +90,7 @@ export default function App() {
       <Routes>
         <Route path="/bail" element={<Full><Guard feature="lease_generation" bare><BailFlow /></Guard></Full>} />
         <Route path="/import" element={<Full><Import /></Full>} />
+        <Route path="/reprise" element={<Full><Reprise /></Full>} />
         <Route path="/nouveau-bien" element={<Full><NewProperty /></Full>} />
         <Route path="/espace/:id" element={<Full><Guard feature="owner_portal" bare><div className="lm-keep contents"><Portal /></div></Guard></Full>} />
         <Route path="/app-locataire" element={<Full><Guard feature="tenant_portal" bare><div className="lm-keep contents"><TenantApp /></div></Guard></Full>} />

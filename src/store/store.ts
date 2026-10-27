@@ -389,6 +389,9 @@ interface State extends Data {
   offer: { plan: PlanId; lots: number }
   setOffer: (o: Partial<{ plan: PlanId; lots: number }>) => void
   onboarded: boolean
+  /** Reprise des données faite (sinon, l'écran de reprise s'ouvre après la connexion). */
+  migrated: boolean
+  completeMigration: () => void
   completeOnboarding: (a: Partial<AgencyProfile>, invites: { name: string; email: string; role: Role }[]) => void
   startSignup: (a: Partial<AgencyProfile>, me: { name: string; email: string }) => void
   switchUser: (id: string) => void
@@ -917,12 +920,14 @@ export const useStore = create<State>((set, get) => ({
   },
   loggedIn: false,
   login: () => set({ loggedIn: true }),
-  logout: () => set({ loggedIn: false, authView: 'landing' }),
-  authView: 'landing',
+  logout: () => set({ loggedIn: false, authView: 'login' }),
+  authView: 'login',
   setAuthView: (v) => set({ authView: v }),
   offer: { plan: 'automatiser', lots: 80 },
   setOffer: (o) => set((s) => ({ offer: { ...s.offer, ...o } })),
   onboarded: true,
+  migrated: false,
+  completeMigration: () => set({ migrated: true }),
   startSignup: (a, me) => {
     const id = `u${++uid}`
     set((s) => ({

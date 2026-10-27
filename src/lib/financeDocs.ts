@@ -240,3 +240,6 @@ ${d.vat ? `<tr><td>TVA${d.vatRate ? ` (${d.vatRate} %)` : ''}</td><td class="n" 
 <p class="muted" style="font-size:7.8pt">Cet avis ne vaut pas quittance. La quittance est délivrée après réception du paiement.</p>`
   return page('Avis d’échéance', `${d.ref} · ${fmtDate(d.periodFrom)}`, agency, body, 'document de démonstration')
 }
+
+/** Page de document réutilisable (en-tête agence, styles, mention LocMate). */
+export const docPage = page
