@@ -238,3 +238,39 @@ export function Composer({ t, from, targets }: { t: Ticket; from: Party; targets
     </div>
   )
 }
+
+/**
+ * Historique de l'incident, même présentation pour l'agence, le locataire et le propriétaire.
+ * Alimenté par le journal de l'incident ; chacun ne voit que ce qui le concerne (pas de montants pour le locataire,
+ * pas de notes internes ni d'attribution pour le locataire et le propriétaire).
+ */
+const INTERNAL = /^(Commentaire|Attribué|Lien|Lien ouvert|Pris en compte par|Catégorie|Urgence|Statut)/
+const stripAmounts = (s: string) => s.replace(/\s*[·:(]?\s*[−-]?\s?\d[\d\s  ]*(,\d+)?\s?€\)?/g, '').replace(/\s+·\s*$/, '').trim()
+export function IncidentTimeline({ t, viewer, next }: { t: Ticket; viewer: 'agence' | 'locataire' | 'proprietaire'; next?: string }) {
+  const rows = t.log
+    .filter((l) => viewer === 'agence' || !INTERNAL.test(l.label))
+    .map((l) => ({ date: l.date, label: viewer === 'locataire' ? stripAmounts(l.label) : l.label }))
+    .filter((l) => l.label)
+  const done = t.stage === 'termine'
+  return (
+    <div data-testid="incident-timeline">
+      {rows.map((r, i) => (
+        <TimelineRow key={i} date={fmtDayMonth(r.date)} text={r.label} done last={done && i === rows.length - 1} />
+      ))}
+      {!done && next && <TimelineRow date="Maintenant" text={next} done={false} />}
+      {!done && <TimelineRow date="Ensuite" text={viewer === 'locataire' ? 'Demande résolue : vous pourrez confirmer que tout est réglé' : 'Intervention terminée, puis clôture'} done={false} last />}
+    </div>
+  )
+}
+function TimelineRow({ date, text, done, last }: { date: string; text: string; done: boolean; last?: boolean }) {
+  return (
+    <div className="relative flex gap-3 pb-3.5">
+      {!last && <span className="absolute top-[18px] -bottom-1 left-[5px] w-0.5 bg-line" />}
+      <span className={cn('mt-[3px] h-3 w-3 shrink-0 rounded-full', done ? 'bg-ok' : 'bg-white ring-2 ring-brand ring-inset')} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-bold text-muted">{date}</span>
+        <span className="block text-[13.5px] leading-snug font-semibold">{text}</span>
+      </span>
+    </div>
+  )
+}

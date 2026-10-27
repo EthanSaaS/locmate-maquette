@@ -8,7 +8,8 @@ import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, guessCategory, interventionText, nextAction, suggestions } from '../lib/incidents'
 import { useCan, useStore, useIncidentCaps } from '../store/store'
 import { Status, cn } from '../ui/kit'
-import { PhaseBar } from '../ui/IncidentKit'
+import { IncidentTimeline, PhaseBar } from '../ui/IncidentKit'
+import { SwipeRow } from '../ui/Motion'
 import { readPhoto, useDictation } from './Visite'
 import type { Inspection } from '../data/extra'
 
@@ -29,94 +30,119 @@ function usePlace() {
 }
 
 // ── Liste ─────────────────────────────────────────────────────────
+type IncFilter = 'traiter' | 'encours' | 'termines'
+const whoLabel: Record<string, string> = { Agence: 'vous', Prestataire: 'l’artisan', Propriétaire: 'le propriétaire', Locataire: 'le locataire' }
 export function IncidentsTab({ onOpen, onNew }: { onOpen: (id: string, tab?: 'artisan') => void; onNew: () => void }) {
   const tickets = useStore((s) => s.tickets)
   const notifs = useStore((s) => s.notifications)
-  const readNotif = useStore((s) => s.readNotif)
+  const archived = useStore((s) => s.archivedTickets)
+  const archive = useStore((s) => s.archiveTicket)
+  const toast = useStore((s) => s.toast)
   const place = usePlace()
-  const [f, setF] = useState<'moi' | 'attente' | 'programme' | 'clos'>('moi')
-  const groups = {
-    moi: tickets.filter((t) => t.stage !== 'termine' && nextAction(t)?.who === 'Agence'),
-    attente: tickets.filter((t) => ['Prestataire', 'Propriétaire', 'Locataire'].includes(nextAction(t)?.who ?? '') && t.stage !== 'programme' && t.stage !== 'en_cours'),
-    programme: tickets.filter((t) => t.stage === 'programme' || t.stage === 'en_cours'),
-    clos: tickets.filter((t) => t.stage === 'termine'),
+  const [f, setF] = useState<IncFilter>('traiter')
+  const [showArchived, setShowArchived] = useState(false)
+  const groups: Record<IncFilter, Ticket[]> = {
+    traiter: tickets.filter((t) => t.stage !== 'termine' && nextAction(t)?.who === 'Agence').sort((a, b) => Number(b.urgency === 'urgent') - Number(a.urgency === 'urgent')),
+    encours: tickets.filter((t) => t.stage !== 'termine' && nextAction(t)?.who !== 'Agence'),
+    termines: tickets.filter((t) => t.stage === 'termine' && !archived.includes(t.id)),
   }
-  const list = groups[f]
-  // Ce qui vient d'arriver : signalements, devis et créneaux des artisans, réponses des propriétaires
-  const fresh = notifs.filter((n) => n.role === 'agence' && !n.read && n.ticketId && tickets.some((t) => t.id === n.ticketId && t.stage !== 'termine')).slice(0, 4)
+  const archivedList = tickets.filter((t) => t.stage === 'termine' && archived.includes(t.id))
+  const list = showArchived && f === 'termines' ? archivedList : groups[f]
+  const week = tickets.filter((t) => t.intervention && (t.stage === 'programme' || t.stage === 'en_cours') && t.intervention.date >= TODAY && t.intervention.date <= addDays(TODAY, 7)).sort((a, b) => a.intervention!.date.localeCompare(b.intervention!.date))
+  const step = (t: Ticket) => {
+    const na = nextAction(t)
+    if (t.handledBy === 'assurance') return { dot: 'bg-[#7c3aed]', text: 'Géré par l’assurance', who: 'vous suivez' }
+    if ((t.stage === 'programme' || t.stage === 'en_cours') && t.intervention) return { dot: 'bg-ok', text: `Intervention ${fmtDate(t.intervention.date, 'long').replace(/ \d{4}$/, '')} à ${t.intervention.time.replace(':', ' h ')}`, who: '' }
+    return { dot: t.urgency === 'urgent' ? 'bg-crit' : na?.who === 'Agence' ? 'bg-brand' : 'bg-warn', text: na?.label ?? stageText(t, 'agency'), who: na && na.who !== 'Agence' ? `attente de ${whoLabel[na.who] ?? na.who.toLowerCase()}` : '' }
+  }
   return (
-    <>
+    <div data-testid="m-incidents">
       <div className="flex items-end justify-between gap-3 pt-5 pb-4 md:pt-14">
-        <div>
-          <div className="text-[13px] text-muted">Suivi des interventions</div>
-          <div className="text-[26px] leading-tight font-bold tracking-[-0.03em]">Incidents</div>
-        </div>
-        <button onClick={onNew} className="flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-[12.5px] font-semibold text-body shadow-[var(--shadow-card)]">
-          <Camera size={14} className="text-brand" /> Signaler sur place
+        <div className="text-[26px] leading-tight font-bold tracking-[-0.03em]">Incidents</div>
+        <button onClick={onNew} className="btn-brand flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-bold text-white">
+          <Camera size={16} /> Signaler
         </button>
       </div>
-
-      {fresh.length > 0 && (
-        <div className="mb-4 overflow-hidden rounded-[20px] bg-navy text-white">
-          <div className="px-4 pt-3 text-[11.5px] font-semibold tracking-[0.08em] text-white/60 uppercase">Nouveau · {fresh.length}</div>
-          {fresh.map((n) => (
-            <button key={n.id} onClick={() => (readNotif(n.id), onOpen(n.ticketId!, n.link?.includes('tab=artisan') ? 'artisan' : undefined))} className="flex w-full items-center gap-3 border-b border-white/10 px-4 py-3 text-left last:border-0">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-[#5b9bff]" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-semibold">{n.title}</span>
-                <span className="block truncate text-[12px] text-white/60">{n.body}</span>
-              </span>
-              <ChevronRight size={15} className="text-white/40" />
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+      <div className="flex gap-1.5" data-testid="m-inc-filters">
         {(
           [
-            ['moi', 'À faire'],
-            ['attente', 'En attente'],
-            ['programme', 'Programmés'],
-            ['clos', 'Clôturés'],
+            ['traiter', 'À traiter'],
+            ['encours', 'En cours'],
+            ['termines', 'Terminés'],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} onClick={() => setF(k)} className={cn('h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold', f === k ? 'bg-navy text-white' : 'bg-white text-body shadow-[var(--shadow-card)]')}>
+          <button key={k} onClick={() => (setF(k), setShowArchived(false))} className={cn('h-9 flex-1 rounded-full text-[13px] font-semibold', f === k ? 'bg-navy text-white' : 'bg-white text-body shadow-[var(--shadow-card)]')}>
             {l} <span className={cn('ml-0.5 text-[11.5px]', f === k ? 'text-white/60' : 'text-faint')}>{groups[k].length}</span>
           </button>
         ))}
       </div>
-      <div className="mt-3 space-y-2">
-        {list.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[13.5px] text-muted">Rien ici pour l’instant.</div>}
+      {showArchived && <div className="mt-3 text-[12.5px] font-semibold text-muted">Archivés · retirés du téléphone, toujours dans le logiciel</div>}
+      <div className="mt-3 overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
+        {list.length === 0 && <div className="p-6 text-center text-[13.5px] text-muted">Rien ici pour l’instant.</div>}
         {list.map((t) => {
-          const na = nextAction(t)
-          const idx = STAGE_ORDER.indexOf(t.stage)
           const news = notifs.some((n) => n.role === 'agence' && !n.read && n.ticketId === t.id)
-          return (
-            <button key={t.id} onClick={() => onOpen(t.id)} className="w-full rounded-[20px] bg-white p-4 text-left shadow-[var(--shadow-card)]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-muted">
-                  {news && <span className="h-2 w-2 rounded-full bg-brand" />}
-                  {stageText(t, 'agency')}
+          if (f === 'termines') {
+            const row = (
+              <div className="flex items-center gap-3 border-b border-line bg-white px-4 py-3 last:border-0">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok-bg text-ok">
+                  <Check size={16} strokeWidth={2.6} />
                 </span>
-                {t.urgency === 'urgent' && t.stage !== 'termine' && t.stage !== 'resolu' && <Status tone="crit">Urgent</Status>}
+                <button onClick={() => onOpen(t.id)} className="min-w-0 flex-1 text-left">
+                  <span className="block truncate text-[14px] font-semibold">{t.title}</span>
+                  <span className="block truncate text-[12px] text-muted">
+                    {place(t.lotId)} · clôturé{t.invoice ? ` le ${fmtDayMonth(t.invoice.date)} · ${eur(t.invoice.amount)}` : ''}
+                    {t.handledBy === 'assurance' ? ' · assurance' : ''}
+                  </span>
+                </button>
+                {showArchived && (
+                  <button onClick={() => (archive(t.id, false), toast({ title: 'Remis dans la liste' }))} className="text-[12.5px] font-semibold text-brand">
+                    Restaurer
+                  </button>
+                )}
               </div>
-              <div className="mt-1 text-[14.5px] leading-snug font-semibold">{t.title}</div>
-              <div className="text-[12px] text-muted">{place(t.lotId)}</div>
-              <div className="mt-2">
-                <PhaseBar t={t} compact />
-              </div>
-              {na && (
-                <div className="mt-2 flex items-center gap-1.5 text-[12px]">
-                  <span className={cn('rounded-md px-1.5 py-0.5 text-[10.5px] font-bold', na.who === 'Agence' ? 'bg-frost text-electric' : 'bg-mist text-body')}>{na.who}</span>
-                  <span className="truncate text-body">{na.label}</span>
-                </div>
-              )}
+            )
+            return showArchived ? (
+              <div key={t.id}>{row}</div>
+            ) : (
+              <SwipeRow key={t.id} label="Archiver" tone="bg-[#3a4356]" testId="m-inc-done" onSwipe={() => (archive(t.id, true), toast({ title: 'Archivé', description: 'Toujours visible au bureau et dans l’historique du bien' }))}>
+                {row}
+              </SwipeRow>
+            )
+          }
+          const st = step(t)
+          return (
+            <button key={t.id} onClick={() => onOpen(t.id)} className="block w-full border-b border-line px-4 py-3.5 text-left last:border-0" data-testid="m-inc-row">
+              <span className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5 text-[15px] font-bold">
+                  {news && <span className="h-2 w-2 shrink-0 rounded-full bg-brand" />}
+                  <span className="truncate">{t.title}</span>
+                </span>
+                {t.urgency === 'urgent' && t.stage !== 'resolu' && <Status tone="crit">Urgent</Status>}
+              </span>
+              <span className="block text-[12.5px] text-muted">{place(t.lotId)}</span>
+              <span className="mt-2 flex items-center gap-2 text-[13px]">
+                <span className={cn('h-2 w-2 shrink-0 rounded-full', st.dot)} />
+                <span className="truncate font-semibold">{st.text}</span>
+                {st.who && <span className="shrink-0 text-faint">· {st.who}</span>}
+              </span>
             </button>
           )
         })}
       </div>
-    </>
+      {f === 'traiter' && week.length > 0 && (
+        <div className="mt-3 flex items-center gap-2.5 rounded-2xl border border-dashed border-line-strong bg-white px-4 py-3 text-[13px] text-muted">
+          <Check size={15} className="text-ok" /> {week.length} intervention{week.length > 1 ? 's' : ''} prévue{week.length > 1 ? 's' : ''} cette semaine · <b className="text-ink">{new Date(week[0].intervention!.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long' })} {week[0].intervention!.time.replace(':00', ' h').replace(':', ' h ')}</b>
+        </div>
+      )}
+      {f === 'termines' && (
+        <div className="mt-3 flex items-center justify-between text-[13px]">
+          <span className="text-faint">{showArchived ? '' : 'Glissez ← pour archiver'}</span>
+          <button onClick={() => setShowArchived(!showArchived)} className="font-semibold text-brand" data-testid="m-inc-archived">
+            {showArchived ? 'Retour aux terminés' : `Archivés · ${archivedList.length}`}
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -609,18 +635,10 @@ export function MobileTicket({ id, onBack, initialTab, constat }: { id: string; 
               </button>
             </div>
 
-            <div className={card}>
-              <div className={cap}>Personnes informées</div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {(['locataire', 'proprietaire'] as const).map((r) => {
-                  const n = informed.find((x) => x.role === r)
-                  return (
-                    <span key={r} className={cn('rounded-full px-2.5 py-1 text-[11.5px] font-semibold', n ? 'bg-ok-bg text-ok' : 'bg-mist text-faint')}>
-                      {r === 'locataire' ? 'Locataire' : 'Propriétaire'}
-                      {n ? ` · ${n.title.toLowerCase()}` : ''}
-                    </span>
-                  )
-                })}
+            <div className={card} data-testid="m-ticket-history">
+              <div className={cap}>Historique</div>
+              <div className="mt-3">
+                <IncidentTimeline t={t} viewer="agence" next={nextAction(t)?.label} />
               </div>
             </div>
           </>

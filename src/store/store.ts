@@ -392,6 +392,9 @@ interface State extends Data {
   onboarded: boolean
   /** Reprise des données faite (sinon, l'écran de reprise s'ouvre après la connexion). */
   migrated: boolean
+  /** Incidents terminés retirés du téléphone (toujours visibles au bureau et dans l'historique du bien). */
+  archivedTickets: string[]
+  archiveTicket: (id: string, archived: boolean) => void
   completeMigration: () => void
   completeOnboarding: (a: Partial<AgencyProfile>, invites: { name: string; email: string; role: Role }[]) => void
   startSignup: (a: Partial<AgencyProfile>, me: { name: string; email: string }) => void
@@ -928,6 +931,8 @@ export const useStore = create<State>((set, get) => ({
   setOffer: (o) => set((s) => ({ offer: { ...s.offer, ...o } })),
   onboarded: true,
   migrated: false,
+  archivedTickets: [],
+  archiveTicket: (id, archived) => set((s) => ({ archivedTickets: archived ? [...new Set([...s.archivedTickets, id])] : s.archivedTickets.filter((x) => x !== id) })),
   completeMigration: () => set({ migrated: true }),
   startSignup: (a, me) => {
     const id = `u${++uid}`

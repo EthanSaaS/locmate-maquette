@@ -249,3 +249,246 @@ export function MobileEventView({ ev, onBack }: { ev: PlanEvent; onBack: () => v
     </>
   )
 }
+
+// ── Refonte « épurée » : carte Aujourd'hui de l'accueil et onglet Planning (jour, semaine, équipe) ──
+
+/** Heure « maintenant » au format HH:MM (le jour de démonstration reste TODAY). */
+export const nowHHMM = () => {
+  const d = new Date()
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+const toMin = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
+const BAR: Record<string, string> = { intervention: 'border-l-[#9a5a00] bg-[#fff4e0]', visite: 'border-l-[#6d3fd8] bg-[#efe9ff]', rdv: 'border-l-[#3a4356] bg-[#eef1f6]', edl: 'border-l-brand bg-frost', tache: 'border-l-[#3a4356] bg-mist', echeance: 'border-l-[#0f7a4a] bg-[#e4f6ec]', limite: 'border-l-crit bg-crit-bg' }
+
+/** Accueil : les prochains rendez-vous du jour, avec la ligne de l'heure actuelle. */
+export function TodayCard({ onOpen, onAll }: { onOpen: (e: PlanEvent) => void; onAll: () => void }) {
+  const me = useMe()
+  const timed = usePlanEvents().filter((e) => mine(e, me.id) && e.date === TODAY && e.start).sort(timedFirst)
+  const now = nowHHMM()
+  const shown = timed.slice(0, 2)
+  const rest = timed.slice(2)
+  const nowAt = shown.findIndex((e) => (e.start ?? '') > now)
+  return (
+    <section data-testid="m-today">
+      <div className="mt-6 mb-2 flex items-baseline justify-between">
+        <span className="text-[16px] font-bold">Planning</span>
+        <button onClick={onAll} className="text-[13px] font-semibold text-brand">Semaine</button>
+      </div>
+      <div className="rounded-[20px] bg-white px-3 py-2 shadow-[var(--shadow-card)]">
+        {timed.length === 0 && <div className="py-4 text-center text-[13px] text-muted">Aucun rendez-vous aujourd’hui.</div>}
+        {shown.map((e, i) => (
+          <div key={e.id}>
+            {i === nowAt && <NowLine now={now} />}
+            <button onClick={() => onOpen(e)} className="flex w-full items-stretch gap-3 py-1 text-left" data-testid="m-plan-event">
+              <span className={cn('w-11 shrink-0 pt-2.5 text-[13px] font-bold', i === 0 ? 'text-ink' : 'text-muted')}>{e.start}</span>
+              <span className={cn('min-w-0 flex-1 rounded-xl border-l-[3px] px-3 py-2', BAR[e.kind] ?? 'border-l-brand bg-frost', e.done && 'opacity-50')}>
+                <span className="block truncate text-[13.5px] font-semibold">{e.title}</span>
+                <span className="block truncate text-[12px] text-muted">{e.sub}</span>
+              </span>
+            </button>
+          </div>
+        ))}
+        {nowAt === -1 && shown.length > 0 && rest.length === 0 && <NowLine now={now} />}
+        {rest.length > 0 && (
+          <button onClick={onAll} className="block w-full py-1.5 pl-14 text-left text-[12.5px] font-semibold text-brand">
+            + {rest.length} à {rest[0].start} · {rest[0].title.toLowerCase()}
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+function NowLine({ now }: { now: string }) {
+  return (
+    <div className="flex items-center gap-1.5 py-0.5 pl-11" aria-label={`Il est ${now}`}>
+      <span className="h-[7px] w-[7px] rounded-full bg-crit" />
+      <span className="h-[1.5px] flex-1 bg-crit/60" />
+      <span className="text-[10.5px] font-bold text-crit">{now}</span>
+    </div>
+  )
+}
+
+type PlanMode = 'jour' | 'semaine' | 'equipe'
+/** Onglet Planning : jour heure par heure, semaine, équipe. */
+export function MobilePlanningTab({ onOpen, onNew }: { onOpen: (e: PlanEvent) => void; onNew: () => void }) {
+  const me = useMe()
+  const all = usePlanEvents()
+  const [mode, setMode] = useState<PlanMode>('jour')
+  const [day, setDay] = useState(TODAY)
+  const mineAll = all.filter((e) => mine(e, me.id))
+  const dayTimed = mineAll.filter((e) => e.date === day && e.start).sort(timedFirst)
+  const dayAll = mineAll.filter((e) => e.date === day && !e.start)
+  const week = Array.from({ length: 7 }, (_, i) => addDays(day, i))
+  const weekCount = mineAll.filter((e) => e.start && week.includes(e.date)).length
+  const sub = mode === 'jour' ? `${dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })} · ${dayTimed.length} rendez-vous` : mode === 'semaine' ? `7 prochains jours · ${weekCount} rendez-vous` : `Aujourd’hui · ${nowHHMM()}`
+  return (
+    <div data-testid="m-planning-tab">
+      <div className="flex items-end justify-between gap-3 pt-5 pb-3 md:pt-14">
+        <div className="min-w-0">
+          <div className="truncate text-[13px] text-muted first-letter:uppercase">{sub}</div>
+          <div className="text-[26px] leading-tight font-bold tracking-[-0.03em]">Planning</div>
+        </div>
+        <button onClick={onNew} aria-label="Nouveau rendez-vous" className="btn-brand flex h-10 w-10 items-center justify-center rounded-full text-[20px] font-semibold text-white">+</button>
+      </div>
+      <div className="grid grid-cols-3 gap-1 rounded-[14px] bg-[#e9edf5] p-1" data-testid="m-plan-mode">
+        {(
+          [
+            ['jour', 'Jour'],
+            ['semaine', 'Semaine'],
+            ['equipe', 'Équipe'],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} onClick={() => setMode(k)} className={cn('h-9 rounded-[11px] text-[13.5px] font-bold', mode === k ? 'bg-white text-ink shadow-sm' : 'text-muted')}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {mode === 'jour' && (
+        <>
+          <div className="mt-3 rounded-[20px] bg-white px-2 py-3 shadow-[var(--shadow-card)]">
+            <WeekStrip events={mineAll} day={day} onDay={setDay} />
+          </div>
+          {dayAll.length > 0 && (
+            <div className="mt-2.5 rounded-xl bg-white px-3 py-2 text-[12.5px] text-muted shadow-[var(--shadow-card)]">
+              <b className="text-ink">Toute la journée</b> · {dayAll.slice(0, 2).map((e) => e.title.toLowerCase()).join(' · ')}
+              {dayAll.length > 2 ? ` · +${dayAll.length - 2}` : ''}
+            </div>
+          )}
+          <HourGrid events={dayTimed} onOpen={onOpen} showNow={day === TODAY} />
+        </>
+      )}
+      {mode === 'semaine' && (
+        <div className="mt-3 overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]" data-testid="m-plan-week">
+          {week.map((d) => {
+            const evs = mineAll.filter((e) => e.date === d && e.start).sort(timedFirst)
+            return (
+              <div key={d} className="border-b border-line px-4 py-2.5 last:border-0">
+                <div className="flex items-baseline gap-2">
+                  <span className={cn('text-[14px] font-extrabold capitalize', d === TODAY && 'text-brand')}>{dayLabel(d, { weekday: 'long' })}</span>
+                  <span className="text-[12.5px] text-faint">{dayLabel(d, { day: 'numeric', month: 'short' })}</span>
+                  {d === TODAY && <span className="ml-auto text-[11.5px] font-bold text-brand">Aujourd’hui</span>}
+                </div>
+                {evs.length === 0 && <div className="py-1.5 text-[13px] text-faint">Rien de prévu</div>}
+                {evs.map((e) => (
+                  <button key={e.id} onClick={() => onOpen(e)} className="flex w-full items-center gap-2.5 py-1.5 text-left" data-testid="m-plan-event">
+                    <span className="w-10 shrink-0 text-[12.5px] font-bold text-muted">{e.start}</span>
+                    <span className={cn('h-7 w-[3px] shrink-0 rounded-full', KIND_META[e.kind].dot)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-semibold">{e.title}</span>
+                      <span className="block truncate text-[11.5px] text-faint">{e.sub}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {mode === 'equipe' && <TeamDay all={all} onOpen={onOpen} />}
+    </div>
+  )
+}
+
+const H0 = 8
+const H1 = 19
+const PX = 52
+function HourGrid({ events, onOpen, showNow }: { events: PlanEvent[]; onOpen: (e: PlanEvent) => void; showNow: boolean }) {
+  const now = nowHHMM()
+  const nowMin = toMin(now)
+  const top = (h: string) => ((toMin(h) - H0 * 60) / 60) * PX
+  return (
+    <div className="relative mt-4" style={{ height: (H1 - H0) * PX + 10 }} data-testid="m-hour-grid">
+      {Array.from({ length: H1 - H0 + 1 }, (_, i) => H0 + i).map((h) => (
+        <div key={h} className="absolute inset-x-0 flex items-start gap-2" style={{ top: (h - H0) * PX }}>
+          <span className="-mt-[7px] w-10 text-[11.5px] font-semibold text-faint">{String(h).padStart(2, '0')}:00</span>
+          <span className="h-px flex-1 bg-[#e6eaf2]" />
+        </div>
+      ))}
+      {events.map((e) => {
+        const end = e.end ?? `${String(Number(e.start!.slice(0, 2)) + 1).padStart(2, '0')}${e.start!.slice(2)}`
+        const h = Math.max(30, top(end) - top(e.start!) - 4)
+        return (
+          <button key={e.id} onClick={() => onOpen(e)} className={cn('absolute right-0 left-12 overflow-hidden rounded-xl border-l-[3px] px-2.5 py-1.5 text-left', BAR[e.kind] ?? 'border-l-brand bg-frost', e.done && 'opacity-50')} style={{ top: top(e.start!) + 2, height: h }} data-testid="m-plan-event">
+            <span className="block truncate text-[13px] font-bold">{e.title}</span>
+            <span className="block truncate text-[11.5px] text-muted">{e.sub}</span>
+          </button>
+        )
+      })}
+      {showNow && nowMin >= H0 * 60 && nowMin <= H1 * 60 && (
+        <div className="absolute right-0 left-10 flex items-center" style={{ top: top(now) }}>
+          <span className="h-2 w-2 rounded-full bg-crit" />
+          <span className="h-[1.5px] flex-1 bg-crit" />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Équipe : où en est chacun maintenant, en une phrase, puis ses rendez-vous du jour. */
+function TeamDay({ all, onOpen }: { all: PlanEvent[]; onOpen: (e: PlanEvent) => void }) {
+  const me = useMe()
+  const team = useStore((s) => s.team)
+  const absences = useStore((s) => s.absences)
+  const [who, setWho] = useState<string>('tous')
+  const now = nowHHMM()
+  const members = team.filter((m) => m.status !== 'invite' && (who === 'tous' || m.id === who))
+  const name = (id: string) => team.find((m) => m.id === id)?.name.split(' ')[0] ?? ''
+  return (
+    <div data-testid="m-plan-team">
+      <div className="mt-4 flex justify-between gap-1">
+        {[{ id: 'tous', name: 'Tous', hue: 0 }, ...team.filter((m) => m.status !== 'invite')].map((m) => (
+          <button key={m.id} onClick={() => setWho(m.id)} className="flex min-w-0 flex-1 flex-col items-center gap-1 text-[11.5px] font-semibold">
+            <span className={cn('flex h-11 w-11 items-center justify-center rounded-full text-[13px] font-bold', m.id === 'tous' ? 'bg-navy text-white' : 'bg-frost text-electric', who === m.id && 'ring-2 ring-brand ring-offset-2')}>
+              {m.id === 'tous' ? '★' : m.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}
+            </span>
+            <span className={cn('max-w-full truncate', who === m.id ? 'text-ink' : 'text-faint')}>{m.name.split(' ')[0]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-4 space-y-2.5">
+        {members.map((m) => {
+          const abs = absences.find((a) => a.memberId === m.id && a.from <= TODAY && TODAY <= a.to)
+          const evs = all.filter((e) => (e.replacedBy ?? e.assigneeId) === m.id && e.date === TODAY && e.start).sort(timedFirst)
+          const cur = evs.find((e) => e.start! <= now && now < (e.end ?? e.start!))
+          const next = evs.find((e) => e.start! > now)
+          const status = abs
+            ? { dot: 'bg-warn', text: <><b>Absence</b> jusqu’au {dayLabel(abs.to, { day: 'numeric', month: 'short' })} · remplacement par {name(abs.replacementId)}</> }
+            : cur
+              ? { dot: 'bg-[#6d3fd8]', text: <><b>{KIND_META[cur.kind].label}</b> jusqu’à {(cur.end ?? '').replace(':', ' h ')} · {cur.sub.split(' · ')[0]}</> }
+              : { dot: 'bg-ok', text: <><b>Disponible</b>{next ? ` · prochain rendez-vous à ${next.start!.replace(':', ' h ')}` : ' · aucun autre rendez-vous'}</> }
+          return (
+            <div key={m.id} className="rounded-[20px] bg-white px-4 py-3.5 shadow-[var(--shadow-card)]" data-testid="m-team-member">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-frost text-[12.5px] font-bold text-electric">{m.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-bold">
+                    {m.name}
+                    {m.id === me.id && <span className="ml-1 text-[12px] font-semibold text-brand">· vous</span>}
+                  </span>
+                  <span className="block text-[12px] text-muted">{evs.length} rendez-vous aujourd’hui</span>
+                </span>
+                <a href={`mailto:${m.email}`} aria-label={`Contacter ${m.name}`} className="flex h-9 w-9 items-center justify-center rounded-full bg-mist text-body">
+                  <Phone size={15} />
+                </a>
+              </div>
+              <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-mist px-3 py-2 text-[13px]">
+                <span className={cn('h-2 w-2 shrink-0 rounded-full', status.dot)} />
+                <span className="min-w-0">{status.text}</span>
+              </div>
+              {evs.map((e) => (
+                <button key={e.id} onClick={() => onOpen(e)} className={cn('flex w-full items-center gap-2.5 pt-2 text-left', (e.end ?? e.start!) <= now && 'opacity-45')}>
+                  <span className="w-10 shrink-0 text-[12.5px] font-bold text-muted">{e.start}</span>
+                  <span className={cn('h-7 w-[3px] shrink-0 rounded-full', KIND_META[e.kind].dot)} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13.5px] font-semibold">{e.title}</span>
+                    <span className="block truncate text-[11.5px] text-faint">{e.sub}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

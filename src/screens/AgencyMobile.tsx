@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { TrendingUp, Plus, ArrowLeft, Bell, Building2, Camera, Check, ChevronRight, FileText, Home, Landmark, Map as MapIcon, MessageCircle, Phone, Receipt, Scale, Send, Sparkles, Upload, User, Users, Wallet, Wrench, X } from 'lucide-react'
+import { CalendarDays, Search, TrendingUp, Plus, ArrowLeft, Bell, Building2, Camera, Check, ChevronRight, FileText, Home, Landmark, Map as MapIcon, MessageCircle, Phone, Receipt, Scale, Send, Sparkles, Upload, User, Users, Wallet, Wrench, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NotifBell } from '../ui/PhoneNotifs'
 import { IncidentsTab, MobileTicket, NewIncident } from './MobileIncidents'
@@ -24,7 +24,8 @@ import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
 import { relanceText } from './Messages'
 import { TICKET_STAGE, stageText } from '../data/extra'
-import { PlanningCard, MobilePlanningView, MobileEventView } from '../ui/MobilePlanning'
+import { MobilePlanningView, MobileEventView, MobilePlanningTab, TodayCard } from '../ui/MobilePlanning'
+import { usePlanEvents } from '../lib/planning'
 import { AppointmentDialog } from '../ui/PlanningKit'
 import type { PlanEvent } from '../lib/planning'
 
@@ -32,7 +33,7 @@ import type { PlanEvent } from '../lib/planning'
  * Application mobile de l'agence : l'essentiel du bureau dans la poche.
  * Carte (la même qu'à l'ordinateur), messages, finances, factures et relevés.
  */
-type Tab = 'accueil' | 'carte' | 'incidents' | 'visites' | 'growth' | 'messages' | 'argent' | 'plus'
+type Tab = 'accueil' | 'planning' | 'carte' | 'incidents' | 'visites' | 'growth' | 'messages' | 'argent' | 'plus'
 type Overlay = { kind: 'ticket'; id: string; tab?: 'artisan'; constat?: boolean } | { kind: 'newTicket'; lotId?: string } | { kind: 'visits' } | { kind: 'account' } | { kind: 'lot'; id: string } | { kind: 'thread'; personId: string } | { kind: 'scan' } | { kind: 'releve' } | { kind: 'planning' } | { kind: 'event'; ev: PlanEvent } | { kind: 'newAppt' } | null
 
 export default function AgencyMobile() {
@@ -87,6 +88,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
   const canVisit = useCan('visit')
   const [tab, setTab] = useState<Tab>('accueil')
   const [ov, setOv] = useState<Overlay>(null)
+  const [newAppt, setNewAppt] = useState(false)
   // Arrivée depuis une mission terrain : /mobile?ticket=…&constat=1 ou /mobile?signaler=1
   const [sp] = useSearchParams()
   useEffect(() => {
@@ -105,20 +107,19 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
   const unread = useStore((s) => s.threads.filter((t) => t.unread > 0).length)
   const tabs = (
     [
-      ['accueil', 'Accueil', Home, true],
-      ['carte', 'Carte', MapIcon, true],
+      ['accueil', 'Aujourd’hui', Home, true],
+      ['planning', 'Planning', CalendarDays, true],
       ['incidents', 'Incidents', Wrench, canIncidents],
-      ['visites', 'Visites', Building2, canVisit && !canGrowth],
-      ['growth', 'Growth', TrendingUp, canGrowth],
       ['messages', 'Messages', MessageCircle, canMsg],
       ['argent', 'Finances', Wallet, canMoney],
-      ['plus', 'Compte', User, !canIncidents],
+      ['plus', 'Compte', User, !canIncidents || !canMsg],
     ] as const
   ).filter((x) => x[3])
   return (
     <div className="relative flex h-full min-h-[100dvh] flex-col md:min-h-0">
       <div className={cn('min-h-0 flex-1', tab === 'carte' ? 'relative' : 'overflow-y-auto px-5 pb-28')}>
         {tab === 'accueil' && <HomeTab open={setOv} goTab={setTab} />}
+        {tab === 'planning' && <MobilePlanningTab onOpen={(ev) => setOv({ kind: 'event', ev })} onNew={() => setNewAppt(true)} />}
         {tab === 'carte' && <MapTab open={setOv} />}
         {tab === 'growth' && <GrowthTab />}
         {tab === 'incidents' && <IncidentsTab onOpen={(id, t) => setOv({ kind: 'ticket', id, tab: t })} onNew={() => setOv({ kind: 'newTicket' })} />}
@@ -167,11 +168,11 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
             {ov.kind === 'scan' && <ScanInvoice onBack={() => setOv(null)} />}
             {ov.kind === 'releve' && <ImportStatement onBack={() => setOv(null)} />}
             {(ov.kind === 'planning' || ov.kind === 'newAppt') && <MobilePlanningView onBack={() => setOv(null)} onOpen={(ev) => setOv({ kind: 'event', ev })} onNew={() => setOv({ kind: 'newAppt' })} />}
-            {ov.kind === 'event' && <MobileEventView key={ov.ev.id} ev={ov.ev} onBack={() => setOv({ kind: 'planning' })} />}
+            {ov.kind === 'event' && <MobileEventView key={ov.ev.id} ev={ov.ev} onBack={() => setOv(tab === 'planning' ? null : { kind: 'planning' })} />}
           </motion.div>
         )}
       </AnimatePresence>
-      <AppointmentDialog preset={ov?.kind === 'newAppt' ? { date: TODAY } : null} onClose={() => setOv({ kind: 'planning' })} />
+      <AppointmentDialog preset={newAppt || ov?.kind === 'newAppt' ? { date: TODAY } : null} onClose={() => (newAppt ? setNewAppt(false) : setOv({ kind: 'planning' }))} />
     </div>
   )
 }
@@ -231,6 +232,9 @@ function useAlerts() {
   }, [tickets, echeances, relances, threads])
 }
 
+type Todo = { key: string; dot: string; title: string; sub: string; action: string; run: () => void; open: () => void; testId?: string }
+
+/** Accueil « Aujourd'hui » : la journée en une phrase, le compte mandant, les raccourcis, le planning, puis une seule liste « À faire ». */
 function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) => void }) {
   const me = useMe()
   const m = useMetrics()
@@ -240,30 +244,100 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
   const last = useStore((s) => s.lastStatement)
   const lots = useStore((s) => s.lots)
   const buildings = useStore((s) => s.buildings)
-  const alerts = useAlerts().filter((a) => (a.personId ? canMsg : true))
+  const tenants = useStore((s) => s.tenants)
+  const owners = useStore((s) => s.owners)
+  const tickets = useStore((s) => s.tickets)
+  const echeances = useStore((s) => s.echeances)
+  const relances = useStore((s) => s.relances)
+  const threads = useStore((s) => s.threads)
   const tasks = useStore((s) => s.tasks)
   const toggleTask = useStore((s) => s.toggleTask)
-  const prospects = useStore((s) => s.prospects)
-  const updateProspect = useStore((s) => s.updateProspect)
-  const toast = useStore((s) => s.toast)
-  const canGrowth = useCan('growth_crm')
-  const canVisit = useCan('visit')
-  const canIncidents = useCan('incident_management')
-  const nav = useNavigate()
-  const openTickets = useStore((s) => s.tickets).filter((t) => canIncidents && t.stage !== 'termine' && nextAction(t)?.who === 'Agence')
+  const sendRelance = useStore((s) => s.sendRelance)
   const setTicketStage = useStore((s) => s.setTicketStage)
   const obligations = useStore((s) => s.obligations)
   const completeObligation = useStore((s) => s.completeObligation)
-  // Déclarations de vacance à faire : présentes jusqu'au geste « Fait »
-  const vacancies = obligations.filter((o) => o.kind === 'declaration_vacance' && o.status === 'a_faire')
-  const myTasks = tasks.filter((t) => !t.done && t.assigneeId === me.id)
-  const followUps = canGrowth ? prospects.filter((p) => p.assigneeId === me.id && p.stage !== 'signe' && p.stage !== 'perdu' && p.nextAction && p.nextAction.date <= '2026-10-21').slice(0, 3) : []
+  const toast = useStore((s) => s.toast)
+  const canVisit = useCan('visit')
+  const canIncidents = useCan('incident_management')
+  const nav = useNavigate()
+  const [later, setLater] = useState<string[]>([])
+  const [all, setAll] = useState(false)
+  const timedToday = usePlanEvents().filter((e) => e.date === TODAY && e.start && (e.replacedBy ?? e.assigneeId ?? me.id) === me.id).length
   const place = (id?: string) => {
     const l = lots.find((x) => x.id === id)
     return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
   }
+  const todos: Todo[] = []
+  if (canIncidents)
+    tickets
+      .filter((t) => t.stage !== 'termine' && nextAction(t)?.who === 'Agence')
+      .sort((a, b) => Number(b.urgency === 'urgent') - Number(a.urgency === 'urgent'))
+      .forEach((t) => {
+        const quotes = (t.quotes ?? []).filter((q) => q.status !== 'refuse').length
+        const isNew = t.stage === 'nouveau'
+        todos.push({
+          key: `t-${t.id}`,
+          dot: t.urgency === 'urgent' ? 'bg-crit' : 'bg-brand',
+          title: t.title,
+          sub: `${place(t.lotId)} · ${isNew ? 'nouveau' : quotes > 1 ? `${quotes} devis reçus` : (nextAction(t)?.label ?? '').toLowerCase()}`,
+          action: isNew ? 'Prendre' : quotes > 1 ? 'Comparer' : 'Ouvrir',
+          run: isNew ? () => (setTicketStage(t.id, 'qualifier', undefined, `Pris en charge depuis le téléphone par ${me.name}`), toast({ title: 'Pris en charge', description: 'Le locataire est prévenu' })) : () => open({ kind: 'ticket', id: t.id }),
+          open: () => open({ kind: 'ticket', id: t.id }),
+          testId: 'm-todo-ticket',
+        })
+      })
+  if (canMoney) {
+    const lateIds = [...new Set(echeances.filter((e) => e.due <= TODAY && dueOf(e) > 0).map((e) => e.tenantId))]
+    lateIds
+      .map((id) => ({ id, owed: echeances.filter((e) => e.tenantId === id && e.due <= TODAY).reduce((a, e) => a + dueOf(e), 0), e: echeances.find((e) => e.tenantId === id && e.due <= TODAY && dueOf(e) > 0)! }))
+      .filter((x) => !relances.some((r) => r.tenantId === x.id && r.date === TODAY))
+      .sort((a, b) => b.owed - a.owed)
+      .slice(0, 3)
+      .forEach(({ id, owed, e }) => {
+        const t = tenants.find((x) => x.id === id)
+        if (!t) return
+        todos.push({
+          key: `r-${id}`,
+          dot: 'bg-warn',
+          title: `${t.firstName} ${t.lastName} · ${eur(owed)} dus`,
+          sub: `${place(e.lotId)} · ${daysBetween(e.due, TODAY)} j de retard`,
+          action: 'Relancer',
+          run: () => (sendRelance({ tenantId: id, level: 1, date: TODAY, subject: 'Rappel amiable', amount: owed, channel: 'E-mail', text: relanceText(1, t.civility, t.lastName, owed) }), toast({ title: 'Rappel amiable envoyé', description: 'Avec la lettre et l’avis d’échéance en PDF' })),
+          open: () => open({ kind: 'lot', id: e.lotId }),
+          testId: 'm-todo-relance',
+        })
+      })
+  }
+  obligations
+    .filter((o) => o.kind === 'declaration_vacance' && o.status === 'a_faire')
+    .forEach((o) => {
+      const r = vacancyReminder(o, TODAY)
+      todos.push({ key: `o-${o.id}`, dot: r.late ? 'bg-crit' : 'bg-warn', title: r.title, sub: `${place(o.lotId)} · ${r.detail}`, action: 'Fait', run: () => completeObligation(o.id, { date: TODAY }), open: () => open({ kind: 'lot', id: o.lotId }) })
+    })
+  tasks
+    .filter((t) => !t.done && t.assigneeId === me.id)
+    .forEach((t) => todos.push({ key: `k-${t.id}`, dot: t.due < TODAY ? 'bg-crit' : 'bg-[#5b6478]', title: t.title, sub: `${t.due < TODAY ? 'En retard · ' : ''}${fmtDate(t.due)}`, action: 'Fait', run: () => toggleTask(t.id), open: () => toggleTask(t.id) }))
+  if (canMsg)
+    threads
+      .filter((t) => t.unread > 0)
+      .slice(0, 2)
+      .forEach((t) => {
+        const p = t.kind === 'locataire' ? tenants.find((x) => x.id === t.personId) : null
+        const o = t.kind === 'proprietaire' ? owners.find((x) => x.id === t.personId) : null
+        todos.push({ key: `m-${t.id}`, dot: 'bg-brand', title: `Message de ${p ? `${p.firstName} ${p.lastName}` : o?.name}`, sub: t.messages[t.messages.length - 1]?.text ?? '', action: 'Répondre', run: () => open({ kind: 'thread', personId: t.personId }), open: () => open({ kind: 'thread', personId: t.personId }) })
+      })
+  const visible = todos.filter((t) => !later.includes(t.key))
+  const shown = all ? visible : visible.slice(0, 4)
+  const quick = (
+    [
+      [<Camera key="c" size={19} />, 'Facture', () => open({ kind: 'scan' }), canMoney],
+      [<Wrench key="i" size={19} />, 'Incident', () => open({ kind: 'newTicket' }), canIncidents],
+      [<Plus key="v" size={19} />, 'Visite', () => nav('/visite/nouvelle'), canVisit],
+      [<Upload key="u" size={19} />, 'Relevé', () => open({ kind: 'releve' }), canMoney && !(canIncidents && canVisit)],
+    ] as const
+  ).filter((x) => x[3])
   return (
-    <>
+    <div data-testid="m-home">
       <TopBar
         sub={todayLong()}
         title={`Bonjour ${me.name.split(' ')[0]}.`}
@@ -276,175 +350,57 @@ function HomeTab({ open, goTab }: { open: (o: Overlay) => void; goTab: (t: Tab) 
           </span>
         }
       />
-      {canMoney ? (
-        <div className="relative overflow-hidden rounded-[26px] bg-navy p-5 text-white">
-          <div className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-brand/50 blur-3xl" />
-          <div className="relative">
-            <div className="flex items-center gap-1.5 text-[12.5px] text-white/60">
-              <Landmark size={13} /> Compte mandant · relevé du {fmtDayMonth(last.date)}
-            </div>
-            <Count value={bal.total} format={(n) => eur(n)} className="mt-1 block text-[30px] font-bold tracking-[-0.03em]" />
-            <div className="mt-3 flex justify-between text-[12.5px]">
-              <span className="text-white/60">Loyers d’octobre</span>
-              <span className="num font-semibold">{pct(m.collectionRate * 100, 0)} encaissés</span>
-            </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
-              <div className="h-full rounded-full bg-gradient-to-r from-[#5b9bff] to-[#9fd0ff]" style={{ width: `${m.collectionRate * 100}%` }} />
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-[26px] bg-navy p-5 text-white">
-          <div className="text-[12.5px] text-white/60">Votre journée</div>
-          <div className="mt-1 text-[22px] font-bold">{alerts.length} choses à suivre</div>
-        </div>
+      <p className="-mt-2 mb-4 text-[13.5px] text-muted" data-testid="m-day-summary">
+        {timedToday} rendez-vous et {visible.length} chose{visible.length > 1 ? 's' : ''} à faire aujourd’hui.
+      </p>
+      {canMoney && (
+        <button onClick={() => goTab('argent')} className="block w-full rounded-[24px] bg-navy px-5 py-4 text-left text-white">
+          <span className="flex items-baseline justify-between text-[12.5px]">
+            <span className="text-white/60">Compte mandant · relevé du {fmtDayMonth(last.date)}</span>
+            <span className="num font-semibold">{pct(m.collectionRate * 100, 0)} encaissés</span>
+          </span>
+          <Count value={bal.total} format={(n) => eur(n)} className="mt-1 block text-[28px] font-bold tracking-[-0.03em]" />
+          <span className="mt-2.5 block h-[5px] overflow-hidden rounded-full bg-white/15">
+            <span className="block h-full rounded-full bg-[#5b9bff]" style={{ width: `${m.collectionRate * 100}%` }} />
+          </span>
+        </button>
       )}
-
-      <div className="mt-4 flex gap-2 [&>*]:flex-1">
-        {(
-          [
-            [<Camera key="c" size={19} />, 'Facture', () => open({ kind: 'scan' }), canMoney],
-            [<Upload key="u" size={19} />, 'Relevé', () => open({ kind: 'releve' }), canMoney && !(canIncidents && canVisit)],
-            [<Wrench key="i" size={19} />, 'Incidents', () => goTab('incidents'), canIncidents],
-            [<Plus key="v" size={19} />, 'Visite', () => nav('/visite/nouvelle'), canVisit],
-            [<MapIcon key="p" size={19} />, 'Carte', () => goTab('carte'), !(canIncidents && canVisit && canMoney)],
-          ] as const
-        )
-          .filter((x) => x[3])
-          .map(([icon, l, go]) => (
-            <button key={l} onClick={go} className="flex flex-col items-center gap-1.5 rounded-[20px] bg-white py-3.5 text-[12px] font-semibold shadow-[var(--shadow-card)]">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-frost text-brand">{icon}</span>
-              {l}
-            </button>
-          ))}
-      </div>
-
-      <div className="mt-4">
-        <PlanningCard onOpen={(ev) => open({ kind: 'event', ev })} onAll={() => open({ kind: 'planning' })} />
-      </div>
-
-      {myTasks.length > 0 && (
-        <>
-          <div className="mt-7 mb-2 flex items-center justify-between">
-            <span className="text-[16px] font-bold">Mes tâches</span>
-            <span className="text-[12.5px] text-muted">{myTasks.length}</span>
-          </div>
-          <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
-            {myTasks.slice(0, 4).map((t) => (
-              <button key={t.id} onClick={() => toggleTask(t.id)} className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left last:border-0">
-                <span className="h-5 w-5 shrink-0 rounded-full border-2 border-line-strong" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13.5px] font-semibold">{t.title}</span>
-                  <span className={cn('block text-[11.5px]', t.due < TODAY ? 'font-semibold text-crit' : 'text-muted')}>{t.due < TODAY ? 'En retard · ' : ''}{fmtDate(t.due)}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {followUps.length > 0 && (
-        <>
-          <div className="mt-7 mb-2 flex items-center justify-between">
-            <span className="text-[16px] font-bold">Relances commerciales</span>
-            <span className="text-[12.5px] text-[#7c3aed]">Growth</span>
-          </div>
-          <div className="space-y-2">
-            {followUps.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 rounded-[20px] bg-white px-4 py-3 shadow-[var(--shadow-card)]">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f3efff] text-[#7c3aed]">
-                  <Phone size={15} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-semibold">{p.name}</span>
-                  <span className="block truncate text-[12px] text-muted">{p.nextAction?.label ?? 'À relancer'} · {p.lots} lot{p.lots > 1 ? 's' : ''}</span>
-                </span>
-                <DoneButton className="bg-frost" onDone={() => updateProspect(p.id, { nextAction: undefined }, { kind: 'appel', text: 'Relance faite depuis le téléphone' })} />
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      {vacancies.length > 0 && (
-        <>
-          <div className="mt-7 mb-2 flex items-center justify-between">
-            <span className="text-[16px] font-bold">Obligations légales</span>
-            <span className="text-[12px] text-faint">Glissez ← quand c’est fait</span>
-          </div>
-          <div className="space-y-2">
-            {vacancies.map((o) => {
-              const r = vacancyReminder(o, TODAY)
-              return (
-                <SwipeRow key={o.id} testId="m-vacancy" onSwipe={() => completeObligation(o.id, { date: TODAY })}>
-                  <div className={cn('flex w-full items-center gap-3 rounded-[20px] px-4 py-3 shadow-[var(--shadow-card)]', r.late ? 'bg-crit-bg' : 'bg-white')}>
-                    <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', r.late ? toneBg.crit : toneBg.warn)}>
-                      <Scale size={15} />
-                    </span>
-                    <button onClick={() => open({ kind: 'lot', id: o.lotId })} className="min-w-0 flex-1 text-left">
-                      <span className="block truncate text-[14px] font-semibold">{r.title}</span>
-                      <span className="block truncate text-[12px] text-muted">
-                        {place(o.lotId)} · {r.detail}
-                      </span>
-                    </button>
-                    <DoneButton className="bg-mist" onDone={() => completeObligation(o.id, { date: TODAY })} />
-                  </div>
-                </SwipeRow>
-              )
-            })}
-          </div>
-        </>
-      )}
-
-      {openTickets.length > 0 && (
-        <>
-          <div className="mt-7 mb-2 flex items-center justify-between">
-            <span className="text-[16px] font-bold">Incidents à faire avancer</span>
-            <span className="text-[12.5px] text-muted">{openTickets.length}</span>
-          </div>
-          {openTickets.some((t) => t.stage === 'nouveau') && <div className="-mt-1 mb-2 text-[12px] text-faint">Nouveau signalement : glissez ← pour le prendre en charge</div>}
-          <div className="space-y-2">
-            {openTickets.slice(0, 4).map((t) => {
-              const row = (
-              <button key={t.id} onClick={() => open({ kind: 'ticket', id: t.id })} className="flex w-full items-center gap-3 rounded-[20px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]">
-                <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', t.urgency === 'urgent' ? toneBg.crit : toneBg.brand)}>
-                  <Wrench size={15} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-semibold">{t.title}</span>
-                  <span className="block truncate text-[12px] text-muted">{nextAction(t)?.label} · {place(t.lotId)}</span>
-                </span>
-                <ChevronRight size={16} className="text-faint" />
-              </button>
-              )
-              return t.stage === 'nouveau' ? (
-                <SwipeRow key={t.id} label="Pris en charge" testId="m-take" onSwipe={() => setTicketStage(t.id, 'qualifier', undefined, `Pris en charge depuis le téléphone par ${me.name}`)}>
-                  {row}
-                </SwipeRow>
-              ) : (
-                row
-              )
-            })}
-          </div>
-        </>
-      )}
-
-      <div className="mt-7 mb-2 flex items-center justify-between">
-        <span className="text-[16px] font-bold">À traiter</span>
-        <span className="text-[12.5px] text-muted">{alerts.length}</span>
-      </div>
-      <div className="space-y-2">
-        {alerts.map((a) => (
-          <button key={a.id} onClick={() => open(a.personId ? { kind: 'thread', personId: a.personId } : { kind: 'lot', id: a.lotId! })} className="flex w-full items-center gap-3 rounded-[20px] bg-white px-4 py-3 text-left shadow-[var(--shadow-card)]">
-            <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', toneBg[a.tone])}>{a.icon}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-semibold">{a.title}</span>
-              <span className="block truncate text-[12px] text-muted">{a.lotId ? place(a.lotId) : 'Espace en ligne'}</span>
-            </span>
-            <ChevronRight size={16} className="text-faint" />
+      <div className="mt-2.5 flex gap-2 [&>*]:flex-1">
+        {quick.map(([icon, l, go]) => (
+          <button key={l} onClick={go} className="flex flex-col items-center gap-1.5 rounded-[16px] bg-white py-3 text-[12.5px] font-semibold shadow-[var(--shadow-card)]">
+            <span className="text-brand">{icon}</span>
+            {l}
           </button>
         ))}
       </div>
-    </>
+      <TodayCard onOpen={(ev) => open({ kind: 'event', ev })} onAll={() => goTab('planning')} />
+      <div className="mt-6 mb-2 flex items-baseline justify-between">
+        <span className="text-[16px] font-bold">À faire</span>
+        <span className="text-[12.5px] text-faint">{visible.length ? 'Glissez ← pour agir, → pour plus tard' : ''}</span>
+      </div>
+      {visible.length === 0 && <div className="rounded-[20px] bg-white px-4 py-6 text-center text-[13.5px] text-muted shadow-[var(--shadow-card)]">Rien à faire pour l’instant.</div>}
+      <div className="space-y-2" data-testid="m-todo">
+        {shown.map((t) => (
+          <SwipeRow key={t.key} label={t.action} tone="bg-brand" testId={t.testId} onSwipe={t.run} onLater={() => (setLater((x) => [...x, t.key]), toast({ title: 'Reporté à plus tard', description: t.title }))}>
+            <div className="flex w-full items-center gap-3 rounded-[20px] bg-white px-4 py-3 shadow-[var(--shadow-card)]">
+              <span className={cn('h-2 w-2 shrink-0 rounded-full', t.dot)} />
+              <button onClick={t.open} className="min-w-0 flex-1 text-left">
+                <span className="block truncate text-[14px] font-semibold">{t.title}</span>
+                <span className="block truncate text-[12.5px] text-muted">{t.sub}</span>
+              </button>
+              <button onClick={t.run} className="h-8 shrink-0 rounded-full bg-frost px-3 text-[12.5px] font-bold text-electric" data-testid="m-todo-action">
+                {t.action}
+              </button>
+            </div>
+          </SwipeRow>
+        ))}
+      </div>
+      {visible.length > 4 && (
+        <button onClick={() => setAll(!all)} className="mt-2 w-full py-2 text-[13px] font-semibold text-brand">
+          {all ? 'Réduire' : `Tout voir · ${visible.length}`}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -711,7 +667,10 @@ function MessagesTab({ open }: { open: (o: Overlay) => void }) {
   const threads = useStore((s) => s.threads)
   const tenants = useStore((s) => s.tenants)
   const owners = useStore((s) => s.owners)
-  const [f, setF] = useState<'tous' | 'locataire' | 'proprietaire'>('tous')
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const [f, setF] = useState<'nonlus' | 'tous' | 'locataire' | 'proprietaire'>(threads.some((t) => t.unread > 0) ? 'nonlus' : 'tous')
+  const [q, setQ] = useState('')
   const who = (personId: string, kind: string) => {
     if (kind === 'locataire') {
       const p = tenants.find((x) => x.id === personId)!
@@ -720,19 +679,31 @@ function MessagesTab({ open }: { open: (o: Overlay) => void }) {
     const o = owners.find((x) => x.id === personId)!
     return { name: o.name, hue: o.hue, square: o.kind === 'societe' }
   }
-  const list = threads.filter((t) => f === 'tous' || t.kind === f)
+  const where = (t: (typeof threads)[number]) => {
+    if (t.kind !== 'locataire') return 'Propriétaire'
+    const l = lots.find((x) => x.id === t.lotId)
+    return `Locataire${l ? ` · ${buildings.find((b) => b.id === l.buildingId)?.name} ${l.number}` : ''}`
+  }
+  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const unread = threads.filter((t) => t.unread > 0).length
+  const list = threads.filter((t) => (f === 'tous' || (f === 'nonlus' ? t.unread > 0 : t.kind === f)) && (!q || norm(`${who(t.personId, t.kind).name} ${where(t)}`).includes(norm(q))))
   return (
-    <>
-      <TopBar title="Messages" sub="Propriétaires et locataires" />
+    <div data-testid="m-messages">
+      <TopBar title="Messages" />
+      <label className="mb-3 flex h-11 items-center gap-2 rounded-[14px] bg-white px-3.5 shadow-[var(--shadow-card)]">
+        <Search size={16} className="text-faint" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher une personne, un bien" className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint" />
+      </label>
       <div className="mb-3 flex gap-1.5">
         {(
           [
+            ['nonlus', `Non lus ${unread}`],
             ['tous', 'Tous'],
             ['locataire', 'Locataires'],
             ['proprietaire', 'Propriétaires'],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} onClick={() => setF(k)} className={cn('h-8 rounded-full px-3.5 text-[12.5px] font-semibold', f === k ? 'bg-navy text-white' : 'bg-white text-body')}>
+          <button key={k} onClick={() => setF(k)} className={cn('h-8 shrink-0 rounded-full px-3 text-[12.5px] font-semibold whitespace-nowrap', f === k ? 'bg-navy text-white' : 'bg-white text-body')}>
             {l}
           </button>
         ))}
@@ -749,6 +720,7 @@ function MessagesTab({ open }: { open: (o: Overlay) => void }) {
                   <span className={cn('truncate text-[14.5px]', t.unread ? 'font-bold' : 'font-semibold')}>{w.name}</span>
                   <span className="shrink-0 text-[11px] text-faint">{lastMsg.at.split(' · ').pop()}</span>
                 </span>
+                <span className="block truncate text-[11.5px] text-faint">{where(t)}</span>
                 <span className="flex items-center gap-2">
                   <span className={cn('min-w-0 flex-1 truncate text-[12.5px]', t.unread ? 'text-ink' : 'text-muted')}>{lastMsg.text}</span>
                   {t.unread > 0 && <span className="h-2 w-2 shrink-0 rounded-full bg-brand" />}
@@ -757,8 +729,9 @@ function MessagesTab({ open }: { open: (o: Overlay) => void }) {
             </button>
           )
         })}
+        {list.length === 0 && <div className="p-6 text-center text-[13.5px] text-muted">Aucune conversation.</div>}
       </div>
-    </>
+    </div>
   )
 }
 
@@ -845,63 +818,59 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
     const l = lots.find((x) => x.id === lotId)
     return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
   }
+  const invoices = useStore((s) => s.invoices)
+  const [allLate, setAllLate] = useState(false)
+  const recent = [...invoices].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
+  const invStatus = (st: string, due?: string) => (st === 'payee' ? { l: 'Payée', c: 'bg-ok-bg text-ok' } : st === 'a_payer' ? { l: due ? `À payer · ${fmtDayMonth(due)}` : 'À payer', c: 'bg-warn-bg text-warn' } : st === 'partiel' ? { l: 'Payée en partie', c: 'bg-warn-bg text-warn' } : { l: 'À vérifier', c: 'bg-frost text-electric' })
   return (
-    <>
+    <div data-testid="m-money">
       <TopBar title="Finances" sub={`Octobre · relevé du ${fmtDayMonth(last.date)}`} />
-      <div className="rounded-[24px] bg-navy p-5 text-white">
+      <div className="rounded-[24px] bg-navy px-5 py-4 text-white">
         <div className="text-[12.5px] text-white/60">Compte mandant</div>
         <Count value={bal.total} format={(n) => eur(n)} className="mt-0.5 block text-[28px] font-bold tracking-[-0.03em]" />
-        <button onClick={() => open({ kind: 'releve' })} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5 text-left text-[13px]">
-          <Upload size={15} className="text-[#9fd0ff]" />
-          <span className="flex-1">Importer le relevé bancaire</span>
-          <ChevronRight size={15} className="text-white/50" />
+        <div className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
+          {[
+            [pct(m.collectionRate * 100, 0), 'encaissés'],
+            [eur(m.unpaid), 'impayés'],
+            [String(m.readyVirements), 'virements prêts'],
+          ].map(([v, l]) => (
+            <span key={l}>
+              <span className="num block text-[15px] font-extrabold">{v}</span>
+              <span className="text-white/60">{l}</span>
+            </span>
+          ))}
+        </div>
+        <button onClick={() => open({ kind: 'releve' })} className="mt-3.5 flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-white/12 text-[13.5px] font-semibold" style={{ background: 'rgba(255,255,255,0.12)' }}>
+          <Upload size={15} /> Importer le relevé bancaire
         </button>
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        {[
-          [pct(m.collectionRate * 100, 0), 'encaissés'],
-          [eur(m.unpaid), 'impayés'],
-          [String(m.readyVirements), 'reversements prêts'],
-        ].map(([v, l]) => (
-          <div key={l} className="rounded-2xl bg-white px-3 py-3 shadow-[var(--shadow-card)]">
-            <div className="num text-[15px] font-bold">{v}</div>
-            <div className="text-[11px] text-muted">{l}</div>
-          </div>
-        ))}
-      </div>
-
-      <button onClick={() => open({ kind: 'scan' })} className="mt-4 flex w-full items-center gap-4 rounded-[22px] bg-white p-4 text-left shadow-[0_14px_34px_-18px_rgba(10,79,224,0.45)]">
-        <span className="btn-brand flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
-          <Camera size={20} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-bold">Photographier une facture</span>
-          <span className="block text-[12.5px] text-muted">Lue, puis affectée au bon bien et au bon propriétaire.</span>
-        </span>
-      </button>
 
       {ready.length > 0 && (
-        <div className="mt-3 rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
-          <div className="flex items-center justify-between">
-            <span className="text-[14.5px] font-bold">Reversements approuvés</span>
-            <span className="num text-[14.5px] font-bold">{eur(readyTotal)}</span>
-          </div>
-          <div className="text-[12px] text-muted">{ready.length} propriétaire{ready.length > 1 ? 's' : ''} · à saisir dans votre banque, LocMate n’exécute aucun virement</div>
-          <button onClick={() => (transmit(ready.map((x) => x.owner.id)), toast({ title: `${ready.length} virements transmis`, description: 'Confirmés automatiquement au prochain relevé importé' }))} className="btn-brand mt-3 h-11 w-full rounded-xl text-[13.5px] font-semibold text-white">
-            J’ai saisi les {ready.length} virements
+        <div className="mt-3 flex items-center gap-3 rounded-[20px] bg-white px-4 py-3.5 shadow-[var(--shadow-card)]" data-testid="m-reversements">
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14.5px] font-bold">{ready.length} reversement{ready.length > 1 ? 's' : ''} à faire</span>
+            <span className="block text-[12.5px] text-muted">{eur(readyTotal)} · à saisir dans votre banque</span>
+          </span>
+          <button onClick={() => (transmit(ready.map((x) => x.owner.id)), toast({ title: `${ready.length} virements transmis`, description: 'LocMate n’exécute aucun virement · confirmés au prochain relevé' }))} className="btn-brand h-9 shrink-0 rounded-full px-3.5 text-[12.5px] font-bold text-white">
+            J’ai saisi
           </button>
         </div>
       )}
 
-      <div className="mt-7 mb-2 flex items-center justify-between">
+      <div className="mt-6 mb-2 flex items-baseline justify-between">
         <span className="text-[16px] font-bold">Impayés</span>
-        <span className="text-[12.5px] text-muted">{unpaid.length}</span>
+        {unpaid.length > 3 && (
+          <button onClick={() => setAllLate(!allLate)} className="text-[13px] font-semibold text-brand">
+            {allLate ? 'Réduire' : `${unpaid.length} · tout voir`}
+          </button>
+        )}
       </div>
-      <div className="space-y-2">
-        {unpaid.slice(0, 6).map(({ t, amount, days }) => {
+      <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
+        {unpaid.length === 0 && <div className="p-5 text-center text-[13.5px] text-muted">Aucun impayé.</div>}
+        {(allLate ? unpaid : unpaid.slice(0, 3)).map(({ t, amount, days }) => {
           const done = relances.some((r) => r.tenantId === t.id && r.date === TODAY)
           return (
-            <div key={t.id} className="flex items-center gap-3 rounded-[20px] bg-white px-4 py-3 shadow-[var(--shadow-card)]">
+            <div key={t.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
               <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={36} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14px] font-semibold">
@@ -912,15 +881,15 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
                 </span>
               </span>
               <span className="text-right">
-                <span className="num block text-[13.5px] font-bold text-crit">{eur(amount)}</span>
+                <span className="num block text-[14px] font-bold text-crit">{eur(amount)}</span>
                 <button
                   disabled={done}
-                  onClick={() => (sendRelance({ tenantId: t.id, level: 1, date: TODAY, subject: 'Rappel amiable', amount, channel: 'E-mail', text: relanceText(1, t.civility, t.lastName, amount) }), toast({ title: 'Relance envoyée', description: `${t.firstName} ${t.lastName}` }))}
-                  className={cn('mt-0.5 text-[12px] font-semibold', done ? 'text-ok' : 'text-brand')}
+                  onClick={() => (sendRelance({ tenantId: t.id, level: 1, date: TODAY, subject: 'Rappel amiable', amount, channel: 'E-mail', text: relanceText(1, t.civility, t.lastName, amount) }), toast({ title: 'Rappel amiable envoyé', description: 'Avec la lettre et l’avis d’échéance en PDF' }))}
+                  className={cn('text-[12px] font-bold', done ? 'text-ok' : 'text-brand')}
                 >
                   {done ? 'Relancé ✓' : 'Relancer'}
                 </button>
-                <button onClick={() => setPay(echeances.filter((e) => e.tenantId === t.id && e.due <= TODAY && dueOf(e) > 0).sort((a, b) => a.due.localeCompare(b.due))[0] ?? null)} className="mt-0.5 ml-2 text-[12px] font-semibold text-ok">
+                <button onClick={() => setPay(echeances.filter((e) => e.tenantId === t.id && e.due <= TODAY && dueOf(e) > 0).sort((a, b) => a.due.localeCompare(b.due))[0] ?? null)} className="ml-2 text-[12px] font-bold text-ok">
                   Réglé
                 </button>
               </span>
@@ -931,24 +900,34 @@ function MoneyTab({ open }: { open: (o: Overlay) => void }) {
 
       <PaymentDialog e={pay} label={pay ? place(pay.lotId) : ''} onClose={() => setPay(null)} />
 
-      <div className="mt-7 mb-2 text-[16px] font-bold">Dernières factures</div>
-      <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]">
-        {[...expenses].slice(-3).reverse().map((x) => (
-          <div key={x.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mist text-muted">
-              <Receipt size={16} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13.5px] font-semibold">{x.label}</span>
-              <span className="block truncate text-[12px] text-muted">
-                {x.supplier} · {place(x.lotId)}
+      <div className="mt-6 mb-2 text-[16px] font-bold">Factures récentes</div>
+      <div className="overflow-hidden rounded-[20px] bg-white shadow-[var(--shadow-card)]" data-testid="m-recent-invoices">
+        {recent.map((x) => {
+          const st = invStatus(x.status, x.due)
+          return (
+            <div key={x.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mist text-body">
+                <Receipt size={16} />
               </span>
-            </span>
-            <span className="num text-[13.5px] font-semibold">{eur(x.amount)}</span>
-          </div>
-        ))}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-semibold">{x.supplier}</span>
+                <span className="block truncate text-[12px] text-muted">
+                  {x.category}
+                  {x.lotId ? ` · ${place(x.lotId)}` : ''}
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="num block text-[13.5px] font-bold">{eur(x.ttc)}</span>
+                <span className={cn('mt-0.5 inline-block rounded-full px-2 py-px text-[10.5px] font-bold', st.c)}>{st.l}</span>
+              </span>
+            </div>
+          )
+        })}
       </div>
-    </>
+      <button onClick={() => open({ kind: 'scan' })} className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-[16px] bg-white text-[14px] font-bold text-brand shadow-[var(--shadow-card)]">
+        <Camera size={18} /> Photographier une facture
+      </button>
+    </div>
   )
 }
 
