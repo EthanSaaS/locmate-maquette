@@ -436,7 +436,7 @@ interface State extends Data {
   avisLeadDays: number
   setAvisLeadDays: (n: number) => void
   /** Envoi des avis d'échéance au locataire via l'app (messagerie), puis tâche traitée. */
-  sendAvis: (items: { key: string; tenantId: string; lotId: string; text: string; amount: number }[]) => void
+  sendAvis: (items: { key: string; tenantId: string; lotId: string; text: string; amount: number; file?: string }[]) => void
   /** Indexation validée : nouveau loyer, historique du bail, courrier au locataire via l'app. */
   applyIndexation: (p: { key: string; leaseId: string; date: string; oldRent: number; newRent: number; refValue: number; indexValue: number; letter: string }) => void
   accountants: AccountantAccess[]
@@ -1082,7 +1082,9 @@ export const useStore = create<State>((set, get) => ({
   setAvisLeadDays: (n) => set({ avisLeadDays: Math.max(1, Math.min(60, n)) }),
   sendAvis: (items) => {
     for (const it of items) {
-      get().postMessage(it.tenantId, 'locataire', { from: 'agence', type: 'info', text: it.text, date: seed.TODAY, at: 'À l’instant', meta: { amount: it.amount, doc: 'Avis d’échéance' } })
+      // L'avis part en document PDF dans l'application du locataire, avec un court message d'accompagnement
+      get().postMessage(it.tenantId, 'locataire', { from: 'agence', type: 'document', text: it.text, date: seed.TODAY, at: 'À l’instant', meta: { amount: it.amount, doc: it.file ?? 'Avis d’échéance.pdf' } })
+      get().addDocument({ name: (it.file ?? 'Avis d’échéance.pdf').replace(/\.pdf$/, ''), kind: 'Avis d’échéance', lotId: it.lotId, tenantId: it.tenantId, date: seed.TODAY, size: '120 Ko', status: 'envoye' })
       get().markLeaseTask(it.key, 'Avis envoyé via l’app')
     }
     if (items.length) get().addEvent({ date: seed.TODAY, lotId: items[0].lotId, kind: 'bail', label: `${items.length} avis d’échéance envoyé${items.length > 1 ? 's' : ''} via l’app`, actor: get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi' })
@@ -1101,7 +1103,7 @@ export const useStore = create<State>((set, get) => ({
               audit: [...x.terms.audit, { at: new Date().toISOString(), by, action: 'Indexation appliquée et envoyée au locataire', field: 'loyer', before: String(p.oldRent), after: String(p.newRent) }],
             }
           : undefined
-        return { ...x, rent: p.newRent, terms }
+        return { ...x, rent: p.newRent, terms, lastIndexation: { date: p.date, oldRent: p.oldRent, newRent: p.newRent, refValue: p.refValue, indexValue: p.indexValue } }
       }),
       lots: s.lots.map((x) => (x.id === l.lotId ? { ...x, rent: p.newRent } : x)),
     }))

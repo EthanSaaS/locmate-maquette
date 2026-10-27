@@ -192,3 +192,51 @@ export function yearEndHtml(year: string, y: ReturnType<typeof yearEnd>, lotName
   <p>Compte d’attente (mouvements non affectés) : <b>${eur(y.suspense, true)}</b>${Math.abs(y.suspense) > 0.009 ? ' · à régulariser avant la clôture' : ''}.</p>`
   return page(`Clôture ${year}`, `À-nouveaux ${next}`, agency, body)
 }
+
+// ── Avis d'échéance (PDF envoyé au locataire) ─────────────────────
+export interface AvisDoc {
+  ref: string
+  tenant: { civility: string; firstName: string; lastName: string } | undefined
+  where: string
+  address: string
+  periodFrom: string
+  periodTo: string
+  due: string
+  parts: { from: string; to: string; days: number; rent: number; charges: number; note?: string }[]
+  periodDays: number
+  prorata: boolean
+  rent: number
+  charges: number
+  vat: number
+  vatRate?: number
+  total: number
+  iban: string
+  /** Première échéance après une indexation : ancien loyer, indices, nouveau loyer. */
+  revision?: { date: string; oldRent: number; newRent: number; refValue: number; indexValue: number; index: string; refPeriod?: string }
+}
+const pct2 = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} %`
+export function avisHtml(d: AvisDoc, agency: AgencyProfile) {
+  const name = d.tenant ? `${d.tenant.civility} ${d.tenant.firstName} ${d.tenant.lastName}` : 'Le locataire'
+  const rows = d.parts.length > 1 || d.prorata
+    ? d.parts.map((p) => `<tr><td>Du ${esc(fmtDate(p.from))} au ${esc(fmtDate(p.to))} <span class="muted">(${p.days} j / ${d.periodDays} j${p.note ? ` · ${esc(p.note.toLowerCase())}` : ''})</span></td><td class="n">${eur(p.rent, true)}</td><td class="n">${eur(p.charges, true)}</td></tr>`).join('')
+    : `<tr><td>Du ${esc(fmtDate(d.periodFrom))} au ${esc(fmtDate(d.periodTo))}</td><td class="n">${eur(d.rent, true)}</td><td class="n">${eur(d.charges, true)}</td></tr>`
+  const rev = d.revision
+    ? `<div class="lot" style="border:1.5px solid #1f6bff;border-radius:10px;padding:10px 12px;background:#f3f7ff"><h3>Révision annuelle du loyer au ${esc(fmtDate(d.revision.date, 'long'))}</h3>
+<table class="t"><tr><td>Ancien loyer</td><td class="n">${eur(d.revision.oldRent, true)}</td></tr>
+<tr><td>Indice de référence${d.revision.refPeriod ? ` (${esc(d.revision.refPeriod)})` : ''} · ${esc(d.revision.index)}</td><td class="n">${String(d.revision.refValue).replace('.', ',')}</td></tr>
+<tr><td>Nouvel indice</td><td class="n">${String(d.revision.indexValue).replace('.', ',')}</td></tr>
+<tr><td>Variation appliquée</td><td class="n">${pct2(d.revision.newRent / d.revision.oldRent - 1)}</td></tr>
+<tr class="tot"><td>Nouveau loyer</td><td class="n">${eur(d.revision.newRent, true)}</td></tr></table>
+<div class="muted" style="font-size:7.8pt">Calcul : ancien loyer × nouvel indice ÷ indice de référence, selon la clause d’indexation du bail. Les charges sont inchangées.</div></div>`
+    : ''
+  const body = `<p style="margin:0 0 10px"><b>${esc(name)}</b><br>${esc(d.where)}<br>${esc(d.address)}</p>
+<h2 style="font-size:13pt;margin:6px 0 2px">Avis d’échéance</h2>
+<div class="muted" style="margin-bottom:8px">Période du ${esc(fmtDate(d.periodFrom, 'long'))} au ${esc(fmtDate(d.periodTo, 'long'))} · bail ${esc(d.ref)}</div>
+${rev}
+<table class="t"><tr><th>Période</th><th class="n">Loyer</th><th class="n">Provision sur charges</th></tr>${rows}
+${d.vat ? `<tr><td>TVA${d.vatRate ? ` (${d.vatRate} %)` : ''}</td><td class="n" colspan="2">${eur(d.vat, true)}</td></tr>` : ''}
+<tr class="tot"><td>Total à régler le ${esc(fmtDate(d.due, 'long'))}</td><td class="n" colspan="2">${eur(d.total, true)}</td></tr></table>
+<p style="font-size:8.6pt">Règlement par virement sur le compte mandant de l’agence : <b>${esc(d.iban)}</b>, en indiquant la référence <b>${esc(d.ref)}</b>.</p>
+<p class="muted" style="font-size:7.8pt">Cet avis ne vaut pas quittance. La quittance est délivrée après réception du paiement.</p>`
+  return page('Avis d’échéance', `${d.ref} · ${fmtDate(d.periodFrom)}`, agency, body, 'document de démonstration')
+}

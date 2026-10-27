@@ -1,15 +1,19 @@
 /**
  * Panneaux des tâches de bail ouverts depuis « À faire aujourd'hui » :
  * échéance du bail (décision), indexation (calcul vérifié puis courrier au locataire),
- * avis d'échéance (vérification des montants puis envoi via l'app), attestation d'assurance (demande via l'app).
+ * avis d'échéance (contrôle de chaque avis, aperçu PDF, envoi du PDF via l'app), attestation d'assurance (demande via l'app).
  */
 import { AlertTriangle, ArrowLeft, Check, ChevronRight, Send } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TODAY } from '../data/seed'
 import type { Lease } from '../data/types'
-import { INDEX_LABEL, reviseRent } from '../domain/lease'
-import { eur, fmtDate } from '../lib/format'
+import { FREQ_MONTHS, INDEX_LABEL, addMonths, reviseRent } from '../domain/lease'
+import { eur, fmtDate, monthLabel } from '../lib/format'
+import { avisHtml, type AvisDoc } from '../lib/financeDocs'
+import { vatInvoiced } from '../lib/vat'
+import { r2 } from '../lib/finance'
+import { HtmlPrintPreview } from './LeasePrint'
 import { leaseTasks, nextAvis, rulesOf, type LeaseTask, type LeaseTaskKind } from '../lib/leaseTasks'
 import { useStore } from '../store/store'
 import { Button, Input, Sheet, Status, Textarea, cn } from './kit'
@@ -228,9 +232,19 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
   )
 }
 
+type AvisCheck = 'ok' | 'verifier' | 'bloque'
+const CHECK_META: Record<AvisCheck, { label: string; tone: 'ok' | 'warn' | 'crit' }> = { ok: { label: 'Conforme', tone: 'ok' }, verifier: { label: 'À vérifier', tone: 'warn' }, bloque: { label: 'Bloqué', tone: 'crit' } }
+
+/**
+ * Avis d'échéance : chaque avis est contrôlé (montant du bail, prorata, indexation, contact du locataire),
+ * prévisualisé en PDF, puis envoyé en PDF dans l'application du locataire.
+ * Premier avis après une indexation : l'ancien loyer, les indices et le nouveau loyer y figurent.
+ */
 function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseTask[]; onIndex: () => void }) {
   const leases = useStore((s) => s.leases)
   const tenants = useStore((s) => s.tenants)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
   const agency = useStore((s) => s.agency)
   const send = useStore((s) => s.sendAvis)
   const toast = useStore((s) => s.toast)
@@ -241,77 +255,183 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
         const l = leases.find((x) => x.id === t.leaseId)!
         const line = nextAvis(l, TODAY)!
         const ten = tenants.find((x) => x.id === l.tenantId)
+        const lot = lots.find((x) => x.id === l.lotId)
+        const b = buildings.find((x) => x.id === lot?.buildingId)
+        const r = rulesOf(l)
+        const months = FREQ_MONTHS[r.frequency]
         // Une indexation non appliquée qui tombe avant ou pendant la période fausserait le montant
         const blocker = pending.find((p) => p.leaseId === l.id && p.date <= line.periodEnd)
-        const parts = line.parts.length > 1 || line.prorata ? `\n${line.parts.map((p) => `Du ${fmtDate(p.from)} au ${fmtDate(p.to)} (${p.days} j / ${line.periodDays} j) : loyer ${eur(p.rent, true)}, charges ${eur(p.charges, true)}${p.note ? ` · ${p.note.toLowerCase()}` : ''}`).join('\n')}` : ''
-        const text = `${greet(ten)}\n\nAvis d’échéance · ${place(l.lotId)}\nPériode du ${fmtDate(line.parts[0].from, 'long')} au ${fmtDate(line.parts[line.parts.length - 1].to, 'long')}${parts}\nLoyer : ${eur(line.rent, true)}\nCharges : ${eur(line.charges, true)}\nTotal à régler le ${fmtDate(line.parts[0].from, 'long')} : ${eur(line.total, true)}\nRéférence de paiement : ${l.ref}\n\n${agency.name}`
-        return { t, l, line, text, blocker }
+        const li = l.lastIndexation
+        const revision = li && li.date <= line.periodEnd && li.date >= addMonths(line.periodStart, -months) ? { ...li, index: INDEX_LABEL[r.index], refPeriod: r.refPeriod || undefined } : undefined
+        const vat = lot?.vat ? vatInvoiced(line.rent, line.charges, lot.vat, lots) : 0
+        const total = r2(line.total + vat)
+        const issues: string[] = []
+        if (blocker) issues.push(`Indexation du ${fmtDate(blocker.date)} à appliquer avant l’envoi`)
+        if (line.prorata) issues.push(`Prorata : période de ${line.parts.reduce((a, p) => a + p.days, 0)} jours sur ${line.periodDays}`)
+        if (!line.prorata && line.parts.length === 1) {
+          const expRent = r2((revision ? revision.newRent : l.rent) * months)
+          if (Math.abs(line.rent - expRent) > 0.01) issues.push(`Loyer de ${eur(line.rent, true)} au lieu de ${eur(expRent, true)} prévus au bail`)
+          if (Math.abs(line.charges - l.charges * months) > 0.01) issues.push(`Charges de ${eur(line.charges, true)} au lieu de ${eur(l.charges * months, true)} prévues au bail`)
+        }
+        if (!ten?.email) issues.push('Pas d’e-mail du locataire : l’avis sera disponible dans son application seulement')
+        const check: AvisCheck = blocker ? 'bloque' : issues.length ? 'verifier' : 'ok'
+        const file = `Avis d’échéance ${monthLabel(line.periodStart.slice(0, 7))} · ${place(l.lotId)}.pdf`
+        const doc: AvisDoc = { ref: l.ref, tenant: ten, where: place(l.lotId), address: b?.address ?? '', periodFrom: line.parts[0].from, periodTo: line.parts[line.parts.length - 1].to, due: line.parts[0].from, parts: line.parts, periodDays: line.periodDays, prorata: line.prorata, rent: line.rent, charges: line.charges, vat, vatRate: vat ? lot?.vat?.rate : undefined, total, iban: agency.mandantIban, revision }
+        const text = `${greet(ten)}\n\nVotre avis d’échéance pour la période du ${fmtDate(doc.periodFrom, 'long')} au ${fmtDate(doc.periodTo, 'long')} est joint : ${eur(total, true)} à régler le ${fmtDate(doc.due, 'long')}.${revision ? `\nVotre loyer est révisé à compter du ${fmtDate(revision.date, 'long')} : ${eur(revision.oldRent, true)} → ${eur(revision.newRent, true)} (détail dans l’avis).` : ''}\n\n${agency.name}`
+        return { t, l, line, ten, doc, text, file, total, issues, check, revision }
       }),
-    [tasks, leases, tenants, pending, agency.name], // eslint-disable-line react-hooks/exhaustive-deps
+    [tasks, leases, tenants, lots, buildings, pending, agency], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const [off, setOff] = useState<string[]>([])
+  const [verified, setVerified] = useState<string[]>([])
+  const [filter, setFilter] = useState<'tous' | AvisCheck>('tous')
   const [open, setOpen] = useState<string | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
   if (!rows.length) return <Empty />
-  const ready = rows.filter((r) => !r.blocker && !off.includes(r.t.key))
-  const blocked = rows.filter((r) => r.blocker).length
+  const isOk = (r: (typeof rows)[number]) => r.check === 'ok' || verified.includes(r.t.key)
+  const selected = (r: (typeof rows)[number]) => r.check !== 'bloque' && isOk(r) && !off.includes(r.t.key)
+  const ready = rows.filter(selected)
+  const n = (c: AvisCheck) => rows.filter((r) => r.check === c && !(c === 'verifier' && verified.includes(r.t.key))).length
+  const shown = rows.filter((r) => filter === 'tous' || (filter === 'verifier' ? r.check === 'verifier' && !verified.includes(r.t.key) : r.check === filter))
+  const pv = rows.find((r) => r.t.key === preview)
   const first = rows[0]?.line.parts[0].from
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-testid="avis-panel">
       <div className="flex items-center justify-between gap-3">
         <span className="text-[15px] font-semibold">Période du {first ? fmtDate(first, 'long') : '—'}</span>
-        <button onClick={() => setOff(off.length ? [] : rows.filter((r) => !r.blocker).map((r) => r.t.key))} className="text-[13px] font-semibold text-brand">
+        <button onClick={() => setOff(off.length ? [] : rows.map((r) => r.t.key))} className="text-[13px] font-semibold text-brand">
           {off.length ? 'Tout sélectionner' : 'Tout désélectionner'}
         </button>
       </div>
+      <div className="flex flex-wrap gap-1.5" data-testid="avis-filters">
+        {(
+          [
+            ['tous', `Tous · ${rows.length}`],
+            ['ok', `Conformes · ${n('ok') + verified.length}`],
+            ['verifier', `À vérifier · ${n('verifier')}`],
+            ['bloque', `Bloqués · ${n('bloque')}`],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} onClick={() => setFilter(k)} className={cn('h-8 rounded-full border px-3 text-[12.5px] font-semibold', filter === k ? 'border-navy bg-navy text-white' : 'border-[#dfe4ee] bg-white')}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {n('bloque') > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#fde8e8] px-4 py-2.5 text-[13px]">
+          <span className="min-w-0 flex-1">
+            <b className="text-[#b42318]">{n('bloque')} avis bloqué{n('bloque') > 1 ? 's' : ''}</b> : l’indexation doit être appliquée d’abord, pour que le montant soit juste.
+          </span>
+          <button onClick={onIndex} className="font-semibold text-brand">
+            Appliquer les indexations
+          </button>
+        </div>
+      )}
       <div className="divide-y divide-[#eef1f6]" data-testid="avis-list">
-        {rows.map(({ t, l, line, text, blocker }) => {
-          const ten = tenants.find((x) => x.id === l.tenantId)
+        {shown.map((r) => {
+          const ok = isOk(r)
+          const st = r.check === 'verifier' && ok ? ({ label: 'Vérifié', tone: 'ok' } as const) : CHECK_META[r.check]
           return (
-            <div key={t.key} className="py-2.5">
+            <div key={r.t.key} className="py-2.5" data-testid="avis-row">
               <div className="flex items-center gap-3">
-                <input type="checkbox" disabled={!!blocker} checked={!blocker && !off.includes(t.key)} onChange={(e) => setOff(e.target.checked ? off.filter((k) => k !== t.key) : [...off, t.key])} className="h-4 w-4 accent-[#1f6bff]" aria-label={`Envoyer l’avis ${l.ref}`} />
-                <button onClick={() => setOpen(open === t.key ? null : t.key)} className="min-w-0 flex-1 text-left">
+                <input type="checkbox" disabled={!ok || r.check === 'bloque'} checked={selected(r)} onChange={(e) => setOff(e.target.checked ? off.filter((k) => k !== r.t.key) : [...off, r.t.key])} className="h-4 w-4 accent-[#1f6bff]" aria-label={`Envoyer l’avis ${r.l.ref}`} />
+                <button onClick={() => setOpen(open === r.t.key ? null : r.t.key)} className="min-w-0 flex-1 text-left">
                   <span className="block truncate text-[14px] font-semibold">
-                    {ten ? `${ten.firstName} ${ten.lastName} · ` : ''}
-                    {place(l.lotId)}
+                    {r.ten ? `${r.ten.firstName} ${r.ten.lastName} · ` : ''}
+                    {place(r.l.lotId)}
                   </span>
-                  <span className={cn('block text-[12.5px]', blocker ? 'text-[#b42318]' : 'text-muted')}>
-                    {blocker ? 'indexation à appliquer avant l’envoi' : `loyer ${eur(line.rent)} + charges ${eur(line.charges)}${line.prorata ? ' · prorata' : ''}${line.parts.some((p) => p.note) ? ' · loyer indexé' : ''}`}
+                  <span className={cn('block truncate text-[12.5px]', r.check === 'bloque' ? 'text-[#b42318]' : 'text-muted')}>
+                    {r.issues[0] ?? `loyer ${eur(r.line.rent)} + charges ${eur(r.line.charges)}${r.doc.vat ? ` + TVA ${eur(r.doc.vat)}` : ''}`}
+                    {r.revision && !r.issues.length ? ` · loyer indexé ${eur(r.revision.oldRent)} → ${eur(r.revision.newRent)}` : ''}
                   </span>
                 </button>
-                <span className="num text-[15px] font-bold">{eur(line.total)}</span>
+                <Status tone={st.tone}>{st.label}</Status>
+                <span className="num w-20 text-right text-[15px] font-bold">{eur(r.total)}</span>
               </div>
-              {open === t.key && <pre className="mt-2 rounded-xl bg-[#f6f8fc] p-3 font-sans text-[13px] whitespace-pre-wrap text-body">{text}</pre>}
+              {open === r.t.key && (
+                <div className="mt-2 ml-7 space-y-2 rounded-xl bg-[#f6f8fc] p-3 text-[13px]" data-testid="avis-detail">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    <span className="text-muted">Période</span>
+                    <span className="text-right font-semibold">
+                      {fmtDate(r.doc.periodFrom)} → {fmtDate(r.doc.periodTo)}
+                    </span>
+                    <span className="text-muted">Loyer · charges</span>
+                    <span className="num text-right font-semibold">
+                      {eur(r.line.rent, true)} · {eur(r.line.charges, true)}
+                    </span>
+                    {r.doc.vat > 0 && (
+                      <>
+                        <span className="text-muted">TVA</span>
+                        <span className="num text-right font-semibold">{eur(r.doc.vat, true)}</span>
+                      </>
+                    )}
+                    <span className="text-muted">À régler le</span>
+                    <span className="text-right font-semibold">{fmtDate(r.doc.due)}</span>
+                    {r.revision && (
+                      <>
+                        <span className="text-muted">Révision du loyer</span>
+                        <span className="num text-right font-semibold">
+                          {eur(r.revision.oldRent, true)} → {eur(r.revision.newRent, true)} · indice {String(r.revision.refValue).replace('.', ',')} → {String(r.revision.indexValue).replace('.', ',')}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {r.issues.map((i) => (
+                    <div key={i} className="flex gap-1.5 text-[#9a5a00]">
+                      <AlertTriangle size={14} className="mt-0.5 shrink-0" /> {i}
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Button size="sm" onClick={() => setPreview(r.t.key)} data-testid="avis-preview">
+                      Aperçu du PDF
+                    </Button>
+                    {r.check === 'verifier' && !ok && (
+                      <Button size="sm" variant="brand" onClick={() => setVerified([...verified, r.t.key])} data-testid="avis-verified">
+                        J’ai vérifié, c’est correct
+                      </Button>
+                    )}
+                    {r.check === 'bloque' && (
+                      <Button size="sm" variant="brand" onClick={onIndex}>
+                        Appliquer l’indexation
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )
         })}
       </div>
-      <p className="text-[12px] text-[#6b7487]">
-        Montants au jour près (prorata, indexation en cours de période).
-        {blocked > 0 && (
-          <>
-            {' '}
-            {blocked} avis bloqué{blocked > 1 ? 's' : ''} tant que l’indexation n’est pas appliquée ·{' '}
-            <button onClick={onIndex} className="font-semibold text-brand">
-              Appliquer les indexations
-            </button>
-          </>
-        )}
-      </p>
+      <p className="text-[12px] text-[#6b7487]">Chaque avis part en PDF dans l’application du locataire et est rangé dans ses documents. Montants au jour près (prorata, indexation en cours de période).</p>
       <div className="flex flex-wrap gap-2">
-      <Button size="lg" onClick={() => setOpen(rows[0]?.t.key ?? null)}>
-        Aperçu d’un avis
-      </Button>
-      <Button
-        variant="brand"
-        size="lg"
-        disabled={!ready.length}
-        onClick={() => (send(ready.map((r) => ({ key: r.t.key, tenantId: r.l.tenantId, lotId: r.l.lotId, text: r.text, amount: r.line.total }))), toast({ title: `${ready.length} avis d’échéance envoyé${ready.length > 1 ? 's' : ''}`, description: 'Dans l’app de chaque locataire' }))}
-        data-testid="send-avis"
-      >
-        Envoyer {ready.length} avis via l’app
-      </Button>
+        <Button size="lg" onClick={() => setPreview(ready[0]?.t.key ?? rows[0].t.key)}>
+          Aperçu d’un avis
+        </Button>
+        <Button
+          variant="brand"
+          size="lg"
+          disabled={!ready.length}
+          onClick={() => (send(ready.map((r) => ({ key: r.t.key, tenantId: r.l.tenantId, lotId: r.l.lotId, text: r.text, amount: r.total, file: r.file }))), toast({ title: `${ready.length} avis d’échéance envoyé${ready.length > 1 ? 's' : ''}`, description: 'En PDF dans l’application de chaque locataire' }))}
+          data-testid="send-avis"
+        >
+          Envoyer {ready.length} avis en PDF
+        </Button>
       </div>
+      <HtmlPrintPreview
+        html={pv ? avisHtml(pv.doc, agency) : ''}
+        name={pv?.file.replace(/\.pdf$/, '.html') ?? 'avis.html'}
+        title="Avis d’échéance"
+        sub={pv ? `${pv.doc.where} · ${eur(pv.total, true)}` : ''}
+        open={!!pv}
+        onClose={() => setPreview(null)}
+        extra={
+          pv && pv.check === 'verifier' && !verified.includes(pv.t.key) ? (
+            <Button size="sm" variant="brand" onClick={() => (setVerified([...verified, pv.t.key]), setPreview(null))}>
+              J’ai vérifié, c’est correct
+            </Button>
+          ) : undefined
+        }
+      />
     </div>
   )
 }

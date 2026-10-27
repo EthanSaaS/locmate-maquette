@@ -274,13 +274,27 @@ export function Note({ children, className }: { children: ReactNode; className?:
 }
 
 // ── Superpositions ────────────────────────────────────────────────
-function useEsc(open: boolean, close: () => void) {
+// Échap ferme seulement la fenêtre du dessus (un aperçu ouvert par-dessus une fenêtre ne ferme pas les deux)
+const escStack: object[] = []
+export function useEsc(open: boolean, close: () => void) {
+  const ref = useRef(close)
+  ref.current = close
   useEffect(() => {
     if (!open) return
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    const me = {}
+    escStack.push(me)
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || escStack.at(-1) !== me) return
+      e.stopImmediatePropagation()
+      ref.current()
+    }
     window.addEventListener('keydown', h)
-    return () => window.removeEventListener('keydown', h)
-  }, [open, close])
+    return () => {
+      window.removeEventListener('keydown', h)
+      const i = escStack.indexOf(me)
+      if (i >= 0) escStack.splice(i, 1)
+    }
+  }, [open])
 }
 
 export function Sheet({ open, onClose, children, width = 560, title, subtitle, footer }: { open: boolean; onClose: () => void; children: ReactNode; width?: number; title?: ReactNode; subtitle?: ReactNode; footer?: ReactNode }) {

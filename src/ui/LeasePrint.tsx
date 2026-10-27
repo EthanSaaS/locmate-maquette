@@ -9,7 +9,7 @@ import { eur, fmtDate } from '../lib/format'
 import { euroWords } from '../lib/words'
 import { isTaxable, vatInvoiced, vatOf } from '../lib/vat'
 import { useStore } from '../store/store'
-import { Button } from './kit'
+import { Button, useEsc } from './kit'
 import type { LeaseDocData } from './LeaseDoc'
 
 /**
@@ -182,6 +182,7 @@ ${art('Élection de domicile', `<p>Pour l’exécution des présentes, le baille
 
 /** Aperçu A4 plein écran, avec impression et téléchargement. */
 export function HtmlPrintPreview({ html, name, title, sub, open, onClose, extra }: { html: string; name: string; title: string; sub: string; open: boolean; onClose: () => void; extra?: ReactNode }) {
+  useEsc(open, onClose)
   const frame = useRef<HTMLIFrameElement>(null)
   const toast = useStore((s) => s.toast)
 

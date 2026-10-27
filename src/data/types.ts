@@ -169,6 +169,8 @@ export interface Lease {
   indexation: 'aucune' | 'annuelle'
   status: LeaseStatus
   noticeDate?: string
+  /** Dernière indexation appliquée : reprise sur le premier avis d'échéance qui suit (ancien loyer, indices, nouveau loyer). */
+  lastIndexation?: { date: string; oldRent: number; newRent: number; refValue: number; indexValue: number }
   /** Paramétrage métier du bail (parcours « Nouveau bail ») : règles, échéancier, alertes, audit. */
   terms?: import('../domain/lease').LeaseTerms
   /** Contrat généré depuis un modèle versionné (secteur libre : CIM-2025) : données saisies conservées pour réimprimer ou renouveler. */
