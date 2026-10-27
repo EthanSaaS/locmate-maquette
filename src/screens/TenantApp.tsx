@@ -5,14 +5,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NotifBell } from '../ui/PhoneNotifs'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { Ticket } from '../data/extra'
-import { PERIOD, TODAY } from '../data/seed'
+import { PERIOD, TODAY, addMonths } from '../data/seed'
 import { paidOf, totalOf } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { Avatar, Spinner, Symbol, Wordmark, cn } from '../ui/kit'
 import { isTaxable, vatInvoiced, vatOf } from '../lib/vat'
 import { TICKET_STAGE, DAY_PART, HOLDER_LABEL, stageText, type DayPart } from '../data/extra'
-import { Composer, PhaseBar, Thread } from '../ui/IncidentKit'
+import { Composer, IncidentTimeline, PhaseBar, Thread } from '../ui/IncidentKit'
 import { nextDays, phaseOf } from '../lib/incidentFlow'
 import { TenantStatementButton, useTenantAccount } from '../ui/AccountDocs'
 import { refundOf } from '../lib/deposits'
@@ -126,40 +126,78 @@ export function TenantPhone({ tenantId, lotId, go }: { tenantId: string; lotId: 
 
 const stageLabel = Object.fromEntries(Object.entries(TICKET_STAGE).map(([k, v]) => [k, v.tenant])) as Record<Ticket['stage'], string>
 
+/** « Comment payer » : de quoi faire le virement soi-même depuis sa banque (LocMate n'exécute aucun paiement). */
+function PayInfo({ amount, reference }: { amount: number; reference: string }) {
+  const iban = useStore((s) => s.agency.mandantIban)
+  const agency = useStore((s) => s.agency.name)
+  const toast = useStore((s) => s.toast)
+  const copy = (v: string, l: string) => {
+    try {
+      void navigator.clipboard?.writeText(v)
+    } catch {
+      /* copie indisponible */
+    }
+    toast({ title: `${l} copié` })
+  }
+  return (
+    <div className="mt-2.5 rounded-[20px] bg-white p-4 shadow-[var(--shadow-card)]" data-testid="pay-info">
+      <div className="text-[14px] font-bold">Virement à faire depuis votre banque</div>
+      <div className="text-[12px] text-muted">Sur le compte de votre agence, {agency}</div>
+      {[
+        ['Montant', eur(amount, true)],
+        ['IBAN', iban],
+        ['Référence à indiquer', reference],
+      ].map(([k, v]) => (
+        <div key={k} className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-mist px-3 py-2">
+          <span className="min-w-0">
+            <span className="block text-[11px] text-faint">{k}</span>
+            <span className="num block truncate text-[13.5px] font-semibold">{v}</span>
+          </span>
+          <button onClick={() => copy(v, k)} className="shrink-0 text-[12.5px] font-bold text-brand">Copier</button>
+        </div>
+      ))}
+      <div className="mt-2.5 text-[11.5px] text-faint">Votre compte se met à jour dès que l’agence reçoit le virement.</div>
+    </div>
+  )
+}
+
 function HomeTab({ tenantId, lotId, onReport, onTab }: { tenantId: string; lotId: string; onReport: () => void; onTab: (t: Tab) => void }) {
   const t = useStore((s) => s.tenants.find((x) => x.id === tenantId))!
   const lot = useStore((s) => s.lots.find((l) => l.id === lotId))!
   const b = useStore((s) => s.buildings.find((x) => x.id === lot.buildingId))!
   const e = useStore((s) => s.echeances.find((x) => x.lotId === lotId && x.period === PERIOD))
-  const allTickets = useStore((s) => s.tickets)
-  const tickets = allTickets.filter((x) => x.lotId === lotId && x.stage !== 'termine')
+  const lease = useStore((s) => s.leases.find((l) => l.tenantId === tenantId && l.status !== 'termine'))
+  const [pay, setPay] = useState(false)
   const paid = e ? paidOf(e) >= totalOf(e) : false
+  const month = (p: string) => new Date(p + '-01T12:00:00').toLocaleDateString('fr-FR', { month: 'long' })
+  const next = `${addMonths(`${PERIOD}-01`, 1).slice(0, 7)}`
+  const nextAmount = lease ? lease.rent + lease.charges : e ? totalOf(e) : 0
+  const due = paid ? nextAmount : e ? totalOf(e) - paidOf(e) : 0
   return (
-    <div>
-      <div className="pt-4 pb-6">
+    <div data-testid="tenant-home">
+      <div className="pt-4 pb-5">
         <div className="text-[14px] text-muted">Bonjour {t.firstName},</div>
         <div className="mt-1 text-[24px] leading-tight font-bold tracking-[-0.025em]">{b.name} · {lot.number}</div>
       </div>
-      <div className="relative overflow-hidden rounded-[26px] bg-navy p-6 text-white">
-        <div className="pointer-events-none absolute -top-16 -right-12 h-52 w-52 rounded-full bg-brand/55 blur-3xl" />
-        <div className="relative">
-          <div className="text-[13px] text-white/60">Loyer d’octobre</div>
-          <div className="num mt-1 text-[32px] font-bold tracking-[-0.03em]">{e ? eur(totalOf(e)) : '—'}</div>
-          <div className={cn('mt-1 flex items-center gap-1.5 text-[13px] font-semibold', paid ? 'text-[#86efac]' : 'text-[#fca5a5]')}>
-            {paid ? <Check size={14} strokeWidth={3} /> : <X size={14} strokeWidth={3} />}
-            {paid
-              ? `Payé le ${fmtDayMonth(e!.payments[e!.payments.length - 1].date)} · quittance disponible`
-              : e && paidOf(e) > 0
-                ? `Reste ${eur(totalOf(e) - paidOf(e))} à régler`
-                : 'En attente de paiement'}
-          </div>
-          {e && !paid && paidOf(e) > 0 && <div className="mt-1 text-[12.5px] text-white/60">{eur(paidOf(e))} reçus le {fmtDayMonth(e.payments[e.payments.length - 1].date)} · reçu de paiement partiel disponible</div>}
-          <div className="mt-5 flex items-center justify-between rounded-2xl bg-white/10 px-4 py-3 text-[13px]">
-            <span className="text-white/70">Prochaine échéance</span>
-            <span className="font-semibold">1er novembre</span>
-          </div>
+      <div className="rounded-[24px] bg-navy p-5 text-white">
+        <div className="flex items-baseline justify-between text-[12.5px]">
+          <span className="text-white/60">Loyer {paid ? `de ${month(next)}` : `d’${month(PERIOD)}`}</span>
+          <span className={cn('font-bold', paid ? 'text-[#8fe0b4]' : 'text-[#fca5a5]')}>{paid ? `${month(PERIOD)[0].toUpperCase() + month(PERIOD).slice(1)} payé` : paidOf(e!) > 0 ? 'Payé en partie' : 'En attente'}</span>
+        </div>
+        <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">{eur(due)}</div>
+        <div className="text-[13px] text-white/70">{paid ? `à régler avant le 1er ${month(next)}` : `reste à régler · échéance du ${fmtDayMonth(e!.due)}`}</div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button onClick={() => setPay(!pay)} className="h-10 rounded-xl text-[13px] font-bold" style={{ background: 'rgba(255,255,255,0.14)' }} data-testid="tenant-how-to-pay">
+            Comment payer
+          </button>
+          <button onClick={() => onTab('documents')} className="h-10 rounded-xl text-[13px] font-bold" style={{ background: 'rgba(255,255,255,0.14)' }}>
+            {paid ? `Quittance d’${month(PERIOD)}` : 'Mon compte'}
+          </button>
         </div>
       </div>
+      {pay && <PayInfo amount={due} reference={lease?.ref ?? lot.number} />}
+
+      <Appointments tenantId={tenantId} lotId={lotId} />
 
       <button onClick={onReport} className="mt-4 flex w-full items-center gap-4 rounded-[24px] bg-white p-5 text-left shadow-[0_14px_34px_-18px_rgba(10,79,224,0.45)]">
         <span className="btn-brand flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white">
@@ -172,39 +210,8 @@ function HomeTab({ tenantId, lotId, onReport, onTab }: { tenantId: string; lotId
         <ChevronRight size={18} className="text-faint" />
       </button>
 
-      <Appointments tenantId={tenantId} lotId={lotId} />
-
-      {tickets.length > 0 && (
-        <>
-          <div className="mt-8 mb-3 flex items-center justify-between">
-            <span className="text-[16px] font-bold">En cours</span>
-            <button onClick={() => onTab('demandes')} className="text-[13px] font-semibold text-brand">
-              Tout voir
-            </button>
-          </div>
-          {tickets.map((x) => (
-            <div key={x.id} className="mb-2.5 rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
-              <div className="text-[14.5px] font-semibold">{x.title}</div>
-              <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-brand">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand" /> {stageText(x, 'tenant')}
-                {x.stage === 'en_cours' && x.slot ? ` · ${fmtDate(x.slot.slice(0, 10))}` : ''}
-              </div>
-            </div>
-          ))}
-        </>
-      )}
-
-      <div className="mt-8 mb-3 text-[16px] font-bold">Votre immeuble</div>
-      <div className="rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
-        <div className="text-[14px] font-semibold">Coupure d’eau programmée</div>
-        <div className="mt-0.5 text-[12.5px] text-muted">Jeudi 23 octobre, de 9 h à 11 h · travaux du syndic</div>
-      </div>
-      <div className="mt-2.5 flex items-center gap-3 rounded-[20px] bg-white px-5 py-4 shadow-[var(--shadow-card)]">
-        <ShieldCheck size={18} className="text-ok" />
-        <div className="text-[13px]">
-          <div className="font-semibold">Assurance habitation à jour</div>
-          <div className="text-muted">Valable jusqu’au {fmtDate(t.insuranceExpiry)}</div>
-        </div>
+      <div className="mt-4 rounded-[16px] bg-[#fff4e0] px-4 py-3 text-[13px] text-[#7a4a00]">
+        <b>Coupure d’eau</b> jeudi 23 octobre, 9 h – 11 h · travaux du syndic
       </div>
     </div>
   )
@@ -224,17 +231,33 @@ function Requests({ lotId, onReport }: { lotId: string; onReport: () => void }) 
     notify({ role: 'agence', title: ok ? 'Intervention confirmée par le locataire' : 'Le problème persiste', body: x.title, link: `/interventions?id=${x.id}`, tab: 'accueil', ticketId: x.id })
     toast({ title: ok ? 'Merci pour votre retour' : 'Votre agence est prévenue' })
   }
+  const [f, setF] = useState<'encours' | 'terminees'>('encours')
+  const open = tickets.filter((x) => x.stage !== 'termine')
+  const closed = tickets.filter((x) => x.stage === 'termine')
+  const shown = f === 'encours' ? open : closed
   return (
-    <div className="pt-4">
-      <div className="mb-5 flex items-center justify-between">
+    <div className="pt-4" data-testid="tenant-requests">
+      <div className="mb-4 flex items-center justify-between">
         <div className="text-[24px] font-bold tracking-[-0.025em]">Mes demandes</div>
         <button onClick={onReport} className="btn-brand rounded-full px-4 py-2 text-[13px] font-semibold text-white">
           Signaler
         </button>
       </div>
-      {tickets.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[14px] text-muted">Aucune demande pour le moment.</div>}
+      <div className="mb-3 flex gap-1.5">
+        {(
+          [
+            ['encours', 'En cours', open.length],
+            ['terminees', 'Terminées', closed.length],
+          ] as const
+        ).map(([k, l, n]) => (
+          <button key={k} onClick={() => setF(k)} className={cn('h-9 flex-1 rounded-full text-[13px] font-semibold', f === k ? 'bg-navy text-white' : 'bg-white text-body shadow-[var(--shadow-card)]')}>
+            {l} <span className={cn('text-[11.5px]', f === k ? 'text-white/60' : 'text-faint')}>{n}</span>
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 && <div className="rounded-[20px] bg-white p-6 text-center text-[14px] text-muted">{f === 'encours' ? 'Aucune demande en cours.' : 'Aucune demande terminée.'}</div>}
       <div className="space-y-3">
-        {tickets.map((x) => <RequestCard key={x.id} x={x} providers={providers} onConfirm={confirm} />)}
+        {shown.map((x) => <RequestCard key={x.id} x={x} providers={providers} onConfirm={confirm} />)}
       </div>
     </div>
   )
@@ -432,6 +455,10 @@ function RequestCard({ x, providers, onConfirm }: { x: Ticket; providers: { id: 
               <button onClick={() => onConfirm(x, false)} className="h-10 rounded-xl bg-mist text-[13px] font-semibold">Le problème persiste</button>
             </div>
           )}
+          <div className="rounded-2xl bg-mist p-3.5" data-testid="tenant-history">
+            <div className="mb-2 text-[12px] font-bold tracking-[0.06em] text-muted">HISTORIQUE</div>
+            <IncidentTimeline t={x} viewer="locataire" next={stageText(x, 'tenant')} />
+          </div>
           <div className="border-t border-line pt-3">
             <Thread t={x} viewer="locataire" names={{ agence: 'Votre agence', locataire: 'Vous' }} />
             {x.stage !== 'termine' && (
@@ -446,36 +473,57 @@ function RequestCard({ x, providers, onConfirm }: { x: Ticket; providers: { id: 
   )
 }
 
+/**
+ * Disponibilités du locataire : la même grille que celle de l'agence (jours × matin, après-midi, fin de journée),
+ * synchronisée avec l'incident — créneau proposé par l'artisan et rendez-vous confirmé y apparaissent aussi.
+ */
 function SlotPicker({ x, onSave }: { x: Ticket; onSave: (slots: { date: string; part: DayPart }[]) => void }) {
   const days = nextDays(TODAY, 5)
   const [sel, setSel] = useState<{ date: string; part: DayPart }[]>(x.tenantSlots ?? [])
   const has = (d: string, p: DayPart) => sel.some((s) => s.date === d && s.part === p)
   const toggle = (d: string, p: DayPart) => setSel(has(d, p) ? sel.filter((s) => !(s.date === d && s.part === p)) : [...sel, { date: d, part: p }])
   const parts: DayPart[] = ['matin', 'apresmidi', 'soir']
+  const partOf = (h: string): DayPart => (h < '13:00' ? 'matin' : h < '18:00' ? 'apresmidi' : 'soir')
+  const prop = x.slotProposal?.status === 'proposee' ? x.slotProposal : undefined
+  const conf = x.intervention && (x.stage === 'programme' || x.stage === 'en_cours') ? x.intervention : undefined
   return (
-    <div className="rounded-2xl bg-mist p-3">
-      <div className="mb-2 text-[13px] font-semibold">Quand êtes-vous disponible ?</div>
-      <div className="-mt-1 mb-2 text-[11.5px] text-muted">Touchez un jour pour le sélectionner en entier.</div>
-      <div className="grid gap-1" style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0,1fr))` }}>
+    <div className="rounded-2xl bg-white p-3 ring-1 ring-line" data-testid="tenant-slot-grid">
+      <div className="text-[11.5px] font-bold tracking-[0.08em] text-brand">À VOUS</div>
+      <div className="text-[15px] font-bold">Quand êtes-vous disponible ?</div>
+      <div className="mb-2.5 text-[12px] text-muted">Le même calendrier que votre agence et l’artisan, mis à jour en direct.</div>
+      <div className="grid gap-1" style={{ gridTemplateColumns: `58px repeat(${days.length}, minmax(0,1fr))` }}>
         <span />
         {days.map((d) => (
-          <button key={d} onClick={() => setSel(parts.every((p) => has(d, p)) ? sel.filter((s) => s.date !== d) : [...sel.filter((s) => s.date !== d), ...parts.map((p) => ({ date: d, part: p }))])} className="text-center text-[10.5px] font-semibold text-muted capitalize" title="Toute la journée">
+          <button key={d} onClick={() => setSel(parts.every((p) => has(d, p)) ? sel.filter((s) => s.date !== d) : [...sel.filter((s) => s.date !== d), ...parts.map((p) => ({ date: d, part: p }))])} className="text-center text-[10.5px] font-bold text-muted capitalize" title="Toute la journée">
             {new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}
           </button>
         ))}
         {parts.map((p) => (
           <div key={p} className="contents">
-            <span className="flex items-center text-[10.5px] leading-tight font-semibold text-body">{DAY_PART[p].label}</span>
-            {days.map((d) => (
-              <button key={d + p} onClick={() => toggle(d, p)} className={cn('h-10 rounded-lg border text-[11px] font-semibold', has(d, p) ? 'border-ok bg-ok text-white' : 'border-line bg-white text-faint')}>
-                {has(d, p) ? '✓' : ''}
-              </button>
-            ))}
+            <span className="flex flex-col justify-center text-[10.5px] leading-tight">
+              <span className="font-bold text-body">{DAY_PART[p].label}</span>
+              <span className="text-faint">{DAY_PART[p].hours}</span>
+            </span>
+            {days.map((d) => {
+              const isConf = conf && conf.date === d && partOf(conf.time) === p
+              const isProp = prop && prop.date === d && partOf(prop.time) === p
+              const on = has(d, p)
+              return (
+                <button key={d + p} disabled={!!isConf} onClick={() => toggle(d, p)} className={cn('h-10 rounded-[10px] border text-[10.5px] font-bold', isConf ? 'border-navy bg-navy text-white' : isProp ? 'border-brand bg-frost text-electric ring-2 ring-brand/30' : on ? 'border-ok/30 bg-ok-bg text-ok' : 'border-line bg-white text-faint')}>
+                  {isConf ? conf!.time.replace(':', 'h') : isProp ? 'Artisan' : on ? 'Dispo' : ''}
+                </button>
+              )
+            })}
           </div>
         ))}
       </div>
-      <button disabled={!sel.length} onClick={() => onSave(sel)} className="btn-brand mt-3 h-10 w-full rounded-xl text-[13px] font-semibold text-white disabled:opacity-40">
-        Envoyer {sel.length ? `${sel.length} créneau${sel.length > 1 ? 'x' : ''}` : 'mes disponibilités'}
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded bg-ok-bg ring-1 ring-ok/30" /> Vos dispos</span>
+        {prop && <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded bg-frost ring-1 ring-brand" /> Proposé par l’artisan</span>}
+        {conf && <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded bg-navy" /> Rendez-vous confirmé</span>}
+      </div>
+      <button disabled={!sel.length} onClick={() => onSave(sel)} className="btn-brand mt-3 h-11 w-full rounded-xl text-[13.5px] font-bold text-white disabled:opacity-40">
+        Envoyer {sel.length ? `${sel.length} disponibilité${sel.length > 1 ? 's' : ''}` : 'mes disponibilités'}
       </button>
     </div>
   )
@@ -526,6 +574,9 @@ function Docs({ tenantId }: { tenantId: string }) {
   const all = useStore((s) => s.echeances)
   const rows = all.filter((e) => e.tenantId === tenantId).sort((a, b) => b.period.localeCompare(a.period))
   const balance = rows.filter((e) => e.due <= TODAY).reduce((a, e) => a + totalOf(e) - paidOf(e), 0)
+  const [pay, setPay] = useState(false)
+  const thread = useStore((s) => s.threads.find((x) => x.kind === 'locataire' && x.personId === tenantId))
+  const lastRelance = thread?.messages.filter((m) => m.type === 'relance').at(-1)
   const notice = lease ? { libre: 'Selon les conditions prévues au bail', protege: 'À tout moment, avec un préavis de 3 mois (loi n° 1.235, art. 13)', loi887: 'Résiliable chaque année à votre initiative (loi n° 887, art. 3)' , autre: 'Selon les conditions prévues au bail', a_confirmer: 'Selon les conditions prévues au bail' }[lease.regime] : ''
   return (
     <div className="pt-4">
@@ -534,10 +585,25 @@ function Docs({ tenantId }: { tenantId: string }) {
         <div className="text-[13px] text-white/70">Mon solde</div>
         <div className="num mt-1 text-[30px] font-bold tracking-[-0.03em]">{balance > 0 ? `${eur(balance, true)} à régler` : 'À jour'}</div>
         <div className="mt-1 text-[12.5px] text-white/70">Mis à jour à chaque règlement reçu par l’agence</div>
-        <TenantStatementButton tenantId={tenantId} send={false} className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-white/20 px-3 text-[12.5px] font-semibold text-white hover:bg-white/30">
-          <FileText size={13} /> Mon relevé de compte
-        </TenantStatementButton>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {balance > 0 && (
+            <button onClick={() => setPay(!pay)} className="inline-flex h-8 items-center rounded-full bg-white px-3 text-[12.5px] font-bold text-[#9b1c13]" data-testid="tenant-account-pay">
+              Comment payer
+            </button>
+          )}
+          <TenantStatementButton tenantId={tenantId} send={false} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/20 px-3 text-[12.5px] font-semibold text-white hover:bg-white/30">
+            <FileText size={13} /> Mon relevé de compte
+          </TenantStatementButton>
+        </div>
       </div>
+      {pay && balance > 0 && <PayInfo amount={balance} reference={lease?.ref ?? ''} />}
+      {balance > 0 && lastRelance?.meta?.attachments?.length ? (
+        <div className="mt-2.5 rounded-[20px] bg-white p-4 shadow-[var(--shadow-card)]">
+          <div className="text-[13px] font-bold">Dernier rappel de votre agence</div>
+          <RelanceAttachments compact items={lastRelance.meta.attachments} r={{ tenantId, level: lastRelance.meta.level ?? 1, subject: lastRelance.meta.subject ?? 'Rappel', text: lastRelance.text, date: lastRelance.date }} />
+          <div className="mt-2 text-[12px] text-muted">Une difficulté pour payer ? Écrivez à votre agence depuis Messages.</div>
+        </div>
+      ) : null}
       <DepositCard tenantId={tenantId} />
 
       {lease && (
