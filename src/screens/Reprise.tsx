@@ -26,6 +26,8 @@ const STEPS: { key: StepKey; label: string; time: string }[] = [
   { key: 'verification', label: 'Vérification finale', time: '10 min' },
 ]
 const TEMPLATE = `${import.meta.env.BASE_URL}modele-reprise-locmate.xlsx`
+/** La version publiée en ligne ne peut pas servir de fichier Excel : le modèle y est fourni à part. */
+const CAN_DOWNLOAD = !import.meta.env.VITE_ARTIFACT
 
 interface MapRow {
   theirs: string
@@ -147,9 +149,15 @@ export default function Reprise() {
           <span className="ml-2 hidden text-[14px] text-muted sm:inline">Reprise des données · {s.agency.name}</span>
         </div>
         <div className="flex items-center gap-3">
-          <a href={TEMPLATE} download="Modèle de reprise LocMate.xlsx" className="hidden items-center gap-1.5 text-[13px] font-semibold text-brand md:flex" data-testid="template-download">
-            <Download size={14} /> Modèle Excel LocMate
-          </a>
+          {CAN_DOWNLOAD ? (
+            <a href={TEMPLATE} download="Modèle de reprise LocMate.xlsx" className="hidden items-center gap-1.5 text-[13px] font-semibold text-brand md:flex" data-testid="template-download">
+              <Download size={14} /> Modèle Excel LocMate
+            </a>
+          ) : (
+            <span className="hidden items-center gap-1.5 text-[13px] text-muted md:flex">
+              <FileSpreadsheet size={14} /> Modèle Excel LocMate fourni à part
+            </span>
+          )}
           <button onClick={done} className="text-[13px] font-semibold text-muted hover:text-ink">
             Passer la reprise (démo)
           </button>
@@ -281,9 +289,13 @@ function Cadrage({ bank, onOk }: { bank: number; onOk: (v: boolean) => void }) {
         <Sparkles size={15} className="mt-0.5 shrink-0 text-brand" />
         <span>
           {source === 'saisie' ? 'Chaque étape propose un formulaire guidé à la place de l’import. Vous pouvez aussi remplir notre modèle Excel et l’importer.' : 'Vous n’avez rien à remettre en forme : LocMate lit vos colonnes et les relie à son modèle. Vous confirmez seulement la correspondance.'}{' '}
-          <a href={TEMPLATE} download="Modèle de reprise LocMate.xlsx" className="font-semibold text-brand">
-            Télécharger le modèle Excel LocMate
-          </a>
+          {CAN_DOWNLOAD ? (
+            <a href={TEMPLATE} download="Modèle de reprise LocMate.xlsx" className="font-semibold text-brand">
+              Télécharger le modèle Excel LocMate
+            </a>
+          ) : (
+            <b className="font-semibold text-ink">Le modèle Excel LocMate est fourni à part.</b>
+          )}
         </span>
       </div>
 
