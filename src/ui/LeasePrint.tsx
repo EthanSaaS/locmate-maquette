@@ -20,6 +20,22 @@ import type { LeaseDocData } from './LeaseDoc'
 
 export const MARK = `<svg viewBox="0 0 64 64" width="34" height="34" fill="none"><defs><linearGradient id="pa" gradientUnits="userSpaceOnUse" x1="4" y1="18.5" x2="28" y2="50.5"><stop offset="0" stop-color="#2f8dff"/><stop offset="0.24" stop-color="#1b6dff"/><stop offset="0.26" stop-color="#0f4ade"/><stop offset="1" stop-color="#05229a"/></linearGradient><linearGradient id="pb" gradientUnits="userSpaceOnUse" x1="36" y1="10" x2="56" y2="52"><stop offset="0" stop-color="#6fcbff"/><stop offset="0.5" stop-color="#3aa6ff"/><stop offset="1" stop-color="#1c86ff"/></linearGradient><linearGradient id="pc" gradientUnits="userSpaceOnUse" x1="18" y1="45" x2="49" y2="57"><stop offset="0" stop-color="#1b63f5"/><stop offset="0.55" stop-color="#3a9dff"/><stop offset="1" stop-color="#5ec2ff"/></linearGradient></defs><path d="M33 50.5 L14 50.5 Q9.5 50.5 9.5 46 L9.5 26.2 Q9.5 24 11.3 22.8 L30 10.6 Q32 9.3 34 10.6 L38 13.2" stroke="url(#pa)" stroke-width="11" stroke-linejoin="round"/><path d="M36.5 12.2 L52.7 22.8 Q54.5 24 54.5 26.2 L54.5 48.5" stroke="url(#pb)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.5 44.6 Q16.8 44 17.6 44 L37.6 44 Q39.6 44 41.3 45.1 L47.6 50.9 A5 5 0 0 1 43 59.7 L34.6 57 Q33.4 56.6 32.4 55.9 L17.8 46.2 Q16.3 45.5 16.5 44.6 Z" fill="url(#pc)"/><circle cx="32" cy="34" r="7" fill="#1f7bff"/></svg>`
 
+const agencyBrand = () => useStore.getState().agency
+/** Logo de l'agence en haut à gauche des PDF ; à défaut de logo importé, ses initiales. */
+export function agencyLogoHtml() {
+  const a = agencyBrand()
+  const initials = a.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase()
+  return a.logo ? `<img class="alogo" src="${a.logo}" alt="${esc(a.name)}">` : `<span class="amono">${esc(initials)}</span>`
+}
+/** Baux : logo de l'agence seul, centré au-dessus du titre ; avec celui de la Chambre, les deux alignés au centre. */
+export function leaseLogosHtml() {
+  const a = agencyBrand()
+  const imgs = [a.logo && `<img src="${a.logo}" alt="${esc(a.name)}">`, a.chamberLogo && `<img src="${a.chamberLogo}" alt="Chambre Immobilière Monégasque">`].filter(Boolean)
+  return imgs.length ? `<div class="lease-logos">${imgs.join('')}</div>` : ''
+}
+/** Mention LocMate en bas au centre de chaque document. */
+export const madeByHtml = () => `<div class="made">${MARK.replace('width="34" height="34"', 'width="11" height="11"')}<span>Généré par LocMate</span></div>`
+
 export const CSS = `
 @page { size: A4; margin: 20mm 18mm 22mm;
   @bottom-left { content: "Paraphes : ________   ________"; font: 8pt 'Plus Jakarta Sans', Arial, sans-serif; color: #7a8599; }
@@ -55,6 +71,12 @@ ul { margin: 0 0 6px; padding-left: 18px; } li { margin-bottom: 2px; }
 .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 16px; break-inside: avoid; }
 .sign div { border: 1px solid #dfe5ee; border-radius: 8px; padding: 10px 12px; height: 120px; font-size: 8.5pt; color: #5b6578; }
 .sign b { display: block; color: #0b1530; font-size: 9pt; }
+.alogo { display: block; height: 14mm; max-width: 55mm; object-fit: contain; object-position: left center; }
+.amono { display: flex; align-items: center; justify-content: center; width: 14mm; height: 14mm; border-radius: 3mm; background: #14264f; color: #fff; font-weight: 700; font-size: 11pt; letter-spacing: .04em; }
+.lease-logos { display: flex; justify-content: center; align-items: center; gap: 12mm; margin: 22px 0 -8px; }
+.lease-logos img { height: 18mm; max-width: 62mm; object-fit: contain; }
+.made { margin-top: 18px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 7pt; color: #8a90a0; letter-spacing: .02em; }
+.made svg { width: 11px; height: 11px; }
 .foot { margin-top: 22px; padding-top: 8px; border-top: 1px solid #edf0f5; font-size: 7.5pt; color: #7a8599; text-align: center; }
 .keep { break-inside: avoid; }
 .bar { position: sticky; top: 0; display: flex; justify-content: center; gap: 8px; padding: 10px; background: rgba(233,237,243,.9); backdrop-filter: blur(6px); }
@@ -91,12 +113,12 @@ export function leaseHtml(d: LeaseDocData, opts: { basis?: string } = {}) {
 
   const body = `
 <div class="head">
-  <div class="agency">${MARK}<div><b>${esc(AGENCY.legal)}</b><br>${esc(AGENCY.address)}<br>${esc(AGENCY.carte)}</div></div>
+  <div class="agency"><div><b>${esc(AGENCY.legal)}</b><br>${esc(AGENCY.address)}<br>${esc(AGENCY.carte)}</div></div>
   <div class="ref">Contrat <b>${esc(d.ref ?? 'Brouillon')}</b><br>Édité le ${esc(long(TODAY))}<br>via LocMate</div>
 </div>
 <div class="warn">Modèle de démonstration généré par une maquette : fictif et sans valeur juridique. Le modèle de contrat doit être validé par un professionnel du droit monégasque avant toute utilisation réelle.</div>
 
-<div class="title">
+${leaseLogosHtml()}<div class="title">
   <div class="k">Principauté de Monaco</div>
   <h1>Contrat de location</h1>
   <div>Local à usage d’habitation</div>
@@ -177,7 +199,7 @@ ${art('Élection de domicile', `<p>Pour l’exécution des présentes, le baille
 
 <div class="foot">${esc(d.ref ?? 'Brouillon')} · Modèle fictif généré par la maquette LocMate · ${esc(regimeMeta[r].label)}</div>`
 
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Contrat ${esc(d.ref ?? 'brouillon')}</title><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body><div class="bar"><button onclick="window.print()">Imprimer</button></div><div class="sheet">${body}</div><script>try{if(window.frameElement)document.querySelector('.bar').remove()}catch(e){}</script></body></html>`
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Contrat ${esc(d.ref ?? 'brouillon')}</title><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body><div class="bar"><button onclick="window.print()">Imprimer</button></div><div class="sheet">${body}${madeByHtml()}</div><script>try{if(window.frameElement)document.querySelector('.bar').remove()}catch(e){}</script></body></html>`
 }
 
 /** Aperçu A4 plein écran, avec impression et téléchargement. */

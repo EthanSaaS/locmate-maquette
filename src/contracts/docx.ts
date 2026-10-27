@@ -88,8 +88,22 @@ function para(b: RenderedBlock, keepNext: boolean): (Paragraph | Table)[] {
   }
 }
 
-function buildDocument(doc: RenderedDoc, logo?: Uint8Array) {
+/** Logos affichés au-dessus du titre (agence, et Chambre si fournie), à hauteur fixe. */
+export interface HeadLogo {
+  data: Uint8Array
+  width: number
+  height: number
+}
+function buildDocument(doc: RenderedDoc, logo?: Uint8Array, headLogos: HeadLogo[] = []) {
   const children: (Paragraph | Table)[] = []
+  if (headLogos.length)
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 240 },
+        children: headLogos.flatMap((l, i) => [...(i ? [new TextRun({ text: '\u2003\u2003\u2003' })] : []), new ImageRun({ type: 'png', data: l.data, transformation: { width: l.width, height: l.height } })]),
+      }),
+    )
   for (let i = 0; i < doc.blocks.length; i++) {
     const b = doc.blocks[i]
     if (b.k === 'kv') {
@@ -146,8 +160,32 @@ function buildDocument(doc: RenderedDoc, logo?: Uint8Array) {
   })
 }
 
-export const contractDocxBuffer = (doc: RenderedDoc, logo?: Uint8Array) => Packer.toBuffer(buildDocument(doc, logo))
-export const contractDocxBlob = (doc: RenderedDoc, logo?: Uint8Array) => Packer.toBlob(buildDocument(doc, logo))
+export const contractDocxBuffer = (doc: RenderedDoc, logo?: Uint8Array, headLogos?: HeadLogo[]) => Packer.toBuffer(buildDocument(doc, logo, headLogos))
+export const contractDocxBlob = (doc: RenderedDoc, logo?: Uint8Array, headLogos?: HeadLogo[]) => Packer.toBlob(buildDocument(doc, logo, headLogos))
+
+/** Logos importés (data URL) convertis en PNG, hauteur 68 px (≈ 18 mm), proportions conservées. */
+export async function headLogosPng(srcs: (string | undefined)[], height = 68): Promise<HeadLogo[]> {
+  const out: HeadLogo[] = []
+  for (const src of srcs) {
+    if (!src) continue
+    try {
+      const img = new Image()
+      img.src = src
+      await img.decode()
+      const ratio = (img.naturalWidth || 3) / (img.naturalHeight || 1)
+      const width = Math.min(Math.round(height * ratio), 240)
+      const c = document.createElement('canvas')
+      c.width = width * 3
+      c.height = height * 3
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
+      if (blob) out.push({ data: new Uint8Array(await blob.arrayBuffer()), width, height })
+    } catch {
+      /* logo illisible : ignoré */
+    }
+  }
+  return out
+}
 
 /** Logo LocMate en PNG (rendu du symbole vectoriel), pour le document Word imprimé. */
 export async function logoPng(svg: string, px = 96): Promise<Uint8Array | undefined> {

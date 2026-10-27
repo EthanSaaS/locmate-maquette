@@ -15,7 +15,7 @@ import { Button, Input, Status, Symbol, Textarea, Wordmark, cn } from '../ui/kit
 import { HtmlPrintPreview, MARK } from '../ui/LeasePrint'
 import { buildDoc, checkLease, contractTitle, defaultEnd, defaultFirstIndexation, dueDates, generateDoc, PERIODS_PER_YEAR, situation, STEP_TITLES, suggestedDeposit, type Annexe, type Issue, type LibreLease, type Periodicite, type Preneur, type Step } from '../contracts/libre'
 import { contractHtml } from '../contracts/html'
-import { contractDocxBlob, logoPng } from '../contracts/docx'
+import { contractDocxBlob, headLogosPng, logoPng } from '../contracts/docx'
 import { monthly, monthsBetween, termsFromContract } from '../contracts/bridge'
 import { amountWords, fmtAmount, intWords } from '../contracts/words'
 import { addDays } from '../domain/lease'
@@ -193,7 +193,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
 
   const downloadDocx = async (ref: string) => {
     const { doc } = generateDoc(data, params)
-    const blob = await contractDocxBlob(doc, await logoPng(MARK, 96))
+    const blob = await contractDocxBlob(doc, await logoPng(MARK, 96), await headLogosPng([useStore.getState().agency.logo, useStore.getState().agency.chamberLogo]))
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `bail-${ref.toLowerCase()}-${data.bien.immeubleNom.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.docx`

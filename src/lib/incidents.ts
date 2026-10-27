@@ -1,7 +1,7 @@
 import type { Provider, Ticket } from '../data/extra'
 import type { Building, Lot, Tenant } from '../data/types'
 import { TODAY, addDays } from '../data/seed'
-import { CSS, MARK, esc } from '../ui/LeasePrint'
+import { CSS, agencyLogoHtml, esc, madeByHtml } from '../ui/LeasePrint'
 import { eur, fmtDate } from './format'
 
 export type Actor = 'Agence' | 'Propriétaire' | 'Prestataire' | 'Locataire'
@@ -122,7 +122,7 @@ export function interventionHtml(d: SheetData) {
   const iv = d.t.intervention
   const row = (k: string, v?: string) => (v ? `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>` : '')
   const floor = d.lot.floor === 0 ? 'Rez-de-chaussée' : `${d.lot.floor}e étage`
-  const body = `<div class="head"><div class="agency">${MARK}<div><b>${esc(d.agencyName)}</b><br>${esc(d.agencyPhone)}</div></div><div class="ref">Fiche d’intervention<br>Réf. ${esc(d.t.id.toUpperCase())}<br>Éditée le ${esc(fmtDate(TODAY, 'long'))}</div></div>
+  const body = `<div class="head"><div class="agency">${agencyLogoHtml()}<div><b>${esc(d.agencyName)}</b><br>${esc(d.agencyPhone)}</div></div><div class="ref">Fiche d’intervention<br>Réf. ${esc(d.t.id.toUpperCase())}<br>Éditée le ${esc(fmtDate(TODAY, 'long'))}</div></div>
 <div class="title"><div class="k">Fiche d’intervention</div><h1>${esc(d.t.title)}</h1><div class="r">${esc(d.t.category)}${d.t.urgency === 'urgent' ? ' · urgent' : ''}</div></div>
 <section><h2>Prestataire</h2><table class="money">${row('Entreprise', d.provider?.company)}${row('Technicien', iv?.technician)}${row('Téléphone', d.provider?.phone)}${row('E-mail', d.provider?.email)}</table></section>
 <section><h2>Rendez-vous</h2><table class="money">${row('Date', iv ? fmtDate(iv.date, 'long') : 'À convenir')}${row('Heure', iv?.time.replace(':', ' h '))}${row('Contact sur place', iv?.onSite ?? (d.tenant ? `${d.tenant.firstName} ${d.tenant.lastName}` : undefined))}${row('Téléphone sur place', d.tenant?.phone)}</table></section>
@@ -130,5 +130,5 @@ export function interventionHtml(d: SheetData) {
 <section><h2>Problème signalé</h2><p>${esc(d.t.description)}</p>${d.t.photos ? `<p style="font-size:8.5pt;color:#7a8599">${d.t.photos} photo(s) transmise(s) par le locataire, disponibles dans LocMate.</p>` : ''}${iv?.instructions ? `<p><span class="v">Consignes :</span> ${esc(iv.instructions)}</p>` : ''}</section>
 <section class="keep"><h2>Compte rendu du technicien</h2><p class="blank" style="display:block;height:70px;border:1px dashed #cdd5e1;border-radius:8px"></p><div class="sign"><div><b>Technicien</b>Date, heure de fin et signature</div><div><b>Occupant</b>Signature</div></div></section>
 <div class="foot">Fiche d’intervention · ${esc(d.agencyName)} · document de démonstration · à transmettre uniquement au prestataire mandaté</div>`
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche d’intervention ${esc(d.t.id)}</title><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body><div class="bar"><button onclick="window.print()">Imprimer</button></div><div class="sheet">${body}</div><script>try{if(window.frameElement)document.querySelector('.bar').remove()}catch(e){}</script></body></html>`
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche d’intervention ${esc(d.t.id)}</title><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head><body><div class="bar"><button onclick="window.print()">Imprimer</button></div><div class="sheet">${body}${madeByHtml()}</div><script>try{if(window.frameElement)document.querySelector('.bar').remove()}catch(e){}</script></body></html>`
 }

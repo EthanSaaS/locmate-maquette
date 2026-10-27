@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
+import { DEMO_AGENCY_LOGO } from '../data/brand'
 import * as acc_ from '../data/accounting'
 import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
@@ -137,6 +138,7 @@ const freshBase = () => ({
   team: structuredClone(initialTeam) as Member[],
   meId: 'u1',
   agency: {
+    logo: DEMO_AGENCY_LOGO,
     name: seed.AGENCY.name,
     legal: seed.AGENCY.legal,
     form: 'SARL',

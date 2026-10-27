@@ -1,6 +1,6 @@
 /** Contrat enregistré sur un bail (modèle versionné) : réimpression à l'identique et téléchargement Word. */
 import { Download } from 'lucide-react'
-import { contractDocxBlob, logoPng } from '../contracts/docx'
+import { contractDocxBlob, headLogosPng, logoPng } from '../contracts/docx'
 import { contractHtml } from '../contracts/html'
 import { buildDoc, contractTitle } from '../contracts/libre'
 import { useStore } from '../store/store'
@@ -14,7 +14,7 @@ export function ContractPreview({ leaseId, open, onClose }: { leaseId: string | 
   // Les paramètres en vigueur au moment de la génération sont conservés : le contrat se réimprime à l'identique
   const doc = buildDoc(c.data, c.params)
   const docx = async () => {
-    const blob = await contractDocxBlob(doc, await logoPng(MARK, 96))
+    const blob = await contractDocxBlob(doc, await logoPng(MARK, 96), await headLogosPng([useStore.getState().agency.logo, useStore.getState().agency.chamberLogo]))
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `bail-${lease.ref.toLowerCase()}.docx`

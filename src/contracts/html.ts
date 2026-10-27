@@ -1,6 +1,6 @@
 /** Page A4 imprimable du contrat (aperçu, impression, PDF via le navigateur). Même structure que le .docx. */
 import type { Line, RenderedBlock, RenderedDoc } from './engine'
-import { MARK, esc } from '../ui/LeasePrint'
+import { MARK, esc, leaseLogosHtml } from '../ui/LeasePrint'
 
 const runHtml = (l: Line) => l.map((r) => (r.text.startsWith('{{') ? '<span class="miss">à compléter</span>' : r.b ? `<b>${r.i ? `<i>${esc(r.text)}</i>` : esc(r.text)}</b>` : r.i ? `<i>${esc(r.text)}</i>` : esc(r.text))).join('')
 const linesHtml = (ls: Line[]) => ls.map(runHtml).join('<br>')
@@ -34,6 +34,8 @@ ul { margin: 0 0 2.6mm; padding-left: 6mm } li { margin: 0 0 1mm; text-align: ju
 table.sign { width: 100%; border-collapse: collapse; margin-top: 3mm; break-inside: avoid }
 table.sign td { width: 50%; border: .6pt solid #1b1f2a; vertical-align: top; text-align: center; padding: 2.4mm 3mm; height: 42mm }
 table.sign .h { font-weight: bold; letter-spacing: .03em } table.sign .s { font-style: italic }
+.lease-logos { display: flex; justify-content: center; align-items: center; gap: 12mm; margin: 0 0 6mm }
+.lease-logos img { height: 18mm; max-width: 62mm; object-fit: contain }
 .made { margin-top: 9mm; display: flex; align-items: center; justify-content: center; gap: 2mm; font-family: Arial, Helvetica, sans-serif; font-size: 7.5pt; color: #8a90a0; letter-spacing: .02em }
 .made svg { width: 12px; height: 12px }
 .miss { background: #fff1cc; color: #8a5a00; border-radius: 3px; padding: 0 4px; font-style: italic; font-weight: normal; font-family: Arial, sans-serif; font-size: 8.5pt }
@@ -89,5 +91,5 @@ export function contractHtml(doc: RenderedDoc, opts: { draft?: boolean } = {}) {
   })
   if (group) parts.push(`<div class="final">${(group as string[]).join('')}</div>`)
   const made = `<div class="made">${MARK.replace('width="34" height="34"', 'width="12" height="12"')}<span>Généré par LocMate</span></div>`
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(doc.title)}</title><style>${CSS}${opts.draft ? '.sheet{background-image:repeating-linear-gradient(-35deg,transparent 0 140px,rgba(20,38,79,.035) 140px 141px)}' : ''}</style></head><body><main class="sheet">${parts.join('\n')}${made}</main></body></html>`
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(doc.title)}</title><style>${CSS}${opts.draft ? '.sheet{background-image:repeating-linear-gradient(-35deg,transparent 0 140px,rgba(20,38,79,.035) 140px 141px)}' : ''}</style></head><body><main class="sheet">${leaseLogosHtml()}${parts.join('\n')}${made}</main></body></html>`
 }

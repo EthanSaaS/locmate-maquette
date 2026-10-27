@@ -65,4 +65,8 @@ export interface AgencyProfile {
   plan: PlanId
   /** Taille de portefeuille déclarée à la souscription (sert au calcul du tarif). */
   lots?: number
+  /** Logo de l'agence (fichier importé, format LOGO_SPEC) : en haut à gauche de tous les PDF, au-dessus du titre des baux. */
+  logo?: string
+  /** Logo de la Chambre Immobilière Monégasque, importé par l'agence membre : affiché sur les baux à côté du sien. */
+  chamberLogo?: string
 }

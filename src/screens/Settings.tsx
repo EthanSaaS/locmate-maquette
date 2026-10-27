@@ -10,6 +10,7 @@ import { RelanceSettings } from '../ui/RelanceSettings'
 import { Page, PageHead } from '../ui/Shell'
 import { REGIME_LABEL, USAGE_LABEL, VAT_RULES, VAT_SOURCE } from '../lib/vat'
 import { SectorSettings } from '../ui/SectorSettings'
+import { CHAMBER_PLACEHOLDER, DEMO_AGENCY_LOGO, LOGO_SPEC } from '../data/brand'
 import { CIM_2025, DEFAULT_PARAMS, PARAM_LABELS, type ContractParams } from '../contracts/libre'
 
 const TABS = [
@@ -40,6 +41,7 @@ export default function Settings() {
       {tab === 'agence' && (
         <>
           <AgencyCard />
+          <BrandSettings />
           <PlanMatrix />
           <Trials />
         </>
@@ -68,7 +70,12 @@ export default function Settings() {
         </>
       )}
       {tab === 'fiche' && <SectorSettings />}
-      {tab === 'bail' && <LeaseTemplateSettings />}
+      {tab === 'bail' && (
+        <>
+          <BrandSettings />
+          <LeaseTemplateSettings />
+        </>
+      )}
       {tab === 'donnees' && (
         <>
           <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-[28px] border border-line p-7 text-left">
@@ -90,6 +97,111 @@ export default function Settings() {
         </>
       )}
     </Page>
+  )
+}
+
+/** Vérifie un logo importé contre le format LocMate, puis le renvoie en data URL. */
+async function readLogo(file: File): Promise<{ ok: true; src: string } | { ok: false; error: string }> {
+  if (!(LOGO_SPEC.accept.split(',') as string[]).includes(file.type)) return { ok: false, error: 'Format refusé : PNG ou SVG uniquement.' }
+  if (file.size > LOGO_SPEC.maxKo * 1024) return { ok: false, error: `Fichier trop lourd : ${LOGO_SPEC.maxKo / 1024} Mo maximum.` }
+  const src = await new Promise<string>((r) => {
+    const fr = new FileReader()
+    fr.onload = () => r(String(fr.result))
+    fr.readAsDataURL(file)
+  })
+  const img = new Image()
+  img.src = src
+  try {
+    await img.decode()
+  } catch {
+    return { ok: false, error: 'Image illisible.' }
+  }
+  const w = img.naturalWidth
+  const h = img.naturalHeight || 1
+  if (file.type === 'image/png' && w < LOGO_SPEC.minWidth) return { ok: false, error: `Trop petit : ${LOGO_SPEC.minWidth} px de large minimum (reçu ${w} px).` }
+  if (w / h < 1 || w / h > 4) return { ok: false, error: 'Format horizontal attendu (largeur 1 à 4 fois la hauteur).' }
+  return { ok: true, src }
+}
+
+function BrandSettings() {
+  const agency = useStore((s) => s.agency)
+  const updateAgency = useStore((s) => s.updateAgency)
+  const toast = useStore((s) => s.toast)
+  const me = useMe()
+  const admin = me.role === 'admin'
+  const [error, setError] = useState<string | null>(null)
+  const pick = (key: 'logo' | 'chamberLogo') => async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    const r = await readLogo(f)
+    if (!r.ok) return setError(r.error)
+    setError(null)
+    updateAgency({ [key]: r.src })
+    toast({ title: key === 'logo' ? 'Logo de l’agence mis à jour' : 'Logo de la Chambre ajouté', description: 'Repris sur les prochains documents' })
+  }
+  const both = !!agency.logo && !!agency.chamberLogo
+  return (
+    <section className="mb-8" data-testid="brand-settings">
+      <h2 className="mb-1 text-[17px] font-bold">Logos des documents</h2>
+      <p className="mb-4 text-[14px] text-muted">Le logo de l’agence figure en haut à gauche de tous les PDF, et au-dessus de « Bail à loyer » dans les baux. « Généré par LocMate » apparaît en petit, en bas au centre.</p>
+      <div className="card grid gap-5 p-6 md:grid-cols-[1fr_1fr_1.1fr]">
+        {(
+          [
+            ['logo', 'Logo de l’agence', 'Obligatoire pour des documents à vos couleurs.'],
+            ['chamberLogo', 'Logo de la Chambre Immobilière Monégasque', 'Facultatif, pour les agences membres : affiché sur les baux, à côté du vôtre.'],
+          ] as const
+        ).map(([key, label, hint]) => (
+          <div key={key}>
+            <div className="text-[14px] font-semibold">{label}</div>
+            <div className="mb-2 text-[12.5px] text-muted">{hint}</div>
+            <div className="flex h-24 items-center justify-center rounded-2xl border border-dashed border-line-strong bg-mist p-3">
+              {agency[key] ? <img src={agency[key]} alt={label} className="max-h-full max-w-full object-contain" /> : <span className="text-[13px] text-faint">Aucun logo</span>}
+            </div>
+            {admin && (
+              <div className="mt-2 flex flex-wrap gap-3 text-[13px] font-semibold">
+                <label className="cursor-pointer text-brand">
+                  {agency[key] ? 'Remplacer' : 'Importer'}
+                  <input type="file" accept={LOGO_SPEC.accept} className="hidden" onChange={pick(key)} data-testid={`upload-${key}`} />
+                </label>
+                {key === 'chamberLogo' && !agency.chamberLogo && (
+                  <button onClick={() => updateAgency({ chamberLogo: CHAMBER_PLACEHOLDER })} className="text-muted" data-testid="chamber-demo">
+                    Essayer avec un logo de démo
+                  </button>
+                )}
+                {key === 'logo' && agency.logo !== DEMO_AGENCY_LOGO && (
+                  <button onClick={() => updateAgency({ logo: DEMO_AGENCY_LOGO })} className="text-muted">
+                    Logo de démo
+                  </button>
+                )}
+                {agency[key] && (
+                  <button onClick={() => updateAgency({ [key]: undefined })} className="text-crit" data-testid={`remove-${key}`}>
+                    Retirer
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+        <div>
+          <div className="text-[14px] font-semibold">Emplacement sur les baux</div>
+          <div className="mb-2 text-[12.5px] text-muted">{both ? 'Deux logos : alignés au centre, au-dessus du titre.' : 'Logo de l’agence seul : centré au-dessus du titre.'}</div>
+          <div className="rounded-2xl border border-line bg-white p-3" data-testid="lease-logo-preview">
+            <div className="flex items-center justify-center gap-5">
+              {agency.logo && <img src={agency.logo} alt="" className="h-9 max-w-[45%] object-contain" />}
+              {agency.chamberLogo && <img src={agency.chamberLogo} alt="" className="h-9 max-w-[45%] object-contain" />}
+            </div>
+            <div className="mt-2 border-b border-[#14264f] pb-1 text-center font-serif text-[13px] font-bold tracking-[0.12em] text-[#14264f]">BAIL À LOYER</div>
+            <div className="mt-1.5 space-y-1">
+              <div className="h-1.5 rounded bg-mist" />
+              <div className="h-1.5 w-4/5 rounded bg-mist" />
+            </div>
+          </div>
+        </div>
+        <div className="text-[12.5px] text-faint md:col-span-3">Format attendu : {LOGO_SPEC.label}. Le logo de la Chambre est fourni par l’agence membre ; LocMate n’en distribue aucun.</div>
+        {error && <div className="rounded-xl bg-crit-bg px-3 py-2 text-[13px] text-crit md:col-span-3" data-testid="logo-error">{error}</div>}
+      </div>
+    </section>
   )
 }
 

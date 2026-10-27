@@ -15,7 +15,7 @@ import { eur, fmtDate, monthLabel } from './format'
 import type { Entry } from './ledger'
 import { JOURNALS } from './ledger'
 import type { LotAccount } from './lotAccounts'
-import { CSS, MARK, esc } from '../ui/LeasePrint'
+import { CSS, agencyLogoHtml, esc, madeByHtml } from '../ui/LeasePrint'
 
 const XCSS = `
 table.t{width:100%;border-collapse:collapse;font-size:8.6pt;margin:4px 0 12px}
@@ -38,8 +38,8 @@ const month = monthLabel(PERIOD)
 const lotTitle = (a: LotAccount) => `${a.building?.name ?? ''} · lot ${a.lot.number}`
 
 function page(title: string, ref: string, agency: AgencyProfile, body: string, note = 'Document de démonstration · présentation à valider avec l’expert-comptable') {
-  const head = `<div class="head"><div class="agency">${MARK}<div><b>${esc(agency.legal)}</b><br>${esc(agency.address)}<br>${esc(agency.carte)}</div></div><div class="ref">${esc(title)}<br>${esc(ref)}<br>Édité le ${esc(fmtDate(TODAY, 'long'))}</div></div>`
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}${XCSS}</style></head><body><div class="bar"><button onclick="window.print()">Imprimer ou enregistrer en PDF</button></div><div class="sheet">${head}${body}<div class="foot">${esc(title)} · ${esc(agency.name)} · ${esc(note)}</div></div><script>try{if(window.frameElement)document.querySelector('.bar').remove()}catch(e){}</script></body></html>`
+  const head = `<div class="head"><div class="agency">${agencyLogoHtml()}<div><b>${esc(agency.legal)}</b><br>${esc(agency.address)}<br>${esc(agency.carte)}</div></div><div class="ref">${esc(title)}<br>${esc(ref)}<br>Édité le ${esc(fmtDate(TODAY, 'long'))}</div></div>`
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}${XCSS}</style></head><body><div class="bar"><button onclick="window.print()">Imprimer ou enregistrer en PDF</button></div><div class="sheet">${head}${body}<div class="foot">${esc(title)} · ${esc(agency.name)} · ${esc(note)}</div>${madeByHtml()}</div><script>try{if(window.frameElement)document.querySelector('.bar').remove()}catch(e){}</script></body></html>`
 }
 
 // ── 1. Relevé de compte d'un lot ──
