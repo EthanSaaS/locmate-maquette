@@ -26,8 +26,12 @@ export default function MobileDemo() {
   const nav = useNavigate()
   const s = useStore()
   const ownerApproval = usePlanHas('quote_approval')
-  const [sp] = useSearchParams()
-  const lotId = sp.get('lot') && s.lots.some((l) => l.id === sp.get('lot') && l.tenantId) ? sp.get('lot')! : 'helios-5B'
+  const [sp, setSp] = useSearchParams()
+  const SCEN = { fuite: { label: 'Fuite d’eau', lot: 'helios-5B' }, retard: { label: 'Loyer en retard', lot: 'helios-9B' }, rdv: { label: 'Rendez-vous', lot: 'helios-5B' }, assurance: { label: 'Géré par l’assurance', lot: 'mirabel-3B' }, avis: { label: 'Avis d’échéance', lot: 'helios-5B' } } as const
+  type Scen = keyof typeof SCEN
+  const sc: Scen = (Object.keys(SCEN) as Scen[]).includes(sp.get('scenario') as Scen) ? (sp.get('scenario') as Scen) : 'fuite'
+  const [progress, setProgress] = useState<Record<string, number>>({})
+  const lotId = sp.get('lot') && s.lots.some((l) => l.id === sp.get('lot') && l.tenantId) ? sp.get('lot')! : SCEN[sc].lot
   const helios = lotId === 'helios-5B'
   const lot = s.lots.find((l) => l.id === lotId)!
   const tenant = s.tenants.find((t) => t.id === lot.tenantId)!
@@ -121,6 +125,37 @@ export default function MobileDemo() {
   ]
   const nextIdx = steps.findIndex((x) => !x.done)
 
+  // Autres scénarios : chaque étape déclenche de vraies actions de la maquette, puis montre l'écran verrouillé du destinataire
+  const due = s.echeances.filter((e) => e.tenantId === tenant.id && e.due <= TODAY).reduce((a, e) => a + Math.max(0, e.rent + e.charges - e.payments.reduce((x, p) => x + p.amount, 0)), 0)
+  const apptId = s.appointments.find((a) => a.tenantId === tenant.id && a.title === 'Visite technique avec votre agence')?.id
+  const flows: Record<Exclude<Scen, 'fuite'>, { label: string; who: Role; run: () => void }[]> = {
+    retard: [
+      { label: 'Rappel amiable envoyé (lettre et avis en PDF)', who: 'locataire', run: () => (s.sendRelance({ tenantId: tenant.id, level: 1, date: TODAY, subject: 'Rappel amiable', amount: due, channel: 'E-mail', text: `Bonjour, sauf erreur de notre part, ${due.toLocaleString('fr-FR')} € restent à régler sur votre loyer. Merci de procéder au règlement dès que possible.` }), s.notify({ role: 'locataire', to: tenant.id, title: 'Rappel de votre agence', body: `${due.toLocaleString('fr-FR')} € restent à régler · lettre et avis en PDF dans Messages`, tab: 'messages' }), show('locataire')) },
+      {
+        label: 'Le locataire règle son loyer',
+        who: 'agence',
+        run: () => {
+          s.echeances.filter((e) => e.tenantId === tenant.id && e.due <= TODAY && e.payments.reduce((a, p) => a + p.amount, 0) < e.rent + e.charges).forEach((e) => s.recordPayment(e.id, { amount: e.rent + e.charges - e.payments.reduce((a, p) => a + p.amount, 0), date: TODAY, mode: 'Virement' }))
+          s.notify({ role: 'agence', title: 'Paiement reçu', body: `${tenant.firstName} ${tenant.lastName} · ${due.toLocaleString('fr-FR')} € · ${place}`, tab: 'argent' })
+          show('agence')
+        },
+      },
+    ],
+    rdv: [
+      { label: 'L’agence fixe un rendez-vous demain 10 h', who: 'locataire', run: () => (s.addAppointment({ type: 'rdv', title: 'Visite technique avec votre agence', date: addDays(TODAY, 1), start: '10:00', end: '10:45', assigneeId: s.meId, lotId, tenantId: tenant.id, withName: `${tenant.firstName} ${tenant.lastName}`, notes: 'Contrôle de la chaudière avant l’hiver.', checklist: [] }, true), show('locataire')) },
+      { label: 'Rappel la veille au locataire', who: 'locataire', run: () => (s.notify({ role: 'locataire', to: tenant.id, title: 'Rappel : rendez-vous demain à 10 h', body: 'Visite technique avec votre agence · touchez pour confirmer', tab: 'accueil' }), show('locataire')) },
+      { label: 'Le locataire confirme sa présence', who: 'agence', run: () => (apptId && s.tenantAnswerAppointment(apptId, true), show('agence')) },
+    ],
+    assurance: [
+      { label: 'Le locataire indique « problème résolu »', who: 'agence', run: () => (s.tenantResolvedFollow('i8', 'Plafond repeint par l’entreprise de l’assureur'), show('agence')) },
+      { label: 'Le propriétaire est informé', who: 'proprietaire', run: () => show('proprietaire') },
+    ],
+    avis: [
+      { label: 'Avis d’échéance de novembre envoyé en PDF', who: 'locataire', run: () => (s.sendAvis([{ key: `demo-${Date.now()}`, tenantId: tenant.id, lotId, text: 'Votre avis d’échéance de novembre est disponible : 3 680 € avant le 1er novembre.', amount: 3680, file: 'Avis d’échéance novembre 2026.pdf' }]), s.notify({ role: 'locataire', to: tenant.id, title: 'Avis d’échéance disponible', body: 'Novembre · 3 680 € avant le 1er novembre', tab: 'messages' }), show('locataire')) },
+    ],
+  }
+  const pick = (k: Scen) => (setSp({ scenario: k }, { replace: true }), setLocked(false))
+
   const others: { label: string; who: Role; run: () => void }[] = [
     {
       label: 'Loyer réglé par la locataire',
@@ -166,8 +201,34 @@ export default function MobileDemo() {
             <Lock size={14} /> {locked ? 'Déverrouiller le téléphone' : 'Voir l’écran verrouillé'}
           </button>
 
-          {!helios && <div className="mt-6 rounded-[22px] bg-white p-4 text-[13px] text-muted shadow-[var(--shadow-card)]">Vue des notifications pour <b className="text-ink">{place}</b>. Choisissez un rôle, puis « Voir l’écran verrouillé ».</div>}
-          {helios && (
+          <div className="mt-6 flex flex-wrap gap-1.5" data-testid="demo-scenarios">
+            {(Object.keys(SCEN) as Scen[]).map((k) => (
+              <button key={k} onClick={() => pick(k)} className={cn('h-8 rounded-full px-3 text-[12.5px] font-semibold', sc === k ? 'bg-navy text-white' : 'bg-white text-body shadow-[var(--shadow-card)]')}>
+                {SCEN[k].label}
+              </button>
+            ))}
+          </div>
+          {sc !== 'fuite' && (
+            <div className="mt-3 rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]" data-testid="demo-flow">
+              <div className="flex items-center gap-2 text-[13px] font-bold">
+                <Zap size={15} className="text-brand" /> Scénario : {SCEN[sc].label.toLowerCase()} · {place}
+              </div>
+              <div className="mt-3 space-y-1.5">
+                {flows[sc].map((x, i) => {
+                  const at = progress[sc] ?? 0
+                  return (
+                    <button key={x.label} disabled={i !== at} onClick={() => (x.run(), setProgress((p) => ({ ...p, [sc]: i + 1 })))} className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] transition', i < at ? 'text-faint' : i === at ? 'bg-frost font-semibold text-electric hover:bg-frost/70' : 'text-faint/70')} data-testid="demo-step">
+                      <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold', i < at ? 'bg-ok text-white' : i === at ? 'bg-brand text-white' : 'border border-line-strong')}>{i < at ? <Check size={11} strokeWidth={3} /> : i + 1}</span>
+                      <span className="flex-1">{x.label}</span>
+                      <span className="text-[11px] font-medium">→ {ROLES.find((r) => r.id === x.who)!.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          {sc === 'fuite' && !helios && <div className="mt-6 rounded-[22px] bg-white p-4 text-[13px] text-muted shadow-[var(--shadow-card)]">Vue des notifications pour <b className="text-ink">{place}</b>. Choisissez un rôle, puis « Voir l’écran verrouillé ».</div>}
+          {sc === 'fuite' && helios && (
           <div className="mt-6 rounded-[22px] bg-white p-4 shadow-[var(--shadow-card)]">
             <div className="flex items-center gap-2 text-[13px] font-bold">
               <Zap size={15} className="text-brand" /> Scénario : fuite d’eau à l’Hélios 5B
