@@ -34,7 +34,7 @@ export function leaseLogosHtml() {
   return imgs.length ? `<div class="lease-logos">${imgs.join('')}</div>` : ''
 }
 /** Mention LocMate en bas au centre de chaque document. */
-export const madeByHtml = () => `<div class="made">${MARK.replace('width="34" height="34"', 'width="11" height="11"')}<span>Généré par LocMate</span></div>`
+export const madeByHtml = () => `<div class="made">${MARK.replace('width="34" height="34"', 'width="22" height="22"')}<span>Généré par <b>LocMate</b></span></div>`
 
 export const CSS = `
 @page { size: A4; margin: 20mm 18mm 22mm;
@@ -75,8 +75,9 @@ ul { margin: 0 0 6px; padding-left: 18px; } li { margin-bottom: 2px; }
 .amono { display: flex; align-items: center; justify-content: center; width: 14mm; height: 14mm; border-radius: 3mm; background: #14264f; color: #fff; font-weight: 700; font-size: 11pt; letter-spacing: .04em; }
 .lease-logos { display: flex; justify-content: center; align-items: center; gap: 12mm; margin: 22px 0 -8px; }
 .lease-logos img { height: 18mm; max-width: 62mm; object-fit: contain; }
-.made { margin-top: 18px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 7pt; color: #8a90a0; letter-spacing: .02em; }
-.made svg { width: 11px; height: 11px; }
+.made { margin-top: 22px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 10pt; color: #5b6578; letter-spacing: .01em; }
+.made svg { width: 22px; height: 22px; }
+.made b { color: #0b1530; font-weight: 700; }
 .foot { margin-top: 22px; padding-top: 8px; border-top: 1px solid #edf0f5; font-size: 7.5pt; color: #7a8599; text-align: center; }
 .keep { break-inside: avoid; }
 .bar { position: sticky; top: 0; display: flex; justify-content: center; gap: 8px; padding: 10px; background: rgba(233,237,243,.9); backdrop-filter: blur(6px); }

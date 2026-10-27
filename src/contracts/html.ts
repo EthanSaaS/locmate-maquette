@@ -36,8 +36,9 @@ table.sign td { width: 50%; border: .6pt solid #1b1f2a; vertical-align: top; tex
 table.sign .h { font-weight: bold; letter-spacing: .03em } table.sign .s { font-style: italic }
 .lease-logos { display: flex; justify-content: center; align-items: center; gap: 12mm; margin: 0 0 6mm }
 .lease-logos img { height: 18mm; max-width: 62mm; object-fit: contain }
-.made { margin-top: 9mm; display: flex; align-items: center; justify-content: center; gap: 2mm; font-family: Arial, Helvetica, sans-serif; font-size: 7.5pt; color: #8a90a0; letter-spacing: .02em }
-.made svg { width: 12px; height: 12px }
+.made { margin-top: 10mm; display: flex; align-items: center; justify-content: center; gap: 2.5mm; font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #5b6578; letter-spacing: .01em }
+.made svg { width: 22px; height: 22px }
+.made b { color: #0b1530 }
 .miss { background: #fff1cc; color: #8a5a00; border-radius: 3px; padding: 0 4px; font-style: italic; font-weight: normal; font-family: Arial, sans-serif; font-size: 8.5pt }
 `
 
@@ -90,6 +91,6 @@ export function contractHtml(doc: RenderedDoc, opts: { draft?: boolean } = {}) {
     else parts.push(html)
   })
   if (group) parts.push(`<div class="final">${(group as string[]).join('')}</div>`)
-  const made = `<div class="made">${MARK.replace('width="34" height="34"', 'width="12" height="12"')}<span>Généré par LocMate</span></div>`
+  const made = `<div class="made">${MARK.replace('width="34" height="34"', 'width="22" height="22"')}<span>Généré par <b>LocMate</b></span></div>`
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(doc.title)}</title><style>${CSS}${opts.draft ? '.sheet{background-image:repeating-linear-gradient(-35deg,transparent 0 140px,rgba(20,38,79,.035) 140px 141px)}' : ''}</style></head><body><main class="sheet">${leaseLogosHtml()}${parts.join('\n')}${made}</main></body></html>`
 }

@@ -306,8 +306,8 @@ await t('Le .docx contient les styles, la pagination, le tableau de signatures e
   assert.ok(xml.includes('w:pStyle w:val="Heading1"') && xml.includes('w:pStyle w:val="Heading2"'))
   assert.ok(footers.some((f) => f.includes('PAGE') && f.includes('NUMPAGES') && f.includes('Paraphes')), 'pied de page')
   assert.ok(xml.includes('<w:tbl>') && xml.includes('LE BAILLEUR OU SON REPRESENTANT'))
-  assert.ok(xml.includes('Généré par LocMate'))
-  assert.ok(xml.indexOf('Généré par LocMate') > xml.lastIndexOf('</w:tbl>'), 'mention après le bloc de signatures')
+  assert.ok(xml.includes('Généré par ') && xml.includes('>LocMate<'))
+  assert.ok(xml.indexOf('Généré par ') > xml.lastIndexOf('</w:tbl>'), 'mention après le bloc de signatures')
   assert.ok(xml.includes('w:keepNext'))
 })
 

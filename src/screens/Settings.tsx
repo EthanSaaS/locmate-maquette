@@ -144,7 +144,7 @@ function BrandSettings() {
   return (
     <section className="mb-8" data-testid="brand-settings">
       <h2 className="mb-1 text-[17px] font-bold">Logos des documents</h2>
-      <p className="mb-4 text-[14px] text-muted">Le logo de l’agence figure en haut à gauche de tous les PDF, et au-dessus de « Bail à loyer » dans les baux. « Généré par LocMate » apparaît en petit, en bas au centre.</p>
+      <p className="mb-4 text-[14px] text-muted">Le logo de l’agence figure en haut à gauche de tous les PDF, et au-dessus de « Bail à loyer » dans les baux. « Généré par LocMate », avec notre logo, apparaît en bas au centre.</p>
       <div className="card grid gap-5 p-6 md:grid-cols-[1fr_1fr_1.1fr]">
         {(
           [

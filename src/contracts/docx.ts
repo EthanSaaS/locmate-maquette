@@ -119,7 +119,7 @@ function buildDocument(doc: RenderedDoc, logo?: Uint8Array, headLogos: HeadLogo[
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 480 },
-      children: [...(logo ? [new ImageRun({ type: 'png', data: logo, transformation: { width: 11, height: 11 } }), new TextRun({ text: '  ' })] : []), new TextRun({ text: 'Généré par LocMate', font: 'Arial', size: 14, color: '8A90A0' })],
+      children: [...(logo ? [new ImageRun({ type: 'png', data: logo, transformation: { width: 20, height: 20 } }), new TextRun({ text: '  ' })] : []), new TextRun({ text: 'Généré par ', font: 'Arial', size: 20, color: '5B6578' }), new TextRun({ text: 'LocMate', font: 'Arial', size: 20, bold: true, color: '0B1530' })],
     }),
   )
   return new Document({
