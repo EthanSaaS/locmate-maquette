@@ -168,7 +168,7 @@ export function AgencyPhone({ go }: { go?: { tab?: string; ticketId?: string; lo
             {ov.kind === 'scan' && <ScanInvoice onBack={() => setOv(null)} />}
             {ov.kind === 'releve' && <ImportStatement onBack={() => setOv(null)} />}
             {(ov.kind === 'planning' || ov.kind === 'newAppt') && <MobilePlanningView onBack={() => setOv(null)} onOpen={(ev) => setOv({ kind: 'event', ev })} onNew={() => setOv({ kind: 'newAppt' })} />}
-            {ov.kind === 'event' && <MobileEventView key={ov.ev.id} ev={ov.ev} onBack={() => setOv(tab === 'planning' ? null : { kind: 'planning' })} />}
+            {ov.kind === 'event' && <MobileEventView key={ov.ev.id} ev={ov.ev} onBack={() => setOv(null)} />}
           </motion.div>
         )}
       </AnimatePresence>
