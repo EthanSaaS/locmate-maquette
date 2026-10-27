@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
 import { DEMO_AGENCY_LOGO } from '../data/brand'
+import { relanceAttachments } from '../lib/relanceDocs'
 import * as acc_ from '../data/accounting'
 import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
@@ -1491,8 +1492,16 @@ export const useStore = create<State>((set, get) => ({
       ),
     }))
     const t = get().tenants.find((x) => x.id === r.tenantId)
-    get().addEvent({ date: r.date, lotId: t?.lotId ?? undefined, tenantId: r.tenantId, kind: 'relance', label: `${r.subject} — envoyée par ${r.channel.toLowerCase()}`, actor: 'Camille Rinaldi' })
-    if (r.channel !== 'Courrier') get().postMessage(r.tenantId, 'locataire', { from: 'agence', type: 'relance', text: r.text ?? `${r.subject} : ${r.amount.toLocaleString('fr-FR')} € restent dus. Merci de régulariser dès que possible.`, date: seed.TODAY, at: 'À l’instant', meta: { level: r.level, amount: r.amount } })
+    // La relance part avec sa lettre en PDF et l'avis d'échéance de chaque période impayée, rangés dans les documents du locataire
+    const attachments = relanceAttachments(get(), r.tenantId, r.subject, r.date)
+    const docs = get().documents
+    attachments.forEach((a) => {
+      const e = a.echeanceId ? get().echeances.find((x) => x.id === a.echeanceId) : undefined
+      if (a.kind === 'avis' && docs.some((d) => d.tenantId === r.tenantId && d.name === a.name)) return
+      get().addDocument({ name: a.name, kind: a.kind === 'avis' ? 'Avis d’échéance' : 'Relance', lotId: e?.lotId ?? t?.lotId ?? '', tenantId: r.tenantId, date: r.date, size: a.kind === 'avis' ? '120 Ko' : '95 Ko', status: 'envoye' })
+    })
+    get().addEvent({ date: r.date, lotId: t?.lotId ?? undefined, tenantId: r.tenantId, kind: 'relance', label: `${r.subject} — envoyée par ${r.channel.toLowerCase()} · ${attachments.length} PDF joint${attachments.length > 1 ? 's' : ''}`, actor: 'Camille Rinaldi' })
+    if (r.channel !== 'Courrier') get().postMessage(r.tenantId, 'locataire', { from: 'agence', type: 'relance', text: r.text ?? `${r.subject} : ${r.amount.toLocaleString('fr-FR')} € restent dus. Merci de régulariser dès que possible.`, date: seed.TODAY, at: 'À l’instant', meta: { level: r.level, amount: r.amount, subject: r.subject, attachments } })
   },
 
   createLease: (d) => {

@@ -255,6 +255,7 @@ export type DocKind =
   | 'Devis'
   | 'Facture'
   | 'Avis d’échéance'
+  | 'Relance'
   | 'Fiche de visite'
   | 'Document du bien'
   | 'Photos'

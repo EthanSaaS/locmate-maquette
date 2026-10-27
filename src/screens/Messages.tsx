@@ -1,3 +1,5 @@
+import { RelanceAttachments } from '../ui/RelanceAttachments'
+import { relanceAttachments } from '../lib/relanceDocs'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, BellRing, Building2, Check, Copy, FileText, Image as ImageIcon, Paperclip, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -215,7 +217,7 @@ export default function Messages() {
             </div>
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f6f8fc] px-6 py-6">
               {sel.messages.map((msg, i) => (
-                <Bubble key={msg.id} msg={msg} prevDate={sel.messages[i - 1]?.date} onCopy={() => copyText(msg.text, toast)} onTicket={(id) => nav(`/interventions?id=${id}`)} />
+                <Bubble key={msg.id} msg={msg} personId={sel.personId} prevDate={sel.messages[i - 1]?.date} onCopy={() => copyText(msg.text, toast)} onTicket={(id) => nav(`/interventions?id=${id}`)} />
               ))}
               <div ref={end} />
             </div>
@@ -305,7 +307,7 @@ export default function Messages() {
   )
 }
 
-function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?: string; onCopy: () => void; onTicket: (id: string) => void }) {
+function Bubble({ msg, personId, prevDate, onCopy, onTicket }: { msg: ThreadMsg; personId: string; prevDate?: string; onCopy: () => void; onTicket: (id: string) => void }) {
   const tickets = useStore((s) => s.tickets)
   const mine = msg.from !== 'contact'
   const day = prevDate !== msg.date
@@ -348,6 +350,7 @@ function Bubble({ msg, prevDate, onCopy, onTicket }: { msg: ThreadMsg; prevDate?
               </div>
             )}
             {msg.text}
+            {msg.type === 'relance' && msg.meta?.attachments?.length ? <RelanceAttachments items={msg.meta.attachments} r={{ tenantId: personId, level: msg.meta.level ?? 1, subject: msg.meta.subject ?? 'Relance', text: msg.text, date: msg.date }} /> : null}
             <div className={cn('mt-1 text-right text-[12px]', msg.from === 'agence' && msg.type !== 'relance' ? 'text-white/70' : 'text-faint')}>
               {msg.at.split(' · ').pop()}
               {mine && ' · Lu'}
@@ -497,6 +500,7 @@ export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () =>
     const l = lots.find((x) => x.id === id)!
     return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
   }
+  const echeances = useStore((x) => x.echeances)
   const sendOne = (p: (typeof pending)[number]) => {
     const text = relanceText(p.rule.level, p.t.civility, p.t.lastName, p.amount)
     sendRelance({ tenantId: p.t.id, level: p.rule.level, date: TODAY, subject: p.rule.label, amount: p.amount, channel: p.rule.channel === 'courrier' ? 'Courrier' : 'E-mail', text })
@@ -542,6 +546,12 @@ export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () =>
                   </div>
                 </div>
                 <p className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[14px] leading-relaxed text-body">{text}</p>
+                {!done && (
+                  <div className="mt-2" data-testid="relance-pdfs">
+                    <div className="text-[12px] font-semibold text-muted">{p.rule.channel === 'app' ? 'Joints en PDF' : 'À imprimer et envoyer en recommandé avec AR'}</div>
+                    <RelanceAttachments compact items={relanceAttachments({ echeances }, p.t.id, p.rule.label, TODAY)} r={{ tenantId: p.t.id, level: p.rule.level, subject: p.rule.label, text, date: TODAY }} />
+                  </div>
+                )}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {done ? (
                     <span className="flex items-center gap-1.5 text-[14px] font-semibold text-ok">

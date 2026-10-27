@@ -16,7 +16,7 @@ export interface ThreadMsg {
   date: string // AAAA-MM-JJ
   type?: MsgType
   /** doc : nom affiché de la pièce jointe ; image : aperçu d'une photo jointe (data URL, en mémoire) ; size : taille lisible. */
-  meta?: { ticketId?: string; amount?: number; level?: number; doc?: string; image?: string; size?: string }
+  meta?: { ticketId?: string; amount?: number; level?: number; doc?: string; image?: string; size?: string; subject?: string; attachments?: { name: string; kind: 'relance' | 'avis'; echeanceId?: string }[] }
 }
 
 export interface Thread {

@@ -1,3 +1,4 @@
+import { RelanceAttachments } from '../ui/RelanceAttachments'
 import { AnimatePresence, motion } from 'motion/react'
 import { Paperclip, MessageCircle, Send, ArrowLeft, Bell, Camera, Check, ChevronRight, Download, Droplets, FileText, Flame, HelpCircle, Home, KeyRound, ListChecks, Microwave, ShieldCheck, Sparkles, Upload, Wrench, X, Zap } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -899,6 +900,7 @@ function Chat({ tenantId }: { tenantId: string }) {
               <div className={cn('max-w-[82%] rounded-[20px] px-4 py-2.5 text-[13.5px] leading-relaxed', mine ? 'btn-brand rounded-br-md text-white' : m.type === 'relance' ? 'rounded-bl-md border border-warn/20 bg-warn-bg' : 'rounded-bl-md bg-white shadow-[var(--shadow-card)]')}>
                 {m.type === 'incident' && <div className="mb-1 flex items-center gap-1 text-[11.5px] font-semibold text-white/80"><Wrench size={11} /> Signalement</div>}
                 {m.type === 'document' ? <span className="flex items-center gap-2"><FileText size={14} className="text-brand" /> {m.meta?.doc}</span> : m.text}
+                {m.type === 'relance' && m.meta?.attachments?.length ? <RelanceAttachments compact items={m.meta.attachments} r={{ tenantId, level: m.meta.level ?? 1, subject: m.meta.subject ?? 'Relance', text: m.text, date: m.date }} /> : null}
                 <div className={cn('mt-1 text-right text-[10.5px]', mine ? 'text-white/70' : 'text-faint')}>{m.at.split(' · ').pop()}</div>
               </div>
             </div>
