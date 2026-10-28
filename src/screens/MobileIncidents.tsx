@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { ArrowLeft, CalendarClock, Camera, Check, ChevronRight, ClipboardCopy, Droplets, FileText, Flame, HelpCircle, Image, KeyRound, MessageCircle, Microwave, Phone, Plus, Search, Send, Wind, Wrench, X, Zap } from 'lucide-react'
 import { demoPhoto } from '../data/growth'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { HOLDER_LABEL, STAGE_ORDER, TICKET_STAGE, type InsuranceClaim, type Quote, type Ticket, stageText } from '../data/extra'
+import { DAY_PART, HOLDER_LABEL, STAGE_ORDER, TICKET_STAGE, type DayPart, type InsuranceClaim, type Quote, type Ticket, stageText } from '../data/extra'
 import { TODAY, addDays } from '../data/seed'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { OWNER_THRESHOLD, chosenQuote, guessCategory, interventionText, nextAction, suggestions } from '../lib/incidents'
@@ -965,6 +965,7 @@ function QuoteSheet({ t, open, onClose }: { t: Ticket; open: boolean; onClose: (
 }
 
 // ── Planifier l'intervention : modalités pour l'artisan et le locataire ──
+const PARTS_ORDER: DayPart[] = ['matin', 'apresmidi', 'soir']
 function ScheduleSheet({ t, open, onClose }: { t: Ticket; open: boolean; onClose: () => void }) {
   const s = useStore()
   const lot = s.lots.find((l) => l.id === t.lotId)!
@@ -996,7 +997,21 @@ function ScheduleSheet({ t, open, onClose }: { t: Ticket; open: boolean; onClose
   const msg = tenantMsg ?? defaultTenantMsg
   const iv = { ...f, onSite, technician: f.technician || pv?.contact }
   const artisanText = interventionText({ t: { ...t, intervention: iv }, lot, building: b, tenant, provider: pv, agencyName: s.agency.name, agencyPhone: s.agency.phone, manager: me?.name })
-  const days = [0, 1, 2, 3].map((d) => addDays(TODAY, d))
+  const partOf = (h: string): DayPart => (h < '13:00' ? 'matin' : h < '18:00' ? 'apresmidi' : 'soir')
+  const slots = (t.tenantSlots ?? []).filter((x) => x.date >= TODAY).sort((a, b) => a.date.localeCompare(b.date) || PARTS_ORDER.indexOf(a.part) - PARTS_ORDER.indexOf(b.part))
+  const prop = t.slotProposal?.status === 'proposee' ? t.slotProposal : undefined
+  const [mode, setMode] = useState<'slots' | 'free' | 'ask'>(slots.length || !iv0 ? 'slots' : 'free')
+  const chosen = slots.find((x) => x.date === f.date && x.part === partOf(f.time))
+  const defaultAsk = slots.length
+    ? `Bonjour ${tenant?.firstName ?? ''}, l’artisan n’est pas disponible sur les moments que vous avez indiqués pour « ${t.title} ». Pourriez-vous nous donner d’autres disponibilités dans l’application, ou nous dire si un autre moment vous convient ? Merci.`
+    : `Bonjour ${tenant?.firstName ?? ''}, pour organiser l’intervention « ${t.title} », pourriez-vous indiquer vos disponibilités dans l’application (rubrique Demandes) ? Merci.`
+  const [askMsg, setAskMsg] = useState(defaultAsk)
+  const ask = () => {
+    s.postIncidentMessage(t.id, 'agence', 'locataire', askMsg)
+    s.updateTicket(t.id, {}, slots.length ? 'Aucun créneau commun : autre moment demandé au locataire' : 'Disponibilités demandées au locataire')
+    onClose()
+    s.toast({ title: 'Message envoyé au locataire', description: 'Il répond dans son application · vous serez prévenu' })
+  }
   const program = async () => {
     const rescheduled = !!iv0 && (t.stage === 'programme' || t.stage === 'en_cours')
     const postponed = rescheduled ? (iv0!.postponed ?? 0) + 1 : iv0?.postponed
@@ -1010,7 +1025,7 @@ function ScheduleSheet({ t, open, onClose }: { t: Ticket; open: boolean; onClose
     s.updateTicket(t.id, {}, `Fiche transmise à ${pv?.company}${how === 'share' ? '' : ' (texte copié, envoi simulé)'}`)
   }
   return (
-    <BottomSheet open={open} onClose={onClose} title={iv0 && t.stage === 'programme' ? 'Reporter le rendez-vous' : 'Planifier l’intervention'} footer={<Primary disabled={!f.providerId} onClick={program} icon={<Send size={16} />}>Planifier et prévenir</Primary>}>
+    <BottomSheet open={open} onClose={onClose} title={iv0 && t.stage === 'programme' ? 'Reporter le rendez-vous' : 'Planifier l’intervention'} footer={mode === 'ask' ? undefined : <Primary disabled={!f.providerId || (mode === 'slots' && !chosen)} onClick={program} icon={<Send size={16} />}>Planifier et prévenir</Primary>}>
       <div>
         <L>Artisan</L>
         <select value={f.providerId} onChange={(e) => setF({ ...f, providerId: e.target.value, technician: '' })} className={inputCls}>
@@ -1025,28 +1040,62 @@ function ScheduleSheet({ t, open, onClose }: { t: Ticket; open: boolean; onClose
         </select>
         {pv && <input value={f.technician} onChange={(e) => setF({ ...f, technician: e.target.value })} placeholder={`Technicien (ex. ${pv.contact})`} className={cn(inputCls, 'mt-2')} />}
       </div>
-      <div>
-        <L>Jour</L>
-        <div className="grid grid-cols-4 gap-2">
-          {days.map((d, i) => (
-            <button key={d} onClick={() => setF({ ...f, date: d })} className={cn('rounded-2xl border py-2 text-center', f.date === d ? 'border-brand bg-frost text-electric' : 'border-line')}>
-              <span className="block text-[11px] font-semibold">{i === 0 ? 'Auj.' : i === 1 ? 'Demain' : new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short' })}</span>
-              <span className="block text-[15px] font-bold">{fmtDayMonth(d).split(' ')[0]}</span>
-            </button>
-          ))}
-        </div>
-        <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} className={cn(inputCls, 'mt-2')} />
-      </div>
-      <div>
-        <L>Heure</L>
-        <div className="flex flex-wrap gap-2">
-          {['08:00', '09:00', '10:30', '14:00', '16:00', '18:00'].map((h) => (
-            <button key={h} onClick={() => setF({ ...f, time: h })} className={cn('h-10 rounded-full border px-3.5 text-[13.5px] font-semibold', f.time === h ? 'border-brand bg-frost text-electric' : 'border-line')}>
-              {h.replace(':', ' h ')}
-            </button>
-          ))}
-          <input type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} className="h-10 rounded-full border border-line px-3 text-[13.5px]" />
-        </div>
+      <div data-testid="m-schedule-slots">
+        <L>Créneau · d’après les disponibilités du locataire</L>
+        {slots.length > 0 && mode !== 'free' && (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {slots.map((x) => {
+                const on = f.date === x.date && partOf(f.time) === x.part
+                const isProp = prop && prop.date === x.date && partOf(prop.time) === x.part
+                return (
+                  <button key={x.date + x.part} onClick={() => (setMode('slots'), setF({ ...f, date: x.date, time: isProp ? prop!.time : DAY_PART[x.part].times[0] }))} className={cn('rounded-2xl border px-3 py-2.5 text-left', on ? 'border-brand bg-frost text-electric' : 'border-ok/30 bg-ok-bg/50')} data-testid="m-slot">
+                    <span className="block text-[13px] font-bold capitalize">{new Date(x.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })}</span>
+                    <span className="block text-[12px] text-muted">{DAY_PART[x.part].label} · {DAY_PART[x.part].hours}</span>
+                    {isProp && <span className="mt-1 block text-[11px] font-bold text-brand">Proposé par l’artisan · {prop!.time.replace(':', ' h ')}</span>}
+                  </button>
+                )
+              })}
+            </div>
+            {chosen && (
+              <div className="mt-2.5">
+                <L>Heure dans ce créneau</L>
+                <div className="flex flex-wrap gap-2">
+                  {DAY_PART[chosen.part].times.map((h) => (
+                    <button key={h} onClick={() => setF({ ...f, time: h })} className={cn('h-10 rounded-full border px-3.5 text-[13.5px] font-semibold', f.time === h ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                      {h.replace(':', ' h ')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+        {slots.length === 0 && mode !== 'free' && <div className="rounded-2xl bg-warn-bg px-4 py-3 text-[13px] text-warn">Le locataire n’a pas encore donné ses disponibilités.</div>}
+        {mode === 'free' && (
+          <div className="space-y-2 rounded-2xl border border-line p-3">
+            <div className="text-[12.5px] text-muted">Autre date, déjà convenue avec le locataire par message :</div>
+            <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} className={inputCls} />
+            <input type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} className={inputCls} />
+            {slots.length > 0 && <button onClick={() => setMode('slots')} className="text-[12.5px] font-semibold text-brand">Revenir aux disponibilités du locataire</button>}
+          </div>
+        )}
+        {mode !== 'ask' ? (
+          <button onClick={() => setMode('ask')} className="mt-2.5 w-full rounded-2xl border border-dashed border-line-strong px-4 py-3 text-left text-[13px]" data-testid="m-no-slot">
+            <b>{slots.length ? 'Aucun créneau ne convient à l’artisan ?' : 'Demander ses disponibilités'}</b>
+            <span className="block text-[12px] text-muted">Proposer un autre moment au locataire par message</span>
+          </button>
+        ) : (
+          <div className="mt-2.5 space-y-2 rounded-2xl bg-mist p-3" data-testid="m-ask-tenant">
+            <L>Message au locataire (dans la conversation de l’incident)</L>
+            <textarea value={askMsg} onChange={(e) => setAskMsg(e.target.value)} rows={4} className="w-full rounded-2xl border border-line-strong bg-white px-4 py-3 text-[13.5px] outline-none focus:border-brand" />
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => setMode(slots.length ? 'slots' : 'free')} className="h-10 rounded-xl bg-white text-[13px] font-semibold">Annuler</button>
+              <button onClick={ask} className="btn-brand h-10 rounded-xl text-[13px] font-bold text-white" data-testid="m-ask-send">Envoyer au locataire</button>
+            </div>
+            <button onClick={() => setMode('free')} className="text-[12.5px] font-semibold text-brand">Une date est déjà convenue : la saisir</button>
+          </div>
+        )}
       </div>
       <Chips label="Accès au logement" options={ON_SITE.map((o) => ({ v: o.v, l: o.l }))} value={f.onSite} onChange={(v) => setF({ ...f, onSite: v })} />
       {b.access?.digicode && (
