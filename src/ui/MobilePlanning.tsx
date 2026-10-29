@@ -49,8 +49,8 @@ function Line({ e, onOpen }: { e: PlanEvent; onOpen: (e: PlanEvent) => void }) {
 }
 
 /** Rendez-vous à heure fixe d'abord, puis ce qui est « dans la journée ». */
-const timedFirst = (a: PlanEvent, b: PlanEvent) => Number(!a.start) - Number(!b.start) || (a.start ?? '').localeCompare(b.start ?? '')
-const mine = (e: PlanEvent, me: string) => (e.replacedBy ?? e.assigneeId) === me || !e.assigneeId
+export const timedFirst = (a: PlanEvent, b: PlanEvent) => Number(!a.start) - Number(!b.start) || (a.start ?? '').localeCompare(b.start ?? '')
+export const mine = (e: PlanEvent, me: string) => (e.replacedBy ?? e.assigneeId) === me || !e.assigneeId
 
 /** Accueil : la semaine et le programme du jour, en tête de page. */
 export function PlanningCard({ onOpen, onAll }: { onOpen: (e: PlanEvent) => void; onAll: () => void }) {
@@ -258,7 +258,7 @@ export const nowHHMM = () => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 const toMin = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
-const BAR: Record<string, string> = { intervention: 'border-l-[#9a5a00] bg-[#fff4e0]', visite: 'border-l-[#6d3fd8] bg-[#efe9ff]', rdv: 'border-l-[#3a4356] bg-[#eef1f6]', edl: 'border-l-brand bg-frost', tache: 'border-l-[#3a4356] bg-mist', echeance: 'border-l-[#0f7a4a] bg-[#e4f6ec]', limite: 'border-l-crit bg-crit-bg' }
+export const BAR: Record<string, string> = { intervention: 'border-l-[#9a5a00] bg-[#fff4e0]', visite: 'border-l-[#6d3fd8] bg-[#efe9ff]', rdv: 'border-l-[#3a4356] bg-[#eef1f6]', edl: 'border-l-brand bg-frost', tache: 'border-l-[#3a4356] bg-mist', echeance: 'border-l-[#0f7a4a] bg-[#e4f6ec]', limite: 'border-l-crit bg-crit-bg' }
 
 /** Accueil : les prochains rendez-vous du jour, avec la ligne de l'heure actuelle. */
 export function TodayCard({ onOpen, onAll }: { onOpen: (e: PlanEvent) => void; onAll: () => void }) {

@@ -24,6 +24,8 @@ import { LeaseTaskSheet, useLeaseTasks, type TaskSheetState } from '../ui/LeaseT
 import { copyText, relanceText } from './Messages'
 import { TICKET_STAGE, stageText } from '../data/extra'
 import { stageOf, type Prospect } from '../data/growth'
+import { usePlanEvents } from '../lib/planning'
+import { BAR, mine, nowHHMM, timedFirst } from '../ui/MobilePlanning'
 
 type LayerKey = 'occupation' | 'loyers' | 'interventions' | 'relocation' | 'echeances' | 'prospects'
 const LAYERS: { key: LayerKey; label: string; icon: ReactNode }[] = [
@@ -215,7 +217,43 @@ export default function MapHome() {
     const rest = alerts.filter((x) => !x.oblId)
     return [...decl, ...inc, ...rest].map((x) => ({ ...x, cat: cat(x) }))
   }, [alerts, live])
-  const shown = todoCat === 'tout' ? todo : todo.filter((x) => x.cat === todoCat)
+  // Les déclarations de vacance restent en tête pendant tout le délai ; le reste est rangé par groupe
+  const pinned = todo.filter((x) => x.oblId)
+  const groups = (
+    [
+      ['incidents', 'Incidents à faire avancer', 'bg-crit'],
+      ['loyers', 'Loyers en retard', 'bg-warn'],
+      ['obligations', 'Obligations légales', 'bg-crit'],
+      ['baux', 'Baux et échéances', 'bg-brand'],
+    ] as const
+  )
+    .map(([k, label, dot]) => [k, label, dot, todo.filter((x) => x.cat === k && !x.oblId)] as const)
+    .filter(([, , , items]) => items.length > 0)
+  const [openGroup, setOpenGroup] = useState<string | null>(null)
+  const planEvents = usePlanEvents()
+  const dayEvents = planEvents.filter((e) => mine(e, me.id) && e.date === TODAY && e.start).sort(timedFirst)
+  const nextEvent = dayEvents.find((e) => (e.start ?? '') >= nowHHMM()) ?? dayEvents[0]
+  const todoRow = (a: (typeof todo)[number]) => (
+    <div
+      key={a.id}
+      role="button"
+      tabIndex={0}
+      onClick={() => (setPeek(null), 'task' in a && a.task ? setTaskSheet(a.task) : focus(a.lotId, a.layer))}
+      onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)}
+      // Survol : la carte s'approche du logement, sans quitter la liste
+      onMouseEnter={() => !('group' in a && a.group) && hoverLot(a.lotId)}
+      onMouseLeave={() => hoverLot(null)}
+      className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white', a.oblId && 'bg-warn-bg/60')}
+      data-testid={a.oblId ? 'map-vacancy' : 'task' in a && a.task ? `map-task-${a.task.kind}` : 'map-todo'}
+    >
+      <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', { crit: 'bg-crit-bg text-crit', warn: 'bg-warn-bg text-warn', brand: 'bg-frost text-brand', ok: 'bg-ok-bg text-ok', neutral: 'bg-mist text-muted' }[a.tone])}>{a.icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-semibold">{a.title}</span>
+        <span className="block truncate text-[11.5px] text-muted">{'group' in a && a.group ? a.sub : `${place(a.lotId)}${a.sub ? ` · ${a.sub}` : ''}`}</span>
+      </span>
+      {a.oblId ? <DoneButton onDone={() => completeObligation(a.oblId!, { date: TODAY })} /> : <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />}
+    </div>
+  )
 
   const focus = (lotId: string, l: LayerKey) => {
     const lot = lots.find((x) => x.id === lotId)!
@@ -270,23 +308,26 @@ export default function MapHome() {
             <div className="shrink-0 px-6 pt-5">
               <div className="text-[13px] font-medium text-muted">{todayLong()}</div>
               <h1 className="mt-0.5 text-[26px] leading-tight font-bold tracking-[-0.03em]">Bonjour {me.name.split(' ')[0]}.</h1>
+              <p className="mt-0.5 text-[13.5px] text-muted" data-testid="map-summary">
+                {dayEvents.length} rendez-vous et {todo.length} chose{todo.length > 1 ? 's' : ''} à faire.
+              </p>
             </div>
-            {/* Le solde, en une ligne (clic = Finances) */}
+            {/* Le compte mandant (clic = Finances) */}
             {canMoney ? (
-              <div role="button" tabIndex={0} onClick={() => nav('/argent')} onKeyDown={(e) => e.key === 'Enter' && nav('/argent')} className="group mx-4 mt-3 shrink-0 cursor-pointer rounded-2xl bg-navy px-4 py-3 text-white" data-testid="map-balance">
-                <div className="flex items-center gap-3">
-                  <span className="min-w-0 flex-1">
-                    <Count value={bal.total} format={(n) => eur(n)} className="block text-[19px] leading-tight font-bold tracking-[-0.02em]" />
-                    <span className="block truncate text-[11.5px] text-white/60">
-                      Compte mandant · {pct(m.collectionRate * 100, 0)} des loyers encaissés
-                    </span>
-                  </span>
-                  <button onClick={(e) => (e.stopPropagation(), setImporting(true))} aria-label="Importer le relevé du jour" title={feed.length ? `${feed.length} loyers rapprochés au dernier import` : 'Importer le relevé du jour'} className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[#9fd0ff] hover:bg-white/20">
-                    <Upload size={14} />
+              <div role="button" tabIndex={0} onClick={() => nav('/argent')} onKeyDown={(e) => e.key === 'Enter' && nav('/argent')} className="group mx-4 mt-3 shrink-0 cursor-pointer rounded-[20px] bg-navy px-4 py-3.5 text-white" data-testid="map-balance">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[12px] text-white/65">Compte mandant · relevé du {fmtDayMonth(lastStatement.date)}</span>
+                  <button onClick={(e) => (e.stopPropagation(), setImporting(true))} aria-label="Importer le relevé du jour" title={feed.length ? `${feed.length} loyers rapprochés au dernier import` : 'Importer le relevé du jour'} className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-[#9fd0ff] hover:bg-white/20">
+                    <Upload size={13} />
                   </button>
                   <ChevronRight size={16} className="text-white/50 transition group-hover:translate-x-0.5" />
                 </div>
-                <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/15">
+                <Count value={bal.total} format={(n) => eur(n)} className="mt-1 block text-[24px] leading-tight font-bold tracking-[-0.03em]" />
+                <div className="mt-2 flex items-center justify-between text-[12px]">
+                  <span className="text-white/65">Loyers du mois</span>
+                  <span className="font-semibold">{pct(m.collectionRate * 100, 0)} encaissés</span>
+                </div>
+                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/15">
                   <motion.div className="h-full rounded-full bg-gradient-to-r from-[#5b9bff] to-[#9fd0ff]" animate={{ width: `${m.collectionRate * 100}%` }} transition={{ duration: 1 }} />
                 </div>
               </div>
@@ -296,64 +337,56 @@ export default function MapHome() {
               </div>
             )}
 
-            {/* À faire aujourd'hui : en premier, filtrable */}
-            <div className="mt-4 flex shrink-0 items-center justify-between px-6">
-              <span className="text-[14px] font-bold">À faire aujourd’hui</span>
-              <span className="text-[12.5px] text-muted">{todo.length}</span>
+            {/* Maintenant : les rendez-vous du jour */}
+            <div className="mt-5 flex shrink-0 items-center justify-between px-6">
+              <span className="text-[12px] font-bold tracking-[0.06em] text-faint uppercase">Maintenant</span>
+              <button onClick={() => nav('/planning')} className="text-[12.5px] font-semibold text-brand">Planning</button>
             </div>
-            <div className="mt-2 flex shrink-0 flex-wrap gap-1 px-5" data-testid="todo-filter">
-              {(
-                [
-                  ['tout', 'Tout', todo.length],
-                  ['loyers', 'Loyers', todo.filter((a) => a.cat === 'loyers').length],
-                  ['incidents', 'Incidents', todo.filter((a) => a.cat === 'incidents').length],
-                  ['obligations', 'Obligations', todo.filter((a) => a.cat === 'obligations').length],
-                  ['baux', 'Baux', todo.filter((a) => a.cat === 'baux').length],
-                ] as const
-              )
-                .filter(([k, , n]) => k === 'tout' || n > 0)
-                .map(([k, l, n]) => (
-                  <button key={k} onClick={() => setTodoCat(k)} className={cn('h-7 rounded-full px-2.5 text-[12px] font-semibold transition-colors', todoCat === k ? 'bg-navy text-white' : 'bg-white/70 text-body hover:bg-white')}>
-                    {l} <span className={cn('num', todoCat === k ? 'text-white/60' : 'text-faint')}>{n}</span>
-                  </button>
-                ))}
-            </div>
-            <div className="mt-1 shrink-0 px-3 pb-2" data-testid="today-list">
-              {shown.map((a, i) => (
-                <motion.div
-                  key={a.id}
-                  role="button"
-                  tabIndex={0}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.15 + i * 0.04 }}
-                  onClick={() => (setPeek(null), 'task' in a && a.task ? setTaskSheet(a.task) : focus(a.lotId, a.layer))}
-                  onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)}
-                  // Survol : la carte s'approche du logement, sans quitter la liste
-                  onMouseEnter={() => !('group' in a && a.group) && hoverLot(a.lotId)}
-                  onMouseLeave={() => hoverLot(null)}
-                  className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-white', a.oblId && 'bg-warn-bg/50')}
-                  data-testid={a.oblId ? 'map-vacancy' : 'task' in a && a.task ? `map-task-${a.task.kind}` : 'map-todo'}
-                >
-                  <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', { crit: 'bg-crit-bg text-crit', warn: 'bg-warn-bg text-warn', brand: 'bg-frost text-brand', ok: 'bg-ok-bg text-ok', neutral: 'bg-mist text-muted' }[a.tone])}>{a.icon}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] font-semibold">{a.title}</span>
-                    <span className="block truncate text-[12px] text-muted">
-                      {'group' in a && a.group ? a.sub : `${place(a.lotId)}${a.sub ? ` · ${a.sub}` : ''}`}
-                    </span>
+            <div className="mt-2 shrink-0 space-y-2 px-4" data-testid="map-now">
+              {dayEvents.length === 0 && <div className="rounded-2xl bg-white/60 px-4 py-3 text-[13px] text-muted">Aucun rendez-vous aujourd’hui.</div>}
+              {dayEvents.slice(0, 3).map((e) => (
+                <button key={e.id} onClick={() => (e.lotId ? focus(e.lotId, 'occupation') : nav('/planning'))} className="flex w-full items-stretch gap-3 text-left" data-testid="map-now-event">
+                  <span className={cn('w-11 shrink-0 pt-2.5 text-[13px] font-bold', e.id === nextEvent?.id ? 'text-ink' : 'text-muted')}>{e.start}</span>
+                  <span className={cn('min-w-0 flex-1 rounded-xl border-l-[3px] px-3 py-2', e.id === nextEvent?.id ? (BAR[e.kind] ?? 'border-l-brand bg-frost') : 'border-l-line bg-white/70', e.done && 'opacity-50')}>
+                    <span className="block truncate text-[13.5px] font-semibold">{e.title}</span>
+                    <span className="block truncate text-[12px] text-muted">{e.sub}</span>
                   </span>
-                  {a.oblId ? <DoneButton onDone={() => completeObligation(a.oblId!, { date: TODAY })} /> : <ArrowRight size={15} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />}
-                </motion.div>
+                </button>
               ))}
-              {shown.length === 0 && <div className="px-3 py-4 text-[13px] text-muted">Rien dans cette catégorie aujourd’hui.</div>}
+              {dayEvents.length > 3 && (
+                <button onClick={() => nav('/planning')} className="block w-full pl-14 text-left text-[12.5px] font-semibold text-brand">
+                  + {dayEvents.length - 3} autre{dayEvents.length - 3 > 1 ? 's' : ''} aujourd’hui
+                </button>
+              )}
             </div>
 
-            {/* Incidents en direct : repliable, sous les tâches */}
-            {live.length > 0 && (
-              <div className="shrink-0 pb-4">
-                <LiveIncidents live={live} place={place} open={liveOpen} onToggle={() => setLiveOpen(!liveOpen)} onFocus={(lotId) => focus(lotId, 'interventions')} />
-              </div>
-            )}
+            {/* À faire : rangé par groupes repliables ; les déclarations de vacance restent toujours visibles */}
+            <div className="mt-5 shrink-0 px-6">
+              <span className="text-[12px] font-bold tracking-[0.06em] text-faint uppercase">À faire</span>
+            </div>
+            <div className="mt-2 shrink-0 space-y-1.5 px-4 pb-4" data-testid="today-list">
+              {pinned.map(todoRow)}
+              {groups.map(([k, label, dot, items]) => (
+                <div key={k} className={cn('rounded-2xl transition-colors', openGroup === k ? 'bg-[#f3f5fa]' : 'bg-[#f6f8fc] hover:bg-[#f0f3f9]')}>
+                  <button onClick={() => setOpenGroup(openGroup === k ? null : k)} aria-expanded={openGroup === k} className="flex w-full items-center gap-3 px-4 py-3 text-left" data-testid={`map-group-${k}`}>
+                    <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} />
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{label}</span>
+                    <span className="num text-[14px] font-bold">{items.length}</span>
+                    <ChevronRight size={15} className={cn('text-faint transition-transform', openGroup === k && 'rotate-90')} />
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {openGroup === k && (
+                      <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
+                        <div className="px-1 pb-1.5">
+                          {items.map(todoRow)}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              ))}
+              {pinned.length === 0 && groups.length === 0 && <div className="rounded-2xl bg-white/60 px-4 py-3 text-[13px] text-muted">Rien à faire aujourd’hui.</div>}
+            </div>
           </motion.aside>
         )}
       </AnimatePresence>
