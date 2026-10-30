@@ -135,6 +135,7 @@ export function FundCallsView() {
   const accts = useLotAccounts()
   const [sel, setSel] = useState<string[]>([])
   const [pdf, setPdf] = useState(false)
+  const [one, setOne] = useState<string | null>(null)
   const [lot, setLot] = useState<string>()
   const calls = s.fundCalls.filter((c) => c.status !== 'annule')
   const groups = [
@@ -149,7 +150,7 @@ export function FundCallsView() {
   }
   return (
     <div data-testid="fund-calls">
-      <HtmlPrintPreview html={pdf ? fundCallsHtml(calls, accts.all, s.owners, s.invoices, s.agency) : ''} name={`appels-de-fonds-${PERIOD}.html`} title={`Appels de fonds · ${monthLabel(PERIOD)}`} sub="Récapitulatif du mois et lettre par propriétaire, détaillée par lot" open={pdf} onClose={() => setPdf(false)} />
+      <HtmlPrintPreview html={pdf || one ? fundCallsHtml(one ? calls.filter((c) => c.id === one) : calls, accts.all, s.owners, s.invoices, s.agency) : ''} name={one ? `appel-de-fonds-${calls.find((c) => c.id === one)?.ref}.html` : `appels-de-fonds-${PERIOD}.html`} title={one ? `Appel de fonds ${calls.find((c) => c.id === one)?.ref ?? ''}` : `Appels de fonds · ${monthLabel(PERIOD)}`} sub={one ? 'Lettre au propriétaire, jointe à l’envoi' : 'Récapitulatif du mois et lettre par propriétaire, détaillée par lot'} open={pdf || !!one} onClose={() => (setPdf(false), setOne(null))} />
       <div className="grid gap-3 sm:grid-cols-3">
         {(() => {
           const sent = calls.filter((c) => c.status === 'envoye')
@@ -181,7 +182,7 @@ export function FundCallsView() {
             onClick={() => {
               const ids = sel.length ? sel : toValidate.map((c) => c.id)
               s.sendFundCalls(ids)
-              s.toast({ title: `${ids.length} appel${ids.length > 1 ? 's' : ''} de fonds envoyé${ids.length > 1 ? 's' : ''}`, description: 'Propriétaires prévenus dans leur espace · e-mail simulé' })
+              s.toast({ title: `${ids.length} appel${ids.length > 1 ? 's' : ''} de fonds envoyé${ids.length > 1 ? 's' : ''}`, description: 'Lettre PDF jointe, rangée dans les documents du propriétaire et envoyée dans sa messagerie · e-mail simulé' })
               setSel([])
             }}
           >
@@ -220,6 +221,9 @@ export function FundCallsView() {
                 </span>
                 <span className="num text-[15px] font-bold md:text-right">{eur(c.amount, true)}</span>
                 <span className="flex items-center gap-2 md:justify-end">
+                  <button onClick={(e) => (e.stopPropagation(), setOne(c.id))} className="text-[12px] font-semibold text-brand hover:underline" data-testid="fund-call-pdf">
+                    PDF
+                  </button>
                   {pending && (
                     <button onClick={(e) => (e.stopPropagation(), s.cancelFundCall(c.id))} className="text-[12px] font-semibold text-[#6b7487] hover:text-crit">
                       Annuler

@@ -40,6 +40,7 @@ const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps
       { t: 'Factures', d: 'Déposer plusieurs factures à la fois : LocMate lit le fournisseur, le montant, propose le bien et la répartition.', to: '/argent?vue=operations&voir=factures' },
       { t: 'Par bien', d: 'Le compte de chaque lot : encaissé, charges, à appeler, disponible pour le propriétaire.', to: '/argent?vue=operations&voir=biens' },
       { t: 'Relevés et règles', d: 'Les relevés importés (suite vérifiée) et les règles apprises en cochant « Mémoriser ».', to: '/argent?vue=operations&voir=releves' },
+      { t: 'La fréquence des relevés', d: 'Paramètres › Relances : chaque jour, semaine ou mois. Choisir « Chaque jour » : l’accueil affiche « Relevé à importer ». Aucune relance au-delà de la date couverte.', to: '/parametres?section=relances' },
       { t: 'La comptabilité dans la fiche du bien', d: 'Hélios 5B › Comptabilité : le bail en une ligne, mouvements, écritures par journal, factures, appels de fonds.', to: '/biens/helios-5B?tab=paiements' },
       { t: 'Loyers et rythme du bail', d: 'Loyers du mois : mensuel ou trimestriel, mois couverts, un seul mois payé repéré. Lien « Comment sont gérés les loyers trimestriels ? ».', to: '/argent?vue=loyers' },
       { t: 'Le compte d’un locataire', d: 'Recherche des Finances : taper « Bellandi ». Extrait de compte, rythme, dépôt, relances, rappel en un clic.', to: '/argent?vue=loyers' },

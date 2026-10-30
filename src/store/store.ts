@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
 import { DEMO_AGENCY_LOGO } from '../data/brand'
+import { relanceState } from '../lib/relances'
+import { statementCoverage } from '../lib/statements'
 import { relanceAttachments } from '../lib/relanceDocs'
 import * as acc_ from '../data/accounting'
 import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
@@ -196,6 +198,7 @@ const fresh = () => {
     lastStatement: { date: '2026-10-13', file: 'releve_mandant_01-13oct.csv', ops: acc.lines.length, matched: acc.lines.filter((l) => l.status === 'identifie').length } as StatementImport,
     bankAccounts: structuredClone(acc_.bankAccounts) as BankAccount[],
     bankStatements: acc.statements,
+    statementFrequency: 'hebdomadaire' as import('../lib/statements').StatementFrequency,
     bankLines: acc.lines,
     invoices: acc.invoices,
     fundCalls,
@@ -408,6 +411,9 @@ interface State extends Data {
   // ── Finances et comptabilité : une seule source de vérité ──
   bankAccounts: BankAccount[]
   bankStatements: BankStatement[]
+  /** Fréquence à laquelle l'agence importe ses relevés (réglage) : prévoit le prochain import. */
+  statementFrequency: import('../lib/statements').StatementFrequency
+  setStatementFrequency: (f: import('../lib/statements').StatementFrequency) => void
   bankLines: BankLine[]
   invoices: SupplierInvoice[]
   matchRules: MatchRule[]
@@ -525,6 +531,8 @@ interface State extends Data {
   toggleSidebar: () => void
   recordPayment: (echeanceId: string, p: Payment) => void
   sendRelance: (r: Omit<Relance, 'id'> & { text?: string }) => void
+  /** Applique les règles de relance de l'agence : envoie seules les étapes en mode automatique arrivées à échéance. */
+  runAutoRelances: () => number
   createLease: (d: LeaseDraft) => string
   /** Parcours « Nouveau propriétaire » sans quitter la création du bien. */
   addOwner: (o: { name: string; kind: 'personne' | 'societe'; email?: string; phone?: string; address?: string; rate?: number }) => string
@@ -1065,6 +1073,10 @@ export const useStore = create<State>((set, get) => ({
     calls.forEach((c) => {
       st.addEvent({ date: seed.TODAY, lotId: c.lotId, ownerId: c.ownerId, kind: 'document', label: `Appel de fonds ${c.ref} envoyé · ${c.amount.toLocaleString('fr-FR')} € (${c.label})`, actor: by })
       st.notify({ role: 'proprietaire', to: c.ownerId, title: 'Appel de fonds', body: `${c.amount.toLocaleString('fr-FR')} € · ${c.label}`, tab: 'documents' })
+      // L'appel part avec sa lettre en PDF : rangée dans les documents du propriétaire et jointe à son message
+      const file = `appel-de-fonds-${c.ref}.pdf`
+      get().addDocument({ name: file, kind: 'Appel de fonds', lotId: c.lotId, ownerId: c.ownerId, date: seed.TODAY, size: '110 Ko', status: 'envoye' })
+      get().postMessage(c.ownerId, 'proprietaire', { from: 'agence', type: 'document', text: `Appel de fonds ${c.ref} : ${c.amount.toLocaleString('fr-FR')} € · ${c.label}. Merci d’effectuer le versement sur le compte mandant en rappelant la référence ${c.ref}.`, date: seed.TODAY, at: 'À l’instant', meta: { doc: file, size: '110 Ko', amount: c.amount, subject: `Appel de fonds ${c.ref}` } })
     })
   },
   cancelFundCall: (id) => set((s) => ({ fundCalls: s.fundCalls.map((c) => (c.id === id ? { ...c, status: 'annule' as const } : c)) })),
@@ -1485,6 +1497,18 @@ export const useStore = create<State>((set, get) => ({
     get().notify({ role: 'locataire', to: e.tenantId, title: 'Paiement enregistré', body: `Votre règlement de ${p.amount.toLocaleString('fr-FR')} € a bien été pris en compte.`, tab: 'accueil' })
   },
 
+  runAutoRelances: () => {
+    const st = get()
+    let sent = 0
+    const ids = [...new Set(st.echeances.filter((e) => e.due <= seed.TODAY && e.payments.reduce((a, p) => a + p.amount, 0) < e.rent + e.charges).map((e) => e.tenantId))]
+    for (const id of ids) {
+      const r = relanceState(get().echeances, id, get().relanceRules, seed.TODAY, statementCoverage(get().bankStatements, get().statementFrequency).coveredUntil)
+      if (!r?.isDue || !r.next || r.next.mode !== 'auto' || r.next.channel !== 'app') continue
+      get().sendRelance({ tenantId: id, level: r.next.level, date: seed.TODAY, subject: r.next.label, amount: r.owed, channel: 'E-mail', auto: true })
+      sent++
+    }
+    return sent
+  },
   sendRelance: (r) => {
     // Garde-fou : jamais de relance si le locataire ne doit plus rien (paiement déjà enregistré)
     const owed = get().echeances.filter((e) => e.tenantId === r.tenantId && e.due <= seed.TODAY).reduce((a, e) => a + Math.max(0, e.rent + e.charges - e.payments.reduce((x, p) => x + p.amount, 0)), 0)
@@ -1493,7 +1517,7 @@ export const useStore = create<State>((set, get) => ({
       return
     }
     set((s) => ({
-      relances: [...s.relances, { tenantId: r.tenantId, level: r.level, date: r.date, subject: r.subject, amount: r.amount, channel: r.channel, id: `r${++uid}` }],
+      relances: [...s.relances, { tenantId: r.tenantId, level: r.level, date: r.date, subject: r.subject, amount: r.amount, channel: r.channel, auto: r.auto, id: `r${++uid}` }],
       echeances: s.echeances.map((e) =>
         e.tenantId === r.tenantId && e.payments.reduce((a, p) => a + p.amount, 0) < e.rent + e.charges && e.due <= seed.TODAY
           ? { ...e, relanceLevel: Math.max(e.relanceLevel, r.level) }
@@ -1509,7 +1533,7 @@ export const useStore = create<State>((set, get) => ({
       if (a.kind === 'avis' && docs.some((d) => d.tenantId === r.tenantId && d.name === a.name)) return
       get().addDocument({ name: a.name, kind: a.kind === 'avis' ? 'Avis d’échéance' : 'Relance', lotId: e?.lotId ?? t?.lotId ?? '', tenantId: r.tenantId, date: r.date, size: a.kind === 'avis' ? '120 Ko' : '95 Ko', status: 'envoye' })
     })
-    get().addEvent({ date: r.date, lotId: t?.lotId ?? undefined, tenantId: r.tenantId, kind: 'relance', label: `${r.subject} — envoyée par ${r.channel.toLowerCase()} · ${attachments.length} PDF joint${attachments.length > 1 ? 's' : ''}`, actor: 'Camille Rinaldi' })
+    get().addEvent({ date: r.date, lotId: t?.lotId ?? undefined, tenantId: r.tenantId, kind: 'relance', label: `${r.subject} — envoyée par ${r.channel.toLowerCase()} · ${attachments.length} PDF joint${attachments.length > 1 ? 's' : ''}`, actor: r.auto ? 'LocMate · règle automatique' : 'Camille Rinaldi' })
     if (r.channel !== 'Courrier') get().postMessage(r.tenantId, 'locataire', { from: 'agence', type: 'relance', text: r.text ?? `${r.subject} : ${r.amount.toLocaleString('fr-FR')} € restent dus. Merci de régulariser dès que possible.`, date: seed.TODAY, at: 'À l’instant', meta: { level: r.level, amount: r.amount, subject: r.subject, attachments } })
   },
 
@@ -1731,6 +1755,7 @@ export const useStore = create<State>((set, get) => ({
     get().postMessage(d.tenantId, 'locataire', { from: 'agence', type: 'info', text: `Le virement de restitution de votre dépôt de garantie (${refundOf(d).toLocaleString('fr-FR')} €) a été effectué le ${new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR')}.`, date, at: 'À l’instant', meta: { amount: refundOf(d), doc: 'Restitution du dépôt de garantie' } })
     st.addEvent({ date, lotId: d.lotId, tenantId: d.tenantId, ownerId: d.ownerId, kind: 'document', label: `Dépôt de garantie restitué · ${refundOf(d).toLocaleString('fr-FR')} €`, actor: by })
   },
+  setStatementFrequency: (f) => set({ statementFrequency: f }),
   reopenPeriod: (p) => set((s) => ({ closedPeriods: s.closedPeriods.filter((x) => x !== p), closures: s.closures.filter((c) => c.period !== p) })),
   setArrangement: (id, kind, note) =>
     set((s) => ({ echeances: s.echeances.map((e) => (e.id === id ? { ...e, arrangement: { kind, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', note } } : e)) })),

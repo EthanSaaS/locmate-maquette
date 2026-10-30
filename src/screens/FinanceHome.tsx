@@ -18,6 +18,8 @@ import { BankImportDialog } from '../ui/BankImport'
 import { useDepositsToSettle } from '../ui/Deposit'
 import { Button, Status, cn } from '../ui/kit'
 import { OpSheet, type Ref } from './ComptaHub'
+import { relanceState } from '../lib/relances'
+import { statementCoverage } from '../lib/statements'
 
 export type FinanceGo = (n: { vue: 'accueil' | 'operations' | 'loyers' | 'proprietaires' | 'mois'; sous?: string; voir?: string; filtre?: string }) => void
 
@@ -56,30 +58,44 @@ export function FinanceHome({ go }: { go: FinanceGo }) {
 function OpenHome({ go }: { go: FinanceGo }) {
   const a = useAttention()
   const [open, setOpen] = useState<Ref | null>(null)
-  const total = a.ready.length + a.decide.length + a.complete.length + a.waiting.count
+  const [importing, setImporting] = useState(false)
+  const cov = statementCoverage(useStore((s) => s.bankStatements), useStore((s) => s.statementFrequency))
+  const total = a.ready.length + a.decide.length + a.complete.length + a.waiting.count + (cov.late ? 1 : 0)
   const close = a.decide.length + a.complete.length
   return (
     <div data-testid="finance-home">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
         <div>
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Ce qui demande votre attention</span>
+            <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Ce qui demande votre attention{cov.coveredUntil ? ` · relevés jusqu’au ${fmtDayMonth(cov.coveredUntil)}` : ''}</span>
             <span className="text-[13px] text-muted">
               {total ? `${total} élément${total > 1 ? 's' : ''} · ${close} à regarder de près · rien ne bloque` : 'Tout est à jour'}
             </span>
           </div>
           <div className="space-y-3" data-testid="attention">
+            {cov.late && (
+              <section className="card p-5" data-testid="att-statement">
+                <CardHead tone="warn" tag="Relevé à importer" title={`Le relevé était attendu le ${fmtDayMonth(cov.nextExpected)}`} sub={`Dernier relevé jusqu’au ${cov.coveredUntil ? fmtDayMonth(cov.coveredUntil) : '—'} · tant qu’il manque, aucune relance ne part au-delà de cette date`} right={<Button size="sm" variant="brand" icon={<Upload size={14} />} onClick={() => setImporting(true)}>Importer le relevé</Button>} />
+              </section>
+            )}
             <ReadyCard lines={a.ready} go={go} onOpen={setOpen} />
             <DecideCard items={a.decide} go={go} onOpen={setOpen} />
             <CompleteCard invoices={a.complete} go={go} />
             <WaitingCard w={a.waiting} />
             {total === 0 && <div className="card p-6 text-[14px] text-muted">Rien n’attend votre décision. Les nouveaux éléments apparaîtront au prochain relevé importé.</div>}
           </div>
+          {/* Le tableau de bord suit directement les cartes : il remonte quand elles sont traitées */}
+          <div className="mt-5">
+            <MoneyAndWeek go={go} part="money" />
+          </div>
         </div>
-        <MonthRail decide={a.decide.length} complete={a.complete.length} />
+        <div className="space-y-5 lg:mt-8">
+          <MonthRail decide={a.decide.length} complete={a.complete.length} />
+          <MoneyAndWeek go={go} part="week" />
+        </div>
       </div>
-      <MoneyAndWeek go={go} />
       <OpSheet r={open} onClose={() => setOpen(null)} />
+      <BankImportDialog open={importing} onClose={() => setImporting(false)} />
     </div>
   )
 }
@@ -342,6 +358,7 @@ function MonthRail({ decide, complete }: { decide: number; complete: number }) {
   const lines = useStore((s) => s.bankLines)
   const last = useStore((s) => s.lastStatement)
   const closed = useStore((s) => s.closedPeriods.includes(PERIOD))
+  const cov = statementCoverage(useStore((s) => s.bankStatements), useStore((s) => s.statementFrequency))
   const m = useMetrics()
   const cur = echeances.filter((e) => e.period === PERIOD)
   const quarterly = cur.filter((e) => monthsOf(e) > 1).length
@@ -350,13 +367,13 @@ function MonthRail({ decide, complete }: { decide: number; complete: number }) {
   const steps: { t: string; s: string; st: 'done' | 'now' | 'todo' }[] = [
     { t: `1er ${month} · Avis envoyés`, s: `${cur.length} avis${quarterly ? ` · dont ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
     { t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''} ce mois-ci` : `${m.lateTenants.length} locataire${m.lateTenants.length > 1 ? 's' : ''} à relancer`, st: rel ? 'done' : 'todo' },
-    { t: `${fmtDayMonth(last.date)} · Relevé importé`, s: `${ok} lignes sur ${lines.length} rapprochées`, st: ok === lines.length ? 'done' : 'now' },
+    { t: `Relevés du mois · ${cov.ofMonth.length}`, s: `${cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—'} · ${ok} lignes sur ${lines.length} rapprochées · prochain attendu le ${fmtDayMonth(cov.nextExpected)}`, st: cov.late ? 'todo' : ok === lines.length ? 'done' : 'now' },
     { t: `${fmtDayMonth(TODAY)} · Aujourd’hui`, s: `${decide} décision${decide > 1 ? 's' : ''}, ${complete} pièce${complete > 1 ? 's' : ''} à joindre`, st: 'now' },
     { t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'à préparer après contrôle', st: 'todo' },
     { t: `Clôture d’${month}`, s: 'CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
   ]
   return (
-    <aside className="card p-5 lg:mt-8" data-testid="month-rail">
+    <aside className="card p-5" data-testid="month-rail">
       <div className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">{month} · où en est le mois</div>
       <div className="mt-2">
         {steps.map((x) => (
@@ -398,22 +415,29 @@ function useMoney() {
   return { m, ready, later: r2(Math.max(0, m.toReverse - ready)), sent, paidBills }
 }
 
-function MoneyAndWeek({ go }: { go: FinanceGo }) {
+function MoneyAndWeek({ go, part }: { go: FinanceGo; part: 'money' | 'week' }) {
   const { m, ready, later, paidBills } = useMoney()
   const fundCalls = useStore((s) => s.fundCalls)
   const echeances = useStore((s) => s.echeances)
   const deposits = useDepositsToSettle()
   const calls = fundCalls.filter((c) => c.status === 'a_valider')
+  const rules = useStore((s) => s.relanceRules)
+  const coveredUntil = statementCoverage(useStore((s) => s.bankStatements), useStore((s) => s.statementFrequency)).coveredUntil
+  const toValidate = [...new Set(echeances.filter((e) => e.due <= TODAY && dueOf(e) > 0).map((e) => e.tenantId))].filter((id) => {
+    const r = relanceState(echeances, id, rules, TODAY, coveredUntil)
+    return r?.isDue && r.next?.mode === 'validation'
+  }).length
   const upcoming = r2(echeances.filter((e) => e.due > TODAY && e.due <= addDays(TODAY, 21)).reduce((a, e) => a + dueOf(e), 0))
   const base = Math.max(1, m.collected)
   const week: { c: string; t: string; s: string; v: string; to: () => void }[] = [
-    ...(m.lateTenants.length ? [{ c: '#f79009', t: `${m.lateTenants.length} locataire${m.lateTenants.length > 1 ? 's' : ''} en retard`, s: 'relances à envoyer', v: eur(m.unpaid), to: () => go({ vue: 'loyers', sous: 'impayes' }) }] : []),
+    ...(toValidate ? [{ c: '#f79009', t: `${toValidate} relance${toValidate > 1 ? 's' : ''} à valider`, s: 'selon les règles de l’agence', v: '', to: () => go({ vue: 'loyers', sous: 'impayes' }) }] : []),
+    ...(m.lateTenants.length ? [{ c: '#1f6bff', t: `${m.lateTenants.length} locataire${m.lateTenants.length > 1 ? 's' : ''} en retard`, s: 'relances automatiques en cours', v: eur(m.unpaid), to: () => go({ vue: 'loyers', sous: 'impayes' }) }] : []),
     ...(calls.length ? [{ c: '#f79009', t: `${calls.length} appel${calls.length > 1 ? 's' : ''} de fonds à valider`, s: 'avant les travaux', v: eur(calls.reduce((a, x) => a + x.amount, 0)), to: () => go({ vue: 'loyers', sous: 'appels' }) }] : []),
     ...(deposits.length ? [{ c: '#1f6bff', t: `${deposits.length} dépôt${deposits.length > 1 ? 's' : ''} de garantie à rendre`, s: 'après un départ', v: '', to: () => go({ vue: 'loyers', sous: 'depots' }) }] : []),
     ...(m.readyVirements ? [{ c: '#1f6bff', t: `${m.readyVirements} reversements prêts`, s: 'à saisir dans votre banque', v: eur(ready), to: () => go({ vue: 'proprietaires', sous: 'reversements' }) }] : []),
   ]
-  return (
-    <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-start">
+  if (part === 'money')
+    return (
       <section className="card p-6" data-testid="money-flows">
         <h3 className="text-[16px] font-bold">Où est passé l’argent d’{month}</h3>
         <div className="mt-4 space-y-3">
@@ -424,6 +448,8 @@ function MoneyAndWeek({ go }: { go: FinanceGo }) {
           <Flow label="Factures payées" sub="travaux et fournisseurs" amount={paidBills} w={(paidBills / base) * 100} color="#f0a64a" />
         </div>
       </section>
+    )
+  return (
       <section className="card p-6" data-testid="this-week">
         <h3 className="text-[16px] font-bold">Cette semaine</h3>
         <div className="mt-2">
@@ -446,7 +472,6 @@ function MoneyAndWeek({ go }: { go: FinanceGo }) {
           </div>
         </div>
       </section>
-    </div>
   )
 }
 

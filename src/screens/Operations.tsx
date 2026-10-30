@@ -16,6 +16,7 @@ const pill = 'h-9 rounded-full border border-line bg-white px-3.5 text-[13px] fo
 import { useBalances } from './Compta'
 import { InvoiceImport, OpSheet, Releves, type Ref } from './ComptaHub'
 import { BiensAccounts } from './FinanceLots'
+import { statementCoverage } from '../lib/statements'
 
 export type OpState = 'atraiter' | 'justif' | 'attente' | 'ok'
 export const OP_STATE: Record<OpState, { label: string; tone: 'ok' | 'warn' | 'crit' | 'brand' | 'neutral' }> = {
@@ -121,6 +122,9 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
   const lines = useStore((s) => s.bankLines)
   const invoices = useStore((s) => s.invoices)
   const okLines = lines.filter((l) => l.status === 'identifie').length
+  const statements = useStore((s) => s.bankStatements)
+  const cov = statementCoverage(statements, useStore((s) => s.statementFrequency))
+  const [stmt, setStmt] = useState('')
   const invoicesTodo = invoices.filter((i) => !i.file || i.number === 'À compléter' || i.status === 'a_verifier').length
   const tab = voir === 'biens' || voir === 'factures' || voir === 'releves' ? voir : 'ops'
   const [f, setF] = useState<OpState | 'tout'>(initial)
@@ -137,7 +141,7 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
     return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : ''
   }
   const count = (s: OpState) => rows.filter((r) => r.state === s).length
-  const list = rows.filter((r) => (f === 'tout' || r.state === f) && (dir === 'tout' || (dir === 'in' ? r.amount > 0 : r.amount < 0)) && (!lot || r.lotId === lot || !!r.lotIds?.includes(lot)) && (!q || norm(`${r.who} ${r.label} ${r.category} ${place(r.lotId)} ${r.where ?? ''}`).includes(norm(q))))
+  const list = rows.filter((r) => (!stmt || (r.ref.type === 'line' && lines.find((l) => l.id === (r.ref as { id: string }).id)?.statementId === stmt)) && (f === 'tout' || r.state === f) && (dir === 'tout' || (dir === 'in' ? r.amount > 0 : r.amount < 0)) && (!lot || r.lotId === lot || !!r.lotIds?.includes(lot)) && (!q || norm(`${r.who} ${r.label} ${r.category} ${place(r.lotId)} ${r.where ?? ''}`).includes(norm(q))))
   const withSug = list.filter((r) => r.suggestion)
   const chosen = withSug.filter((r) => sel.has(r.key))
   const lotOptions = useMemo(() => [...new Set(rows.map((r) => r.lotId).filter(Boolean) as string[])].map((id) => ({ id, name: place(id) })).sort((a, b) => a.name.localeCompare(b.name)), [rows]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -157,7 +161,7 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-[12.5px] text-muted">
-            Relevé du {fmtDayMonth(last.date)} · {okLines} ligne{okLines > 1 ? 's' : ''} rapprochée{okLines > 1 ? 's' : ''} sur {lines.length}
+            {cov.ofMonth.length} relevé{cov.ofMonth.length > 1 ? 's' : ''} ce mois · couvert jusqu’au {cov.coveredUntil ? fmtDayMonth(cov.coveredUntil) : '—'} · prochain attendu le {fmtDayMonth(cov.nextExpected)} · {okLines} ligne{okLines > 1 ? 's' : ''} rapprochée{okLines > 1 ? 's' : ''} sur {lines.length}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
             <span className="h-1.5 w-36 overflow-hidden rounded-full bg-mist">
@@ -221,6 +225,14 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
               <option value="tout">Entrées et sorties</option>
               <option value="in">Entrées</option>
               <option value="out">Sorties</option>
+            </select>
+            <select value={stmt} onChange={(e) => setStmt(e.target.value)} className={cn(pill, 'max-w-[220px]')} aria-label="Relevé" data-testid="statement-filter">
+              <option value="">Tous les relevés</option>
+              {[...statements].filter((x) => x.accountId === 'ba-mandant').sort((a, b) => b.periodEnd.localeCompare(a.periodEnd)).map((x) => (
+                <option key={x.id} value={x.id}>
+                  Relevé du {fmtDayMonth(x.periodStart)} au {fmtDayMonth(x.periodEnd)}
+                </option>
+              ))}
             </select>
             <select value={lot} onChange={(e) => setLot(e.target.value)} className={cn(pill, 'max-w-[220px]')} aria-label="Bien">
               <option value="">Tous les biens</option>

@@ -733,6 +733,13 @@ export const events: HistoryEvent[] = []
 export const relances: Relance[] = [
   { id: 'r1', tenantId: tenants.find((t) => t.lastName === 'Bellandi')!.id, level: 1, date: '2026-09-12', subject: 'Rappel — échéance de septembre', amount: 1350, channel: 'E-mail' },
 ]
+// Rappels amiables partis seuls à J+5 (règle de l'agence en mode automatique) pour les retards d'octobre
+for (const e of echeances.filter((x) => x.period === PERIOD && x.lotId !== 'mirabel-3B' && (x.months ?? 1) === 1 && addDays(x.due, 5) <= TODAY)) {
+  const lotId = e.lotId
+  if (e.payments.reduce((a, p) => a + p.amount, 0) >= e.rent + e.charges + (e.vat ?? 0)) continue
+  e.relanceLevel = 1
+  relances.push({ id: `ra-${lotId}`, tenantId: e.tenantId, level: 1, date: addDays(e.due, 5), subject: 'Rappel amiable — échéance d’octobre', amount: e.rent + e.charges + (e.vat ?? 0) - e.payments.reduce((a, p) => a + p.amount, 0), channel: 'E-mail', auto: true })
+}
 
 // Encaissements historiques (pour les graphiques) — novembre 2025 → avril 2026
 export const historicalCollections = [

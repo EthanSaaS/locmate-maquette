@@ -7,6 +7,8 @@ import { can, type FeatureKey, FEATURES, INCLUDED_LOTS, perLot, PLAN_ORDER, PLAN
 import { useMe, usePerm, useStore } from '../store/store'
 import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, cn } from '../ui/kit'
 import { RelanceSettings } from '../ui/RelanceSettings'
+import { fmtDate } from '../lib/format'
+import { FREQUENCY_LABEL, statementCoverage, type StatementFrequency } from '../lib/statements'
 import { Page, PageHead } from '../ui/Shell'
 import { REGIME_LABEL, USAGE_LABEL, VAT_RULES, VAT_SOURCE } from '../lib/vat'
 import { SectorSettings } from '../ui/SectorSettings'
@@ -50,6 +52,7 @@ export default function Settings() {
       {tab === 'relances' && (
         <>
           <p className="mb-4 max-w-[640px] text-[13px] text-muted">Toutes les relances au même endroit. « Automatique » : LocMate envoie seul. « À valider » : LocMate prépare et vous le propose dans « À faire aujourd’hui ». Les courriers à portée juridique sont toujours à valider.</p>
+          <StatementFrequencyCard />
           <RelanceSettings />
           <h2 className="mt-12 mb-4 text-[17px] font-bold">Automatisations</h2>
           <div className="card mb-12 divide-y divide-line">
@@ -531,6 +534,36 @@ function LeaseTemplateSettings() {
           </ul>
         )}
         <p className="mt-4 text-[12px] text-faint">Montants et références à faire valider juridiquement (tarifs de la Chambre Immobilière Monégasque, clause pénale, plancher d’indexation, loi AMSF).</p>
+      </div>
+    </section>
+  )
+}
+
+/** Fréquence des relevés bancaires : prévoit le prochain import et protège les relances (jamais avant le relevé couvrant la date). */
+function StatementFrequencyCard() {
+  const freq = useStore((s) => s.statementFrequency)
+  const setFreq = useStore((s) => s.setStatementFrequency)
+  const statements = useStore((s) => s.bankStatements)
+  const cov = statementCoverage(statements, freq)
+  return (
+    <section className="card mb-8 p-6" data-testid="statement-frequency">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 max-w-[560px]">
+          <h2 className="text-[17px] font-bold">Relevés bancaires</h2>
+          <p className="mt-1 text-[13.5px] text-muted">À quelle fréquence importez-vous le relevé du compte mandant ? LocMate prévoit le prochain import et vous le rappelle s’il tarde. Une relance ne part jamais tant que le relevé couvrant sa date n’est pas importé.</p>
+        </div>
+        <div className="flex gap-1 rounded-full bg-mist p-1">
+          {(Object.keys(FREQUENCY_LABEL) as StatementFrequency[]).map((f) => (
+            <button key={f} onClick={() => setFreq(f)} className={cn('h-9 rounded-full px-3.5 text-[13px] font-semibold', freq === f ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink')} data-testid={`freq-${f}`}>
+              {FREQUENCY_LABEL[f]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2 text-[13px]">
+        <span className="rounded-full bg-mist px-3 py-1.5">Relevés couverts jusqu’au <b>{cov.coveredUntil ? fmtDate(cov.coveredUntil) : '—'}</b></span>
+        <span className={cn('rounded-full px-3 py-1.5', cov.late ? 'bg-warn-bg text-warn' : 'bg-mist')}>Prochain relevé attendu le <b>{fmtDate(cov.nextExpected)}</b>{cov.late ? ' · en retard' : ''}</span>
+        <span className="rounded-full bg-mist px-3 py-1.5">Clôture : mensuelle, quel que soit le rythme des relevés</span>
       </div>
     </section>
   )

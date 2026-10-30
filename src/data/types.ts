@@ -262,6 +262,7 @@ export type DocKind =
   | 'Facture'
   | 'Avis d’échéance'
   | 'Relance'
+  | 'Appel de fonds'
   | 'Fiche de visite'
   | 'Document du bien'
   | 'Photos'
@@ -302,6 +303,8 @@ export interface Relance {
   subject: string
   amount: number
   channel: 'E-mail' | 'Courrier'
+  /** Envoyée automatiquement par les règles de l'agence (sinon : envoyée ou validée par un collaborateur). */
+  auto?: boolean
 }
 
 export interface Reversement {

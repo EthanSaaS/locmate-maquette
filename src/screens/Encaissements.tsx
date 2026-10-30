@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, Check, FileText, Landmark, Link2, Send, ShieldCheck, Upload, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
 import type { Echeance, EcheanceStatus } from '../data/types'
@@ -14,6 +14,8 @@ import { Page } from '../ui/Shell'
 import { RelanceSheet } from './sheets'
 import { PaymentDialog } from './Essentiel'
 import { TenantStatementButton } from '../ui/AccountDocs'
+import { relanceState } from '../lib/relances'
+import { statementCoverage } from '../lib/statements'
 import { BankImportDialog } from '../ui/BankImport'
 
 type Vue = 'flux' | 'echeances' | 'impayes'
@@ -394,8 +396,40 @@ export function Impayes() {
     const l = lots.find((x) => x.id === lotId)!
     return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
   }
+  const rules = useStore((s) => s.relanceRules)
+  const relances = useStore((s) => s.relances)
+  const runAuto = useStore((s) => s.runAutoRelances)
+  const toast = useStore((s) => s.toast)
+  // Les règles de l'agence s'appliquent seules : chaque ouverture rattrape ce qui serait arrivé à échéance
+  useEffect(() => {
+    const n = runAuto()
+    if (n) toast({ title: `${n} relance${n > 1 ? 's' : ''} envoyée${n > 1 ? 's' : ''} automatiquement`, description: 'Selon les règles de l’agence · PDF joints' })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const coverage = statementCoverage(useStore((s) => s.bankStatements), useStore((s) => s.statementFrequency))
+  const states = files.map((f) => ({ ...f, st: relanceState(echeances, f.t.id, rules, TODAY, coverage.coveredUntil), last: [...relances].filter((r) => r.tenantId === f.t.id).sort((a, b) => b.date.localeCompare(a.date))[0] }))
+  const toValidate = states.filter((x) => x.st?.isDue && x.st.next?.mode === 'validation')
+  const autoSent = relances.filter((r) => r.auto && r.date.startsWith(PERIOD)).length
+  const sorted = [...toValidate, ...states.filter((x) => !toValidate.includes(x))]
   return (
     <>
+      <section className="card mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 p-5" data-testid="relance-rules">
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-bold">Relances automatiques · règles de l’agence</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {rules.filter((r) => r.enabled).map((r) => (
+              <span key={r.level} className={cn('inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-semibold', r.mode === 'auto' && r.channel === 'app' ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>
+                J+{r.day} · {r.label} · {r.mode === 'auto' && r.channel === 'app' ? 'automatique' : r.channel === 'courrier' ? 'à valider · courrier' : 'à valider'}
+              </span>
+            ))}
+          </div>
+          <div className="mt-2 text-[13px] text-muted">
+            {autoSent} relance{autoSent > 1 ? 's' : ''} partie{autoSent > 1 ? 's' : ''} seule{autoSent > 1 ? 's' : ''} ce mois-ci, avec la lettre et l’avis en PDF · {toValidate.length} à valider avant envoi · relevés couverts jusqu’au {coverage.coveredUntil ? fmtDayMonth(coverage.coveredUntil) : '—'} : aucune relance au-delà
+          </div>
+        </div>
+        <Button size="sm" onClick={() => nav('/parametres?section=relances')}>
+          Modifier les règles
+        </Button>
+      </section>
       {/* Une ligne par locataire : on compare d'un coup d'œil le montant dû et l'avancement des relances */}
       <section className="card overflow-hidden">
         <div className="hidden grid-cols-[minmax(0,1.6fr)_120px_minmax(0,1.4fr)_300px] gap-4 border-b border-line px-6 py-3 text-[12px] font-semibold text-muted md:grid">
@@ -405,7 +439,7 @@ export function Impayes() {
           <span />
         </div>
         {files.length === 0 && <div className="px-6 py-10 text-center text-[14px] text-muted">Aucun retard. Tout est encaissé.</div>}
-        {files.map(({ t, total, n, level }) => (
+        {sorted.map(({ t, total, n, level, st, last }) => (
           <motion.div layout key={t.id} className="grid grid-cols-1 items-center gap-4 border-b border-line px-6 py-4 last:border-0 md:grid-cols-[minmax(0,1.6fr)_120px_minmax(0,1.4fr)_300px]" data-testid="late-row">
             <div className="flex min-w-0 items-center gap-3">
               <Avatar name={`${t.firstName} ${t.lastName}`} hue={t.hue} size={40} />
@@ -430,12 +464,23 @@ export function Impayes() {
                   <div key={r.level} className={cn('h-1.5 flex-1 rounded-full', i < level ? 'bg-crit' : 'bg-line')} title={r.label} />
                 ))}
               </div>
-              <div className="mt-1.5 text-[12px] text-muted">{level ? `${relanceLevels[level - 1].label} envoyé` : 'Aucune relance'}</div>
+              <div className="mt-1.5 text-[12px] text-muted">{last ? `${last.subject.split(' —')[0]} ${last.auto ? 'envoyé automatiquement' : 'envoyé'} le ${fmtDayMonth(last.date)}` : level ? `${relanceLevels[level - 1].label} envoyé` : 'Aucune relance'}</div>
+              {st?.next && (
+                <div className={cn('text-[12px] font-semibold', st.isDue && st.next.mode === 'validation' ? 'text-warn' : 'text-faint')} data-testid="next-relance">
+                  {st.waitingStatement ? `${st.next.label} : en attente du relevé couvrant le ${fmtDayMonth(st.dueDate!)}` : st.isDue && st.next.mode === 'validation' ? `${st.next.label} à valider · prévue le ${fmtDayMonth(st.dueDate!)}` : `Prochaine : ${st.next.label.toLowerCase()} le ${fmtDayMonth(st.dueDate!)}${st.next.mode === 'auto' && st.next.channel === 'app' ? ' · automatique' : ' · à valider'}`}
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button variant="brand" size="sm" onClick={() => setRelance(t.id)} disabled={level >= 3}>
-                {level >= 3 ? 'Relances envoyées' : relanceLevels[level].label}
-              </Button>
+              {st?.next && st.isDue && st.next.mode === 'validation' ? (
+                <Button variant="brand" size="sm" onClick={() => setRelance(t.id)} data-testid="validate-relance">
+                  Valider : {st.next.label.toLowerCase()}
+                </Button>
+              ) : (
+                <Button variant="ghost" size="sm" onClick={() => setRelance(t.id)} disabled={!st?.next}>
+                  {st?.next ? 'Relancer maintenant' : 'Relances terminées'}
+                </Button>
+              )}
               <Button size="sm" onClick={() => setPay(oldest(t.id))} title="Enregistrer un règlement">
                 Règlement reçu
               </Button>
