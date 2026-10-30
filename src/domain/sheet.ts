@@ -113,6 +113,10 @@ export interface PropertySheet {
   keys?: { keys?: number; badges?: number }
   agency?: boolean
   mandateType?: MandateType
+  /** Mandat du bien, établi ou importé dans le parcours « Nouveau bien sous gestion ». */
+  mandat?: import('./onboarding').LotMandate
+  /** Propriétaires et parts saisis dans le parcours (le premier est le propriétaire du lot). */
+  coOwners?: import('./onboarding').CoOwner[]
   pno?: { insurer: string; policy: string; expiry: string }
   finance?: SheetFinance
   /** Autres informations (hors bail) : relevés, comptabilité. */
@@ -271,7 +275,7 @@ export const FIELDS: FieldDef[] = [
       return c.agency.name && c.agency.address && c.agency.rci && c.agency.manager ? OK : { s: 'incomplete', msg: 'Fiche de l’agence incomplète (n° RCI ou gérant) : à compléter dans Paramètres' }
     },
   },
-  { id: 'mandate', section: 'gestion', label: 'Mandat de gestion', def: 'optional', check: (c) => (c.mandate && sh(c).mandateType ? OK : EMPTY) },
+  { id: 'mandate', section: 'gestion', label: 'Mandat', def: 'optional', check: (c) => ((c.mandate && sh(c).mandateType) || sh(c).mandat ? OK : EMPTY) },
   { id: 'pno', section: 'gestion', label: 'Assurance propriétaire non occupant', def: 'optional', check: (c) => answered(sh(c).pno?.insurer) },
   // 7. Conditions financières
   { id: 'loyer', section: 'finance', label: 'Loyer annuel', bail: true, def: 'required', check: (c) => (fin(c).annuel === undefined ? EMPTY : fin(c).annuel! > 0 ? OK : { s: 'error', msg: 'Le loyer doit être strictement positif' }) },

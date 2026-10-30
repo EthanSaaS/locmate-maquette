@@ -12,6 +12,7 @@ import type { Lot } from '../data/types'
 import { noticeDates } from '../domain/lease'
 import { nextRevision } from '../lib/leaseTasks'
 import { MANDATE_LABEL, type MandateType } from '../domain/property'
+import { MANDATE_KIND_LABEL, MANDATE_STATUS_LABEL, fmtPct, isValid, ownersLabel, type LotMandate } from '../domain/onboarding'
 import { FIELDS, SECTIONS, SECTORS, SHEET_KIND_LABEL, docFields, evaluateSheet, compositionText, matchDoc, suggestRef, type PropertySheet, type SectionId, type SheetCtx, type SheetItem, type SheetKind, type SheetResult, type SheetFinance } from '../domain/sheet'
 import { eur, fmtDate } from '../lib/format'
 import { leaseStatusMeta } from '../lib/status'
@@ -243,6 +244,33 @@ function Pick({ on, onClick, children, className }: { on: boolean; onClick: () =
     <button type="button" onClick={onClick} className={cn('h-10 rounded-xl border px-3 text-[13px] font-semibold transition', on ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body hover:border-line-strong', className)}>
       {children}
     </button>
+  )
+}
+/** Ligne « Mandat » : type, durée, fin, honoraires et statut du mandat établi ou importé avec le bien. */
+function LotMandateLine({ m, onSigned }: { m: LotMandate; onSigned: () => void }) {
+  const ok = isValid(m.fin)
+  return (
+    <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-mist px-3 py-2.5 text-[13px]" data-testid="lot-mandate">
+      <span>
+        <span className="text-muted">Type</span> <b>{MANDATE_KIND_LABEL[m.type]}</b>
+      </span>
+      <span>
+        <span className="text-muted">Durée</span> <b>{m.duree ? `${m.duree} an${m.duree > 1 ? 's' : ''}` : '—'}</b>
+      </span>
+      <span>
+        <span className="text-muted">Fin</span> <b>{fmtDate(m.fin)}</b>
+      </span>
+      <span>
+        <span className="text-muted">Honoraires</span> <b>{m.honoraires != null ? `${m.honoraires} %` : '—'}</b>
+      </span>
+      <Status tone={!ok ? 'crit' : m.statut === 'envoye' ? 'warn' : 'ok'}>{ok ? MANDATE_STATUS_LABEL[m.statut] : 'Expiré'}</Status>
+      {m.fichier && <span className="truncate text-muted">{m.fichier}</span>}
+      {m.statut === 'envoye' && (
+        <button onClick={onSigned} className="text-[13px] font-semibold text-brand" data-testid="mandate-signed">
+          Marquer comme signé (démo)
+        </button>
+      )}
+    </div>
   )
 }
 function YesNo({ value, onChange, yes = 'Oui', no = 'Non' }: { value: boolean | undefined; onChange: (v: boolean) => void; yes?: string; no?: string }) {
@@ -662,6 +690,11 @@ function Gestion({ ctx, res, flash }: SP) {
               </button>
             </div>
           )}
+          {s.coOwners && s.coOwners.length > 1 && (
+            <div className="mt-2 text-[13px] text-muted" data-testid="co-owners">
+              Propriétaires et parts : <b className="text-ink">{s.coOwners.map((c) => `${ownersLabel([c])} (${fmtPct(parseFloat(c.part))} %)`).join(', ')}</b>
+            </div>
+          )}
         </Fld>
         <Fld id="agency" {...p(res, flash)} wide>
           <YesNo value={s.agency} onChange={(v) => ed({ sheet: { agency: v } })} yes="Oui, par l’agence" no="Sans agence" />
@@ -675,20 +708,24 @@ function Gestion({ ctx, res, flash }: SP) {
           )}
         </Fld>
         <Fld id="mandate" {...p(res, flash)} wide>
-          {ctx.mandate ? (
+          {s.mandat ? (
+            <LotMandateLine m={s.mandat} onSigned={() => ed({ sheet: { mandat: { ...s.mandat!, statut: 'signe' } } })} />
+          ) : ctx.mandate ? (
             <div className="mb-2 text-[13px] text-muted">
               Mandat <b className="text-ink">{ctx.mandate.ref}</b> signé le {fmtDate(ctx.mandate.signedAt)} · {ctx.mandate.rate} % TTC (fiche du propriétaire)
             </div>
           ) : (
             <div className="mb-2 text-[13px] text-muted">Aucun mandat : il se crée avec la fiche du propriétaire.</div>
           )}
-          <div className="flex flex-wrap gap-1.5">
-            {(Object.keys(MANDATE_LABEL) as MandateType[]).map((k) => (
-              <Pick key={k} on={s.mandateType === k} onClick={() => ed({ sheet: { mandateType: k } })} className="h-9">
-                {MANDATE_LABEL[k]}
-              </Pick>
-            ))}
-          </div>
+          {!s.mandat && (
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(MANDATE_LABEL) as MandateType[]).map((k) => (
+                <Pick key={k} on={s.mandateType === k} onClick={() => ed({ sheet: { mandateType: k } })} className="h-9">
+                  {MANDATE_LABEL[k]}
+                </Pick>
+              ))}
+            </div>
+          )}
         </Fld>
         <Fld id="pno" {...p(res, flash)} wide>
           <div className="grid gap-1.5 sm:grid-cols-3">

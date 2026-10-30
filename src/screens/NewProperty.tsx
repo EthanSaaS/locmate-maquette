@@ -1,11 +1,37 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, ArrowRight, Building2, Check, FileText, MapPin, PenLine, Plus, Sparkles, UploadCloud, X } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
-import type { Quartier } from '../data/types'
-import { SECTORS, SHEET_KIND_LABEL, type PropertySheet, type Sector, type SheetKind } from '../domain/sheet'
+import { ArrowLeft, Building2, Check, ChevronDown, FileText, PenLine, Plus, ScanFace, Sparkles, UploadCloud, X } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { MANDAT_ARTICLES, MANDAT_PARTIES, MANDAT_SIGNATURES, MANDAT_TITRES, BASES, LIBELLES_HONORAIRES, OBJETS, fill } from '../contracts/mandat/template'
+import { NAT_ALL, NAT_TOP } from '../data/nationalites'
+import { TODAY } from '../data/seed'
+import type { Owner, Quartier } from '../data/types'
+import {
+  DEMO_ID_PERSONNE,
+  DEMO_ID_SOCIETE,
+  createMissing,
+  fmtPct,
+  freshForm,
+  fullAddress,
+  isHousing,
+  isValid,
+  lireFin,
+  mandatFin,
+  newOwner,
+  ownerName,
+  ownersLabel,
+  partsInfo,
+  splitParts,
+  useDrafts,
+  type CoOwner,
+  type LotMandate,
+  type OnbForm,
+  type OnbOwner,
+} from '../domain/onboarding'
+import { SHEET_KIND_LABEL, type PropertySheet, type Sector, type SheetKind } from '../domain/sheet'
 import { useStore } from '../store/store'
 import { Button, Input, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
+import { useSheet } from '../ui/PropertySheet'
 
 /** Rues de la Principauté et leur quartier (sert à déduire le quartier depuis l'adresse). */
 const STREETS: [string, Quartier][] = [
@@ -75,65 +101,74 @@ const FROM_LEASE_SHEET: Partial<PropertySheet> = {
 }
 const READ_FIELDS = ['Adresse et immeuble', 'Appartement, lot et étage', 'Pièces et composition', 'État et équipements', 'Loyer et charges', 'Dépôt de garantie', 'Indexation', 'Bailleur', 'Locataire']
 
-interface Draft {
-  sector: Sector | ''
-  kind: SheetKind | ''
-  address: string
-  buildingName: string
-  built: number
-  number: string
-  floor: number | ''
-  ownerId: string
+const fmt = (d?: string) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('fr-FR') : '—')
+const fmtLong = (d: string) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '')
+const dayLabel = () => {
+  const s = new Date(TODAY + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
 }
-const DRAFT_KEY = 'locmate-bien-brouillon'
-const EMPTY: Draft = { sector: '', kind: '', address: '', buildingName: '', built: 1985, number: '', floor: '', ownerId: '' }
-const loadDraft = (): Draft | null => {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null')
-    return d && 'sector' in d ? d : null
-  } catch {
-    return null
-  }
+const fsize = (n: number) => (n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko')
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
+const SECT_CHOICES: [Sector, string, string][] = [
+  ['libre', 'Libre', 'Droit commun monégasque'],
+  ['protege', 'Protégé', 'Loi n° 1.235'],
+  ['loi887', 'Libéralisé', 'Loi n° 887'],
+]
+const SECT_LABEL: Record<Sector, string> = { libre: 'Secteur libre', protege: 'Secteur protégé', loi887: 'Secteur libéralisé' }
+
+/** Fiche propriétaire LocMate → propriétaire du parcours (identité préremplie, à vérifier). */
+function fromOwner(o: Owner): OnbOwner {
+  const a = (o.address || '').match(/^(\d+\s?\w?)\s+(.+?),\s*(\d{5})\s+(.+)$/)
+  const known = (v?: string) => (v && !/à compléter|^—$/i.test(v) ? v : '')
+  const base: OnbOwner = { ...newOwner(), existingId: o.id, type: o.kind, email: known(o.email), tel: known(o.phone), iban: known(o.iban), nat: known(o.nationality).toLowerCase() }
+  if (a) Object.assign(base, { adrNum: a[1], adrVoie: a[2], adrCp: a[3], adrVille: a[4] })
+  else if (known(o.address)) base.adrVoie = o.address
+  if (o.kind === 'societe') return { ...base, denom: o.name, forme: o.form ?? '', repNom: o.representative ?? '', siege: known(o.address) }
+  const parts = o.name.replace(/^(M\.|Mme|Monsieur|Madame)\s+/, '').split(' ')
+  return { ...base, civ: o.civility === 'Mme' ? 'Madame' : o.civility === 'M.' ? 'Monsieur' : '', prenom: o.firstName ?? parts.slice(0, -1).join(' '), nom: o.lastName ?? parts.slice(-1).join(' ') }
 }
+const ownerAddress = (o: OnbOwner) => (o.type === 'societe' ? o.siege.trim() : [`${o.adrNum} ${o.adrVoie}`.trim(), [o.adrCp, o.adrVille].filter((x) => x.trim()).join(' ')].filter(Boolean).join(', '))
+
+type View = 'form' | 'mandat' | 'created'
 
 /**
- * Nouveau bien : une seule étape courte (secteur, type, immeuble et adresse), puis la fiche s'ouvre pour être complétée.
- * Brouillon enregistré à chaque modification. Un bien déjà existant (même immeuble, même numéro) n'est pas recréé.
+ * Nouveau bien sous gestion : le formulaire en quatre informations et le mandat (importé ou créé),
+ * la validation du mandat (s'il est créé dans LocMate), puis « Bien et mandat enregistrés ».
+ * « Revenir plus tard » enregistre un brouillon et ramène à la liste des biens, d'où l'on reprend à la même étape.
  */
 export default function NewProperty() {
   const nav = useNavigate()
+  const [params, setParams] = useSearchParams()
   const buildings = useStore((s) => s.buildings)
   const owners = useStore((s) => s.owners)
   const lots = useStore((s) => s.lots)
-  const cfg = useStore((s) => s.sectorConfig)
   const createProperty = useStore((s) => s.createProperty)
   const addOwner = useStore((s) => s.addOwner)
+  const addDocument = useStore((s) => s.addDocument)
   const toast = useStore((s) => s.toast)
-  const saved = useMemo(loadDraft, [])
-  const [mode, setMode] = useState<'choix' | 'bail' | 'manuel'>('choix')
-  const [scan, setScan] = useState<'drop' | 'read' | 'done'>('drop')
+  const drafts = useDrafts()
+  const resume = useMemo(() => drafts.drafts.find((x) => x.id === params.get('brouillon')), [])
+  const createdParam = params.get('bien')
+  const [mode, setMode] = useState<'choix' | 'bail' | 'manuel'>(resume ? (resume.fromLease ? 'bail' : 'manuel') : createdParam ? 'manuel' : 'choix')
+  const [scan, setScan] = useState<'drop' | 'read' | 'done'>(resume?.fromLease ? 'done' : 'drop')
   const [found, setFound] = useState(0)
-  const [d, setD] = useState<Draft>(saved ?? EMPTY)
-  const [tried, setTried] = useState(false)
-  const [newOwner, setNewOwner] = useState<null | { name: string; kind: 'personne' | 'societe'; email: string; phone: string }>(null)
+  const [f, setF] = useState<OnbForm>(resume?.form ?? freshForm())
+  const [draftId, setDraftId] = useState<string | undefined>(resume?.id)
+  const [view, setView] = useState<View>(createdParam ? 'created' : resume?.step === 'mandat' ? 'mandat' : 'form')
+  const [createdId, setCreatedId] = useState<string | null>(createdParam)
+  const [readIdx, setReadIdx] = useState(0)
 
-  useEffect(() => {
-    if (mode === 'choix') return
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(d))
-    } catch {
-      /* stockage indisponible : le parcours continue */
-    }
-  }, [d, mode])
-
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
-  const quartier = quartierOf(d.address)
-  const existing = useMemo(() => buildings.find((b) => d.address.length > 5 && norm(b.address) === norm(d.address)), [buildings, d.address])
+  const set = <K extends keyof OnbForm>(k: K, v: OnbForm[K]) => setF((x) => ({ ...x, [k]: v }))
+  const setOwner = (i: number, p: Partial<OnbOwner>) => setF((x) => ({ ...x, owners: x.owners.map((o, j) => (j === i ? { ...o, ...p } : o)) }))
+  const address = fullAddress(f)
+  const monacoCity = /^\s*monaco\s*$/i.test(f.adrVille)
+  const quartier = monacoCity ? quartierOf(address) : null
+  const existing = useMemo(() => buildings.find((b) => address.length > 5 && norm(b.address) === norm(address)), [buildings, address])
   const lotsHere = lots.filter((l) => l.buildingId === existing?.id)
-  const duplicate = existing && d.number.trim() ? lotsHere.find((l) => norm(l.number) === norm(d.number)) : undefined
-  const suggested: Sector | null = existing ? (existing.built < 1947 ? null : 'libre') : d.built < 1947 ? null : 'libre'
-  const missing = [!d.sector && 'le secteur', !d.kind && 'le type de bien', !d.address.trim() ? 'l’adresse' : !quartier && 'une adresse à Monaco', quartier && !existing && !d.buildingName.trim() && 'le nom de l’immeuble'].filter(Boolean) as string[]
-  const canCreate = missing.length === 0 && !duplicate
+  const duplicate = existing && f.lot.trim() ? lotsHere.find((l) => norm(l.number) === norm(f.lot)) : undefined
+  const suggested: Sector | null = (existing ? existing.built : f.built) < 1947 ? null : 'libre'
+  const miss = createMissing(f, { monaco: !!quartier, needsName: !existing })
+  const fromLease = mode === 'bail' && scan === 'done'
 
   const runScan = () => {
     setScan('read')
@@ -141,36 +176,69 @@ export default function NewProperty() {
     for (let i = 1; i <= READ_FIELDS.length; i++) setTimeout(() => setFound(i), 500 + i * 230)
     setTimeout(() => {
       setScan('done')
-      setD({ sector: 'libre', kind: 'appartement', address: FROM_LEASE.address, buildingName: FROM_LEASE.buildingName, built: FROM_LEASE.built, number: FROM_LEASE.door, floor: FROM_LEASE.floor, ownerId: FROM_LEASE.ownerId })
+      const [num, ...voie] = FROM_LEASE.address.split(' ')
+      const o = owners.find((x) => x.id === FROM_LEASE.ownerId)
+      setF({ ...freshForm(), typeBien: 'appartement', secteur: 'libre', adrNum: num, adrVoie: voie.join(' '), buildingName: FROM_LEASE.buildingName, built: FROM_LEASE.built, lot: FROM_LEASE.door, etage: String(FROM_LEASE.floor), owners: o ? [fromOwner(o)] : [newOwner()] })
     }, 500 + READ_FIELDS.length * 230 + 300)
   }
 
-  const create = () => {
-    setTried(true)
-    if (!canCreate || !d.sector || !d.kind || !quartier) return
-    const imported = mode === 'bail' && scan === 'done'
-    const id = createProperty({
-      sector: d.sector,
-      kind: d.kind,
-      address: existing?.address ?? d.address.trim(),
-      quartier: existing?.quartier ?? quartier,
-      buildingId: existing?.id,
-      buildingName: existing?.name ?? d.buildingName,
-      built: d.built,
-      number: d.number,
-      floor: d.floor === '' ? undefined : d.floor,
-      ownerId: d.ownerId || undefined,
-      ...(imported ? { status: 'loue' as const, rooms: FROM_LEASE.rooms, surface: FROM_LEASE.surface, sheet: FROM_LEASE_SHEET, rent: FROM_LEASE.rent, charges: FROM_LEASE.charges } : {}),
-    })
-    try {
-      localStorage.removeItem(DRAFT_KEY)
-    } catch {
-      /* rien */
-    }
-    toast({ title: 'Fiche du bien créée', description: imported ? 'Complétée avec le bail importé · reprenez le bail depuis la fiche' : 'Complétez-la quand vous voulez : tout est enregistré automatiquement' })
-    nav(`/biens/${id}?tab=fiche${imported ? '&import=1' : ''}`)
+  const later = () => {
+    drafts.save({ id: draftId, step: view === 'mandat' ? 'mandat' : 'form', form: f, fromLease })
+    toast({ title: 'Brouillon enregistré', description: 'Reprenez-le depuis Biens, à la même étape.' })
+    nav('/biens')
   }
-  const showForm = mode === 'manuel' || scan === 'done'
+
+  const finalize = () => {
+    if (miss.length || duplicate) return
+    const imp = f.mode === 'import'
+    const first = f.owners[0]
+    const ownerId = first.existingId ?? addOwner({ name: ownerName(first), kind: first.type, email: first.email || undefined, phone: first.tel || undefined, address: ownerAddress(first) || undefined, rate: imp ? undefined : +f.honoraires })
+    const coOwners: CoOwner[] = f.owners.map(({ existingId, more, email, tel, prof, iban, ...o }, i) => ({ ...o, ownerId: i === 0 ? ownerId : existingId }))
+    const mandat: LotMandate = imp ? { type: f.mandat, source: 'pdf', debut: TODAY, fin: f.echeance, fichier: f.pdfName, statut: 'importe' } : { type: f.mandat, source: 'cree', duree: +f.duree, debut: TODAY, fin: mandatFin(f), honoraires: +f.honoraires, statut: 'envoye' }
+    const floor = parseInt(f.etage, 10)
+    const id = createProperty({
+      sector: isHousing(f.typeBien) && f.secteur ? f.secteur : 'libre',
+      kind: f.typeBien as SheetKind,
+      address: existing?.address ?? address,
+      quartier: existing?.quartier ?? quartier!,
+      buildingId: existing?.id,
+      buildingName: existing?.name ?? f.buildingName,
+      built: f.built,
+      number: f.lot,
+      floor: isNaN(floor) ? undefined : floor,
+      ownerId,
+      sheet: { ...(fromLease ? FROM_LEASE_SHEET : {}), mandat, coOwners, mandateType: f.mandat === 'gestion' ? 'gestion_complete' : 'location_seule' },
+      ...(fromLease ? { status: 'loue' as const, rooms: FROM_LEASE.rooms, surface: FROM_LEASE.surface, rent: FROM_LEASE.rent, charges: FROM_LEASE.charges } : {}),
+    })
+    const lot = useStore.getState().lots.find((l) => l.id === id)
+    const b = useStore.getState().buildings.find((x) => x.id === lot?.buildingId)
+    addDocument({ name: imp ? f.pdfName : `Mandat de ${f.mandat === 'gestion' ? 'gestion' : 'location'} · ${b?.name ?? address} ${lot?.number ?? ''}.pdf`, kind: 'Mandat', lotId: id, ownerId, date: TODAY, size: imp ? fsize(f.pdfSize) : '84 Ko', status: imp ? 'signe' : 'envoye' })
+    if (draftId) drafts.remove(draftId)
+    setDraftId(undefined)
+    setCreatedId(id)
+    setView('created')
+    setParams({ bien: id }, { replace: true })
+    window.scrollTo({ top: 0 })
+  }
+  const submit = () => {
+    if (miss.length || duplicate) return
+    if (f.mode === 'create') {
+      setView('mandat')
+      window.scrollTo({ top: 0 })
+    } else finalize()
+  }
+  const newBien = () => {
+    setF(freshForm())
+    setDraftId(undefined)
+    setCreatedId(null)
+    setView('form')
+    setParams({}, { replace: true })
+    window.scrollTo({ top: 0 })
+  }
+
+  if (view === 'mandat') return <MandatReview f={f} onBack={() => setView('form')} onLater={later} onSend={finalize} />
+
+  const showForm = mode === 'manuel' || scan === 'done' || view === 'created'
 
   return (
     <div className="luminous flex min-h-full flex-col">
@@ -179,16 +247,18 @@ export default function NewProperty() {
           <Symbol size={32} />
           <Wordmark className="text-[17px]" />
         </div>
+        <div className="hidden text-[13px] text-muted sm:block">
+          Biens <span className="text-faint">›</span> <b className="text-ink">Nouveau bien sous gestion</b>
+        </div>
         <div className="flex-1" />
-        {showForm && <span className="hidden text-[13px] font-medium text-faint sm:block">Brouillon enregistré</span>}
-        <button onClick={() => nav(-1)} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Fermer">
+        <button onClick={() => nav('/biens')} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Fermer">
           <X size={19} />
         </button>
       </header>
 
-      <div className="mx-auto w-full max-w-[720px] flex-1 px-4 pt-6 pb-16 sm:px-6">
+      <div className={cn('mx-auto w-full flex-1 px-4 pt-6 pb-16 sm:px-6', showForm ? 'max-w-[1120px]' : 'max-w-[720px]')}>
         <AnimatePresence mode="wait">
-          {mode === 'choix' ? (
+          {!showForm && mode === 'choix' ? (
             <motion.div key="choix" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
               <div className="text-[14px] font-semibold text-brand">Nouveau bien</div>
               <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em] sm:text-[32px]">Comment voulez-vous l’ajouter ?</h1>
@@ -196,14 +266,13 @@ export default function NewProperty() {
                 <Choice icon={<FileText size={22} />} title="À partir du bail" sub="Déposez le bail en cours : LocMate lit le bien, le bailleur et les conditions, et remplit la fiche." badge="Le plus rapide" onClick={() => setMode('bail')} />
                 <Choice icon={<PenLine size={22} />} title="Saisie manuelle" sub="Quatre informations suffisent pour créer la fiche. Vous la complétez ensuite, à votre rythme." onClick={() => setMode('manuel')} />
               </div>
-              {saved && (saved.address || saved.sector) && (
-                <button onClick={() => setMode('manuel')} className="mt-6 flex w-full items-center gap-3 rounded-2xl border border-brand/30 bg-white/80 px-5 py-4 text-left" data-testid="resume-property-draft">
+              {drafts.drafts.length > 0 && (
+                <button onClick={() => nav('/biens')} className="mt-6 flex w-full items-center gap-3 rounded-2xl border border-brand/30 bg-white/80 px-5 py-4 text-left" data-testid="resume-property-draft">
                   <PenLine size={17} className="text-brand" />
                   <span className="min-w-0 flex-1 text-[14px]">
-                    <b>Reprendre le bien commencé</b>
-                    <span className="block text-[13px] text-muted">{saved.address || 'Adresse non renseignée'} {saved.number && `· ${saved.number}`}</span>
+                    <b>{drafts.drafts.length > 1 ? `${drafts.drafts.length} biens en cours de saisie` : 'Un bien en cours de saisie'}</b>
+                    <span className="block text-[13px] text-muted">Reprenez-le depuis Biens, là où vous vous étiez arrêté.</span>
                   </span>
-                  <ArrowRight size={16} className="text-brand" />
                 </button>
               )}
             </motion.div>
@@ -237,10 +306,10 @@ export default function NewProperty() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    {READ_FIELDS.map((f, i) => (
-                      <div key={f} className="flex items-center gap-3 text-[15px]">
+                    {READ_FIELDS.map((x, i) => (
+                      <div key={x} className="flex items-center gap-3 text-[15px]">
                         {found > i ? <Check size={16} className="text-brand" strokeWidth={3} /> : <Spinner className="text-faint" />}
-                        <span className={found > i ? 'text-ink' : 'text-faint'}>{f}</span>
+                        <span className={found > i ? 'text-ink' : 'text-faint'}>{x}</span>
                       </div>
                     ))}
                   </div>
@@ -248,145 +317,32 @@ export default function NewProperty() {
               )}
             </motion.div>
           ) : (
-            <motion.div key="form" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} data-testid="new-property-form">
-              <div className="text-[13px] font-semibold text-brand">Nouveau bien · l’essentiel</div>
-              <h1 className="mt-1 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Quatre informations, et la fiche est créée.</h1>
-              <p className="mt-2 text-[14px] text-muted">Le reste se complète dans la fiche, à votre rythme.</p>
-              {mode === 'bail' && (
-                <p className="mt-4 flex items-start gap-2 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">
-                  <Sparkles size={15} className="mt-0.5 shrink-0" /> Lu dans le bail : vérifiez ci-dessous. La composition, l’état, les conditions financières et l’indexation seront ajoutés à la fiche.
-                </p>
-              )}
-
-              <div className="card mt-6 p-5" data-testid="essential-card">
-              <Section n={1} title="Secteur" err={tried && !d.sector} first>
-                <div className="grid gap-2 sm:grid-cols-3" data-testid="sector-choices">
-                  {SECTORS.map((k) => (
-                    <button key={k} onClick={() => set('sector', k)} className={cn('rounded-xl border bg-white px-3 py-2.5 text-left transition-all', d.sector === k ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.12)]' : 'border-[#dfe4ee] hover:border-[#c3d6fb]')}>
-                      <div className="text-[14px] font-bold">{cfg.sectors[k].label}</div>
-                      <div className="truncate text-[12px] text-muted" title={cfg.sectors[k].law}>{cfg.sectors[k].law.split(' : ')[0].split(' (')[0]}</div>
-                      {suggested === k && !d.sector && <div className="mt-1.5 text-[12px] font-semibold text-brand">Suggéré · immeuble récent</div>}
-                    </button>
-                  ))}
-                </div>
-                {d.sector && (
-                  <p className="mt-2 text-[13px] text-muted" data-testid="sector-law">
-                    Loi applicable : <b className="text-ink">{cfg.sectors[d.sector].law}</b>. {cfg.sectors[d.sector].template ? 'Modèle de bail disponible.' : 'Pas encore de modèle de bail pour ce secteur.'}
-                  </p>
+            <motion.div key={view} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="grid items-start gap-6 lg:grid-cols-[300px_1fr]">
+              <SideBien view={view} f={f} createdId={createdId} />
+              <main className="min-w-0">
+                {view === 'created' && createdId ? (
+                  <Created lotId={createdId} onNew={newBien} />
+                ) : (
+                  <FormView
+                    f={f}
+                    set={set}
+                    setF={setF}
+                    setOwner={setOwner}
+                    miss={miss}
+                    fromLease={fromLease}
+                    quartier={quartier}
+                    existing={existing ? { name: existing.name, lots: lotsHere.length } : null}
+                    duplicate={duplicate ? { id: duplicate.id, label: `${existing!.name} · n° ${duplicate.number}` } : null}
+                    suggested={suggested}
+                    owners={owners}
+                    readIdx={readIdx}
+                    onRead={() => setReadIdx((n) => n + 1)}
+                    onLater={later}
+                    onSubmit={submit}
+                    onOpenDuplicate={(id) => nav(`/biens/${id}?tab=fiche`)}
+                  />
                 )}
-              </Section>
-
-              <Section n={2} title="Type de bien" err={tried && !d.kind}>
-                <div className="flex flex-wrap gap-2">
-                  {(Object.keys(SHEET_KIND_LABEL) as SheetKind[]).map((k) => (
-                    <Pick key={k} on={d.kind === k} onClick={() => set('kind', k)}>
-                      {SHEET_KIND_LABEL[k]}
-                    </Pick>
-                  ))}
-                </div>
-              </Section>
-
-              <Section n={3} title="Adresse et immeuble" err={tried && (!quartier || (!existing && !d.buildingName.trim()))}>
-                <Input value={d.address} onChange={(e) => set('address', e.target.value)} placeholder="Ex. 17 boulevard des Moulins" list="streets" aria-label="Adresse" />
-                <datalist id="streets">
-                  {STREETS.map(([st]) => (
-                    <option key={st} value={`1 ${st}`} />
-                  ))}
-                </datalist>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
-                  {quartier ? <Status tone="brand">{quartier} · MC 98000 Monaco</Status> : d.address.length > 3 && <Status tone="warn">Adresse hors de Monaco ou non reconnue</Status>}
-                  {existing && (
-                    <span className="flex items-center gap-1.5 text-ok" data-testid="building-known">
-                      <Building2 size={14} /> {existing.name} · {lotsHere.length} lots déjà gérés · informations de l’immeuble reprises
-                    </span>
-                  )}
-                </div>
-                {quartier && !existing && (
-                  <div className="mt-3 grid grid-cols-[1fr_120px] gap-3">
-                    <L t="Nom de l’immeuble">
-                      <Input value={d.buildingName} onChange={(e) => set('buildingName', e.target.value)} placeholder="Ex. Le Belvédère" aria-label="Nom de l’immeuble" />
-                    </L>
-                    <L t="Construit en">
-                      <Input type="number" value={d.built} onChange={(e) => set('built', +e.target.value)} />
-                    </L>
-                  </div>
-                )}
-              </Section>
-              </div>
-
-              <Section title="Pour aller plus vite (facultatif)" help="Vous pourrez aussi les renseigner dans la fiche.">
-                <div className="grid grid-cols-2 gap-3">
-                  <L t="N° de l’appartement (porte)">
-                    <Input value={d.number} onChange={(e) => set('number', e.target.value.toUpperCase())} placeholder="Ex. 3B" aria-label="Numéro de l’appartement" />
-                  </L>
-                  <L t="Étage">
-                    <Input type="number" value={d.floor} onChange={(e) => set('floor', e.target.value === '' ? '' : +e.target.value)} placeholder="Ex. 3" aria-label="Étage" />
-                  </L>
-                </div>
-                {duplicate && (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-crit-bg px-4 py-3 text-[14px]" data-testid="duplicate-lot">
-                    <span>
-                      <b className="text-crit">Ce bien existe déjà :</b> {existing!.name} · n° {duplicate.number}.
-                    </span>
-                    <Button size="sm" onClick={() => nav(`/biens/${duplicate.id}?tab=fiche`)}>
-                      Ouvrir la fiche existante
-                    </Button>
-                  </div>
-                )}
-                <div className="mt-4">
-                  <span className="mb-1.5 block text-[13px] font-medium text-muted">Propriétaire</span>
-                  {newOwner ? (
-                    <div className="space-y-3 rounded-2xl bg-white/80 p-4" data-testid="new-owner">
-                      <div className="grid grid-cols-2 gap-2">
-                        <Pick on={newOwner.kind === 'personne'} onClick={() => setNewOwner({ ...newOwner, kind: 'personne' })}>
-                          Personne
-                        </Pick>
-                        <Pick on={newOwner.kind === 'societe'} onClick={() => setNewOwner({ ...newOwner, kind: 'societe' })}>
-                          Société (SCI, SAM…)
-                        </Pick>
-                      </div>
-                      <Input value={newOwner.name} onChange={(e) => setNewOwner({ ...newOwner, name: e.target.value })} placeholder="Nom complet ou raison sociale" aria-label="Nom du propriétaire" />
-                      <div className="grid grid-cols-2 gap-2">
-                        <Input value={newOwner.email} onChange={(e) => setNewOwner({ ...newOwner, email: e.target.value })} placeholder="E-mail" />
-                        <Input value={newOwner.phone} onChange={(e) => setNewOwner({ ...newOwner, phone: e.target.value })} placeholder="Téléphone" />
-                      </div>
-                      <div className="flex gap-2">
-                        <Button variant="brand" size="sm" disabled={newOwner.name.trim().length < 3} onClick={() => { const id = addOwner({ name: newOwner.name.trim(), kind: newOwner.kind, email: newOwner.email || undefined, phone: newOwner.phone || undefined }); set('ownerId', id); setNewOwner(null); toast({ title: 'Propriétaire créé', description: 'Fiche et mandat créés, à compléter (adresse, IBAN)' }) }}>
-                          Créer la fiche
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setNewOwner(null)}>
-                          Annuler
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      <Select value={d.ownerId} onChange={(e) => set('ownerId', e.target.value)} className="min-w-[220px] flex-1" aria-label="Propriétaire">
-                        <option value="">Choisir plus tard</option>
-                        {owners.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </Select>
-                      <Button icon={<Plus size={15} />} onClick={() => setNewOwner({ name: '', kind: 'personne', email: '', phone: '' })}>
-                        Nouveau propriétaire
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </Section>
-
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <button onClick={() => (setMode('choix'), setScan('drop'))} className="text-[14px] font-medium text-muted hover:text-ink">
-                  ← Retour
-                </button>
-                <span className="flex-1" />
-                {tried && missing.length > 0 && <span className="text-[13px] font-medium text-crit" data-testid="create-missing">Il manque {missing.join(', ')}.</span>}
-                <Button variant="brand" size="lg" disabled={!!duplicate} onClick={create}>
-                  Créer la fiche
-                </Button>
-              </div>
+              </main>
             </motion.div>
           )}
         </AnimatePresence>
@@ -395,9 +351,758 @@ export default function NewProperty() {
   )
 }
 
+// ── Panneau latéral : étapes et avancement ─────────────────────────
+function SideBien({ view, f, createdId }: { view: View; f: OnbForm; createdId: string | null }) {
+  const lot = useStore((s) => s.lots.find((l) => l.id === createdId))
+  const building = useStore((s) => s.buildings.find((b) => b.id === lot?.buildingId))
+  const owner = useStore((s) => s.owners.find((o) => o.id === lot?.ownerId))
+  const sheet = useSheet(createdId ?? undefined)
+  const m = lot?.sheet?.mandat
+  const fo = !!sheet?.res.ready
+  const mc = m ? m.source === 'cree' : f.mode === 'create'
+  const L: [string, boolean, string][] = [['Bien et mandat', view !== 'form', 'Bien créé']]
+  if (mc) L.push(['Validation du mandat', !!lot, 'Mandat envoyé'])
+  L.push(['Fiche du bien', fo, 'Fiche complète'])
+  const n = L.length
+  const cur = L.findIndex((x) => !x[1])
+  const pct = Math.round((L.filter((x) => x[1]).length / n) * 100)
+  const co = lot?.sheet?.coOwners
+  const proprio = co && co.length ? ownersLabel(co) : owner?.name ?? '—'
+  return (
+    <aside className="card p-5 lg:sticky lg:top-6" data-testid="onb-side">
+      <div className="text-[13px] font-medium text-muted">{dayLabel()}</div>
+      <div className="mt-1 text-[22px] leading-tight font-extrabold tracking-[-0.02em]">Nouveau bien sous gestion.</div>
+      <div className="mt-1 text-[13px] text-muted">
+        Étape {Math.min(cur < 0 ? n : cur + 1, n)} sur {n} · {L[cur < 0 ? n - 1 : cur][0]}
+      </div>
+      <div className="mt-4 rounded-2xl bg-navy p-4 text-white">
+        <div className="text-[12px] font-semibold tracking-wide text-white/60 uppercase">Bien en cours</div>
+        {lot && building && m ? (
+          <>
+            <div className="mt-1 text-[16px] font-bold">
+              {building.name} · lot {lot.number}
+            </div>
+            <div className="text-[13px] text-white/70">{lot.regime === 'libre' || lot.regime === 'protege' || lot.regime === 'loi887' ? SECT_LABEL[lot.regime] : 'Secteur à définir'}</div>
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+              <dt className="text-white/60">Propriétaire</dt>
+              <dd className="min-w-0 truncate">{proprio}</dd>
+              <dt className="text-white/60">Mandat</dt>
+              <dd>
+                {m.type === 'gestion' ? 'Gestion' : 'Location seule'}, jusqu’au {fmt(m.fin)}
+              </dd>
+            </dl>
+          </>
+        ) : (
+          <>
+            <div className="mt-1 text-[16px] font-bold">Nouveau bien</div>
+            <div className="text-[13px] text-white/70">Type, secteur, adresse, propriétaire et mandat.</div>
+          </>
+        )}
+        <div className="mt-4 flex items-center justify-between text-[12px] text-white/70">
+          <span>Avancement</span>
+          <b className="text-white">{pct} %</b>
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
+          <i className="block h-full rounded-full bg-sky transition-all" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+      <div className="mt-5 text-[12px] font-semibold tracking-wide text-muted uppercase">Étapes</div>
+      <ol className="mt-2 space-y-1">
+        {L.map(([t, done, lab], i) => (
+          <li key={t} className={cn('flex items-center gap-3 rounded-xl px-2 py-2', i === cur && 'bg-frost')} aria-current={i === cur ? 'step' : undefined}>
+            <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full', done ? 'bg-ok text-white' : i === cur ? 'border-2 border-brand bg-white' : 'border border-line-strong bg-white')}>{done && <Check size={12} strokeWidth={3} />}</span>
+            <span className="min-w-0 flex-1 text-[14px] font-semibold">{t}</span>
+            {done ? <span className="text-[12px] text-ok">{lab}</span> : i === cur ? <span className="text-[12px] text-brand">En cours</span> : null}
+          </li>
+        ))}
+      </ol>
+    </aside>
+  )
+}
+
+// ── 1. Le formulaire ───────────────────────────────────────────────
+function FormView(p: {
+  f: OnbForm
+  set: <K extends keyof OnbForm>(k: K, v: OnbForm[K]) => void
+  setF: (fn: (x: OnbForm) => OnbForm) => void
+  setOwner: (i: number, o: Partial<OnbOwner>) => void
+  miss: string[]
+  fromLease: boolean
+  quartier: Quartier | null
+  existing: { name: string; lots: number } | null
+  duplicate: { id: string; label: string } | null
+  suggested: Sector | null
+  owners: Owner[]
+  readIdx: number
+  onRead: () => void
+  onLater: () => void
+  onSubmit: () => void
+  onOpenDuplicate: (id: string) => void
+}) {
+  const { f, set, setF, miss } = p
+  const hs = isHousing(f.typeBien)
+  const parts = partsInfo(f.owners)
+  const blocked = miss.length > 0 || !!p.duplicate
+  return (
+    <div data-testid="new-property-form">
+      <div className="text-[13px] font-semibold text-brand">Nouveau bien · l’essentiel</div>
+      <h1 className="mt-1 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Quatre informations, et la fiche est créée.</h1>
+      <p className="mt-2 text-[14px] text-muted">Le reste se complète dans la fiche, à votre rythme.</p>
+      {p.fromLease && (
+        <p className="mt-4 flex items-start gap-2 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">
+          <Sparkles size={15} className="mt-0.5 shrink-0" /> Lu dans le bail : vérifiez ci-dessous. La composition, l’état, les conditions financières et l’indexation seront ajoutés à la fiche.
+        </p>
+      )}
+
+      <div className="card mt-6 p-5" data-testid="essential-card">
+        <Section n={1} title="Type de bien" first>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Type de bien">
+            {(Object.keys(SHEET_KIND_LABEL) as SheetKind[]).map((k) => (
+              <Pick key={k} on={f.typeBien === k} onClick={() => set('typeBien', k)}>
+                {SHEET_KIND_LABEL[k]}
+              </Pick>
+            ))}
+          </div>
+        </Section>
+
+        <Section n={2} title="Secteur">
+          {!hs && <p className="mb-2 text-[13px] text-muted">Le secteur ne s’applique qu’aux appartements, studios et villas.</p>}
+          <div className={cn('grid gap-2 sm:grid-cols-3', !hs && 'pointer-events-none opacity-40')} data-testid="sector-choices">
+            {SECT_CHOICES.map(([k, t, d]) => (
+              <button key={k} disabled={!hs} aria-pressed={hs && f.secteur === k} onClick={() => set('secteur', k)} className={cn('rounded-xl border bg-white px-3 py-2.5 text-left transition-all', hs && f.secteur === k ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.12)]' : 'border-[#dfe4ee] hover:border-[#c3d6fb]')}>
+                <div className="text-[14px] font-bold">{t}</div>
+                <div className="truncate text-[12px] text-muted">{d}</div>
+                {k === 'libre' && p.suggested === 'libre' && <div className="mt-1.5 text-[12px] font-semibold text-brand">Suggéré · immeuble récent</div>}
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section n={3} title="Adresse et immeuble">
+          <AddressInputs o={f} onChange={(x) => setF((y) => ({ ...y, ...x }))} idp="form" />
+          <datalist id="streets">
+            {STREETS.map(([st]) => (
+              <option key={st} value={st} />
+            ))}
+          </datalist>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+            {p.quartier ? <Status tone="brand">{p.quartier} · MC 98000 Monaco</Status> : f.adrVoie.trim().length > 3 && <Status tone="warn">Adresse hors de Monaco ou non reconnue</Status>}
+            {p.existing && (
+              <span className="flex items-center gap-1.5 text-ok" data-testid="building-known">
+                <Building2 size={14} /> {p.existing.name} · {p.existing.lots} lots déjà gérés · informations de l’immeuble reprises
+              </span>
+            )}
+          </div>
+          {p.quartier && !p.existing && (
+            <div className="mt-3 grid grid-cols-[1fr_120px] gap-3">
+              <L t="Nom de l’immeuble">
+                <Input value={f.buildingName} onChange={(e) => set('buildingName', e.target.value)} placeholder="Ex. Le Belvédère" aria-label="Nom de l’immeuble" />
+              </L>
+              <L t="Construit en">
+                <Input type="number" value={f.built} onChange={(e) => set('built', +e.target.value)} />
+              </L>
+            </div>
+          )}
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <L t="N° de l’appartement (porte)">
+              <Input value={f.lot} onChange={(e) => set('lot', e.target.value.toUpperCase())} placeholder="Ex. 3B" aria-label="Numéro de l’appartement" />
+            </L>
+            <L t="Étage">
+              <Input value={f.etage} onChange={(e) => set('etage', e.target.value)} placeholder="Ex. 3" aria-label="Étage" />
+            </L>
+          </div>
+          {p.duplicate && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-crit-bg px-4 py-3 text-[14px]" data-testid="duplicate-lot">
+              <span>
+                <b className="text-crit">Ce bien existe déjà :</b> {p.duplicate.label}.
+              </span>
+              <Button size="sm" onClick={() => p.onOpenDuplicate(p.duplicate!.id)}>
+                Ouvrir la fiche existante
+              </Button>
+            </div>
+          )}
+        </Section>
+
+        <Section n={4} title={f.owners.length > 1 ? 'Propriétaires' : 'Propriétaire'}>
+          <div className="space-y-3">
+            {f.owners.map((o, i) => (
+              <OwnerCard
+                key={i}
+                o={o}
+                i={i}
+                n={f.owners.length}
+                owners={p.owners}
+                onChange={(x) => p.setOwner(i, x)}
+                onDel={() => setF((y) => ({ ...y, owners: y.owners.length > 1 ? splitParts(y.owners.filter((_, j) => j !== i)) : [newOwner()] }))}
+                onRead={() => {
+                  const l = o.type === 'societe' ? DEMO_ID_SOCIETE : DEMO_ID_PERSONNE
+                  p.setOwner(i, { ...l[(i + p.readIdx) % l.length], existingId: undefined })
+                  p.onRead()
+                }}
+                onPick={(id) => {
+                  const x = p.owners.find((y) => y.id === id)
+                  p.setOwner(i, x ? { ...fromOwner(x), part: o.part, more: o.more } : { ...newOwner(), part: o.part })
+                }}
+              />
+            ))}
+          </div>
+          {!parts.ok ? (
+            <div className="mt-3 rounded-2xl bg-crit-bg px-4 py-3 text-[14px] text-crit" role="alert">
+              {parts.msg}
+            </div>
+          ) : (
+            f.owners.length > 1 && <p className="mt-2 text-[13px] text-muted">Total des parts : 100 %</p>
+          )}
+          <button onClick={() => setF((y) => ({ ...y, owners: splitParts([...y.owners, newOwner()]) }))} className="mt-3 flex h-10 items-center gap-2 rounded-xl border border-dashed border-line-strong px-4 text-[14px] font-semibold text-ink hover:border-brand hover:text-brand" data-testid="owner-add">
+            <Plus size={16} /> Ajouter un propriétaire
+          </button>
+        </Section>
+      </div>
+
+      <div className="card mt-4 p-5" data-testid="mandate-card">
+        <div className="text-[15px] font-semibold text-ink">Le mandat</div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <ModeChoice on={f.mode === 'import'} onClick={() => set('mode', 'import')} title="Importer un mandat existant" sub="Le mandat est déjà signé : déposez son PDF." />
+          <ModeChoice on={f.mode === 'create'} onClick={() => set('mode', 'create')} title="Créer le mandat" sub="Le mandat est établi dans LocMate." />
+        </div>
+        {f.mode && (
+          <div className="mt-4">
+            <span className="mb-1.5 block text-[13px] font-medium text-muted">Type de mandat</span>
+            <div className="flex gap-2" role="group" aria-label="Type de mandat">
+              <Pick on={f.mandat === 'gestion'} onClick={() => set('mandat', 'gestion')}>
+                Gestion
+              </Pick>
+              <Pick on={f.mandat === 'location'} onClick={() => set('mandat', 'location')}>
+                Location seule
+              </Pick>
+            </div>
+          </div>
+        )}
+        {f.mode === 'import' && (
+          <div className="mt-4">
+            <label className={cn('flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed px-4 py-4', f.pdfName ? 'border-brand/40 bg-frost/50' : 'border-ice bg-white/70 hover:border-brand')}>
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                className="sr-only"
+                aria-label="Choisir le PDF du mandat"
+                data-testid="mandate-pdf"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') setF((x) => ({ ...x, pdfName: file.name, pdfSize: file.size, pdfErr: '', echeance: lireFin(file.name) }))
+                  else setF((x) => ({ ...x, pdfName: '', pdfSize: 0, echeance: '', pdfErr: 'Le fichier doit être un PDF.' }))
+                }}
+              />
+              <UploadCloud size={20} className="shrink-0 text-brand" />
+              <span className="min-w-0">
+                <b className="block truncate text-[14px]">{f.pdfName || 'Choisir le PDF du mandat'}</b>
+                <small className="text-[12.5px] text-muted">{f.pdfName ? fsize(f.pdfSize) + ' · cliquez pour remplacer' : 'Fichier PDF'}</small>
+              </span>
+            </label>
+            {f.pdfErr && <div className="mt-2 rounded-2xl bg-crit-bg px-4 py-3 text-[14px] text-crit">{f.pdfErr}</div>}
+            {f.pdfName &&
+              (isValid(f.echeance) ? (
+                <Res tone="ok" t="Mandat en cours de validité" d={`Échéance le ${fmt(f.echeance)} · fin de validité lue dans le PDF · lecture automatique simulée (démo)`} pill="Valide" />
+              ) : (
+                <>
+                  <Res tone="crit" t="Mandat expiré" d={`Échu le ${fmt(f.echeance)} · fin de validité lue dans le PDF · lecture automatique simulée (démo)`} pill="Expiré" />
+                  <div className="mt-2 rounded-2xl bg-crit-bg px-4 py-3 text-[14px] text-crit" role="alert">
+                    Ce mandat n’est plus valide. Importez un mandat en cours de validité ou créez-en un nouveau.
+                  </div>
+                </>
+              ))}
+          </div>
+        )}
+        {f.mode === 'create' && (
+          <>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <L t="Durée du mandat">
+                <Input type="number" min={0} step="any" inputMode="decimal" value={f.duree} onChange={(e) => set('duree', e.target.value)} placeholder="Ex. 3" suffix="ans" aria-label="Durée du mandat" />
+              </L>
+              <L t="Honoraires">
+                <Input type="number" min={0} step="any" inputMode="decimal" value={f.honoraires} onChange={(e) => set('honoraires', e.target.value)} suffix="%" aria-label="Honoraires" />
+              </L>
+            </div>
+            {+f.duree > 0 && <Res tone="ok" t="Mandat en cours de validité" d={`Valable jusqu’au ${fmt(mandatFin(f))}`} pill="Valide" />}
+          </>
+        )}
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <Button onClick={p.onLater} data-testid="later-create">
+          Revenir plus tard
+        </Button>
+        <span className="min-w-0 flex-1 text-[13px] text-muted" data-testid="create-missing">
+          {miss.length ? (
+            <>
+              Pour enregistrer : <b className="text-ink">{miss.join(', ')}</b>
+            </>
+          ) : (
+            'Tout est renseigné.'
+          )}
+        </span>
+        <Button variant="brand" size="lg" disabled={blocked} onClick={p.onSubmit} data-testid="create-save">
+          {f.mode === 'import' ? 'Enregistrer le bien et le mandat' : 'Créer la gestion'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function AddressInputs({ o, onChange, idp }: { o: Pick<OnbOwner, 'adrNum' | 'adrVoie' | 'adrCp' | 'adrVille'>; onChange: (p: Partial<OnbOwner>) => void; idp: string }) {
+  const monaco = /^\s*monaco\s*$/i.test(o.adrVille || '')
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-[88px_1fr] gap-2">
+        <Input value={o.adrNum} maxLength={8} onChange={(e) => onChange({ adrNum: e.target.value })} placeholder="N°" aria-label="Numéro" id={`${idp}-adrNum`} />
+        <Input value={o.adrVoie} onChange={(e) => onChange({ adrVoie: e.target.value })} placeholder="Voie (choisir ou saisir)" aria-label="Voie" list={monaco ? 'streets' : undefined} autoComplete="off" id={`${idp}-adrVoie`} />
+      </div>
+      <div className="grid grid-cols-[120px_1fr] gap-2">
+        <Input value={o.adrCp} maxLength={10} onChange={(e) => onChange({ adrCp: e.target.value })} placeholder="Code postal" aria-label="Code postal" />
+        <Input value={o.adrVille} onChange={(e) => onChange({ adrVille: e.target.value })} placeholder="Ville" aria-label="Ville" />
+      </div>
+    </div>
+  )
+}
+
+function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick }: { o: OnbOwner; i: number; n: number; owners: Owner[]; onChange: (p: Partial<OnbOwner>) => void; onDel: () => void; onRead: () => void; onPick: (id: string) => void }) {
+  const soc = o.type === 'societe'
+  const fld = (k: keyof OnbOwner, label: string, x: { ph?: string; type?: string; full?: boolean } = {}) => (
+    <L t={label} className={x.full ? 'sm:col-span-2' : ''}>
+      <Input type={x.type ?? 'text'} value={String(o[k] ?? '')} onChange={(e) => onChange({ [k]: e.target.value } as Partial<OnbOwner>)} placeholder={x.ph} aria-label={label} />
+    </L>
+  )
+  const rest = [...NAT_ALL.filter((x) => !NAT_TOP.includes(x))].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
+  return (
+    <div className="rounded-2xl border border-[#e6eaf2] bg-white p-4" data-testid={`owner-${i}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[14px] font-bold">{n > 1 ? `Propriétaire ${i + 1}` : 'Le propriétaire'}</span>
+        <span className="flex-1" />
+        {n > 1 && (
+          <button onClick={onDel} className="text-[13px] font-semibold text-muted hover:text-crit">
+            Retirer
+          </button>
+        )}
+        <div className="flex rounded-xl bg-mist p-0.5" role="group" aria-label="Type de propriétaire">
+          {(['personne', 'societe'] as const).map((k) => (
+            <button key={k} aria-pressed={o.type === k} onClick={() => onChange({ type: k })} className={cn('h-8 rounded-[10px] px-3 text-[13px] font-semibold', o.type === k ? 'bg-white text-ink shadow-sm' : 'text-muted')}>
+              {k === 'personne' ? 'Personne' : 'Société'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+        <Select value={o.existingId ?? ''} onChange={(e) => onPick(e.target.value)} aria-label="Propriétaire déjà dans LocMate" data-testid={`owner-pick-${i}`}>
+          <option value="">Nouveau propriétaire (fiche créée)</option>
+          {owners.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name} · déjà dans LocMate
+            </option>
+          ))}
+        </Select>
+        <button onClick={onRead} className="flex items-center gap-3 rounded-xl border border-[#dfe4ee] bg-white px-3 py-1.5 text-left hover:border-brand" data-testid={`owner-read-${i}`}>
+          <ScanFace size={20} className="shrink-0 text-brand" />
+          <span>
+            <b className="block text-[13px]">{soc ? 'Lire un extrait d’immatriculation' : 'Lire une pièce d’identité'}</b>
+            <small className="text-[12px] text-muted">Démo : {soc ? 'un extrait fictif remplit la société' : 'une pièce fictive remplit l’identité'}, vous vérifiez</small>
+          </span>
+        </button>
+      </div>
+
+      {soc ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {fld('denom', 'Dénomination sociale', { full: true })}
+          {fld('forme', 'Forme juridique', { ph: 'Ex. SCI' })}
+          {fld('rci', 'N° RCI', { ph: 'Ex. 19 S 07312' })}
+          {fld('siege', 'Siège social', { ph: 'Ex. 9 avenue Princesse Grace, 98000 Monaco', full: true })}
+          {fld('repNom', 'Représentant légal', { ph: 'Nom et prénom' })}
+          {fld('repQualite', 'Qualité', { ph: 'Ex. gérant' })}
+        </div>
+      ) : (
+        <>
+          <div className="mt-3 flex gap-2" role="group" aria-label="Civilité">
+            {(['Madame', 'Monsieur'] as const).map((c) => (
+              <Pick key={c} on={o.civ === c} onClick={() => onChange({ civ: c })}>
+                {c}
+              </Pick>
+            ))}
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {fld('prenom', 'Prénom')}
+            {fld('nom', 'Nom')}
+            {fld('ne', 'Né le', { type: 'date' })}
+            {fld('lieu', 'À', { ph: 'Ville de naissance' })}
+            <L t="Nationalité" className="sm:col-span-2">
+              <Select value={o.nat} onChange={(e) => onChange({ nat: e.target.value })} aria-label="Nationalité">
+                <option value="">Choisir une nationalité</option>
+                <optgroup label="Les plus fréquentes">
+                  {NAT_TOP.map((x) => (
+                    <option key={x} value={x}>
+                      {cap(x)}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Toutes les autres">
+                  {rest.map((x) => (
+                    <option key={x} value={x}>
+                      {cap(x)}
+                    </option>
+                  ))}
+                </optgroup>
+              </Select>
+            </L>
+            <div className="sm:col-span-2">
+              <span className="mb-1.5 block text-[13px] font-medium text-muted">Adresse actuelle (« Demeurant »)</span>
+              <AddressInputs o={o} onChange={onChange} idp={`own-${i}`} />
+            </div>
+          </div>
+        </>
+      )}
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <L t="Pourcentage de part dans le bien">
+          <Input type="number" min={0} step="any" inputMode="decimal" value={o.part} onChange={(e) => onChange({ part: e.target.value })} suffix="%" aria-label="Pourcentage de part dans le bien" />
+        </L>
+      </div>
+      <button onClick={() => onChange({ more: !o.more })} aria-expanded={o.more} className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-muted hover:text-ink">
+        Autres informations (hors contrat) <ChevronDown size={15} className={cn('transition', o.more && 'rotate-180')} />
+      </button>
+      {o.more && (
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          {fld('email', 'E-mail', { type: 'email' })}
+          {fld('tel', 'Téléphone', { type: 'tel' })}
+          {!soc && fld('prof', 'Profession', { full: true })}
+          {fld('iban', 'IBAN pour le reversement des loyers', { full: true })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── 2. Vérifiez le mandat ──────────────────────────────────────────
+function MandatReview({ f, onBack, onLater, onSend }: { f: OnbForm; onBack: () => void; onLater: () => void; onSend: () => void }) {
+  const [big, setBig] = useState(false)
+  const ges = f.mandat === 'gestion'
+  const hs = isHousing(f.typeBien)
+  const adr = (fullAddress(f) + ', ' + f.adrCp.trim() + ' ' + f.adrVille.trim()).trim()
+  const row = (l: string, v: ReactNode) => (
+    <div className="flex justify-between gap-4 border-t border-[#f1f3f8] py-2 text-[14px] first:border-0">
+      <span className="text-muted">{l}</span>
+      <span className="text-right font-semibold">{v}</span>
+    </div>
+  )
+  const card = (t: string, rows: ReactNode) => (
+    <div className="card p-4">
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[13px] font-bold tracking-wide text-muted uppercase">{t}</span>
+        <button onClick={onBack} className="text-[13px] font-semibold text-brand">
+          Modifier
+        </button>
+      </div>
+      {rows}
+    </div>
+  )
+  return (
+    <div className="luminous flex min-h-full flex-col" data-testid="mandat-review">
+      <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
+        <div className="flex items-center gap-2.5">
+          <Symbol size={32} />
+          <Wordmark className="text-[17px]" />
+        </div>
+        <div className="mx-auto flex gap-1.5" aria-label="Avancement">
+          <i className="h-1.5 w-10 rounded-full bg-ok" />
+          <i className="h-1.5 w-10 rounded-full bg-brand" />
+          <i className="h-1.5 w-10 rounded-full bg-line" />
+        </div>
+        <span className="hidden text-[13px] font-medium text-muted sm:block">Étape 2 sur 3</span>
+        <button onClick={onBack} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Retour au formulaire">
+          <X size={19} />
+        </button>
+      </header>
+      <div className="mx-auto grid w-full max-w-[1240px] flex-1 items-start gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[minmax(0,440px)_1fr]">
+        <section className="space-y-3">
+          <div className="text-[13px] font-semibold text-brand">Nouveau bien sous gestion · Validation du mandat</div>
+          <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Vérifiez le mandat</h1>
+          <p className="text-[14px] text-muted">Le mandat est prérempli avec les informations saisies. Contrôlez-le à droite, puis envoyez-le à la signature.</p>
+          {card(
+            'Le bien',
+            <>
+              {row('Type', f.typeBien ? SHEET_KIND_LABEL[f.typeBien] : '—')}
+              {row('Adresse', adr)}
+              {f.lot.trim() && row('Appartement (porte)', f.lot.trim())}
+              {f.etage.trim() && row('Étage', f.etage.trim())}
+              {hs && f.secteur && row('Secteur', cap(SECT_LABEL[f.secteur].replace('Secteur ', '')))}
+            </>,
+          )}
+          {card(
+            f.owners.length > 1 ? 'Les propriétaires' : 'Le propriétaire',
+            <>
+              {row('Mandant', ownersLabel(f.owners))}
+              {f.owners.length > 1 && row('Parts', f.owners.map((o) => fmtPct(parseFloat(o.part)) + ' %').join(' / '))}
+            </>,
+          )}
+          {card(
+            'Le mandat',
+            <>
+              {row('Type', ges ? 'Mandat de gestion' : 'Mandat de location seule')}
+              {row('Durée', `${f.duree} an(s)`)}
+              {row('Début', fmt(TODAY))}
+              {row('Fin', fmt(mandatFin(f)))}
+              {row('Honoraires', `${f.honoraires} %`)}
+            </>,
+          )}
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <Button variant="ghost" onClick={onBack}>
+              ← Modifier
+            </Button>
+            <Button onClick={onLater} data-testid="later-mandat">
+              Revenir plus tard
+            </Button>
+            <span className="flex-1" />
+            <Button variant="brand" size="lg" onClick={onSend} data-testid="mandat-send">
+              Envoyer le mandat à la signature ✉
+            </Button>
+          </div>
+        </section>
+        <aside className="card overflow-hidden lg:sticky lg:top-4">
+          <div className="flex items-center justify-between border-b border-[#eef1f6] px-5 py-3">
+            <span className="text-[13px] font-bold tracking-wide text-muted uppercase">Mandat prérempli</span>
+            <button onClick={() => setBig(true)} className="text-[13px] font-semibold text-brand">
+              ↗ Agrandir
+            </button>
+          </div>
+          <div className="max-h-[72vh] overflow-auto bg-mist p-4">
+            <MandatDoc f={f} />
+          </div>
+        </aside>
+      </div>
+      {big && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4" onClick={() => setBig(false)}>
+          <div className="flex max-h-[94vh] w-full max-w-[860px] flex-col" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => setBig(false)} className="mb-2.5 self-end rounded-full bg-white px-4 py-2 text-[13.5px] font-semibold">
+              Réduire ×
+            </button>
+            <div className="overflow-auto rounded-2xl">
+              <MandatDoc f={f} />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Le mandat prérempli : le texte vient de contracts/mandat/template.ts (rédaction provisoire, à remplacer). */
+function MandatDoc({ f }: { f: OnbForm }) {
+  const agency = useStore((s) => s.agency)
+  const k = f.mandat
+  const hs = isHousing(f.typeBien)
+  const adr = (fullAddress(f) + (f.adrCp.trim() || f.adrVille.trim() ? ', ' + f.adrCp.trim() + ' ' + f.adrVille.trim() : '')).trim()
+  const comp = [f.lot.trim() && `lot ${f.lot.trim()}`, f.etage.trim() && `étage ${f.etage.trim()}`, hs && f.secteur && `relevant du ${SECT_LABEL[f.secteur].toLowerCase()}`].filter(Boolean).join(', ')
+  const vars: Record<string, string> = {
+    objet: OBJETS[k],
+    bien: f.typeBien ? SHEET_KIND_LABEL[f.typeBien].toLowerCase() : '',
+    adresse: adr,
+    complement: comp ? ', ' + comp : '',
+    duree: +f.duree > 0 ? `${f.duree} an(s)` : '',
+    debut: fmt(TODAY),
+    fin: +f.duree > 0 ? fmt(mandatFin(f)) : '',
+    honoraires: String(f.honoraires).trim() !== '' ? `${f.honoraires} %` : '',
+    baseHonoraires: BASES[k],
+    libelleHonoraires: LIBELLES_HONORAIRES[k],
+    agence: agency.name,
+    agenceAdresse: agency.address,
+    agenceRci: agency.rci,
+    agenceGerant: agency.manager ?? '',
+  }
+  const Txt = ({ s }: { s: string }) => (
+    <>
+      {fill(s, vars).map((x, i) => (x.empty ? <span key={i} className="rounded bg-warn-bg px-1 text-warn italic">{x.t}</span> : x.v ? <b key={i}>{x.t}</b> : <span key={i}>{x.t}</span>))}
+    </>
+  )
+  const Sec = ({ t }: { t: string }) => (
+    <div className="mt-6">
+      <div className="text-[12px] font-bold tracking-[0.12em] text-navy uppercase">{t}</div>
+      <div className="mt-1.5 h-px bg-[#d9dfeb]" />
+    </div>
+  )
+  return (
+    <div className="mx-auto max-w-[680px] rounded-xl bg-white px-8 py-9 font-[Georgia,serif] text-[14.5px] leading-relaxed text-ink shadow-[0_10px_30px_-18px_rgba(10,30,80,0.35)]" data-testid="mandat-doc">
+      <div className="flex items-center gap-3">
+        {agency.logo ? <img src={agency.logo} alt={agency.name} className="h-12 w-auto" /> : null}
+        <span className="text-[19px] font-bold text-navy">{agency.name}</span>
+      </div>
+      <h3 className="mt-6 text-center text-[20px] font-bold tracking-[0.06em]">{MANDAT_TITRES[k]}</h3>
+      <hr className="my-4 border-[#d9dfeb]" />
+      <div className="text-[12px] font-bold tracking-[0.12em] uppercase">{MANDAT_PARTIES.intro}</div>
+      <div className="mt-2 space-y-2">
+        {f.owners.map((o, i) => (
+          <Party key={i} o={o} />
+        ))}
+      </div>
+      <div className="mt-2 italic">{MANDAT_PARTIES.mandant}</div>
+      <div className="mt-3">{MANDAT_PARTIES.et}</div>
+      <div className="mt-2">
+        <Txt s={MANDAT_PARTIES.agence} />
+      </div>
+      <div className="mt-2 italic">{MANDAT_PARTIES.mandataire}</div>
+      {MANDAT_ARTICLES.map((a) => (
+        <div key={a.titre}>
+          <Sec t={a.titre} />
+          <p className="mt-2 text-justify">
+            <Txt s={a.texte} />
+          </p>
+        </div>
+      ))}
+      <Sec t={MANDAT_SIGNATURES.titre} />
+      <div className="mt-4 grid grid-cols-2 gap-6">
+        <div>
+          {MANDAT_SIGNATURES.mandant}
+          <br />
+          <small className="text-muted">{ownersLabel(f.owners)}</small>
+        </div>
+        <div>
+          {MANDAT_SIGNATURES.mandataire}
+          <br />
+          <small className="text-muted">{agency.name}</small>
+        </div>
+      </div>
+    </div>
+  )
+}
+function Party({ o }: { o: OnbOwner }) {
+  const ph = <span className="rounded bg-warn-bg px-1 text-warn italic">à compléter</span>
+  const V = (x: string, bold = true) => (x.trim() ? bold ? <b>{x.trim()}</b> : x.trim() : ph)
+  if (o.type === 'societe')
+    return (
+      <div>
+        {V(o.denom)}
+        {o.forme.trim() ? ', ' + o.forme.trim() : ''}, immatriculée au RCI sous le numéro {V(o.rci)}
+        <br />
+        Dont le siège est {V(o.siege, false)}, représentée par {V(o.repNom)}
+        {o.repQualite.trim() ? ', ' + o.repQualite.trim() : ''}
+      </div>
+    )
+  const nm = ownerName(o)
+  const civ = o.civ === 'Madame' ? 'Mme' : o.civ === 'Monsieur' ? 'M.' : ''
+  const adr = [`${o.adrNum} ${o.adrVoie}`.trim(), [o.adrCp, o.adrVille].filter((x) => x.trim()).join(' ')].filter(Boolean).join(', ')
+  return (
+    <div>
+      {nm ? <b>{(civ ? civ + ' ' : '') + nm}</b> : ph}, {o.civ === 'Madame' ? 'née' : 'né'} le {o.ne ? <b>{fmtLong(o.ne)}</b> : ph}, à {V(o.lieu)}, de nationalité {V(o.nat)}
+      <br />
+      Demeurant {adr && o.adrVoie.trim() ? <b>{adr}</b> : ph}
+    </div>
+  )
+}
+
+// ── 3. Bien et mandat enregistrés ──────────────────────────────────
+function Created({ lotId, onNew }: { lotId: string; onNew: () => void }) {
+  const nav = useNavigate()
+  const lot = useStore((s) => s.lots.find((l) => l.id === lotId))
+  const building = useStore((s) => s.buildings.find((b) => b.id === lot?.buildingId))
+  const owner = useStore((s) => s.owners.find((o) => o.id === lot?.ownerId))
+  const sheet = useSheet(lotId)
+  const [gate, setGate] = useState(false)
+  if (!lot || !building)
+    return (
+      <div className="card p-6 text-[15px]">
+        Ce bien n’existe plus dans cette session de démonstration.{' '}
+        <button onClick={onNew} className="font-semibold text-brand">
+          Créer un autre bien
+        </button>
+      </div>
+    )
+  const m = lot.sheet?.mandat
+  const co = lot.sheet?.coOwners ?? []
+  const ok = m ? isValid(m.fin) : true
+  const ficheOk = !!sheet?.res.ready
+  const proprio = co.length ? ownersLabel(co) : owner?.name ?? '—'
+  const kind = m ? (m.type === 'gestion' ? 'Mandat de gestion ' : 'Mandat de location seule ') + (m.source === 'pdf' ? 'importé' : 'créé') : 'Mandat'
+  const stepLabel = m?.source === 'cree' ? '3 sur 3' : '2 sur 2'
+  const launch = () => {
+    if (!ficheOk) return setGate(true)
+    nav(`/bail?lot=${lotId}`)
+  }
+  return (
+    <div data-testid="bien-created">
+      <div className="text-[13px] font-semibold text-brand">Nouveau bien sous gestion · Étape {stepLabel} · Fiche du bien</div>
+      <h1 className="mt-1 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Bien et mandat enregistrés</h1>
+      <p className="mt-2 text-[14px] text-muted">Le bien est sous gestion. Il reste à compléter sa fiche dans LocMate.</p>
+      <div className="mt-6 space-y-2">
+        <Res tone="ok" t={`${building.name} · lot ${lot.number}`} d={(co.length > 1 ? 'Propriétaires : ' : 'Propriétaire : ') + proprio + (co.length > 1 ? ' · parts : ' + co.map((o) => fmtPct(parseFloat(o.part)) + ' %').join(' / ') : '')} pill="Créé" />
+        {m &&
+          (ok ? (
+            <Res tone="ok" t={kind} d={(m.source === 'pdf' ? m.fichier + ' · ' : '') + 'valable jusqu’au ' + fmt(m.fin) + (m.honoraires != null ? ' · honoraires : ' + m.honoraires + ' %' : '') + (m.statut === 'envoye' ? ' · envoyé à la signature' : m.statut === 'signe' ? ' · signé' : '')} pill="Valide" />
+          ) : (
+            <Res tone="crit" t={kind} d={(m.source === 'pdf' ? m.fichier + ' · ' : '') + 'échu le ' + fmt(m.fin) + '. Un renouvellement est nécessaire avant toute location.'} pill="Expiré" />
+          ))}
+      </div>
+      <div className="mt-6 text-[12px] font-semibold tracking-wide text-muted uppercase">Fiche du bien</div>
+      <div className="mt-2">
+        {ficheOk ? (
+          <Res tone="ok" t="Fiche du bien complète" d="Loyer, charges, dépôt de garantie, titre de propriété et composition renseignés." pill="Complète" />
+        ) : (
+          <Res tone="warn" t="Fiche du bien incomplète" d={`Loyer, charges, dépôt de garantie, titre de propriété, composition, cave et parking. Elle est requise pour créer un bail.${sheet ? ` Remplie à ${sheet.res.pct} %.` : ''}`} pill="À compléter" />
+        )}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!ficheOk && (
+          <Button variant="brand" onClick={() => nav(`/biens/${lotId}?tab=fiche`)} data-testid="fiche-open">
+            Remplir la fiche du bien
+          </Button>
+        )}
+        <Button onClick={() => nav('/biens')} data-testid="later-created">
+          Revenir plus tard
+        </Button>
+      </div>
+      {gate && !ficheOk && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-warn-bg px-4 py-3 text-[14px]" role="alert" data-testid="lease-blocked">
+          <span>
+            <b className="text-warn">Remplissez la fiche du bien</b> avant de créer le bail : il la reprend sans ressaisie.
+          </span>
+          <Button size="sm" onClick={() => nav(`/biens/${lotId}?tab=fiche`)}>
+            Ouvrir la fiche du bien
+          </Button>
+        </div>
+      )}
+      <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-[#e6eaf2] pt-5">
+        <span className="min-w-0 flex-1 text-[13px] text-muted">{ok ? (ficheOk ? 'Le bien est prêt pour une location : le parcours locatif peut commencer.' : 'Le bien est sous gestion. Le bail ne pourra pas être créé tant que la fiche est incomplète.') : 'Renouvelez le mandat avant toute location.'}</span>
+        <Button onClick={onNew} data-testid="new-bien">
+          Créer un autre bien
+        </Button>
+        <Button variant="brand" size="lg" disabled={!ok} onClick={launch} data-testid="launch-lease">
+          Lancer un parcours locatif
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+// ── Petits composants ──────────────────────────────────────────────
+function Res({ tone, t, d, pill }: { tone: 'ok' | 'warn' | 'crit'; t: string; d: string; pill: string }) {
+  return (
+    <div className="mt-2 flex items-start gap-3 rounded-2xl border border-[#e6eaf2] bg-white px-4 py-3">
+      <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', { ok: 'bg-ok', warn: 'bg-warn', crit: 'bg-crit' }[tone])} />
+      <span className="min-w-0 flex-1">
+        <b className="block text-[14px]">{t}</b>
+        <small className="text-[13px] text-muted">{d}</small>
+      </span>
+      <Status tone={tone}>{pill}</Status>
+    </div>
+  )
+}
+function ModeChoice({ on, onClick, title, sub }: { on: boolean; onClick: () => void; title: string; sub: string }) {
+  return (
+    <button onClick={onClick} aria-pressed={on} className={cn('rounded-2xl border bg-white px-4 py-3 text-left transition-all', on ? 'border-brand shadow-[0_0_0_3px_rgba(31,107,255,0.12)]' : 'border-[#dfe4ee] hover:border-[#c3d6fb]')}>
+      <b className="block text-[14px]">{title}</b>
+      <span className="text-[13px] text-muted">{sub}</span>
+    </button>
+  )
+}
 function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button onClick={onClick} className={cn('h-9 rounded-xl border px-3 text-[14px] font-semibold transition', on ? 'border-brand bg-[#eef4ff] text-electric' : 'border-[#dfe4ee] bg-white text-ink hover:border-line-strong')}>
+    <button onClick={onClick} aria-pressed={on} className={cn('h-9 rounded-xl border px-3 text-[14px] font-semibold transition', on ? 'border-brand bg-[#eef4ff] text-electric' : 'border-[#dfe4ee] bg-white text-ink hover:border-line-strong')}>
       {children}
     </button>
   )
@@ -413,11 +1118,11 @@ function Choice({ icon, title, sub, badge, onClick }: { icon: ReactNode; title: 
     </button>
   )
 }
-function Section({ n, title, help, err, first, children }: { n?: number; title: string; help?: string; err?: boolean; first?: boolean; children: ReactNode }) {
+function Section({ n, title, help, first, children }: { n?: number; title: string; help?: string; first?: boolean; children: ReactNode }) {
   return (
-    <div className={first ? '' : n ? 'mt-5' : 'mt-8'}>
+    <div className={first ? '' : 'mt-6'}>
       <div className="mb-2.5 flex items-center gap-2">
-        {n && <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold', err ? 'bg-crit text-white' : 'bg-[#eef4ff] text-electric')}>{n}</span>}
+        {n && <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eef4ff] text-[11px] font-bold text-electric">{n}</span>}
         <div>
           <div className="text-[15px] font-semibold text-ink">{title}</div>
           {help && <div className="text-[13px] text-muted">{help}</div>}
