@@ -9,6 +9,7 @@ import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, cn } from 
 import { RelanceSettings } from '../ui/RelanceSettings'
 import { fmtDate } from '../lib/format'
 import { FREQUENCY_LABEL, statementCoverage, type StatementFrequency } from '../lib/statements'
+import { DEFAULT_TEMPLATES, VARIABLES, ctxOf, ownerVars, render, tenantVars, type MessageTemplate, type TemplateId } from '../lib/templates'
 import { Page, PageHead } from '../ui/Shell'
 import { REGIME_LABEL, USAGE_LABEL, VAT_RULES, VAT_SOURCE } from '../lib/vat'
 import { SectorSettings } from '../ui/SectorSettings'
@@ -54,6 +55,7 @@ export default function Settings() {
           <p className="mb-4 max-w-[640px] text-[13px] text-muted">Toutes les relances au même endroit. « Automatique » : LocMate envoie seul. « À valider » : LocMate prépare et vous le propose dans « À faire aujourd’hui ». Les courriers à portée juridique sont toujours à valider.</p>
           <StatementFrequencyCard />
           <RelanceSettings />
+          <TemplatesCard />
           <h2 className="mt-12 mb-4 text-[17px] font-bold">Automatisations</h2>
           <div className="card mb-12 divide-y divide-line">
             {automations.map((a) => (
@@ -565,6 +567,78 @@ function StatementFrequencyCard() {
         <span className={cn('rounded-full px-3 py-1.5', cov.late ? 'bg-warn-bg text-warn' : 'bg-mist')}>Prochain relevé attendu le <b>{fmtDate(cov.nextExpected)}</b>{cov.late ? ' · en retard' : ''}</span>
         <span className="rounded-full bg-mist px-3 py-1.5">Clôture : mensuelle, quel que soit le rythme des relevés</span>
       </div>
+    </section>
+  )
+}
+
+/** Modèles de messages : un texte type par envoi, avec des variables remplies pour chaque destinataire. */
+function TemplatesCard() {
+  const state = useStore()
+  const templates = useStore((s) => s.messageTemplates)
+  const setTemplate = useStore((s) => s.setTemplate)
+  const resetTemplate = useStore((s) => s.resetTemplate)
+  const [open, setOpen] = useState<TemplateId | null>('relance-1')
+  const area = useRef<HTMLTextAreaElement>(null)
+  const ctx = ctxOf(state)
+  // Aperçu avec un vrai destinataire de la démonstration
+  const tenant = state.tenants.find((t) => t.lastName === 'Bellandi') ?? state.tenants.find((t) => t.lotId)
+  const call = state.fundCalls[0]
+  const preview = (t: MessageTemplate) =>
+    render(t.text, t.to === 'proprietaire' ? ownerVars(ctx, { ownerId: call?.ownerId ?? state.owners[0].id, amount: call?.amount ?? 1160, reference: call?.ref ?? 'AF-2026-001', motif: call?.label ?? 'Travaux', lotId: call?.lotId }) : tenantVars(ctx, tenant!.id))
+  const insert = (id: TemplateId, key: string) => {
+    const t = templates.find((x) => x.id === id)!
+    const el = area.current
+    const at = el ? el.selectionStart : t.text.length
+    const next = `${t.text.slice(0, at)}{${key}}${t.text.slice(el ? el.selectionEnd : at)}`
+    setTemplate(id, next)
+    setTimeout(() => el && (el.focus(), el.setSelectionRange(at + key.length + 2, at + key.length + 2)), 0)
+  }
+  return (
+    <section className="mt-10" data-testid="message-templates">
+      <h2 className="text-[17px] font-bold">Modèles de messages</h2>
+      <p className="mt-1 mb-4 max-w-[680px] text-[13.5px] text-muted">Un texte type pour chaque envoi. Les variables entre accolades sont remplies automatiquement pour chaque locataire ou propriétaire. Les envois automatiques utilisent ces modèles ; avant un envoi manuel, le message reste modifiable.</p>
+      <div className="card divide-y divide-line">
+        {templates.map((t) => {
+          const isOpen = open === t.id
+          const changed = t.text !== DEFAULT_TEMPLATES.find((d) => d.id === t.id)?.text
+          return (
+            <div key={t.id} className="px-6 py-4">
+              <button onClick={() => setOpen(isOpen ? null : t.id)} className="flex w-full items-center gap-3 text-left" data-testid={`template-${t.id}`}>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold">{t.label}</span>
+                  <span className="block text-[12.5px] text-muted">{t.usage} · au {t.to}</span>
+                </span>
+                {changed && <Status tone="brand">Personnalisé</Status>}
+                <ArrowRight size={15} className={cn('text-faint transition', isOpen && 'rotate-90')} />
+              </button>
+              {isOpen && (
+                <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                  <div>
+                    <textarea ref={area} value={t.text} onChange={(e) => setTemplate(t.id, e.target.value)} rows={9} aria-label={`Modèle : ${t.label}`} className="w-full rounded-2xl border border-line bg-white px-4 py-3 font-mono text-[13px] leading-relaxed outline-none focus:border-brand" data-testid="template-text" />
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {VARIABLES[t.to].map((v) => (
+                        <button key={v.key} onClick={() => insert(t.id, v.key)} className="rounded-full bg-frost px-2.5 py-1 text-[12px] font-semibold text-electric hover:bg-brand hover:text-white" title={v.label}>
+                          {`{${v.key}}`}
+                        </button>
+                      ))}
+                    </div>
+                    {changed && (
+                      <button onClick={() => resetTemplate(t.id)} className="mt-2 text-[12.5px] font-semibold text-brand">
+                        Rétablir le modèle par défaut
+                      </button>
+                    )}
+                  </div>
+                  <div>
+                    <div className="mb-1.5 text-[12px] font-semibold tracking-[0.06em] text-faint uppercase">Aperçu · {t.to === 'proprietaire' ? ctx.owners.find((o) => o.id === (call?.ownerId ?? state.owners[0].id))?.name : `${tenant?.firstName} ${tenant?.lastName}`}</div>
+                    <div className="rounded-2xl bg-mist px-4 py-3 text-[14px] leading-relaxed whitespace-pre-line" data-testid="template-preview">{preview(t)}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <p className="mt-3 text-[12px] text-faint">Formulations d’exemple, à valider par l’agence ; la mise en demeure est à faire relire par un juriste.</p>
     </section>
   )
 }

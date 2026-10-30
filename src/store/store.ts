@@ -4,6 +4,7 @@ import * as extra from '../data/extra'
 import { DEMO_AGENCY_LOGO } from '../data/brand'
 import { relanceState } from '../lib/relances'
 import { statementCoverage } from '../lib/statements'
+import { DEFAULT_TEMPLATES, ctxOf, ownerVars, relanceTemplateId, render as renderTemplate, tenantVars } from '../lib/templates'
 import { relanceAttachments } from '../lib/relanceDocs'
 import * as acc_ from '../data/accounting'
 import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
@@ -199,6 +200,7 @@ const fresh = () => {
     bankAccounts: structuredClone(acc_.bankAccounts) as BankAccount[],
     bankStatements: acc.statements,
     statementFrequency: 'hebdomadaire' as import('../lib/statements').StatementFrequency,
+    messageTemplates: structuredClone(DEFAULT_TEMPLATES) as import('../lib/templates').MessageTemplate[],
     bankLines: acc.lines,
     invoices: acc.invoices,
     fundCalls,
@@ -414,6 +416,12 @@ interface State extends Data {
   /** Fréquence à laquelle l'agence importe ses relevés (réglage) : prévoit le prochain import. */
   statementFrequency: import('../lib/statements').StatementFrequency
   setStatementFrequency: (f: import('../lib/statements').StatementFrequency) => void
+  /** Modèles de messages de l'agence (variables remplies à l'envoi). */
+  messageTemplates: import('../lib/templates').MessageTemplate[]
+  setTemplate: (id: import('../lib/templates').TemplateId, text: string) => void
+  resetTemplate: (id: import('../lib/templates').TemplateId) => void
+  /** Texte d'un modèle rempli pour un destinataire. */
+  fillTemplate: (id: import('../lib/templates').TemplateId, vars: Record<string, string>) => string
   bankLines: BankLine[]
   invoices: SupplierInvoice[]
   matchRules: MatchRule[]
@@ -429,7 +437,7 @@ interface State extends Data {
   /** Facture fournisseur : un événement unique qui alimente le bien, la dette, le compte propriétaire et les écritures. */
   fundCalls: FundCall[]
   /** Valide et envoie les appels de fonds préparés (PDF et notification au propriétaire). */
-  sendFundCalls: (ids: string[]) => void
+  sendFundCalls: (ids: string[], template?: string) => void
   cancelFundCall: (id: string) => void
   addInvoice: (i: Omit<SupplierInvoice, 'id' | 'createdAt' | 'history' | 'paid' | 'status' | 'expenseId'> & { status?: SupplierInvoice['status']; callAmount?: number }) => string
   updateInvoice: (id: string, patch: Partial<SupplierInvoice>, log?: string) => void
@@ -1065,7 +1073,7 @@ export const useStore = create<State>((set, get) => ({
     }
     return id
   },
-  sendFundCalls: (ids) => {
+  sendFundCalls: (ids, template) => {
     const st = get()
     const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
     const calls = st.fundCalls.filter((c) => ids.includes(c.id) && c.status === 'a_valider')
@@ -1076,7 +1084,7 @@ export const useStore = create<State>((set, get) => ({
       // L'appel part avec sa lettre en PDF : rangée dans les documents du propriétaire et jointe à son message
       const file = `appel-de-fonds-${c.ref}.pdf`
       get().addDocument({ name: file, kind: 'Appel de fonds', lotId: c.lotId, ownerId: c.ownerId, date: seed.TODAY, size: '110 Ko', status: 'envoye' })
-      get().postMessage(c.ownerId, 'proprietaire', { from: 'agence', type: 'document', text: `Appel de fonds ${c.ref} : ${c.amount.toLocaleString('fr-FR')} € · ${c.label}. Merci d’effectuer le versement sur le compte mandant en rappelant la référence ${c.ref}.`, date: seed.TODAY, at: 'À l’instant', meta: { doc: file, size: '110 Ko', amount: c.amount, subject: `Appel de fonds ${c.ref}` } })
+      get().postMessage(c.ownerId, 'proprietaire', { from: 'agence', type: 'document', text: renderTemplate(template ?? get().messageTemplates.find((t) => t.id === 'appel-fonds')!.text, ownerVars(ctxOf(get()), { ownerId: c.ownerId, amount: c.amount, reference: c.ref, motif: c.label, lotId: c.lotId })), date: seed.TODAY, at: 'À l’instant', meta: { doc: file, size: '110 Ko', amount: c.amount, subject: `Appel de fonds ${c.ref}` } })
     })
   },
   cancelFundCall: (id) => set((s) => ({ fundCalls: s.fundCalls.map((c) => (c.id === id ? { ...c, status: 'annule' as const } : c)) })),
@@ -1504,7 +1512,8 @@ export const useStore = create<State>((set, get) => ({
     for (const id of ids) {
       const r = relanceState(get().echeances, id, get().relanceRules, seed.TODAY, statementCoverage(get().bankStatements, get().statementFrequency).coveredUntil)
       if (!r?.isDue || !r.next || r.next.mode !== 'auto' || r.next.channel !== 'app') continue
-      get().sendRelance({ tenantId: id, level: r.next.level, date: seed.TODAY, subject: r.next.label, amount: r.owed, channel: 'E-mail', auto: true })
+      const text = get().fillTemplate(relanceTemplateId(r.next.level), tenantVars(ctxOf(get()), id, { amount: r.owed }))
+      get().sendRelance({ tenantId: id, level: r.next.level, date: seed.TODAY, subject: r.next.label, amount: r.owed, channel: 'E-mail', auto: true, text })
       sent++
     }
     return sent
@@ -1756,6 +1765,9 @@ export const useStore = create<State>((set, get) => ({
     st.addEvent({ date, lotId: d.lotId, tenantId: d.tenantId, ownerId: d.ownerId, kind: 'document', label: `Dépôt de garantie restitué · ${refundOf(d).toLocaleString('fr-FR')} €`, actor: by })
   },
   setStatementFrequency: (f) => set({ statementFrequency: f }),
+  setTemplate: (id, text) => set((s) => ({ messageTemplates: s.messageTemplates.map((t) => (t.id === id ? { ...t, text } : t)) })),
+  resetTemplate: (id) => set((s) => ({ messageTemplates: s.messageTemplates.map((t) => (t.id === id ? { ...t, text: DEFAULT_TEMPLATES.find((d) => d.id === id)!.text } : t)) })),
+  fillTemplate: (id, vars) => renderTemplate(get().messageTemplates.find((t) => t.id === id)?.text ?? '', vars),
   reopenPeriod: (p) => set((s) => ({ closedPeriods: s.closedPeriods.filter((x) => x !== p), closures: s.closures.filter((c) => c.period !== p) })),
   setArrangement: (id, kind, note) =>
     set((s) => ({ echeances: s.echeances.map((e) => (e.id === id ? { ...e, arrangement: { kind, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', note } } : e)) })),

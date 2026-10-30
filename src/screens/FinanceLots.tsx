@@ -9,9 +9,10 @@ import { eur, fmtDayMonth, monthLabel } from '../lib/format'
 import { useLedger } from '../lib/ledger'
 import { lotName, useLotAccounts, type LotAccount } from '../lib/lotAccounts'
 import { useStore } from '../store/store'
+import { VARIABLES, ctxOf, ownerVars, render as renderTemplate } from '../lib/templates'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { LotAccountSheet } from '../ui/LotAccount'
-import { Button, Status, cn } from '../ui/kit'
+import { Button, Sheet, Status, cn } from '../ui/kit'
 import { useBalances } from './Compta'
 
 /**
@@ -136,6 +137,8 @@ export function FundCallsView() {
   const [sel, setSel] = useState<string[]>([])
   const [pdf, setPdf] = useState(false)
   const [one, setOne] = useState<string | null>(null)
+  const [composing, setComposing] = useState<string[] | null>(null)
+  const [draft, setDraft] = useState('')
   const [lot, setLot] = useState<string>()
   const calls = s.fundCalls.filter((c) => c.status !== 'annule')
   const groups = [
@@ -179,12 +182,8 @@ export function FundCallsView() {
           <Button
             variant="brand"
             disabled={!toValidate.length}
-            onClick={() => {
-              const ids = sel.length ? sel : toValidate.map((c) => c.id)
-              s.sendFundCalls(ids)
-              s.toast({ title: `${ids.length} appel${ids.length > 1 ? 's' : ''} de fonds envoyé${ids.length > 1 ? 's' : ''}`, description: 'Lettre PDF jointe, rangée dans les documents du propriétaire et envoyée dans sa messagerie · e-mail simulé' })
-              setSel([])
-            }}
+            onClick={() => (setDraft(s.messageTemplates.find((t) => t.id === 'appel-fonds')!.text), setComposing(sel.length ? sel : toValidate.map((c) => c.id)))}
+            data-testid="fund-calls-send"
           >
             Valider et envoyer · {sel.length || toValidate.length}
           </Button>
@@ -239,6 +238,57 @@ export function FundCallsView() {
       {calls.length === 0 && <div className="card px-5 py-6 text-[14px] text-muted">Aucun appel de fonds : les factures des lots sont couvertes par leurs fonds.</div>}
       {toValidate.length > 0 && <p className="mt-3 text-[12px] text-[#6b7487]">Touchez des lignes pour n’en valider qu’une partie. Un appel est préparé quand l’agence avance une facture, ou quand le solde du lot ne suffit pas à la régler. Le versement du propriétaire est reconnu sur le relevé bancaire (référence ou nom et montant).</p>}
       <LotAccountSheet lotId={lot} onClose={() => setLot(undefined)} />
+      <Sheet
+        open={!!composing}
+        onClose={() => setComposing(null)}
+        width={680}
+        title={`Envoyer ${composing?.length ?? 0} appel${(composing?.length ?? 0) > 1 ? 's' : ''} de fonds`}
+        subtitle="Message modifiable · les variables sont remplies pour chaque propriétaire · lettre PDF jointe"
+        footer={
+          <Button
+            variant="brand"
+            disabled={!draft.trim()}
+            onClick={() => {
+              const ids = composing ?? []
+              s.sendFundCalls(ids, draft)
+              s.toast({ title: `${ids.length} appel${ids.length > 1 ? 's' : ''} de fonds envoyé${ids.length > 1 ? 's' : ''}`, description: 'Lettre PDF jointe, rangée dans les documents du propriétaire et envoyée dans sa messagerie · e-mail simulé' })
+              setSel([])
+              setComposing(null)
+            }}
+            data-testid="fund-calls-confirm"
+          >
+            Envoyer avec les PDF
+          </Button>
+        }
+      >
+        <div className="space-y-4" data-testid="fund-call-composer">
+          <div>
+            <label htmlFor="fc-text" className="mb-1.5 block text-[13px] font-semibold">Message (modèle de l’agence)</label>
+            <textarea id="fc-text" value={draft} onChange={(e) => setDraft(e.target.value)} rows={7} className="w-full rounded-2xl border border-line bg-white px-4 py-3 font-mono text-[13px] leading-relaxed outline-none focus:border-brand" />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {VARIABLES.proprietaire.map((v) => (
+                <button key={v.key} onClick={() => setDraft((d) => `${d}{${v.key}}`)} className="rounded-full bg-frost px-2.5 py-1 text-[12px] font-semibold text-electric" title={v.label}>
+                  {`{${v.key}}`}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[12px] text-faint">Les modifications valent pour cet envoi. Le modèle commun se règle dans Paramètres › Relances et automatisations.</p>
+          </div>
+          {(composing ?? []).slice(0, 3).map((id) => {
+            const c = calls.find((x) => x.id === id)
+            if (!c) return null
+            return (
+              <div key={id} className="rounded-2xl bg-mist p-4">
+                <div className="mb-1 flex items-center justify-between text-[12px] font-semibold text-muted">
+                  <span>{s.owners.find((o) => o.id === c.ownerId)?.name} · {c.ref}</span>
+                  <button onClick={() => setOne(c.id)} className="text-brand">Lettre PDF</button>
+                </div>
+                <div className="text-[13.5px] leading-relaxed whitespace-pre-line">{renderTemplate(draft, ownerVars(ctxOf(s), { ownerId: c.ownerId, amount: c.amount, reference: c.ref, motif: c.label, lotId: c.lotId }))}</div>
+              </div>
+            )
+          })}
+        </div>
+      </Sheet>
     </div>
   )
 }

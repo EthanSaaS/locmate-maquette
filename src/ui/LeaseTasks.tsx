@@ -15,6 +15,7 @@ import { vatInvoiced } from '../lib/vat'
 import { r2 } from '../lib/finance'
 import { HtmlPrintPreview } from './LeasePrint'
 import { leaseTasks, nextAvis, rulesOf, type LeaseTask, type LeaseTaskKind } from '../lib/leaseTasks'
+import { ctxOf, render as renderTemplate, tenantVars } from '../lib/templates'
 import { useStore } from '../store/store'
 import { Button, Input, Sheet, Status, Textarea, cn } from './kit'
 
@@ -248,6 +249,8 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
   const agency = useStore((s) => s.agency)
   const send = useStore((s) => s.sendAvis)
   const toast = useStore((s) => s.toast)
+  const avisTpl = useStore((s) => s.messageTemplates.find((t) => t.id === 'avis')!.text)
+  const ctx = ctxOf(useStore.getState())
   const place = usePlace()
   const rows = useMemo(
     () =>
@@ -277,10 +280,12 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
         const check: AvisCheck = blocker ? 'bloque' : issues.length ? 'verifier' : 'ok'
         const file = `Avis d’échéance ${monthLabel(line.periodStart.slice(0, 7))} · ${place(l.lotId)}.pdf`
         const doc: AvisDoc = { ref: l.ref, tenant: ten, where: place(l.lotId), address: b?.address ?? '', periodFrom: line.parts[0].from, periodTo: line.parts[line.parts.length - 1].to, due: line.parts[0].from, parts: line.parts, periodDays: line.periodDays, prorata: line.prorata, rent: line.rent, charges: line.charges, vat, vatRate: vat ? lot?.vat?.rate : undefined, total, iban: agency.mandantIban, revision }
-        const text = `${greet(ten)}\n\nVotre avis d’échéance pour la période du ${fmtDate(doc.periodFrom, 'long')} au ${fmtDate(doc.periodTo, 'long')} est joint : ${eur(total, true)} à régler le ${fmtDate(doc.due, 'long')}.${revision ? `\nVotre loyer est révisé à compter du ${fmtDate(revision.date, 'long')} : ${eur(revision.oldRent, true)} → ${eur(revision.newRent, true)} (détail dans l’avis).` : ''}\n\n${agency.name}`
+        // Texte : modèle « Avis d’échéance » de l'agence, variables remplies pour ce locataire ; la révision éventuelle est ajoutée
+        const vars = { ...tenantVars(ctx, l.tenantId, { amount: total }), echeances: `la période du ${fmtDate(doc.periodFrom, 'long')} au ${fmtDate(doc.periodTo, 'long')}` }
+        const text = `${renderTemplate(avisTpl, vars)}${revision ? `\n\nVotre loyer est révisé à compter du ${fmtDate(revision.date, 'long')} : ${eur(revision.oldRent, true)} → ${eur(revision.newRent, true)} (détail dans l’avis).` : ''}`
         return { t, l, line, ten, doc, text, file, total, issues, check, revision }
       }),
-    [tasks, leases, tenants, lots, buildings, pending, agency], // eslint-disable-line react-hooks/exhaustive-deps
+    [tasks, leases, tenants, lots, buildings, pending, agency, avisTpl], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const [off, setOff] = useState<string[]>([])
   const [verified, setVerified] = useState<string[]>([])
@@ -439,6 +444,7 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
 function Assurance({ tasks }: { tasks: LeaseTask[] }) {
   const tenants = useStore((s) => s.tenants)
   const post = useStore((s) => s.postMessage)
+  const fill = useStore((s) => s.fillTemplate)
   const mark = useStore((s) => s.markLeaseTask)
   const toast = useStore((s) => s.toast)
   const place = usePlace()
@@ -446,7 +452,7 @@ function Assurance({ tasks }: { tasks: LeaseTask[] }) {
   const ask = (ts: LeaseTask[]) => {
     for (const t of ts) {
       const ten = tenants.find((x) => x.id === t.tenantId)
-      post(t.tenantId, 'locataire', { from: 'agence', type: 'info', text: `${greet(ten)}\n\nVotre attestation d’assurance habitation expire le ${fmtDate(t.date, 'long')}. Merci de nous transmettre la nouvelle attestation depuis votre espace (clause 2.5 du bail).`, date: TODAY, at: 'À l’instant', meta: { doc: 'Attestation d’assurance' } })
+      post(t.tenantId, 'locataire', { from: 'agence', type: 'info', text: `${fill('assurance', tenantVars(ctxOf(useStore.getState()), t.tenantId))}\n\nÉchéance de l’attestation actuelle : ${fmtDate(t.date, 'long')}.`, date: TODAY, at: 'À l’instant', meta: { doc: 'Attestation d’assurance' } })
       mark(t.key, 'Attestation demandée via l’app')
     }
     toast({ title: `${ts.length} demande${ts.length > 1 ? 's' : ''} envoyée${ts.length > 1 ? 's' : ''}`, description: 'Via l’app du locataire' })

@@ -15,6 +15,7 @@ import { RelanceSheet } from './sheets'
 import { PaymentDialog } from './Essentiel'
 import { TenantStatementButton } from '../ui/AccountDocs'
 import { relanceState } from '../lib/relances'
+import { RelanceComposer } from '../ui/RelanceComposer'
 import { statementCoverage } from '../lib/statements'
 import { BankImportDialog } from '../ui/BankImport'
 
@@ -491,7 +492,7 @@ export function Impayes() {
           </motion.div>
         ))}
       </section>
-      <RelanceSheet tenantId={relance} onClose={() => setRelance(null)} />
+      <RelanceComposer tenantId={relance} onClose={() => setRelance(null)} />
       <PaymentDialog e={pay} label={pay ? `${tenants.find((x) => x.id === pay.tenantId)?.firstName ?? ''} ${tenants.find((x) => x.id === pay.tenantId)?.lastName ?? ''} · ${place(pay.lotId)}` : ''} onClose={() => setPay(null)} />
     </>
   )

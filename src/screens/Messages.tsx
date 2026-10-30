@@ -1,4 +1,5 @@
 import { RelanceAttachments } from '../ui/RelanceAttachments'
+import { ctxOf, relanceTemplateId, tenantVars } from '../lib/templates'
 import { relanceAttachments } from '../lib/relanceDocs'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, BellRing, Building2, Check, Copy, FileText, Image as ImageIcon, Paperclip, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
@@ -501,8 +502,13 @@ export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () =>
     return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
   }
   const echeances = useStore((x) => x.echeances)
+  const state = useStore()
+  const fill = useStore((x) => x.fillTemplate)
+  const [edits, setEdits] = useState<Record<string, string>>({})
+  const modelOf = (p: (typeof pending)[number]) => fill(relanceTemplateId(p.rule.level), tenantVars(ctxOf(state), p.t.id, { amount: p.amount }))
+  const textOf = (p: (typeof pending)[number]) => edits[p.t.id] ?? modelOf(p)
   const sendOne = (p: (typeof pending)[number]) => {
-    const text = relanceText(p.rule.level, p.t.civility, p.t.lastName, p.amount)
+    const text = textOf(p)
     sendRelance({ tenantId: p.t.id, level: p.rule.level, date: TODAY, subject: p.rule.label, amount: p.amount, channel: p.rule.channel === 'courrier' ? 'Courrier' : 'E-mail', text })
     setSent((x) => [...x, p.t.id])
   }
@@ -527,7 +533,7 @@ export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () =>
           {pending.length === 0 && <div className="rounded-2xl bg-ok-bg p-5 text-[14px] text-ok">Aucune relance à envoyer.</div>}
           {pending.map((p) => {
             const done = sent.includes(p.t.id)
-            const text = relanceText(p.rule.level, p.t.civility, p.t.lastName, p.amount)
+            const text = textOf(p)
             return (
               <motion.div layout key={p.t.id} className={cn('rounded-2xl border p-5 transition', done ? 'border-ok/25 bg-ok-bg/50' : 'border-line bg-white')}>
                 <div className="flex items-start gap-3">
@@ -545,7 +551,18 @@ export function RelancesSheet({ open, onClose }: { open: boolean; onClose: () =>
                     <Status tone={p.rule.level === 3 ? 'crit' : 'warn'}>{p.rule.label}</Status>
                   </div>
                 </div>
-                <p className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[14px] leading-relaxed text-body">{text}</p>
+                {done ? (
+                  <p className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[14px] leading-relaxed whitespace-pre-line text-body">{text}</p>
+                ) : (
+                  <>
+                    <textarea value={text} onChange={(e) => setEdits((x) => ({ ...x, [p.t.id]: e.target.value }))} rows={6} aria-label={`Message de relance pour ${p.t.firstName} ${p.t.lastName}`} className="mt-3 w-full rounded-2xl border border-line bg-white px-4 py-3 text-[14px] leading-relaxed outline-none focus:border-brand" data-testid="relance-edit" />
+                    {edits[p.t.id] !== undefined && edits[p.t.id] !== modelOf(p) && (
+                      <button onClick={() => setEdits((x) => { const n = { ...x }; delete n[p.t.id]; return n })} className="mt-1 text-[12.5px] font-semibold text-brand">
+                        Rétablir le modèle
+                      </button>
+                    )}
+                  </>
+                )}
                 {!done && (
                   <div className="mt-2" data-testid="relance-pdfs">
                     <div className="text-[12px] font-semibold text-muted">{p.rule.channel === 'app' ? 'Joints en PDF' : 'À imprimer et envoyer en recommandé avec AR'}</div>
