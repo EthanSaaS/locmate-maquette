@@ -1,0 +1,607 @@
+/**
+ * Accueil des Finances. En cours de mois : « Ce qui demande votre attention » (ce que LocMate a vu au relevé,
+ * rangé en à valider, à décider, à compléter, en attente d'un tiers), le mois en cours et l'argent du mois.
+ * Rien ne bloque : chaque élément se traite aussi dans Opérations ou Loyers, et ce qui reste ouvert est reporté.
+ * Mois clôturé : le bilan du mois (chiffres définitifs, comparaison, ce qui est reporté, documents).
+ */
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowRight, Check, ChevronDown, FileText, Lock, RotateCcw, Upload } from 'lucide-react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { MATCH_LABEL, type BankLine, type Match } from '../data/accounting'
+import { PERIOD, TODAY, addDays, addMonths, daysBetween } from '../data/seed'
+import type { Echeance } from '../data/types'
+import { coverOf, dueOf, lotStatement, monthlyOf, monthsOf, paidOf, paymentGap, r2, statusOf, totalOf } from '../lib/finance'
+import { eur, fmtDate, fmtDayMonth, monthLabel, pct } from '../lib/format'
+import { useMetrics, useStatementInput } from '../lib/selectors'
+import { useStore } from '../store/store'
+import { BankImportDialog } from '../ui/BankImport'
+import { useDepositsToSettle } from '../ui/Deposit'
+import { Button, Status, cn } from '../ui/kit'
+import { OpSheet, type Ref } from './ComptaHub'
+
+export type FinanceGo = (n: { vue: 'accueil' | 'operations' | 'loyers' | 'proprietaires' | 'mois'; sous?: string; voir?: string; filtre?: string }) => void
+
+const month = monthLabel(PERIOD).split(' ')[0]
+
+/** Tout ce qui attend une action, calculé à partir des données : rien n'est stocké à part. */
+export function useAttention() {
+  const lines = useStore((s) => s.bankLines)
+  const invoices = useStore((s) => s.invoices)
+  const echeances = useStore((s) => s.echeances)
+  const reversements = useStore((s) => s.reversements)
+  const fundCalls = useStore((s) => s.fundCalls)
+  return useMemo(() => {
+    const ready = lines.filter((l) => l.status === 'a_verifier' && l.suggestion && !l.suggestion.doubt)
+    const decideLines = lines.filter((l) => (l.status === 'a_verifier' && l.suggestion?.doubt) || l.status === 'non_identifie')
+    const gaps = echeances.filter((e) => e.period <= PERIOD && !e.arrangement && paymentGap(e)?.kind === 'un_mois')
+    const complete = invoices.filter((i) => (!i.file || i.number === 'À compléter') && i.status !== 'a_verifier')
+    const declared = echeances.flatMap((e) => e.payments.filter((p) => p.confirmed === false).map((p) => ({ e, p })))
+    const transfers = reversements.filter((r) => r.status === 'en_cours')
+    const calls = fundCalls.filter((c) => c.status === 'envoye')
+    return {
+      ready,
+      decide: [...decideLines.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map((l) => ({ type: 'line' as const, id: l.id, l })), ...gaps.map((e) => ({ type: 'gap' as const, id: e.id, e }))],
+      complete,
+      waiting: { declared, transfers, calls, count: declared.length + transfers.length + calls.length },
+    }
+  }, [lines, invoices, echeances, reversements, fundCalls])
+}
+
+export function FinanceHome({ go }: { go: FinanceGo }) {
+  const closed = useStore((s) => s.closedPeriods.includes(PERIOD))
+  return closed ? <ClosedHome go={go} /> : <OpenHome go={go} />
+}
+
+// ── En cours de mois ──────────────────────────────────────────────
+function OpenHome({ go }: { go: FinanceGo }) {
+  const a = useAttention()
+  const [open, setOpen] = useState<Ref | null>(null)
+  const total = a.ready.length + a.decide.length + a.complete.length + a.waiting.count
+  const close = a.decide.length + a.complete.length
+  return (
+    <div data-testid="finance-home">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <div>
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Ce qui demande votre attention</span>
+            <span className="text-[13px] text-muted">
+              {total ? `${total} élément${total > 1 ? 's' : ''} · ${close} à regarder de près · rien ne bloque` : 'Tout est à jour'}
+            </span>
+          </div>
+          <div className="space-y-3" data-testid="attention">
+            <ReadyCard lines={a.ready} go={go} onOpen={setOpen} />
+            <DecideCard items={a.decide} go={go} onOpen={setOpen} />
+            <CompleteCard invoices={a.complete} go={go} />
+            <WaitingCard w={a.waiting} />
+            {total === 0 && <div className="card p-6 text-[14px] text-muted">Rien n’attend votre décision. Les nouveaux éléments apparaîtront au prochain relevé importé.</div>}
+          </div>
+        </div>
+        <MonthRail decide={a.decide.length} complete={a.complete.length} />
+      </div>
+      <MoneyAndWeek go={go} />
+      <OpSheet r={open} onClose={() => setOpen(null)} />
+    </div>
+  )
+}
+
+function CardHead({ tone, tag, title, sub, link, right }: { tone: 'ok' | 'warn' | 'crit' | 'neutral'; tag: string; title: ReactNode; sub?: ReactNode; link?: () => void; right?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <div className={cn('text-[11.5px] font-bold tracking-[0.06em] uppercase', { ok: 'text-ok', warn: 'text-warn', crit: 'text-crit', neutral: 'text-muted' }[tone])}>{tag}</div>
+        <div className="mt-0.5 text-[16px] font-bold">{title}</div>
+        {(sub || link) && (
+          <div className="text-[13px] text-muted">
+            {sub}
+            {link && (
+              <>
+                {sub ? ' · ' : ''}
+                <button onClick={link} className="font-semibold text-brand hover:underline" data-testid="see-in-ops">
+                  Voir dans Opérations
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {right}
+    </div>
+  )
+}
+
+function ReadyCard({ lines, go, onOpen }: { lines: BankLine[]; go: FinanceGo; onOpen: (r: Ref) => void }) {
+  const resolveLine = useStore((s) => s.resolveLine)
+  const toast = useStore((s) => s.toast)
+  const describe = useDescribe()
+  if (!lines.length) return null
+  const sum = r2(lines.reduce((x, l) => x + l.amount, 0))
+  const accept = () => {
+    lines.forEach((l) => resolveLine(l.id, matchOf(l.suggestion!)))
+    toast({ title: `${lines.length} opération${lines.length > 1 ? 's' : ''} rapprochée${lines.length > 1 ? 's' : ''}`, description: 'Propositions de LocMate validées · comptabilité mise à jour' })
+  }
+  return (
+    <section className="card p-5" data-testid="att-ready">
+      <CardHead
+        tone="ok"
+        tag={`Prêt à valider · ${lines.length}`}
+        title="LocMate a tout préparé, vous vérifiez en un coup d’œil"
+        sub="Correspondances sûres. Rien n’est validé sans votre clic."
+        link={() => go({ vue: 'operations', filtre: 'atraiter' })}
+        right={
+          <Button variant="brand" size="sm" icon={<Check size={14} />} onClick={accept} data-testid="att-accept-all">
+            Tout valider · {lines.length}
+          </Button>
+        }
+      />
+      <div className="mt-3 rounded-xl bg-mist/70 px-3">
+        {lines.slice(0, 4).map((l) => (
+          <button key={l.id} onClick={() => onOpen({ type: 'line', id: l.id })} className="flex w-full items-center justify-between gap-3 border-b border-line/70 py-2 text-left text-[13px] last:border-0 hover:text-brand">
+            <span className="min-w-0 truncate">
+              <b>{l.label}</b> <span className="text-muted">· {describe(l.suggestion!)}</span>
+            </span>
+            <span className={cn('num shrink-0 font-bold', l.amount > 0 && 'text-ok')}>
+              {l.amount > 0 ? '+' : '−'}
+              {eur(Math.abs(l.amount), true)}
+            </span>
+          </button>
+        ))}
+        {lines.length > 4 && <div className="py-2 text-[12.5px] text-muted">et {lines.length - 4} autres · total {eur(sum, true)}</div>}
+      </div>
+    </section>
+  )
+}
+
+const matchOf = (m: Match): Match => ({ kind: m.kind, echeanceId: m.echeanceId, tenantId: m.tenantId, invoiceId: m.invoiceId, ownerId: m.ownerId, fundCallId: m.fundCallId, note: m.note })
+
+function useDescribe() {
+  const tenants = useStore((s) => s.tenants)
+  const invoices = useStore((s) => s.invoices)
+  const owners = useStore((s) => s.owners)
+  const echeances = useStore((s) => s.echeances)
+  return (m: Match) => {
+    if (m.kind === 'attente') return 'Compte d’attente · à justifier plus tard'
+    if (m.tenantId) {
+      const t = tenants.find((x) => x.id === m.tenantId)
+      const e = echeances.find((x) => x.id === m.echeanceId)
+      return `${m.kind === 'loyer' ? 'Loyer' : MATCH_LABEL[m.kind]} · ${t?.firstName} ${t?.lastName}${e ? ` · ${coverOf(e)}` : ''}`
+    }
+    if (m.invoiceId) {
+      const i = invoices.find((x) => x.id === m.invoiceId)
+      return `Facture ${i?.supplier} · ${i?.number}`
+    }
+    if (m.ownerId) return `${MATCH_LABEL[m.kind]} · ${owners.find((o) => o.id === m.ownerId)?.name}`
+    return m.note ? m.note.replace(/\s*\?$/, '') : MATCH_LABEL[m.kind]
+  }
+}
+
+type DecideItem = { type: 'line'; id: string; l: BankLine } | { type: 'gap'; id: string; e: Echeance }
+function DecideCard({ items, go, onOpen }: { items: DecideItem[]; go: FinanceGo; onOpen: (r: Ref) => void }) {
+  const [i, setI] = useState(0)
+  const [pick, setPick] = useState(0)
+  const s = useStore()
+  const describe = useDescribe()
+  if (!items.length) return null
+  const idx = Math.min(i, items.length - 1)
+  const it = items[idx]
+  const next = () => (setI((idx + 1) % items.length), setPick(0))
+  if (it.type === 'gap') {
+    const e = it.e
+    const t = s.tenants.find((x) => x.id === e.tenantId)
+    const g = paymentGap(e)!
+    const opts = [
+      { label: 'Garder le trimestre', sub: `relancer le solde de ${eur(dueOf(e))}`, run: () => s.setArrangement(e.id, 'garder', 'Solde à relancer') },
+      { label: 'Accepter le paiement au mois', sub: `pour ce trimestre · ${eur(monthlyOf(e))} le 1er de chaque mois`, run: () => s.setArrangement(e.id, 'mensuel_accepte', 'Paiement mensuel accepté pour cet avis') },
+    ]
+    return (
+      <section className="card p-5" data-testid="att-decide">
+        <CardHead
+          tone="warn"
+          tag={`À décider · ${items.length}`}
+          title={`${t?.firstName} ${t?.lastName} paie au mois, son bail est trimestriel`}
+          sub={`${g.monthsPaid} mois réglé${(g.monthsPaid ?? 0) > 1 ? 's' : ''} sur ${monthsOf(e)} · ${eur(paidOf(e))} sur ${eur(totalOf(e))} · avis ${coverOf(e)}`}
+          link={() => go({ vue: 'loyers', sous: 'echeances' })}
+          right={<Counter i={idx} n={items.length} next={next} />}
+        />
+        <Options opts={opts.map((o) => ({ label: o.label, sub: o.sub }))} pick={pick} setPick={setPick} />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="brand" onClick={() => (opts[pick].run(), s.toast({ title: 'Décision enregistrée', description: `${opts[pick].label} · visible dans Loyers et sur le compte du locataire` }), setPick(0))} data-testid="att-decide-ok">
+            Valider ce choix
+          </Button>
+          <span className="text-[12.5px] text-muted">Changer le rythme du bail lui-même se fait dans le bail.</span>
+        </div>
+      </section>
+    )
+  }
+  const l = it.l
+  const opts = candidates(l, s).map((m) => ({ m, label: describe(m), sub: m === l.suggestion ? `Proposé par LocMate · ${l.suggestion?.reason ?? ''}` : m.kind === 'attente' ? 'le montant reste visible jusqu’à son affectation' : MATCH_LABEL[m.kind] }))
+  return (
+    <section className="card p-5" data-testid="att-decide">
+      <CardHead
+        tone="warn"
+        tag={`À décider · ${items.length}`}
+        title={
+          <>
+            {l.label} · <span className={cn('num', l.amount > 0 && 'text-ok')}>{l.amount > 0 ? '+' : '−'}{eur(Math.abs(l.amount), true)}</span>
+          </>
+        }
+        sub={`${fmtDayMonth(l.date)} · ${opts.length > 2 ? `${opts.length - 1} explications possibles. Laquelle ?` : 'Aucune correspondance sûre. Que faire ?'}`}
+        link={() => go({ vue: 'operations', filtre: 'atraiter' })}
+        right={<Counter i={idx} n={items.length} next={next} />}
+      />
+      <Options opts={opts.map((o) => ({ label: o.label, sub: o.sub }))} pick={pick} setPick={setPick} extra={{ label: 'Autre…', sub: 'chercher une échéance, une facture, un propriétaire', run: () => onOpen({ type: 'line', id: l.id }) }} />
+      <div className="mt-3">
+        <Button size="sm" variant="brand" onClick={() => (s.resolveLine(l.id, matchOf(opts[pick].m)), s.toast({ title: 'Opération rapprochée', description: opts[pick].label }), setPick(0))} data-testid="att-decide-ok">
+          Valider ce choix
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+/** Explications possibles d'une ligne : la proposition de LocMate et ses alternatives, sinon les correspondances de montant. */
+function candidates(l: BankLine, s: ReturnType<typeof useStore.getState>): Match[] {
+  const out: Match[] = []
+  if (l.suggestion) out.push(l.suggestion, ...(l.suggestion.alternatives ?? []))
+  else if (l.amount > 0) {
+    s.echeances.filter((e) => Math.abs(dueOf(e) - l.amount) < 0.01).slice(0, 2).forEach((e) => out.push({ kind: 'loyer', echeanceId: e.id, tenantId: e.tenantId }))
+    s.fundCalls.filter((c) => c.status === 'envoye' && Math.abs(c.amount - l.amount) < 0.01).slice(0, 1).forEach((c) => out.push({ kind: 'appel_fonds', fundCallId: c.id, ownerId: c.ownerId }))
+  } else {
+    s.invoices.filter((i) => (i.status === 'a_payer' || i.status === 'partiel') && Math.abs(i.ttc - i.paid + l.amount) < 0.01).slice(0, 2).forEach((i) => out.push({ kind: 'facture', invoiceId: i.id }))
+  }
+  out.push({ kind: 'attente' })
+  return out
+}
+
+function Counter({ i, n, next }: { i: number; n: number; next: () => void }) {
+  if (n < 2) return null
+  return (
+    <span className="flex items-center gap-2 text-[12.5px] text-muted">
+      {i + 1} sur {n}
+      <button onClick={next} className="font-semibold text-brand" data-testid="att-next">
+        Suivant →
+      </button>
+    </span>
+  )
+}
+
+function Options({ opts, pick, setPick, extra }: { opts: { label: string; sub: string }[]; pick: number; setPick: (i: number) => void; extra?: { label: string; sub: string; run: () => void } }) {
+  return (
+    <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      {opts.map((o, k) => (
+        <button key={k} onClick={() => setPick(k)} className={cn('rounded-xl px-3.5 py-2.5 text-left transition', pick === k ? 'bg-frost ring-2 ring-brand' : 'bg-mist hover:bg-white hover:ring-1 hover:ring-line')} data-testid="att-option">
+          <span className="block text-[13.5px] font-semibold">{o.label}</span>
+          {o.sub && <span className="block text-[12px] text-muted">{o.sub}</span>}
+        </button>
+      ))}
+      {extra && (
+        <button onClick={extra.run} className="rounded-xl bg-mist px-3.5 py-2.5 text-left hover:bg-white hover:ring-1 hover:ring-line">
+          <span className="block text-[13.5px] font-semibold">{extra.label}</span>
+          <span className="block text-[12px] text-muted">{extra.sub}</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
+function CompleteCard({ invoices, go }: { invoices: ReturnType<typeof useAttention>['complete']; go: FinanceGo }) {
+  const s = useStore()
+  const file = useRef<HTMLInputElement>(null)
+  if (!invoices.length) return null
+  const i = invoices[0]
+  const attach = (name: string) => (s.updateInvoice(i.id, { file: name }, 'Justificatif joint depuis l’accueil'), s.toast({ title: 'Justificatif joint', description: `${i.supplier} · ${i.number}` }))
+  const place = (() => {
+    const l = s.lots.find((x) => x.id === i.lotId)
+    return l ? `${s.buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : 'facture commune'
+  })()
+  return (
+    <section className="card p-5" data-testid="att-complete">
+      <CardHead tone="crit" tag={`À compléter · ${invoices.length}`} title={`${i.supplier} · ${eur(i.ttc, true)} sans justificatif`} sub={`Facture ${i.number} · ${place}`} link={() => go({ vue: 'operations', filtre: 'justif' })} />
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button onClick={() => file.current?.click()} className="flex min-w-[240px] flex-1 items-center gap-2 rounded-xl border-2 border-dashed border-[#b8c8ee] bg-[#f7faff] px-3.5 py-2.5 text-left text-[13px] text-muted hover:border-brand">
+          <Upload size={15} className="text-brand" /> Glissez la facture ici, ou choisissez un fichier
+        </button>
+        <input ref={file} type="file" accept=".pdf,image/*" className="hidden" onChange={(e) => e.target.files?.[0] && attach(e.target.files[0].name)} />
+        <Button size="sm" variant="brand" onClick={() => attach(`facture_${i.supplier.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${i.number}.pdf`)} data-testid="att-attach">
+          Joindre la facture de démonstration
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+function WaitingCard({ w }: { w: ReturnType<typeof useAttention>['waiting'] }) {
+  const [open, setOpen] = useState(false)
+  const tenants = useStore((s) => s.tenants)
+  const owners = useStore((s) => s.owners)
+  if (!w.count) return null
+  const parts = [w.declared.length && `${w.declared.length} paiement${w.declared.length > 1 ? 's' : ''} déclaré${w.declared.length > 1 ? 's' : ''}, attendu${w.declared.length > 1 ? 's' : ''} sur le relevé`, w.transfers.length && `${w.transfers.length} virement${w.transfers.length > 1 ? 's' : ''} saisi${w.transfers.length > 1 ? 's' : ''} dans votre banque`, w.calls.length && `${w.calls.length} appel${w.calls.length > 1 ? 's' : ''} de fonds envoyé${w.calls.length > 1 ? 's' : ''}`].filter(Boolean)
+  return (
+    <section className="card p-5" data-testid="att-waiting">
+      <CardHead tone="neutral" tag={`En attente d’un tiers · ${w.count}`} title="Rien à faire pour l’instant" sub={parts.join(' · ')} right={<button onClick={() => setOpen(!open)} className="flex items-center gap-1 text-[13px] font-semibold text-brand">{open ? 'Masquer' : 'Afficher'} <ChevronDown size={14} className={cn('transition', open && 'rotate-180')} /></button>} />
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-3 space-y-1.5 text-[13px]">
+              {w.declared.map(({ e, p }, k) => {
+                const t = tenants.find((x) => x.id === e.tenantId)
+                return <div key={`d${k}`}>{t?.firstName} {t?.lastName} · {p.mode.toLowerCase()} déclaré le {fmtDayMonth(p.date)} · <b className="num">{eur(p.amount)}</b></div>
+              })}
+              {w.transfers.map((r) => <div key={r.ownerId}>{owners.find((o) => o.id === r.ownerId)?.name} · virement saisi le {r.transmittedAt ? fmtDayMonth(r.transmittedAt) : '—'} · <b className="num">{eur(r.amountSent ?? 0)}</b></div>)}
+              {w.calls.map((c) => <div key={c.id}>{owners.find((o) => o.id === c.ownerId)?.name} · appel de fonds {c.ref} · <b className="num">{eur(c.amount)}</b></div>)}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  )
+}
+
+function MonthRail({ decide, complete }: { decide: number; complete: number }) {
+  const echeances = useStore((s) => s.echeances)
+  const relances = useStore((s) => s.relances)
+  const lines = useStore((s) => s.bankLines)
+  const last = useStore((s) => s.lastStatement)
+  const closed = useStore((s) => s.closedPeriods.includes(PERIOD))
+  const m = useMetrics()
+  const cur = echeances.filter((e) => e.period === PERIOD)
+  const quarterly = cur.filter((e) => monthsOf(e) > 1).length
+  const rel = relances.filter((r) => r.date.startsWith(PERIOD)).length
+  const ok = lines.filter((l) => l.status === 'identifie').length
+  const steps: { t: string; s: string; st: 'done' | 'now' | 'todo' }[] = [
+    { t: `1er ${month} · Avis envoyés`, s: `${cur.length} avis${quarterly ? ` · dont ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
+    { t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''} ce mois-ci` : `${m.lateTenants.length} locataire${m.lateTenants.length > 1 ? 's' : ''} à relancer`, st: rel ? 'done' : 'todo' },
+    { t: `${fmtDayMonth(last.date)} · Relevé importé`, s: `${ok} lignes sur ${lines.length} rapprochées`, st: ok === lines.length ? 'done' : 'now' },
+    { t: `${fmtDayMonth(TODAY)} · Aujourd’hui`, s: `${decide} décision${decide > 1 ? 's' : ''}, ${complete} pièce${complete > 1 ? 's' : ''} à joindre`, st: 'now' },
+    { t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'à préparer après contrôle', st: 'todo' },
+    { t: `Clôture d’${month}`, s: 'CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
+  ]
+  return (
+    <aside className="card p-5 lg:mt-8" data-testid="month-rail">
+      <div className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">{month} · où en est le mois</div>
+      <div className="mt-2">
+        {steps.map((x) => (
+          <div key={x.t} className="flex gap-3 border-b border-line py-2.5 last:border-0">
+            <span className={cn('mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full', x.st === 'done' ? 'bg-ok text-white' : x.st === 'now' ? 'ring-2 ring-brand ring-inset' : 'ring-2 ring-line ring-inset')}>{x.st === 'done' && <Check size={11} strokeWidth={3} />}</span>
+            <span className="text-[13px]">
+              <b>{x.t}</b>
+              <span className="block text-[12px] text-muted">{x.s}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-[12.5px] text-muted">Rien ne bloque : ce qui reste ouvert est simplement reporté sur le mois suivant.</p>
+    </aside>
+  )
+}
+
+function Flow({ label, sub, amount, w, color }: { label: string; sub: string; amount: number; w: number; color: string }) {
+  return (
+    <div className="flex items-center gap-4">
+      <span className="w-[210px] shrink-0">
+        <span className="block text-[14px] font-semibold">{label}</span>
+        <span className="block text-[12px] text-muted">{sub}</span>
+      </span>
+      <span className="relative hidden h-6 flex-1 overflow-hidden rounded-lg bg-[#f1f4fa] sm:block">
+        <motion.span className="absolute inset-y-0 left-0 rounded-lg" style={{ background: color }} initial={{ width: 0 }} animate={{ width: `${Math.max(1, Math.min(100, w))}%` }} transition={{ duration: 0.7 }} />
+      </span>
+      <span className="num w-[110px] text-right text-[15px] font-bold">{eur(amount)}</span>
+    </div>
+  )
+}
+
+function useMoney() {
+  const m = useMetrics()
+  const invoices = useStore((s) => s.invoices)
+  const ready = r2(m.statements.filter((x) => x.rev.status === 'pret').reduce((a, x) => a + Math.max(0, x.st.net), 0))
+  const sent = r2(m.statements.filter((x) => x.rev.status === 'vire' || x.rev.status === 'en_cours').reduce((a, x) => a + (x.rev.amountSent ?? Math.max(0, x.st.net)), 0))
+  const paidBills = r2(invoices.filter((i) => i.status === 'payee' && i.date.startsWith(PERIOD)).reduce((a, i) => a + i.ttc, 0))
+  return { m, ready, later: r2(Math.max(0, m.toReverse - ready)), sent, paidBills }
+}
+
+function MoneyAndWeek({ go }: { go: FinanceGo }) {
+  const { m, ready, later, paidBills } = useMoney()
+  const fundCalls = useStore((s) => s.fundCalls)
+  const echeances = useStore((s) => s.echeances)
+  const deposits = useDepositsToSettle()
+  const calls = fundCalls.filter((c) => c.status === 'a_valider')
+  const upcoming = r2(echeances.filter((e) => e.due > TODAY && e.due <= addDays(TODAY, 21)).reduce((a, e) => a + dueOf(e), 0))
+  const base = Math.max(1, m.collected)
+  const week: { c: string; t: string; s: string; v: string; to: () => void }[] = [
+    ...(m.lateTenants.length ? [{ c: '#f79009', t: `${m.lateTenants.length} locataire${m.lateTenants.length > 1 ? 's' : ''} en retard`, s: 'relances à envoyer', v: eur(m.unpaid), to: () => go({ vue: 'loyers', sous: 'impayes' }) }] : []),
+    ...(calls.length ? [{ c: '#f79009', t: `${calls.length} appel${calls.length > 1 ? 's' : ''} de fonds à valider`, s: 'avant les travaux', v: eur(calls.reduce((a, x) => a + x.amount, 0)), to: () => go({ vue: 'loyers', sous: 'appels' }) }] : []),
+    ...(deposits.length ? [{ c: '#1f6bff', t: `${deposits.length} dépôt${deposits.length > 1 ? 's' : ''} de garantie à rendre`, s: 'après un départ', v: '', to: () => go({ vue: 'loyers', sous: 'depots' }) }] : []),
+    ...(m.readyVirements ? [{ c: '#1f6bff', t: `${m.readyVirements} reversements prêts`, s: 'à saisir dans votre banque', v: eur(ready), to: () => go({ vue: 'proprietaires', sous: 'reversements' }) }] : []),
+  ]
+  return (
+    <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-start">
+      <section className="card p-6" data-testid="money-flows">
+        <h3 className="text-[16px] font-bold">Où est passé l’argent d’{month}</h3>
+        <div className="mt-4 space-y-3">
+          <Flow label="Reçu des locataires" sub={`loyers et charges · ${pct(m.collectionRate * 100, 0)} de l’appelé`} amount={m.collected} w={100} color="#1f6bff" />
+          <Flow label="À reverser · prêt" sub={`${m.readyVirements} propriétaires`} amount={ready} w={(ready / base) * 100} color="#0f7a4a" />
+          <Flow label="À reverser · après contrôle" sub="les autres propriétaires" amount={later} w={(later / base) * 100} color="#9fd6b8" />
+          <Flow label="Honoraires de l’agence" sub="HT · prélevés à la clôture" amount={m.commissions} w={(m.commissions / base) * 100} color="#6d3fd8" />
+          <Flow label="Factures payées" sub="travaux et fournisseurs" amount={paidBills} w={(paidBills / base) * 100} color="#f0a64a" />
+        </div>
+      </section>
+      <section className="card p-6" data-testid="this-week">
+        <h3 className="text-[16px] font-bold">Cette semaine</h3>
+        <div className="mt-2">
+          {week.map((x) => (
+            <button key={x.t} onClick={x.to} className="group flex w-full items-center justify-between gap-3 border-b border-line py-2.5 text-left last:border-0">
+              <span className="min-w-0">
+                <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: x.c }} />
+                <b className="text-[13.5px]">{x.t}</b>
+                <span className="block pl-4 text-[12px] text-muted">{x.s}</span>
+              </span>
+              <span className="num flex items-center gap-1 text-[13.5px] font-bold">
+                {x.v}
+                <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
+              </span>
+            </button>
+          ))}
+          <div className="flex justify-between pt-3 text-[13px]">
+            <span className="text-muted">Prochaines échéances · 21 j</span>
+            <b className="num">{eur(upcoming)}</b>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// ── Mois clôturé : le bilan ───────────────────────────────────────
+function ClosedHome({ go }: { go: FinanceGo }) {
+  const s = useStore()
+  const input = useStatementInput()
+  const { m, sent, paidBills } = useMoney()
+  const deposits = useDepositsToSettle()
+  const [importing, setImporting] = useState(false)
+  const closure = s.closures.find((c) => c.period === PERIOD)
+  const lines = s.bankLines
+  const crg = s.documents.filter((d) => d.kind === 'Compte-rendu de gestion').length
+  const transfers = m.statements.filter((x) => x.rev.status === 'vire' || x.rev.status === 'en_cours').length
+  const cur = s.echeances.filter((e) => e.period === PERIOD)
+  const delays = cur.flatMap((e) => e.payments.map((p) => Math.max(0, daysBetween(e.due, p.date))))
+  const delay = delays.length ? delays.reduce((a, x) => a + x, 0) / delays.length : 0
+  const prev = addMonths(`${PERIOD}-01`, -1).slice(0, 7)
+  const prevE = s.echeances.filter((e) => e.period === prev)
+  const prevRate = prevE.length ? prevE.reduce((a, e) => a + paidOf(e), 0) / Math.max(1, prevE.reduce((a, e) => a + totalOf(e), 0)) : 0
+  const months = [-2, -1, 0].map((k) => {
+    const per = addMonths(`${PERIOD}-01`, k).slice(0, 7)
+    const es = s.echeances.filter((e) => e.period === per)
+    return { per, recu: r2(es.reduce((a, e) => a + paidOf(e), 0)), hono: r2(input.lots.reduce((a, l) => a + lotStatement(input, l, per).commission, 0)), impayes: r2(es.reduce((a, e) => a + dueOf(e), 0)) }
+  })
+  const gaps = cur.filter((e) => paymentGap(e)?.kind === 'un_mois')
+  const base = Math.max(1, m.collected)
+  const remaining = r2(Math.max(0, m.collected - sent - m.commissions - paidBills))
+  return (
+    <div data-testid="finance-closed">
+      <section className="rounded-[24px] border border-[#c4e8d3] bg-[#e9f7ef] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-ok text-white">
+              <Check size={20} strokeWidth={3} />
+            </span>
+            <div>
+              <div className="text-[18px] font-bold">{monthLabel(PERIOD).replace(/^./, (c) => c.toUpperCase())} clôturé{closure ? ` le ${fmtDayMonth(closure.at)}` : ''} · les étapes du mois sont terminées</div>
+              <div className="text-[13px] text-[#2c6b48]">Le mois est figé : une correction éventuelle passera sur le mois suivant, avec son motif.</div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="brand" icon={<Upload size={15} />} onClick={() => setImporting(true)}>
+              Importer le relevé suivant
+            </Button>
+            <Button variant="ghost" icon={<RotateCcw size={14} />} onClick={() => (s.reopenPeriod(PERIOD), s.toast({ title: 'Mois rouvert (démonstration)', description: 'Pour rejouer le parcours' }))} data-testid="reopen-demo">
+              Rouvrir (démo)
+            </Button>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {[
+            ['Relevé', `${lines.filter((l) => l.status === 'identifie').length} / ${lines.length} lignes`, 'rapprochées'],
+            ['Reversements', `${transfers} · ${eur(sent)}`, 'saisis dans la banque'],
+            ['CRG', `${crg} relevés de gestion`, 'espace propriétaire'],
+            ['Honoraires', `${eur(m.commissions)} HT`, 'facture émise'],
+            ['Écritures', `${closure?.entries ?? 0} verrouillées`, 'export prêt pour le cabinet'],
+          ].map(([k, v, sub]) => (
+            <div key={k} className="rounded-2xl bg-white px-4 py-3">
+              <div className="text-[12px] text-muted">{k}</div>
+              <div className="num text-[14.5px] font-bold">{v}</div>
+              <div className="text-[11.5px] text-faint">{sub}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          ['Taux d’encaissement', pct(m.collectionRate * 100, 1), `${monthLabel(prev).split(' ')[0]} : ${pct(prevRate * 100, 1)}`, ''],
+          ['Impayés en fin de mois', eur(m.unpaid), `${m.lateTenants.length} locataires · relances en cours`, 'text-crit'],
+          ['Lots vacants', `${m.vacant} sur ${m.lotsCount}`, 'en relocation', ''],
+          ['Délai moyen de paiement', `${delay.toFixed(1).replace('.', ',')} jours`, 'après l’échéance', ''],
+        ].map(([k, v, sub, c]) => (
+          <div key={k} className="card p-5">
+            <div className="text-[13px] text-muted">{k}</div>
+            <div className={cn('num mt-1 text-[21px] font-bold tracking-[-0.02em]', c)}>{v}</div>
+            <div className="text-[12.5px] text-muted">{sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-start">
+        <section className="card p-6">
+          <div className="flex justify-between">
+            <h3 className="text-[16px] font-bold">Où est passé l’argent d’{month}</h3>
+            <span className="text-[13px] text-muted">chiffres définitifs</span>
+          </div>
+          <div className="mt-4 space-y-3">
+            <Flow label="Reçu des locataires" sub={`${pct(m.collectionRate * 100, 1)} de l’appelé`} amount={m.collected} w={100} color="#1f6bff" />
+            <Flow label="Reversé aux propriétaires" sub={`${transfers} propriétaires`} amount={sent} w={(sent / base) * 100} color="#0f7a4a" />
+            <Flow label="Honoraires de l’agence" sub="HT · facture émise" amount={m.commissions} w={(m.commissions / base) * 100} color="#6d3fd8" />
+            <Flow label="Factures payées" sub="travaux et fournisseurs" amount={paidBills} w={(paidBills / base) * 100} color="#f0a64a" />
+            <Flow label="Reste sur les lots" sub="reversé avec le mois suivant" amount={remaining} w={(remaining / base) * 100} color="#c9d1e0" />
+          </div>
+          <div className="mt-5 text-[13px] font-bold">Sur trois mois</div>
+          <div className="mt-1 grid grid-cols-[110px_repeat(3,minmax(0,1fr))] gap-2 py-1 text-[11.5px] font-semibold text-faint uppercase">
+            <span />
+            <span className="text-right">Reçu</span>
+            <span className="text-right">Honoraires</span>
+            <span className="text-right">Restant dû</span>
+          </div>
+          {months.map((x) => (
+            <div key={x.per} className="grid grid-cols-[110px_repeat(3,minmax(0,1fr))] gap-2 border-t border-line py-2 text-[13px]">
+              <b>{monthLabel(x.per).split(' ')[0]}</b>
+              <span className="num text-right">{eur(x.recu)}</span>
+              <span className="num text-right">{eur(x.hono)}</span>
+              <span className="num text-right">{eur(x.impayes)}</span>
+            </div>
+          ))}
+        </section>
+        <div className="space-y-4">
+          <section className="card p-5" data-testid="carried-over">
+            <h3 className="text-[16px] font-bold">Reporté sur le mois suivant</h3>
+            <div className="text-[12.5px] text-muted">Rien n’a empêché la clôture.</div>
+            {[
+              m.lateTenants.length > 0 && { t: `${m.lateTenants.length} impayés`, s: 'relances en cours, suivies dans Loyers', to: () => go({ vue: 'loyers', sous: 'impayes' }) },
+              gaps.length > 0 && { t: `${gaps.length} avis réglé${gaps.length > 1 ? 's' : ''} au mois`, s: 'solde attendu sur les mois suivants', to: () => go({ vue: 'loyers', sous: 'echeances' }) },
+              deposits.length > 0 && { t: `${deposits.length} dépôt${deposits.length > 1 ? 's' : ''} à rendre`, s: 'après un départ', to: () => go({ vue: 'loyers', sous: 'depots' }) },
+            ]
+              .filter(Boolean)
+              .map((x) => {
+                const r = x as { t: string; s: string; to: () => void }
+                return (
+                  <button key={r.t} onClick={r.to} className="flex w-full items-center justify-between gap-3 border-t border-line py-2.5 text-left text-[13px] first:mt-2">
+                    <span>
+                      <b>{r.t}</b>
+                      <span className="block text-[12px] text-muted">{r.s}</span>
+                    </span>
+                    <Status tone="warn">Reporté</Status>
+                  </button>
+                )
+              })}
+          </section>
+          <section className="card p-5">
+            <h3 className="text-[16px] font-bold">Documents d’{month}</h3>
+            {[
+              ['Relevés de gestion (CRG)', 'envoyés aux propriétaires', () => go({ vue: 'proprietaires', sous: 'releves' })],
+              ['Honoraires du mois', 'facture et détail par mandat', () => go({ vue: 'mois', sous: 'honoraires' })],
+              ['Journal, grand livre, justificatifs', 'pour le cabinet comptable', () => go({ vue: 'mois', sous: 'documents' })],
+            ].map(([t, sub, to]) => (
+              <button key={t as string} onClick={to as () => void} className="flex w-full items-center gap-3 border-t border-line py-2.5 text-left text-[13px] first:mt-2">
+                <FileText size={15} className="text-brand" />
+                <span className="flex-1">
+                  <b>{t as string}</b>
+                  <span className="block text-[12px] text-muted">{sub as string}</span>
+                </span>
+                <span className="text-[12.5px] font-semibold text-brand">Ouvrir</span>
+              </button>
+            ))}
+          </section>
+        </div>
+      </div>
+      <BankImportDialog open={importing} onClose={() => setImporting(false)} />
+    </div>
+  )
+}
+

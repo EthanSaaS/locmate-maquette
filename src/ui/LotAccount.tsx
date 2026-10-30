@@ -2,7 +2,8 @@ import { ArrowRight, BookOpen, FileText, Send } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BEARER_LABEL, FUNDS_LABEL, FUND_CALL_STATUS, FUND_REASON, INVOICE_STATUS } from '../data/accounting'
-import { PERIOD } from '../data/seed'
+import { PERIOD, TODAY } from '../data/seed'
+import { dueOf } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth, monthLabel } from '../lib/format'
 import { grandLivreLotsHtml, lotStatementHtml } from '../lib/financeDocs'
 import { JOURNALS } from '../lib/ledger'
@@ -43,12 +44,13 @@ export function LotAccountView({ lotId, compact }: { lotId: string; compact?: bo
           </div>
           <span className="flex h-9 items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[14px] font-semibold capitalize">{monthLabel(PERIOD)}</span>
         </div>
+        <LeaseChips lotId={a.lot.id} />
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             ['Encaissé', a.collected],
             ['Honoraires', a.fees],
-            ['Charges', a.charges],
-            ['Disponible', a.available],
+            ['Charges et travaux', a.charges],
+            ['Disponible · à reverser', a.available],
           ].map(([k, v]) => (
             <div key={k as string} className="rounded-xl bg-[#f6f8fc] px-3 py-2.5">
               <div className="text-[12px] text-muted">{k}</div>
@@ -341,10 +343,10 @@ function Entries({ a, onPdf }: { a: LotAccount; onPdf?: () => void }) {
         {(
           [
             ['tous', 'Tous les journaux'],
-            ['VT', 'VT · Appels'],
-            ['BQ', 'BQ · Banque'],
-            ['AC', 'AC · Factures'],
-            ['HO', 'HO · Honoraires'],
+            ['VT', 'Ventes · VT'],
+            ['BQ', 'Banque · BQ'],
+            ['AC', 'Achats · AC'],
+            ['HO', 'Honoraires · HO'],
           ] as const
         ).map(([k, l]) => (
           <button key={k} onClick={() => setJ(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', j === k ? 'border-navy bg-navy text-white' : 'border-[#dfe4ee] bg-white text-ink hover:border-line-strong')}>
@@ -419,5 +421,27 @@ export function LotAccountSheet({ lotId, onClose }: { lotId?: string; onClose: (
     <Sheet open={!!a} onClose={onClose} width={720} title={a ? `${a.building?.name} · ${a.lot.number}` : ''} subtitle={a ? `${a.owner?.name}${a.tenant ? ` · bail ${a.tenant.firstName} ${a.tenant.lastName}` : ' · vacant'} · ${monthLabel(PERIOD)}` : ''}>
       {a && <LotAccountView lotId={a.lot.id} />}
     </Sheet>
+  )
+}
+
+/** Le bail en une ligne : rythme, situation du locataire, dépôt gardé, mandat. */
+function LeaseChips({ lotId }: { lotId: string }) {
+  const lease = useStore((s) => s.leases.find((l) => l.lotId === lotId && (l.status === 'actif' || l.status === 'preavis')))
+  const echeances = useStore((s) => s.echeances)
+  const lot = useStore((s) => s.lots.find((l) => l.id === lotId))
+  const owner = useStore((s) => s.owners.find((o) => o.id === lot?.ownerId))
+  const mandate = useStore((s) => s.mandates.find((m) => m.ownerId === lot?.ownerId))
+  if (!lease) return null
+  const mine = echeances.filter((e) => e.leaseId === lease.id && e.due <= TODAY)
+  const late = mine.filter((e) => dueOf(e) > 0).length
+  const freq = lease.frequency === 'trimestrielle' ? 'trimestriel' : lease.frequency === 'annuelle' ? 'annuel' : 'mensuel'
+  const chip = (t: string, tone: 'ok' | 'warn' | 'neutral') => <span className={cn('inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-semibold', tone === 'ok' ? 'bg-ok-bg text-ok' : tone === 'warn' ? 'bg-warn-bg text-warn' : 'bg-mist text-body')}>{t}</span>
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5" data-testid="lease-chips">
+      {chip(`Bail ${lease.ref} · ${freq}`, 'neutral')}
+      {late ? chip(`${late} échéance${late > 1 ? 's' : ''} en retard`, 'warn') : chip('Locataire à jour', 'ok')}
+      {chip(`Dépôt gardé : ${eur(lease.deposit)}`, 'neutral')}
+      {owner && chip(`Propriétaire : ${owner.name}${mandate?.rate ? ` · mandat ${String(mandate.rate).replace('.', ',')} %` : ''}`, 'neutral')}
+    </div>
   )
 }

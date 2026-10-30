@@ -29,16 +29,25 @@ const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps
     id: 'argent',
     plan: 'centraliser',
     short: 'Finances',
-    title: 'La comptabilité tenue par bien',
+    title: 'Finances et comptabilité · tout le processus',
     steps: [
-      { t: 'Accueil', d: 'Argent des propriétaires, loyers du mois, à reverser, et ce qu’il faut faire.', to: '/argent' },
-      { t: 'Le compte d’un lot', d: 'Opérations → Par bien : Cap Fleuri 7B, vacant, facture de peinture de 640 € sans fonds sur le lot.', to: '/argent?vue=biens&lot=cap-7B' },
-      { t: 'Importer une facture', d: 'Opérations → « Déposer une facture » : qui la paie tout de suite, qui la supporte, appel de fonds préparé si besoin.', to: '/argent?vue=operations' },
-      { t: 'Appels de fonds', d: 'Valider et envoyer, PDF du mois avec une lettre par propriétaire, détaillée par lot.', to: '/argent?vue=encaissements&sous=appels' },
-      { t: 'Le relevé rapproche', d: 'Importer le relevé : le versement du propriétaire (référence AF-…) règle l’appel, le compte du lot se met à jour.', to: '/argent?vue=operations' },
-      { t: 'Documents pour le comptable', d: 'Fin de mois → grand livre par lot, balance des lots, honoraires, rapprochement, écritures : PDF et CSV.', to: '/argent?vue=mois&sous=documents' },
-      { t: 'Dans la fiche du bien', d: 'Onglet Comptabilité : le compte du lot en un coup d’œil, lié au bail.', to: '/biens/helios-5B?tab=paiements' },
-      { t: 'Chez le propriétaire', d: 'Mme Ferrand-Rossi, 5 biens : le total du mois, puis chaque bien et ses opérations.', to: '/espace/o1' },
+      { t: 'Ce qui demande votre attention', d: 'Accueil : LocMate a lu le relevé du 13 oct. et range ce qu’il a vu : à valider, à décider, à compléter, en attente. Rien ne bloque.', to: '/argent' },
+      { t: 'Tout valider', d: '« Prêt à valider » : un clic rapproche les correspondances sûres. Opérations et comptabilité se mettent à jour.', to: '/argent' },
+      { t: 'Décider', d: '« À décider » : MARTIN IMMOBILIER, loyer ou dépôt ? Choisir puis « Suivant » : un locataire trimestriel qui n’a payé qu’un mois.', to: '/argent' },
+      { t: 'Joindre une facture', d: '« À compléter » : la facture manquante se joint sur place, sans chercher la ligne.', to: '/argent' },
+      { t: 'Opérations, le registre', d: 'Toutes les lignes du relevé, factures et paiements attendus. En haut : lignes rapprochées et écart à 0 €.', to: '/argent?vue=operations' },
+      { t: 'Le détail d’une opération', d: 'Cliquer une ligne : étapes, libellé de la banque, rapprochements proposés, compte d’attente, écritures repliées.', to: '/argent?vue=operations&filtre=atraiter' },
+      { t: 'Factures', d: 'Déposer plusieurs factures à la fois : LocMate lit le fournisseur, le montant, propose le bien et la répartition.', to: '/argent?vue=operations&voir=factures' },
+      { t: 'Par bien', d: 'Le compte de chaque lot : encaissé, charges, à appeler, disponible pour le propriétaire.', to: '/argent?vue=operations&voir=biens' },
+      { t: 'Relevés et règles', d: 'Les relevés importés (suite vérifiée) et les règles apprises en cochant « Mémoriser ».', to: '/argent?vue=operations&voir=releves' },
+      { t: 'La comptabilité dans la fiche du bien', d: 'Hélios 5B › Comptabilité : le bail en une ligne, mouvements, écritures par journal, factures, appels de fonds.', to: '/biens/helios-5B?tab=paiements' },
+      { t: 'Loyers et rythme du bail', d: 'Loyers du mois : mensuel ou trimestriel, mois couverts, un seul mois payé repéré. Lien « Comment sont gérés les loyers trimestriels ? ».', to: '/argent?vue=loyers' },
+      { t: 'Le compte d’un locataire', d: 'Recherche des Finances : taper « Bellandi ». Extrait de compte, rythme, dépôt, relances, rappel en un clic.', to: '/argent?vue=loyers' },
+      { t: 'Relances, appels de fonds, dépôts, charges', d: 'Les sous-onglets de Loyers : retards et relances avec PDF, appels de fonds, dépôts à rendre, régularisation annuelle.', to: '/argent?vue=loyers&sous=impayes' },
+      { t: 'Propriétaires', d: 'Reversements prêts à saisir dans votre banque (aucun virement exécuté), puis relevés de gestion (CRG).', to: '/argent?vue=proprietaires&sous=reversements' },
+      { t: 'Fin de mois', d: 'Contrôles, honoraires par mandat, TVA, documents pour le comptable.', to: '/argent?vue=mois&sous=honoraires' },
+      { t: 'Clôturer le mois', d: '« Clôturer » même s’il reste des points ouverts : ils sont reportés sur le mois suivant.', to: '/argent?vue=mois&sous=cloture' },
+      { t: 'Le bilan du mois', d: 'L’accueil affiche le bilan d’octobre : chiffres définitifs, trois mois, reporté, documents. « Rouvrir (démo) » pour rejouer.', to: '/argent' },
     ],
   },
 
@@ -199,7 +208,7 @@ export function DemoGuide() {
             </div>
             {s.id === 'artisan' && !lastLink && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Commencez par l’étape 1 : le lien généré sera ouvert aux étapes suivantes.</div>}
             {s.id === 'bail' && !lastLot && <div className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-[12px] text-body">Faites d’abord le scénario « Visite » : le bien créé pendant la visite sera repris ici.</div>}
-            <div className="mt-2 space-y-1.5">
+            <div className="mt-2 max-h-[46vh] space-y-1.5 overflow-y-auto pr-1" data-testid="demo-steps">
               {s.steps.map((st, i) => {
                 const ok = done.includes(`${sc}-${i}`)
                 return (

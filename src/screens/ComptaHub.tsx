@@ -395,8 +395,9 @@ export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) 
               ]
             : [
                 { label: 'Mouvement bancaire', state: 'done' as const, sub: `relevé du ${fmtDayMonth(l.date)}` },
-                { label: l.status === 'identifie' ? MATCH_LABEL[m!.kind] : 'Affectation', state: l.status === 'identifie' ? ('done' as const) : ('wait' as const) },
-                { label: 'Comptabilisé', state: l.status === 'identifie' ? ('done' as const) : ('todo' as const), sub: l.status === 'identifie' ? '' : 'en attente d’affectation' },
+                { label: 'Rapprochement', state: l.status === 'identifie' ? ('done' as const) : ('wait' as const), sub: l.status === 'identifie' ? MATCH_LABEL[m!.kind] : l.suggestion?.doubt || l.status === 'non_identifie' ? 'à décider' : 'proposition à valider' },
+                { label: 'Justificatif', state: l.status === 'identifie' ? ('done' as const) : ('todo' as const), sub: l.status === 'identifie' ? 'non requis' : 'selon le rapprochement' },
+                { label: 'Comptabilisé', state: l.status === 'identifie' ? ('done' as const) : ('todo' as const), sub: l.status === 'identifie' ? 'automatiquement' : 'après le rapprochement' },
               ]
     return (
       <Sheet open onClose={onClose} width={600} title={`${l.amount > 0 ? '+' : '−'}${eur(Math.abs(l.amount), true)}`} subtitle={l.label}>
@@ -408,6 +409,10 @@ export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) 
             </span>
           </div>
           <FlowPath steps={steps} />
+          <div>
+            <div className="mb-1 text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">Libellé de la banque</div>
+            <div className="rounded-xl bg-mist px-3 py-2 font-mono text-[13px]" data-testid="bank-label">{l.label}</div>
+          </div>
           <LineResolver line={l} />
           <Entries ids={[`ligne-${l.id}`]} />
           <History items={l.history} />
@@ -452,6 +457,7 @@ function LineResolver({ line }: { line: BankLine }) {
   const [kind, setKind] = useState<MatchKind>(line.amount > 0 ? 'loyer' : 'facture')
   const [target, setTarget] = useState('')
   const [remember, setRemember] = useState(false)
+  const [alt, setAlt] = useState(0)
   const pattern = line.label.split(/\s+/).filter((w) => w.length > 2 && !/^\d+$/.test(w)).slice(0, 3).join(' ')
   const describe = (m: Match) => {
     if (m.tenantId) {
@@ -493,25 +499,45 @@ function LineResolver({ line }: { line: BankLine }) {
           </>
         ) : line.suggestion ? (
           <>
-            <div className="text-[12px] font-semibold text-warn">Proposition de LocMate</div>
-            <div className="text-[15px] font-semibold">{describe(line.suggestion)}</div>
-            {line.suggestion.reason && <div className="text-[13px] text-muted">{line.suggestion.reason}</div>}
+            <div className="text-[12px] font-semibold text-warn">{line.suggestion.doubt ? 'Rapprochements proposés par LocMate · à vous de choisir' : 'Proposition de LocMate'}</div>
+            {(() => {
+              const opts = [line.suggestion, ...(line.suggestion.alternatives ?? [])]
+              if (opts.length === 1) return (
+                <>
+                  <div className="text-[15px] font-semibold">{describe(line.suggestion)}</div>
+                  {line.suggestion.reason && <div className="text-[13px] text-muted">{line.suggestion.reason}</div>}
+                </>
+              )
+              return (
+                <div className="mt-2 space-y-1.5" data-testid="line-options">
+                  {opts.map((o, k) => (
+                    <button key={k} onClick={() => setAlt(k)} className={cn('block w-full rounded-xl px-3 py-2 text-left', alt === k ? 'bg-white ring-2 ring-brand' : 'bg-white/70 hover:bg-white')}>
+                      <span className="block text-[14px] font-semibold">{describe(o)}</span>
+                      {k === 0 && line.suggestion!.reason && <span className="block text-[12px] text-muted">{line.suggestion!.reason}</span>}
+                    </button>
+                  ))}
+                </div>
+              )
+            })()}
             <label className="mt-2 flex items-center gap-2 text-[13px]">
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
             </label>
             <div className="mt-3 flex gap-2">
-              <Button size="sm" variant="brand" icon={<Check size={14} />} onClick={() => save({ kind: line.suggestion!.kind, echeanceId: line.suggestion!.echeanceId, tenantId: line.suggestion!.tenantId, invoiceId: line.suggestion!.invoiceId, ownerId: line.suggestion!.ownerId, note: line.suggestion!.note })}>
-                Confirmer
+              <Button size="sm" variant="brand" icon={<Check size={14} />} onClick={() => { const o = [line.suggestion!, ...(line.suggestion!.alternatives ?? [])][alt] ?? line.suggestion!; save({ kind: o.kind, echeanceId: o.echeanceId, tenantId: o.tenantId, invoiceId: o.invoiceId, ownerId: o.ownerId, fundCallId: o.fundCallId, note: o.note }) }}>
+                {line.suggestion.alternatives?.length ? 'Rapprocher' : 'Confirmer'}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setEdit(true)}>
-                Associer autrement
+                Autre rapprochement
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => save({ kind: 'attente' })}>
+                Compte d’attente
               </Button>
             </div>
           </>
         ) : null}
         {line.status === 'identifie' && (
           <button onClick={() => setEdit(true)} className="mt-2 text-[13px] font-semibold text-brand">
-            Corriger l’affectation
+            Annuler ou corriger le rapprochement
           </button>
         )}
       </div>
@@ -630,11 +656,7 @@ function InvoiceSheet({ id, onClose, place }: { id: string; onClose: () => void;
               Valider la facture
             </Button>
           )}
-          {!i.file && (
-            <Button icon={<Paperclip size={14} />} onClick={() => s.updateInvoice(i.id, { file: `facture_${i.id}.pdf` }, 'Justificatif ajouté')}>
-              Joindre le justificatif
-            </Button>
-          )}
+          {!i.file && <AttachZone onFile={(name) => s.updateInvoice(i.id, { file: name }, 'Justificatif ajouté')} demo={`facture_${i.supplier.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${i.number}.pdf`} />}
           {i.funds === 'agence' && i.status !== 'payee' && (
             <Button onClick={() => s.updateInvoice(i.id, { status: 'payee', paid: i.ttc }, 'Payée par l’agence sur ses fonds propres · à rembourser par le propriétaire')}>
               Marquer payée par l’agence
@@ -656,6 +678,22 @@ function InvoiceSheet({ id, onClose, place }: { id: string; onClose: () => void;
         <History items={i.history} />
       </div>
     </Sheet>
+  )
+}
+/** Joindre un justificatif : déposer un fichier, ou la pièce de démonstration. */
+function AttachZone({ onFile, demo }: { onFile: (name: string) => void; demo: string }) {
+  const ref = useRef<HTMLInputElement>(null)
+  return (
+    <div className="w-full rounded-2xl border-2 border-dashed border-[#b8c8ee] bg-[#f7faff] p-5 text-center" data-testid="attach-zone">
+      <Upload size={22} className="mx-auto text-brand" />
+      <div className="mt-1.5 text-[15px] font-bold">Glissez la facture ici</div>
+      <div className="text-[12.5px] text-muted">PDF, JPG ou PNG · ou prenez-la en photo depuis l’application</div>
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <Button size="sm" onClick={() => ref.current?.click()}>Choisir un fichier</Button>
+        <Button size="sm" variant="brand" onClick={() => onFile(demo)}>Joindre la pièce de démonstration</Button>
+      </div>
+      <input ref={ref} type="file" accept=".pdf,image/*" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0].name)} />
+    </div>
   )
 }
 const Row = ({ k, v }: { k: string; v: ReactNode }) => (
@@ -1216,7 +1254,7 @@ function Cloture() {
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
       <div className="card p-7">
         <h2 className="text-[17px] font-bold">Clôture d’{monthLabel(PERIOD)}</h2>
-        <p className="mt-1 text-[14px] text-muted">La clôture est l’aboutissement de la révision : elle verrouille les écritures de la période.</p>
+        <p className="mt-1 text-[14px] text-muted">La clôture fige le mois pour envoyer les CRG, facturer les honoraires et préparer la TVA. Une correction passera ensuite sur le mois suivant.</p>
         <div className="mt-5 space-y-2">
           {c.checks.map((x) => (
             <div key={x.key} className="flex items-center gap-3 text-[14px]">
@@ -1231,11 +1269,11 @@ function Cloture() {
               <Lock size={17} /> Période clôturée · écritures verrouillées
             </div>
           ) : (
-            <Button variant="brand" size="lg" icon={<Lock size={16} />} disabled={!c.ready} onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `${monthLabel(PERIOD)} clôturé`, description: 'Écritures verrouillées · export prêt pour le cabinet comptable' }))}>
-              Finaliser la période
+            <Button variant="brand" size="lg" icon={<Lock size={16} />} onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `${monthLabel(PERIOD)} clôturé`, description: c.ready ? 'Écritures verrouillées · export prêt pour le cabinet comptable' : 'Écritures verrouillées · les points ouverts sont reportés sur le mois suivant' }))} data-testid="close-month">
+              {c.ready ? 'Clôturer le mois' : 'Clôturer · reporter les points ouverts'}
             </Button>
           )}
-          {!c.ready && !closed && <p className="mt-3 text-[13px] text-warn">Terminez d’abord les contrôles de la révision (onglet À contrôler).</p>}
+          {!c.ready && !closed && <p className="mt-3 text-[13px] text-muted">Rien ne bloque : les points non validés ci-dessus restent ouverts et apparaîtront dans « Reporté sur le mois suivant » sur l’accueil.</p>}
         </div>
       </div>
       <div className="card p-6">

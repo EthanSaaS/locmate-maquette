@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowDownLeft, ArrowUpRight, BellRing, BookOpen, ChevronRight, Download, RefreshCw, Search, Send, Upload } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { TenantAccountSheet } from '../ui/TenantAccount'
 import { useMetrics } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { Count, Pills, Seg, cn } from '../ui/kit'
@@ -10,7 +11,7 @@ import { BankImportDialog } from '../ui/BankImport'
 import { PERIOD } from '../data/seed'
 import { eur, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { useBalances } from './Compta'
-import { Essentiel } from './Essentiel'
+import { FinanceHome } from './FinanceHome'
 import { MonthEnd, type MonthTab } from './ComptaHub'
 import { Regularisation } from './ComptaPlus'
 import { ObligationsPanel } from '../ui/Departure'
@@ -99,12 +100,35 @@ export default function Argent() {
     const base = bal.total - 420000
     return [0, 0.08, 0.12, 0.31, 0.55, 0.71, 0.78, 0.82, 0.86, 0.88, 0.74, 0.79, 0.83, 0.9, 1].map((k) => base + k * 420000)
   }, [bal.total])
-  const go = (n: Nav) => setParams(navParams({ ...n, lot: n.voir === 'biens' ? (params.get('lot') ?? undefined) : undefined }), { replace: true })
+  // Changer d'onglet ne fait pas sauter la page : les onglets restent là où on les a touchés (ou remontent s'ils étaient bas)
+  const navTopBefore = useRef<number | null>(null)
+  const go = (n: Nav) => {
+    const el = document.querySelector('[data-testid=finance-nav]')
+    navTopBefore.current = el ? el.getBoundingClientRect().top : null
+    setParams(navParams({ ...n, lot: n.voir === 'biens' ? (params.get('lot') ?? undefined) : undefined }), { replace: true })
+  }
+  useLayoutEffect(() => {
+    const before = navTopBefore.current
+    navTopBefore.current = null
+    const el = document.querySelector('[data-testid=finance-nav]')
+    const panel = document.getElementById('panel')
+    if (before === null || !el || !panel) return
+    const target = before > window.innerHeight * 0.45 ? 110 : before
+    panel.style.overflowAnchor = 'none'
+    const fix = () => (panel.scrollTop += el.getBoundingClientRect().top - target)
+    fix()
+    // le contenu du nouvel onglet finit de s'afficher (animation, listes) : on recale une fois après
+    const t1 = setTimeout(fix, 120)
+    const t2 = setTimeout(fix, 400)
+    const t3 = setTimeout(fix, 800)
+    return () => (clearTimeout(t1), clearTimeout(t2), clearTimeout(t3))
+  }, [vue])
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-5 pt-[104px] pb-20 md:px-10">
-      {/* Solde */}
-      <div className="lm-keep">
+      {/* Solde : le tableau de bord complet sur l'accueil, une barre compacte sur les autres onglets */}
+      {vue !== 'accueil' && <FinanceBar total={bal.total} gap={bal.gap} last={lastStatement.date} go={go} badges={{ relancer: m.lateTenants.length, reverser: m.readyVirements, appels: callsToValidate }} />}
+      <div className={cn('lm-keep', vue !== 'accueil' && 'hidden')}>
       <section className="luminous relative overflow-hidden rounded-[32px] border border-white p-8 shadow-[0_30px_80px_-40px_rgba(10,79,224,0.45)] md:p-10" data-testid="finance-hero">
         <div className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-end">
           <div>
@@ -147,7 +171,7 @@ export default function Argent() {
       </section>
       </div>
 
-      <div className="mt-10 mb-6 flex flex-wrap items-center justify-between gap-4" data-testid="finance-nav">
+      <div className={cn('mb-6 flex flex-wrap items-center justify-between gap-4', vue === 'accueil' ? 'mt-10' : 'mt-5')} data-testid="finance-nav">
         <Pills
           value={vue}
           onChange={(v) => go({ vue: v })}
@@ -162,8 +186,8 @@ export default function Argent() {
         <FinanceSearch go={go} />
       </div>
 
-      <motion.div key={vue} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
-        {vue === 'accueil' && <Essentiel />}
+      <motion.div key={vue} className="min-h-[75vh]" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+        {vue === 'accueil' && <FinanceHome go={go} />}
         {vue === 'operations' && <div className="lm-keep"><Operations key={cur.filtre ?? 'tout'} initial={(cur.filtre as OpState) ?? 'tout'} voir={cur.voir} go={(voir) => go({ vue: 'operations', voir })} /></div>}
         {vue === 'loyers' && (
           <>
@@ -237,9 +261,22 @@ const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u
 function FinanceSearch({ go }: { go: (n: Nav) => void }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
+  const [tenant, setTenant] = useState<string | null>(null)
+  const nav = useNavigate()
+  const tenants = useStore((s) => s.tenants)
+  const owners = useStore((s) => s.owners)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
   const words = fold(q).split(/\s+/).filter(Boolean)
+  const match = (txt: string) => words.length > 0 && words.every((w) => fold(txt).includes(w))
+  const people = q.trim().length < 2 ? [] : [
+    ...tenants.filter((t) => t.lotId && match(`${t.firstName} ${t.lastName}`)).slice(0, 4).map((t) => ({ key: `t${t.id}`, kind: 'Locataire', label: `${t.firstName} ${t.lastName}`, run: () => setTenant(t.id) })),
+    ...owners.filter((o) => match(o.name)).slice(0, 3).map((o) => ({ key: `o${o.id}`, kind: 'Propriétaire', label: o.name, run: () => go({ vue: 'proprietaires', sous: 'reversements' }) })),
+    ...lots.filter((l) => match(`${buildings.find((b) => b.id === l.buildingId)?.name} ${l.number}`)).slice(0, 3).map((l) => ({ key: `l${l.id}`, kind: 'Bien', label: `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`, run: () => nav(`/biens/${l.id}?tab=paiements`) })),
+  ]
   const hits = words.length ? DESTS.filter((d) => words.every((w) => fold(`${d.label} ${d.keys}`).includes(w))).slice(0, 6) : []
   const pick = (d: (typeof DESTS)[number]) => (go(d.to), setQ(''), setOpen(false))
+  const pickPerson = (p: (typeof people)[number]) => (p.run(), setQ(''), setOpen(false))
   return (
     <div className="relative w-full sm:w-[280px]" data-testid="finance-search">
       <Search size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
@@ -248,13 +285,20 @@ function FinanceSearch({ go }: { go: (n: Nav) => void }) {
         onChange={(e) => (setQ(e.target.value), setOpen(true))}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={(e) => e.key === 'Enter' && hits[0] && pick(hits[0])}
-        placeholder="Rechercher : TVA, relances, comptable…"
+        onKeyDown={(e) => e.key === 'Enter' && (people[0] ? pickPerson(people[0]) : hits[0] && pick(hits[0]))}
+        placeholder="Locataire, bien, TVA, relances…"
         className="h-10 w-full rounded-full border border-line bg-white pr-4 pl-9 text-[13.5px] outline-none focus:border-brand"
       />
       <AnimatePresence>
-        {open && hits.length > 0 && (
-          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="absolute top-12 right-0 left-0 z-30 rounded-2xl bg-white p-1.5 shadow-[var(--shadow-float)] ring-1 ring-line">
+        {open && (hits.length > 0 || people.length > 0) && (
+          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="absolute top-12 right-0 left-0 z-30 rounded-2xl bg-white p-1.5 shadow-[var(--shadow-float)] ring-1 ring-line" data-testid="finance-search-results">
+            {people.map((p) => (
+              <button key={p.key} onMouseDown={() => pickPerson(p)} className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13.5px] hover:bg-frost" data-testid="search-person">
+                <span className="min-w-0 truncate"><span className="mr-1.5 text-[11px] font-bold tracking-[0.05em] text-faint uppercase">{p.kind}</span>{p.label}</span>
+                <ChevronRight size={14} className="shrink-0 text-faint" />
+              </button>
+            ))}
+            {people.length > 0 && hits.length > 0 && <div className="mx-3 my-1 h-px bg-line" />}
             {hits.map((d) => (
               <button key={d.label} onMouseDown={() => pick(d)} className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13.5px] hover:bg-frost">
                 {d.label}
@@ -264,10 +308,44 @@ function FinanceSearch({ go }: { go: (n: Nav) => void }) {
           </motion.div>
         )}
       </AnimatePresence>
+      <TenantAccountSheet tenantId={tenant} onClose={() => setTenant(null)} />
     </div>
   )
 }
 
+
+/** Barre compacte du compte mandant (onglets autres que l'accueil) : solde, justification, raccourcis. */
+function FinanceBar({ total, gap, last, go, badges }: { total: number; gap: number; last: string; go: (n: Nav) => void; badges: { relancer: number; reverser: number; appels: number } }) {
+  const items: [ReactNode, string, Nav, number][] = [
+    [<BellRing size={15} />, 'Relancer', { vue: 'loyers', sous: 'impayes' }, badges.relancer],
+    [<RefreshCw size={15} />, 'Reverser', { vue: 'proprietaires', sous: 'reversements' }, badges.reverser],
+    [<Send size={15} />, 'Appels de fonds', { vue: 'loyers', sous: 'appels' }, badges.appels],
+    [<BookOpen size={15} />, 'Comptabilité', { vue: 'operations' }, 0],
+    [<Download size={15} />, 'Documents', { vue: 'mois', sous: 'documents' }, 0],
+  ]
+  return (
+    <section className="luminous flex flex-wrap items-center gap-4 rounded-[22px] border border-white px-5 py-3.5 shadow-[0_16px_40px_-28px_rgba(10,79,224,0.45)]" data-testid="finance-bar">
+      <button onClick={() => go({ vue: 'accueil' })} className="min-w-0 text-left">
+        <span className="flex items-center gap-1.5 text-[12px] font-semibold text-muted">
+          <span className="h-[7px] w-[7px] rounded-full bg-ok" /> Compte mandant · relevé du {fmtDayMonth(last)}
+        </span>
+        <span className="flex flex-wrap items-baseline gap-2.5">
+          <span className="num text-[24px] font-bold tracking-[-0.035em]">{eur(total, true)}</span>
+          <span className={cn('text-[12.5px] font-semibold', Math.abs(gap) < 0.01 ? 'text-ok' : 'text-warn')}>{Math.abs(gap) < 0.01 ? 'Solde justifié · écart 0,00 €' : `Écart ${eur(gap, true)}`}</span>
+        </span>
+      </button>
+      <div className="ml-auto flex flex-wrap gap-1.5">
+        {items.map(([icon, label, to, b]) => (
+          <button key={label} onClick={() => go(to)} className="flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-body shadow-sm hover:text-brand">
+            <span className="text-electric">{icon}</span>
+            {label}
+            {b > 0 && <span className="num flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-navy px-1 text-[10.5px] font-bold text-white">{b}</span>}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
 
 function Quick({ icon, label, onClick, badge }: { icon: ReactNode; label: string; onClick: () => void; badge?: number }) {
   return (

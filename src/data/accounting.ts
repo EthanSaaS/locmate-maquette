@@ -76,7 +76,7 @@ export interface BankLine {
   status: LineStatus
   match?: Match
   /** Proposition de LocMate, jamais appliquée sans confirmation quand elle est incertaine. */
-  suggestion?: Match & { reason?: string }
+  suggestion?: Match & { reason?: string; /** LocMate hésite : la décision revient au gestionnaire (« À décider » sur l'accueil). */ doubt?: boolean; /** Autres explications possibles, proposées à côté. */ alternatives?: Match[] }
   /** Empreinte pour refuser les doublons d'un relevé à l'autre. */
   fingerprint: string
   history: { date: string; by: string; label: string }[]
@@ -301,7 +301,13 @@ export function seedAccounting(d: { echeances: Echeance[]; tenants: Tenant[]; ex
     add({ date: '2026-10-10', label: `VIR SEPA ${o.name.toUpperCase()} REVERSEMENT SEPT`, amount: -net, status: 'identifie', match: { kind: 'reversement', ownerId: r.ownerId } })
   })
   // Restes à traiter du dernier import : jamais forcés
-  add({ date: '2026-10-09', label: 'VIR INST M ROSSI', amount: 850, status: 'a_verifier', suggestion: { kind: 'depot', note: 'Complément de dépôt de garantie ?', reason: 'Montant rond, payeur déjà connu comme candidat' }, history: [{ date: '2026-10-14', by: 'LocMate', label: 'Proposition faite, à confirmer' }] })
+  add({ date: '2026-10-09', label: 'VIR INST M ROSSI', amount: 850, status: 'a_verifier', suggestion: { kind: 'depot', note: 'Complément de dépôt de garantie ?', reason: 'Montant rond, payeur déjà connu comme candidat', doubt: true, alternatives: [{ kind: 'remboursement', note: 'Remboursement d’un trop-perçu' }] }, history: [{ date: '2026-10-14', by: 'LocMate', label: 'Proposition faite, à confirmer' }] })
+  // Un tiers paie un loyer : le libellé cite le lot, mais un dépôt du même montant est aussi possible
+  const martin = d.echeances.find((e) => e.period === PERIOD && e.payments.length === 0 && e.due <= '2026-10-13')
+  if (martin) {
+    const num = martin.lotId.split('-').pop()?.toUpperCase() ?? ''
+    add({ date: '2026-10-13', label: `VIR SEPA MARTIN IMMOBILIER REF ${num} OCT`, amount: Math.round((martin.rent + martin.charges + (martin.vat ?? 0)) * 100) / 100, status: 'a_verifier', suggestion: { kind: 'loyer', echeanceId: martin.id, tenantId: martin.tenantId, doubt: true, reason: `« ${num} » dans le libellé · montant du loyer attendu`, alternatives: [{ kind: 'depot', note: 'Dépôt de garantie d’un nouveau bail' }] }, history: [{ date: '2026-10-14', by: 'LocMate', label: 'Deux explications possibles, à choisir' }] })
+  }
   add({ date: '2026-10-11', label: 'VIR SEPA SCI LES PINS REF 7781', amount: 2400, status: 'non_identifie', history: [{ date: '2026-10-14', by: 'LocMate', label: 'Aucune correspondance fiable' }] })
   add({ date: '2026-10-13', label: 'FRAIS TENUE DE COMPTE OCT', amount: -24.6, status: 'a_verifier', suggestion: { kind: 'frais_bancaires', reason: 'Libellé « frais » de la banque' }, history: [{ date: '2026-10-14', by: 'LocMate', label: 'Proposition faite, à confirmer' }] })
   lines.sort((a, b) => a.date.localeCompare(b.date))

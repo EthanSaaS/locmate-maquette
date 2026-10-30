@@ -184,3 +184,43 @@ export function fingerprint(parts: (string | number)[]) {
   const hex = (h >>> 0).toString(16).toUpperCase().padStart(8, '0')
   return `${hex.slice(0, 4)}-${hex.slice(4)}`
 }
+
+// ── Rythme du bail : mensuel, trimestriel, annuel ─────────────────
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+/** Nombre de mois couverts par un avis d'échéance (1 par défaut). */
+export const monthsOf = (e: Echeance) => e.months ?? 1
+export const RHYTHM_LABEL: Record<number, string> = { 1: 'Mensuel', 3: 'Trimestriel', 12: 'Annuel' }
+export const rhythmOf = (e: Echeance) => RHYTHM_LABEL[monthsOf(e)] ?? `${monthsOf(e)} mois`
+/** Mois couverts par l'avis, ex. « oct. · nov. · déc. ». */
+export function coverOf(e: Echeance) {
+  const [y, m] = e.period.split('-').map(Number)
+  const n = monthsOf(e)
+  if (n === 1) return MOIS[m - 1]
+  if (n === 12) return `${MOIS[m - 1]} ${y} → ${MOIS[(m + 10) % 12]} ${m === 1 ? y : y + 1}`
+  return Array.from({ length: n }, (_, i) => MOIS[(m - 1 + i) % 12]).join(' · ')
+}
+/** Dernière période (AAAA-MM) couverte par l'avis. */
+export function lastPeriodOf(e: Echeance) {
+  const [y, m] = e.period.split('-').map(Number)
+  const k = m - 1 + monthsOf(e) - 1
+  return `${y + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
+}
+/** L'avis couvre-t-il ce mois (sans être émis ce mois-là) ? Utile pour « couvert par le trimestre ». */
+export const coversPeriod = (e: Echeance, period: string) => e.period <= period && lastPeriodOf(e) >= period
+/** Part mensuelle de l'avis (loyer + charges + TVA d'un mois). */
+export const monthlyOf = (e: Echeance) => r2(totalOf(e) / monthsOf(e))
+/**
+ * Règlement qui ne suit pas le contrat. Rien n'est décidé automatiquement :
+ * - « un_mois » : le locataire a payé l'équivalent d'un ou plusieurs mois sur un avis qui en couvre davantage ;
+ * - « trop_percu » : il a payé plus que l'avis, l'excédent est reporté sur l'avis suivant (avance du locataire) ;
+ * - « autre_montant » : un montant partiel qui ne correspond à aucun nombre de mois.
+ */
+export function paymentGap(e: Echeance): { kind: 'un_mois' | 'trop_percu' | 'autre_montant'; monthsPaid?: number; extra?: number } | null {
+  const paid = paidOf(e)
+  const total = totalOf(e)
+  if (paid > total + 0.01) return { kind: 'trop_percu', extra: r2(paid - total) }
+  if (paid <= 0 || paid >= total - 0.01) return null
+  const n = paid / monthlyOf(e)
+  if (monthsOf(e) > 1 && Math.abs(n - Math.round(n)) < 0.01) return { kind: 'un_mois', monthsPaid: Math.round(n) }
+  return monthsOf(e) > 1 ? { kind: 'autre_montant' } : null
+}

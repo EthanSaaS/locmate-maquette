@@ -553,6 +553,10 @@ interface State extends Data {
   updateLease: (id: string, patch: Partial<Lease>) => void
   closedPeriods: string[]
   closePeriod: (p: string, entries?: number) => void
+  /** Démonstration uniquement : rouvre une période clôturée pour rejouer le parcours. */
+  reopenPeriod: (p: string) => void
+  /** Règlement hors rythme du bail : garder l'avis (relancer le solde) ou accepter le paiement au mois pour cet avis. */
+  setArrangement: (echeanceId: string, kind: 'garder' | 'mensuel_accepte', note?: string) => void
   /** Exercices clôturés : écritures verrouillées, à-nouveaux repris sur l'exercice suivant. */
   closedYears: string[]
   closeYear: (year: string) => void
@@ -1727,6 +1731,9 @@ export const useStore = create<State>((set, get) => ({
     get().postMessage(d.tenantId, 'locataire', { from: 'agence', type: 'info', text: `Le virement de restitution de votre dépôt de garantie (${refundOf(d).toLocaleString('fr-FR')} €) a été effectué le ${new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR')}.`, date, at: 'À l’instant', meta: { amount: refundOf(d), doc: 'Restitution du dépôt de garantie' } })
     st.addEvent({ date, lotId: d.lotId, tenantId: d.tenantId, ownerId: d.ownerId, kind: 'document', label: `Dépôt de garantie restitué · ${refundOf(d).toLocaleString('fr-FR')} €`, actor: by })
   },
+  reopenPeriod: (p) => set((s) => ({ closedPeriods: s.closedPeriods.filter((x) => x !== p), closures: s.closures.filter((c) => c.period !== p) })),
+  setArrangement: (id, kind, note) =>
+    set((s) => ({ echeances: s.echeances.map((e) => (e.id === id ? { ...e, arrangement: { kind, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', note } } : e)) })),
   closePeriod: (p, entries) => set((s) => ({ closedPeriods: [...s.closedPeriods, p], closures: [...s.closures, { period: p, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', entries: entries ?? 0 }] })),
 
   addTenant: (t) => {

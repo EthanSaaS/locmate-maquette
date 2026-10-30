@@ -168,6 +168,8 @@ export interface Lease {
   paymentDay: number
   indexation: 'aucune' | 'annuelle'
   status: LeaseStatus
+  /** Rythme de paiement prévu au contrat (mensuel par défaut). Les baux créés avec LocMate le portent aussi dans `terms`. */
+  frequency?: 'mensuelle' | 'trimestrielle' | 'annuelle'
   noticeDate?: string
   /** Dernière indexation appliquée : reprise sur le premier avis d'échéance qui suit (ancien loyer, indices, nouveau loyer). */
   lastIndexation?: { date: string; oldRent: number; newRent: number; refValue: number; indexValue: number }
@@ -202,6 +204,10 @@ export interface Echeance {
   /** TVA facturée, figée à la création de l'échéance (jamais recalculée rétroactivement). */
   vat?: number
   vatRate?: number
+  /** Nombre de mois couverts par l'avis, selon le rythme du bail : 1 (mensuel), 3 (trimestriel), 12 (annuel). Absent = 1. */
+  months?: number
+  /** Règlement qui ne suit pas le rythme du bail (ex. un mois payé sur un trimestre) : décision du gestionnaire, jamais automatique. */
+  arrangement?: { kind: 'garder' | 'mensuel_accepte'; at: string; by: string; note?: string }
 }
 
 export interface Expense {

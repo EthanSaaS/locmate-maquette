@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
 import type { Echeance, EcheanceStatus } from '../data/types'
-import { dueOf, paidOf, statusOf, totalOf } from '../lib/finance'
+import { coverOf, coversPeriod, dueOf, monthlyOf, monthsOf, paidOf, paymentGap, rhythmOf, statusOf, totalOf } from '../lib/finance'
 import { eur, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { useMetrics } from '../lib/selectors'
 import { echeanceStatusMeta, relanceLevels } from '../lib/status'
 import { useStore } from '../store/store'
-import { Avatar, Bar, Button, Count, Dialog, Pills, Status, cn } from '../ui/kit'
+import { Avatar, Bar, Button, Count, Dialog, Pills, Sheet, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
 import { RelanceSheet } from './sheets'
 import { PaymentDialog } from './Essentiel'
@@ -240,8 +240,15 @@ export function Echeances() {
   const called = m.cur.reduce((a, e) => a + totalOf(e), 0)
   const open = m.cur.filter((e) => dueOf(e) > 0)
   const shortName = (bid: string) => (buildings.find((b) => b.id === bid)?.name ?? '').replace(/^(Résidence|Le|La|Les|Palais|Villa|L’)\s+/i, '')
+  const setArrangement = useStore((s) => s.setArrangement)
+  const [howTo, setHowTo] = useState(false)
+  // Avis émis un mois précédent mais qui couvrent ce mois (trimestre, année) : rien n'est attendu ce mois-ci
+  const covered = useStore((s) => s.echeances).filter((e) => e.period < PERIOD && coversPeriod(e, PERIOD))
   const sub = (e: (typeof rows)[number]) => {
     const st = statusOf(e)
+    const g = paymentGap(e)
+    if (g?.kind === 'un_mois') return `${g.monthsPaid} mois réglé${(g.monthsPaid ?? 0) > 1 ? 's' : ''} sur ${monthsOf(e)} · ${e.arrangement?.kind === 'mensuel_accepte' ? `paiement au mois accepté, ${eur(monthlyOf(e))} le 1er de chaque mois` : e.arrangement?.kind === 'garder' ? 'trimestre maintenu, solde à relancer' : 'règlement différent du bail, à décider'}`
+    if (g?.kind === 'trop_percu') return `avance de ${eur(g.extra ?? 0)}, reportée sur l’avis suivant`
     const last = [...e.payments].sort((x, y) => y.date.localeCompare(x.date))[0]
     if (last?.confirmed === false) return `${last.mode.toLowerCase()} déclaré le ${fmtDayMonth(last.date)}`
     if (st === 'paye') return last ? `${last.mode.toLowerCase()} reçu le ${fmtDayMonth(last.date)}` : 'payé'
@@ -270,9 +277,10 @@ export function Echeances() {
         ))}
       </div>
       <div className="card mt-5 overflow-hidden" data-testid="loyers-mois">
-        <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_110px_120px_140px] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
+        <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_100px_120px_150px] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
           <span>Locataire</span>
           <span>Bien</span>
+          <span>Rythme du bail</span>
           <span className="text-right">Échéance</span>
           <span className="text-right">Montant</span>
           <span className="text-right">Statut</span>
@@ -284,19 +292,43 @@ export function Echeances() {
           const on = sel.includes(e.id)
           const isDeclared = e.payments.some((p) => p.confirmed === false)
           return (
-            <div key={e.id} onClick={() => toggle(e.id)} className={cn('grid cursor-pointer grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-[14px] last:border-0 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_110px_120px_140px]', on ? 'bg-frost/60' : 'hover:bg-mist')} aria-selected={on}>
+            <div key={e.id} onClick={() => toggle(e.id)} className={cn('grid cursor-pointer grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-[14px] last:border-0 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_100px_120px_150px]', on ? 'bg-frost/60' : 'hover:bg-mist')} aria-selected={on} data-testid="loyer-row">
               <span className="min-w-0">
                 <span className="block truncate text-[15px] font-semibold">
                   {t.firstName} {t.lastName}
                 </span>
                 <span className="block truncate text-[12.5px] text-muted">{sub(e)}</span>
+                {paymentGap(e)?.kind === 'un_mois' && !e.arrangement && (
+                  <span className="mt-1.5 flex flex-wrap gap-1.5" onClick={(x) => x.stopPropagation()} data-testid="gap-actions">
+                    <button onClick={() => (setArrangement(e.id, 'garder', 'Solde à relancer'), toast({ title: 'Trimestre maintenu', description: `Solde de ${eur(dueOf(e))} à relancer` }))} className="h-7 rounded-full border border-line bg-white px-2.5 text-[12px] font-semibold hover:border-brand">Garder le trimestre</button>
+                    <button onClick={() => (setArrangement(e.id, 'mensuel_accepte', 'Paiement mensuel accepté pour cet avis'), toast({ title: 'Paiement au mois accepté', description: `${eur(monthlyOf(e))} attendus le 1er de chaque mois · pas de relance pour ce trimestre` }))} className="h-7 rounded-full border border-line bg-white px-2.5 text-[12px] font-semibold hover:border-brand">Accepter le paiement au mois</button>
+                  </span>
+                )}
               </span>
               <span className="hidden truncate text-body md:block">
                 {shortName(l.buildingId)} · {l.number}
               </span>
+              <span className="hidden min-w-0 md:block">
+                <span className="block text-[13.5px] font-semibold">{rhythmOf(e)}</span>
+                {monthsOf(e) > 1 && <span className="block truncate text-[12px] text-muted">{coverOf(e)}</span>}
+              </span>
               <span className="num hidden text-right md:block">{fmtDayMonth(e.due)}</span>
               <span className="num hidden text-right font-bold md:block">{eur(totalOf(e))}</span>
-              <span className="text-right">{isDeclared && s !== 'paye' ? <Status tone="brand">Déclaré</Status> : <Status tone={echeanceStatusMeta[s].tone}>{echeanceStatusMeta[s].label}</Status>}</span>
+              <span className="text-right">{isDeclared && s !== 'paye' ? <Status tone="brand">Déclaré</Status> : paymentGap(e)?.kind === 'un_mois' ? <Status tone={e.arrangement?.kind === 'mensuel_accepte' ? 'brand' : 'warn'}>{e.arrangement?.kind === 'mensuel_accepte' ? 'Payé au mois' : `${paymentGap(e)!.monthsPaid} mois sur ${monthsOf(e)}`}</Status> : s === 'paye' && monthsOf(e) > 1 ? <Status tone="ok">{monthsOf(e) === 3 ? 'Trimestre payé' : 'Année payée'}</Status> : <Status tone={echeanceStatusMeta[s].tone}>{echeanceStatusMeta[s].label}</Status>}</span>
+            </div>
+          )
+        })}
+        {covered.map((e) => {
+          const t = tenants.find((x) => x.id === e.tenantId)
+          const l = lots.find((x) => x.id === e.lotId)
+          return (
+            <div key={`cov-${e.id}`} className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-[14px] text-muted last:border-0 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_100px_120px_150px]" data-testid="covered-row">
+              <span className="min-w-0"><span className="block truncate text-[15px] font-semibold text-ink">{t?.firstName} {t?.lastName}</span><span className="block text-[12.5px]">avis du {fmtDayMonth(e.due)} · rien n’est attendu ce mois-ci</span></span>
+              <span className="hidden truncate md:block">{l ? `${shortName(l.buildingId)} · ${l.number}` : ''}</span>
+              <span className="hidden md:block"><span className="block text-[13.5px] font-semibold text-ink">{rhythmOf(e)}</span><span className="block text-[12px]">{coverOf(e)}</span></span>
+              <span className="hidden md:block" />
+              <span className="num hidden text-right md:block">—</span>
+              <span className="text-right"><Status tone="ok">Couvert par l’avis</Status></span>
             </div>
           )
         })}
@@ -306,7 +338,8 @@ export function Echeances() {
           </button>
         )}
       </div>
-      <p className="mt-3 text-[12px] text-[#6b7487]">Touchez des lignes pour envoyer des quittances ou des relances groupées.</p>
+      <p className="mt-3 flex flex-wrap justify-between gap-2 text-[12px] text-[#6b7487]"><span>Touchez des lignes pour envoyer des quittances ou des relances groupées. Le rythme vient du bail : un avis peut couvrir 1, 3 ou 12 mois.</span><button onClick={() => setHowTo(true)} className="font-semibold text-brand" data-testid="quarterly-howto">Comment sont gérés les loyers trimestriels ?</button></p>
+      <QuarterlyHowTo open={howTo} onClose={() => setHowTo(false)} />
 
       {/* Barre d'actions groupées */}
       <AnimatePresence>
@@ -416,5 +449,36 @@ export function Impayes() {
       <RelanceSheet tenantId={relance} onClose={() => setRelance(null)} />
       <PaymentDialog e={pay} label={pay ? `${tenants.find((x) => x.id === pay.tenantId)?.firstName ?? ''} ${tenants.find((x) => x.id === pay.tenantId)?.lastName ?? ''} · ${place(pay.lotId)}` : ''} onClose={() => setPay(null)} />
     </>
+  )
+}
+
+/** Explication des loyers payés au trimestre : un avis, un virement, des mois couverts. */
+function QuarterlyHowTo({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+  return (
+    <Sheet open={open} onClose={onClose} width={720} title="Loyers payés au trimestre" subtitle="Le rythme vient du bail · un avis tous les 3 mois, des relevés mensuels">
+      <div className="space-y-5">
+        <div className="grid grid-cols-6 gap-1 sm:grid-cols-12">
+          {months.map((m, i) => (
+            <div key={m} className={cn('rounded-lg py-2 text-center text-[11.5px] font-semibold', i % 3 === 0 ? 'bg-frost text-electric' : 'bg-ok-bg text-ok')}>
+              {m}
+              <span className="block text-[10.5px] font-medium">{i % 3 === 0 ? `avis T${i / 3 + 1}` : 'couvert'}</span>
+            </div>
+          ))}
+        </div>
+        {[
+          ['1 · Le 1er du trimestre', 'Un seul avis d’échéance couvre les 3 mois (loyer et charges × 3), envoyé en PDF au locataire.'],
+          ['2 · Sur le relevé du mois', 'Un virement de 3 mois est reconnu et rapproché avec l’avis du trimestre. C’est normal, rien à corriger.'],
+          ['3 · Les deux mois suivants', 'Rien n’est attendu : « Couvert par l’avis » dans Loyers du mois, pas de retard, pas de relance.'],
+          ['Si le locataire paie autrement', 'Un seul mois payé sur le trimestre est repéré : vous gardez le trimestre (le solde est relancé) ou acceptez le paiement au mois pour cet avis. Un excédent est reporté sur l’avis suivant.'],
+        ].map(([t, d]) => (
+          <div key={t} className="rounded-2xl bg-mist p-4">
+            <div className="text-[14px] font-bold">{t}</div>
+            <div className="text-[13.5px] text-muted">{d}</div>
+          </div>
+        ))}
+        <p className="text-[12px] text-faint">Reversement au propriétaire et honoraires d’un trimestre payé d’avance : règle à valider avec l’agence (tout le trimestre au mois de l’encaissement, ou mois par mois).</p>
+      </div>
+    </Sheet>
   )
 }

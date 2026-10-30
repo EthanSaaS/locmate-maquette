@@ -500,8 +500,23 @@ const periods = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10
 const lateLots = ['mirabel-3B', 'helios-9B', 'port-7A', 'charles-5C']
 const partialLots = ['cap-2A', 'helios-4A', 'aurore-2A', 'port-4B', 'charles-1B']
 
+// Baux payables au trimestre, d'avance (avis le 1er janvier, avril, juillet, octobre) : un paiement complet, un paiement d'un seul mois
+const quarterly = leases.filter((l) => l.status === 'actif' && l.lotId.startsWith('port-') && !lateLots.includes(l.lotId) && !partialLots.includes(l.lotId) && l.start < '2026-04-01').slice(0, 2)
+quarterly.forEach((l) => (l.frequency = 'trimestrielle', (l.paymentDay = 1)))
+export const QUARTERLY_LOTS = quarterly.map((l) => l.lotId)
+
 for (const lease of leases) {
   if (lease.status === 'brouillon') continue
+  if (lease.frequency === 'trimestrielle') {
+    for (const p of ['2026-07', '2026-10']) {
+      const e: Echeance = { id: `e-${lease.id}-${p}`, leaseId: lease.id, lotId: lease.lotId, tenantId: lease.tenantId, period: p, due: `${p}-01`, rent: lease.rent * 3, charges: lease.charges * 3, months: 3, payments: [], relanceLevel: 0 }
+      const total = e.rent + e.charges
+      if (p === '2026-07' || lease === quarterly[0]) e.payments.push({ date: p === '2026-07' ? '2026-07-02' : '2026-10-03', amount: total, mode: 'Virement' })
+      else e.payments.push({ date: '2026-10-05', amount: lease.rent + lease.charges, mode: 'Virement' })
+      echeances.push(e)
+    }
+    continue
+  }
   for (const p of periods) {
     if (p < lease.start.slice(0, 7)) continue
     const due = `${p}-${pad(lease.paymentDay)}`

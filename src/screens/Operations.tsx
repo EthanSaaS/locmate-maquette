@@ -21,7 +21,7 @@ export type OpState = 'atraiter' | 'justif' | 'attente' | 'ok'
 export const OP_STATE: Record<OpState, { label: string; tone: 'ok' | 'warn' | 'crit' | 'brand' | 'neutral' }> = {
   atraiter: { label: 'À traiter', tone: 'warn' },
   justif: { label: 'Justificatif manquant', tone: 'crit' },
-  attente: { label: 'En attente', tone: 'brand' },
+  attente: { label: 'En attente du relevé', tone: 'brand' },
   ok: { label: 'Classée', tone: 'ok' },
 }
 export interface OpRow {
@@ -84,7 +84,7 @@ export function useOperations(): OpRow[] {
         amount: l.amount,
         hasFile: inv ? !!inv.file : null,
         state: classed ? (inv && !inv.file ? 'justif' : 'ok') : 'atraiter',
-        stateLabel: classed ? (inv && !inv.file ? 'Justificatif manquant' : 'Classée') : sug ? 'Proposition à valider' : 'À classer',
+        stateLabel: classed ? (inv && !inv.file ? 'Justificatif manquant' : m!.kind === 'attente' ? 'Compte d’attente' : 'Rapprochée') : sug ? (sug.doubt ? 'À décider' : 'Proposition à valider') : 'À rapprocher',
         suggestion: sug ? { lineId: l.id, match: { kind: sug.kind, echeanceId: sug.echeanceId, tenantId: sug.tenantId, invoiceId: sug.invoiceId, ownerId: sug.ownerId, fundCallId: sug.fundCallId, note: sug.note }, text: `${MATCH_LABEL[sug.kind]}${who(sug) ? ` · ${who(sug)}` : ''}` } : undefined,
       })
     }
@@ -118,6 +118,11 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
   const deleteRule = useStore((s) => s.deleteRule)
   const toast = useStore((s) => s.toast)
   const bal = useBalances()
+  const lines = useStore((s) => s.bankLines)
+  const invoices = useStore((s) => s.invoices)
+  const okLines = lines.filter((l) => l.status === 'identifie').length
+  const invoicesTodo = invoices.filter((i) => !i.file || i.number === 'À compléter' || i.status === 'a_verifier').length
+  const tab = voir === 'biens' || voir === 'factures' || voir === 'releves' ? voir : 'ops'
   const [f, setF] = useState<OpState | 'tout'>(initial)
   const [dir, setDir] = useState<'tout' | 'in' | 'out'>('tout')
   const [lot, setLot] = useState('')
@@ -152,10 +157,13 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-[12.5px] text-muted">
-            {account?.name ?? 'Compte mandant'} · {account?.bank}
+            Relevé du {fmtDayMonth(last.date)} · {okLines} ligne{okLines > 1 ? 's' : ''} rapprochée{okLines > 1 ? 's' : ''} sur {lines.length}
           </div>
-          <div className="text-[15px] font-bold">
-            <span className="num">{eur(bal.total, true)}</span> <span className="text-[12.5px] font-medium text-muted">au relevé du {fmtDayMonth(last.date)}</span>
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+            <span className="h-1.5 w-36 overflow-hidden rounded-full bg-mist">
+              <span className="block h-full rounded-full bg-brand" style={{ width: `${lines.length ? (okLines / lines.length) * 100 : 0}%` }} />
+            </span>
+            <span className={cn('text-[13px] font-semibold', Math.abs(bal.gap) < 0.01 ? 'text-ok' : 'text-warn')}>{Math.abs(bal.gap) < 0.01 ? 'Solde banque = solde comptable · écart 0,00 €' : `Écart de justification ${eur(bal.gap, true)}`}</span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -165,10 +173,10 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
           <Button size="sm" icon={<Upload size={14} />} onClick={() => setDialog('releve')}>
             Importer un relevé
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setDialog('releves')}>
+          <Button size="sm" variant="ghost" onClick={() => go('releves')}>
             Relevés importés
           </Button>
-          <Button size="sm" variant="ghost" icon={<Wand2 size={14} />} onClick={() => setDialog('regles')}>
+          <Button size="sm" variant="ghost" icon={<Wand2 size={14} />} onClick={() => go('releves')}>
             Règles automatiques · {rules.length}
           </Button>
         </div>
@@ -176,14 +184,16 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Seg
-          value={voir === 'biens' ? 'biens' : 'ops'}
-          onChange={(v) => go(v === 'biens' ? 'biens' : undefined)}
+          value={tab}
+          onChange={(v) => go(v === 'ops' ? undefined : v)}
           items={[
-            { value: 'ops', label: 'Par opération' },
+            { value: 'ops', label: 'Opérations' },
+            { value: 'factures', label: 'Factures', count: invoicesTodo },
             { value: 'biens', label: 'Par bien' },
+            { value: 'releves', label: 'Relevés et règles' },
           ]}
         />
-        {voir !== 'biens' && (
+        {tab === 'ops' && (
           <div className="relative w-full sm:w-72">
             <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Locataire, fournisseur, bien, montant…" aria-label="Rechercher une opération" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[13.5px] outline-none focus:border-brand" />
@@ -191,8 +201,12 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
         )}
       </div>
 
-      {voir === 'biens' ? (
+      {tab === 'biens' ? (
         <BiensAccounts />
+      ) : tab === 'factures' ? (
+        <InvoicesTab onOpen={setOpen} onImport={() => setDialog('facture')} />
+      ) : tab === 'releves' ? (
+        <RelevesRegles />
       ) : (
         <>
           <div ref={filters} className="mb-3 flex flex-wrap items-center gap-2" data-testid="op-filters">
@@ -218,18 +232,6 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
             </select>
           </div>
 
-          {withSug.length > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl bg-frost/70 px-4 py-3 text-[13.5px]" data-testid="suggestions-bar">
-              <Sparkles size={16} className="text-brand" />
-              <span className="min-w-0 flex-1">
-                <b>LocMate propose un classement pour {withSug.length} opération{withSug.length > 1 ? 's' : ''}.</b> <span className="text-muted">Vérifiez la proposition sur chaque ligne, puis validez.</span>
-              </span>
-              <Button size="sm" variant="brand" icon={<Check size={14} />} onClick={() => accept(chosen.length ? chosen : withSug)}>
-                {chosen.length ? `Valider la sélection · ${chosen.length}` : `Tout valider · ${withSug.length}`}
-              </Button>
-            </div>
-          )}
-
           <div className="card overflow-hidden" data-testid="op-table">
             <div className="hidden grid-cols-[28px_64px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.1fr)_112px_24px_164px] gap-3 border-b border-line px-5 py-3 text-[12px] font-semibold text-faint lg:grid">
               <span />
@@ -245,11 +247,7 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
             {list.slice(0, limit).map((r) => (
               <div key={r.key} className={cn('group grid cursor-pointer grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-5 py-3 last:border-0 hover:bg-mist/60 lg:grid-cols-[28px_64px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.1fr)_112px_24px_164px]', sel.has(r.key) && 'bg-frost/50')} onClick={() => setOpen(r.ref)} data-testid="op-row">
                 <span onClick={(e) => e.stopPropagation()} className="flex items-center">
-                  {r.suggestion ? (
-                    <input type="checkbox" checked={sel.has(r.key)} onChange={() => toggle(r.key)} className="h-4 w-4 accent-[#1f6bff]" aria-label="Sélectionner" />
-                  ) : (
-                    <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg', r.dir === 'in' ? 'bg-ok-bg text-ok' : r.dir === 'out' ? 'bg-mist text-body' : 'bg-frost text-brand')}>{r.dir === 'in' ? <ArrowDownLeft size={14} /> : r.dir === 'out' ? <ArrowUpRight size={14} /> : <FileText size={14} />}</span>
-                  )}
+                  <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg', r.dir === 'in' ? 'bg-ok-bg text-ok' : r.dir === 'out' ? 'bg-mist text-body' : 'bg-frost text-brand')}>{r.dir === 'in' ? <ArrowDownLeft size={14} /> : r.dir === 'out' ? <ArrowUpRight size={14} /> : <FileText size={14} />}</span>
                 </span>
                 <span className="hidden text-[13px] text-muted lg:block">{r.date ? fmtDayMonth(r.date) : '—'}</span>
                 <span className="min-w-0">
@@ -267,7 +265,7 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
                 </span>
                 <span className="hidden lg:block">{r.hasFile === null ? null : <Paperclip size={14} className={r.hasFile ? 'text-brand' : 'text-crit'} aria-label={r.hasFile ? 'Justificatif joint' : 'Justificatif manquant'} />}</span>
                 <span className="hidden lg:block">
-                  <Status tone={r.stateLabel === 'Proposition à valider' ? 'brand' : OP_STATE[r.state].tone}>{r.stateLabel}</Status>
+                  <Status tone={r.stateLabel === 'Proposition à valider' ? 'brand' : r.stateLabel === 'Compte d’attente' ? 'crit' : OP_STATE[r.state].tone}>{r.stateLabel}</Status>
                 </span>
               </div>
             ))}
@@ -277,7 +275,7 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
               </button>
             )}
           </div>
-          <p className="mt-3 text-[12px] text-faint">Les écritures comptables sont passées automatiquement à chaque classement : ouvrez une opération puis « Écritures » pour les consulter.</p>
+          <p className="mt-3 text-[12px] text-faint">Ce qui demande une décision est aussi rassemblé sur l’accueil des Finances. Les écritures sont passées automatiquement : ouvrez une opération pour les voir.</p>
         </>
       )}
 
@@ -305,6 +303,118 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
           ))}
         </div>
       </Sheet>
+    </div>
+  )
+}
+
+// ── Factures fournisseurs ─────────────────────────────────────────
+const INV_FILTERS = [
+  ['tout', 'Toutes'],
+  ['completer', 'À compléter'],
+  ['payer', 'À payer'],
+  ['sans', 'Paiements sans facture'],
+  ['payee', 'Payées'],
+] as const
+function InvoicesTab({ onOpen, onImport }: { onOpen: (r: Ref) => void; onImport: () => void }) {
+  const invoices = useStore((s) => s.invoices)
+  const lines = useStore((s) => s.bankLines)
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const [f, setF] = useState<(typeof INV_FILTERS)[number][0]>('tout')
+  const [q, setQ] = useState('')
+  const place = (i: (typeof invoices)[number]) => {
+    if (i.split) return `${buildings.find((b) => b.id === i.split!.buildingId)?.name ?? 'Immeuble'} · ${i.split.parts.length} lots`
+    const l = lots.find((x) => x.id === i.lotId)
+    return l ? `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : '—'
+  }
+  const kind = (i: (typeof invoices)[number]) => (i.status === 'a_verifier' || i.number === 'À compléter' ? 'completer' : !i.file && i.status === 'payee' ? 'sans' : i.status === 'payee' ? 'payee' : 'payer')
+  const label = { completer: ['À compléter', 'warn'], payer: ['À payer', 'brand'], sans: ['Justificatif manquant', 'crit'], payee: ['Payée', 'ok'] } as const
+  const noInvoice = lines.filter((l) => l.amount < 0 && l.status === 'identifie' && l.match?.kind === 'facture' && !invoices.find((i) => i.id === l.match?.invoiceId)?.file).length
+  const count = (k: string) => (k === 'sans' ? invoices.filter((i) => !i.file).length : invoices.filter((i) => kind(i) === k).length)
+  const list = invoices.filter((i) => (f === 'tout' || (f === 'sans' ? !i.file : kind(i) === f)) && (!q || norm(`${i.supplier} ${i.number} ${place(i)}`).includes(norm(q)))).sort((a, b) => b.date.localeCompare(a.date))
+  return (
+    <div data-testid="invoices-tab">
+      <button onClick={onImport} className="mb-4 flex w-full items-center gap-4 rounded-[18px] border-2 border-dashed border-[#b8c8ee] bg-[#f7faff] px-5 py-4 text-left hover:border-brand" data-testid="invoice-drop">
+        <Upload size={20} className="shrink-0 text-brand" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14.5px] font-bold">Déposez vos factures ici, plusieurs à la fois</span>
+          <span className="block text-[12.5px] text-muted">PDF ou photo · LocMate lit le fournisseur, le montant et propose le bien. Les artisans peuvent aussi l’envoyer depuis leur lien.</span>
+        </span>
+        <span className="rounded-xl border border-line bg-white px-3 py-2 text-[13px] font-semibold">Choisir des fichiers</span>
+      </button>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {INV_FILTERS.map(([k, l]) => (
+          <button key={k} onClick={() => setF(k)} className={cn('flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold', f === k ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body hover:border-line-strong')}>
+            {l}
+            {k !== 'tout' && k !== 'payee' && count(k) > 0 && <span className={cn('num rounded-full px-1.5 text-[11.5px]', f === k ? 'bg-white/20' : k === 'sans' ? 'bg-crit-bg text-crit' : k === 'completer' ? 'bg-warn-bg text-warn' : 'bg-frost text-electric')}>{count(k)}</span>}
+          </button>
+        ))}
+        <div className="relative ml-auto w-full sm:w-64">
+          <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Fournisseur, n° de facture…" aria-label="Rechercher une facture" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[13.5px] outline-none focus:border-brand" />
+        </div>
+      </div>
+      <div className="card overflow-hidden">
+        <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_110px_110px_24px_170px] gap-3 border-b border-line px-5 py-3 text-[12px] font-semibold text-faint lg:grid">
+          <span>Fournisseur · n°</span>
+          <span>Bien</span>
+          <span>Échéance</span>
+          <span className="text-right">Montant</span>
+          <span />
+          <span>État</span>
+        </div>
+        {list.length === 0 && <div className="p-10 text-center text-[14px] text-muted">Aucune facture.</div>}
+        {list.slice(0, 80).map((i) => {
+          const k = kind(i)
+          return (
+            <div key={i.id} onClick={() => onOpen({ type: 'invoice', id: i.id })} className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-5 py-3 last:border-0 hover:bg-mist/60 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_110px_110px_24px_170px]" data-testid="invoice-row">
+              <span className="min-w-0">
+                <span className="block truncate text-[14px] font-semibold">{i.supplier}</span>
+                <span className="block truncate text-[12px] text-muted">{i.number} · reçue le {fmtDayMonth(i.createdAt ?? i.date)}</span>
+              </span>
+              <span className="hidden truncate text-[13px] lg:block">{place(i)}</span>
+              <span className="hidden text-[13px] text-muted lg:block">{i.status === 'payee' ? 'payée' : i.due ? fmtDayMonth(i.due) : '—'}</span>
+              <span className="num text-right text-[14.5px] font-bold">{eur(i.ttc, true)}</span>
+              <span className="hidden lg:block"><Paperclip size={14} className={i.file ? 'text-brand' : 'text-crit'} aria-label={i.file ? 'Justificatif joint' : 'Justificatif manquant'} /></span>
+              <span className="hidden lg:block"><Status tone={!i.file ? 'crit' : label[k][1]}>{!i.file ? 'Justificatif manquant' : label[k][0]}</Status></span>
+            </div>
+          )
+        })}
+      </div>
+      <p className="mt-3 text-[12px] text-faint">Une facture payée est rapprochée toute seule avec la sortie d’argent sur le relevé.{noInvoice ? ` ${noInvoice} sortie${noInvoice > 1 ? 's' : ''} attend${noInvoice > 1 ? 'ent' : ''} sa pièce.` : ''}</p>
+    </div>
+  )
+}
+
+// ── Relevés importés et règles automatiques ──────────────────────
+function RelevesRegles() {
+  const rules = useStore((s) => s.matchRules)
+  const deleteRule = useStore((s) => s.deleteRule)
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start" data-testid="releves-regles">
+      <section className="card p-6">
+        <h3 className="text-[16px] font-bold">Relevés importés</h3>
+        <p className="mb-3 text-[13px] text-muted">Compte mandant · aucune connexion bancaire, la suite des relevés est vérifiée à chaque import.</p>
+        <Releves />
+      </section>
+      <section className="card p-6" data-testid="rules">
+        <h3 className="text-[16px] font-bold">Règles automatiques · {rules.length}</h3>
+        <p className="mb-3 text-[13px] text-muted">Créées quand vous cochez « Mémoriser » en rapprochant une opération.</p>
+        <div className="space-y-2">
+          {rules.length === 0 && <div className="rounded-2xl bg-mist p-5 text-[13.5px] text-muted">Aucune règle pour l’instant. En rapprochant une opération, cochez « Mémoriser pour les prochains relevés » : LocMate rapprochera seul les suivantes.</div>}
+          {rules.map((r) => (
+            <div key={r.id} className="flex items-center gap-3 rounded-2xl border border-line px-4 py-3 text-[13.5px]">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">« {r.pattern} » → {MATCH_LABEL[r.match.kind]}</span>
+                <span className="block text-[12px] text-muted">{r.label} · utilisée {r.uses} fois</span>
+              </span>
+              <button onClick={() => deleteRule(r.id)} className="text-muted hover:text-crit" aria-label="Supprimer la règle">
+                <Trash2 size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }
