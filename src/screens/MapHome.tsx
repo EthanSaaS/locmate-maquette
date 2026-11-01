@@ -26,6 +26,7 @@ import { TICKET_STAGE, stageText } from '../data/extra'
 import { stageOf, type Prospect } from '../data/growth'
 import { usePlanEvents } from '../lib/planning'
 import { BAR, mine, nowHHMM, timedFirst } from '../ui/MobilePlanning'
+import { mandateExpired, parcoursLabel, useParcoursOf } from './ParcoursLocatif'
 
 type LayerKey = 'occupation' | 'loyers' | 'interventions' | 'relocation' | 'echeances' | 'prospects'
 const LAYERS: { key: LayerKey; label: string; icon: ReactNode }[] = [
@@ -574,6 +575,8 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
   const s = e ? statusOf(e) : null
   const owed = tenant ? echeances.filter((x) => x.tenantId === tenant.id && x.due <= TODAY).reduce((a, x) => a + dueOf(x), 0) : 0
   const free = lot.status === 'vacant' || lot.status === 'travaux' || lot.status === 'preparation'
+  const parcours = useParcoursOf(lot.id)
+  const canLease = useCan('lease_generation')
 
   return (
     <>
@@ -601,6 +604,16 @@ function LotPanel({ lot, building, onBack }: { lot: Lot; building: Building; onB
         {ticket && <Act tone={ticket.urgency === 'urgent' ? 'crit' : 'warn'} title={ticket.title} sub={stageText(ticket, 'agency')} cta="Ouvrir" onClick={() => nav(`/interventions?id=${ticket.id}`)} />}
         {lot.status === 'preparation' && <Act tone="warn" title="Créé depuis une visite" sub="En préparation · proposition et bail sans ressaisie" cta="Préparer" onClick={() => nav(`/biens/${lot.id}`)} />}
         {free && lot.status !== 'preparation' && <Act tone="brand" title="Prêt à être loué" sub="Fiche du bien, documents et bail" cta="Ouvrir" onClick={() => nav(`/biens/${lot.id}`)} />}
+        {/* Parcours locatif : lancé ou repris depuis le panneau du lot */}
+        {parcours ? (
+          <Act tone="brand" title="Parcours locatif en cours" sub={parcoursLabel(parcours)} cta="Reprendre" onClick={() => nav(`/parcours-locatif?lot=${lot.id}`)} />
+        ) : (lot.status === 'vacant' || lot.status === 'preavis') && canLease ? (
+          mandateExpired(lot.sheet?.mandat?.fin) ? (
+            <Act tone="crit" title="Mandat expiré" sub="Renouvelez le mandat avant toute location" cta="Fiche" onClick={() => nav(`/biens/${lot.id}?tab=fiche`)} />
+          ) : (
+            <Act tone="brand" title="Lancer un parcours locatif" sub="Candidat, engagement, bail, entrée dans le bien" cta="Lancer" onClick={() => nav(`/parcours-locatif?lot=${lot.id}`)} />
+          )
+        ) : null}
         {lease?.status === 'brouillon' && <Act tone="warn" title="Bail préparé à valider" sub={`Entrée le ${fmtDate(lease.start)}`} cta="Relire" onClick={() => nav(`/biens/${lot.id}`)} />}
 
         {tenant && (

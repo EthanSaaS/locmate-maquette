@@ -11,6 +11,7 @@ import Messages from './screens/Messages'
 import Rapports from './screens/Rapports'
 import { Owner, Owners } from './screens/Owners'
 import BailFlow from './screens/BailFlow'
+import ParcoursLocatif from './screens/ParcoursLocatif'
 import Portal from './screens/Portal'
 import TenantApp from './screens/TenantApp'
 import NewProperty from './screens/NewProperty'
@@ -89,6 +90,7 @@ export default function App() {
     <>
       <Routes>
         <Route path="/bail" element={<Full><Guard feature="lease_generation" bare><BailFlow /></Guard></Full>} />
+        <Route path="/parcours-locatif" element={<Full><Guard feature="lease_generation" bare><ParcoursLocatif /></Guard></Full>} />
         <Route path="/import" element={<Full><Import /></Full>} />
         <Route path="/reprise" element={<Full><Reprise /></Full>} />
         <Route path="/nouveau-bien" element={<Full><NewProperty /></Full>} />

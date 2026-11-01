@@ -65,7 +65,7 @@ export default function BailFlow() {
   return <BailFlowInner />
 }
 
-function LeaseGate({ lotId, res, name, onBack }: { lotId: string; res: NonNullable<ReturnType<typeof useSheet>>['res']; name: string; onBack: () => void }) {
+export function LeaseGate({ lotId, res, name, onBack }: { lotId: string; res: NonNullable<ReturnType<typeof useSheet>>['res']; name: string; onBack: () => void }) {
   const nav = useNavigate()
   const title = res.gate === 'no_template' ? 'Modèle de bail non disponible pour ce secteur' : res.gate === 'no_sector' ? 'Secteur à compléter' : 'La fiche du bien n’est pas encore prête'
   const sub =

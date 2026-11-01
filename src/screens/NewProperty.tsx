@@ -666,7 +666,9 @@ function AddressInputs({ o, onChange, idp }: { o: Pick<OnbOwner, 'adrNum' | 'adr
   )
 }
 
-function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick }: { o: OnbOwner; i: number; n: number; owners: Owner[]; onChange: (p: Partial<OnbOwner>) => void; onDel: () => void; onRead: () => void; onPick: (id: string) => void }) {
+/** Fiche d'une partie (propriétaire du bien, ou candidat locataire dans le parcours locatif) : personne ou société. */
+export function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick, kind = 'own', title }: { o: OnbOwner; i: number; n: number; owners?: Owner[]; onChange: (p: Partial<OnbOwner>) => void; onDel: () => void; onRead: () => void; onPick?: (id: string) => void; kind?: 'own' | 'cand'; title?: string }) {
+  const own = kind === 'own'
   const soc = o.type === 'societe'
   const fld = (k: keyof OnbOwner, label: string, x: { ph?: string; type?: string; full?: boolean } = {}) => (
     <L t={label} className={x.full ? 'sm:col-span-2' : ''}>
@@ -675,16 +677,16 @@ function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick }: { o: On
   )
   const rest = [...NAT_ALL.filter((x) => !NAT_TOP.includes(x))].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
   return (
-    <div className="rounded-2xl border border-[#e6eaf2] bg-white p-4" data-testid={`owner-${i}`}>
+    <div className="rounded-2xl border border-[#e6eaf2] bg-white p-4" data-testid={`${own ? 'owner' : 'cand'}-${i}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[14px] font-bold">{n > 1 ? `Propriétaire ${i + 1}` : 'Le propriétaire'}</span>
+        <span className="text-[14px] font-bold">{title ?? (own ? (n > 1 ? `Propriétaire ${i + 1}` : 'Le propriétaire') : n > 1 ? `Candidat locataire ${i + 1}` : 'Le candidat locataire')}</span>
         <span className="flex-1" />
         {n > 1 && (
           <button onClick={onDel} className="text-[13px] font-semibold text-muted hover:text-crit">
             Retirer
           </button>
         )}
-        <div className="flex rounded-xl bg-mist p-0.5" role="group" aria-label="Type de propriétaire">
+        <div className="flex rounded-xl bg-mist p-0.5" role="group" aria-label={own ? 'Type de propriétaire' : 'Type de candidat'}>
           {(['personne', 'societe'] as const).map((k) => (
             <button key={k} aria-pressed={o.type === k} onClick={() => onChange({ type: k })} className={cn('h-8 rounded-[10px] px-3 text-[13px] font-semibold', o.type === k ? 'bg-white text-ink shadow-sm' : 'text-muted')}>
               {k === 'personne' ? 'Personne' : 'Société'}
@@ -693,16 +695,18 @@ function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick }: { o: On
         </div>
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
-        <Select value={o.existingId ?? ''} onChange={(e) => onPick(e.target.value)} aria-label="Propriétaire déjà dans LocMate" data-testid={`owner-pick-${i}`}>
-          <option value="">Nouveau propriétaire (fiche créée)</option>
-          {owners.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name} · déjà dans LocMate
-            </option>
-          ))}
-        </Select>
-        <button onClick={onRead} className="flex items-center gap-3 rounded-xl border border-[#dfe4ee] bg-white px-3 py-1.5 text-left hover:border-brand" data-testid={`owner-read-${i}`}>
+      <div className={cn('mt-3 grid gap-2', own && 'sm:grid-cols-[1fr_auto]')}>
+        {own && owners && onPick && (
+          <Select value={o.existingId ?? ''} onChange={(e) => onPick(e.target.value)} aria-label="Propriétaire déjà dans LocMate" data-testid={`owner-pick-${i}`}>
+            <option value="">Nouveau propriétaire (fiche créée)</option>
+            {owners.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} · déjà dans LocMate
+              </option>
+            ))}
+          </Select>
+        )}
+        <button onClick={onRead} className="flex items-center gap-3 rounded-xl border border-[#dfe4ee] bg-white px-3 py-1.5 text-left hover:border-brand" data-testid={`${own ? 'owner' : 'cand'}-read-${i}`}>
           <ScanFace size={20} className="shrink-0 text-brand" />
           <span>
             <b className="block text-[13px]">{soc ? 'Lire un extrait d’immatriculation' : 'Lire une pièce d’identité'}</b>
@@ -760,11 +764,13 @@ function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick }: { o: On
           </div>
         </>
       )}
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <L t="Pourcentage de part dans le bien">
-          <Input type="number" min={0} step="any" inputMode="decimal" value={o.part} onChange={(e) => onChange({ part: e.target.value })} suffix="%" aria-label="Pourcentage de part dans le bien" />
-        </L>
-      </div>
+      {own && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <L t="Pourcentage de part dans le bien">
+            <Input type="number" min={0} step="any" inputMode="decimal" value={o.part} onChange={(e) => onChange({ part: e.target.value })} suffix="%" aria-label="Pourcentage de part dans le bien" />
+          </L>
+        </div>
+      )}
       <button onClick={() => onChange({ more: !o.more })} aria-expanded={o.more} className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-muted hover:text-ink">
         Autres informations (hors contrat) <ChevronDown size={15} className={cn('transition', o.more && 'rotate-180')} />
       </button>
@@ -773,7 +779,7 @@ function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick }: { o: On
           {fld('email', 'E-mail', { type: 'email' })}
           {fld('tel', 'Téléphone', { type: 'tel' })}
           {!soc && fld('prof', 'Profession', { full: true })}
-          {fld('iban', 'IBAN pour le reversement des loyers', { full: true })}
+          {fld('iban', own ? 'IBAN pour le reversement des loyers' : 'IBAN pour le prélèvement du loyer', { full: true })}
         </div>
       )}
     </div>

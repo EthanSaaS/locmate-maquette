@@ -2,7 +2,7 @@
 import type { Line, RenderedBlock, RenderedDoc } from './engine'
 import { MARK, esc, leaseLogosHtml } from '../ui/LeasePrint'
 
-const runHtml = (l: Line) => l.map((r) => (r.text.startsWith('{{') ? '<span class="miss">à compléter</span>' : r.b ? `<b>${r.i ? `<i>${esc(r.text)}</i>` : esc(r.text)}</b>` : r.i ? `<i>${esc(r.text)}</i>` : esc(r.text))).join('')
+const runHtml = (l: Line) => l.map((r) => (r.text.startsWith('{{') ? `<span class="miss">${r.text === '{{à définir}}' ? 'à définir' : 'à compléter'}</span>` : r.b ? `<b>${r.i ? `<i>${esc(r.text)}</i>` : esc(r.text)}</b>` : r.i ? `<i>${esc(r.text)}</i>` : esc(r.text))).join('')
 const linesHtml = (ls: Line[]) => ls.map(runHtml).join('<br>')
 
 const CSS = `

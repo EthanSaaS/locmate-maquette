@@ -24,6 +24,7 @@ import { rentalProposalHtml } from '../lib/growthDocs'
 import { LeaseCta, PropertySheetTab, useSheet } from '../ui/PropertySheet'
 import { DepositDialog, useDepositsToSettle } from '../ui/Deposit'
 import { refundOf, STATUS_LABEL as DEPOSIT_STATUS } from '../lib/deposits'
+import { parcoursLabel, useParcoursOf } from './ParcoursLocatif'
 
 export default function Bien() {
   const { id } = useParams()
@@ -46,6 +47,7 @@ export default function Bien() {
   const [sp] = useSearchParams()
   const [tab, setTab] = useState<'apercu' | 'fiche' | 'documents' | 'incidents' | 'paiements' | 'echanges' | 'historique'>((sp.get('tab') as 'incidents') ?? 'apercu')
   const sheet = useSheet(id)
+  const parcours = useParcoursOf(id)
   const importing = sp.get('import') === '1'
   // Un champ manquant renvoie directement à l'endroit à corriger, dans l'onglet « Fiche du bien »
   const [jump, setJump] = useState<{ id: string; n: number } | null>(null)
@@ -93,6 +95,16 @@ export default function Bien() {
         <span className="font-semibold text-ink">Lot {lot.number}</span>
       </div>
 
+      {parcours && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-frost px-4 py-3" data-testid="parcours-resume">
+          <span className="min-w-0 flex-1 text-[14px]">
+            <b className="text-electric">Parcours locatif en cours</b> · {parcoursLabel(parcours)}
+          </span>
+          <Button size="sm" variant="brand" onClick={() => nav(`/parcours-locatif?lot=${lot.id}`)}>
+            Reprendre
+          </Button>
+        </div>
+      )}
       <div className={cn('mb-6', tab === 'apercu' ? 'rounded-[28px] border border-white bg-[linear-gradient(120deg,#ffffff_0%,#f3f7ff_45%,#e3ecff_100%)] p-6 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]' : '[&_[data-hdr-extra]]:hidden')} data-testid="bien-header">
         <div className="min-w-0">
           <div data-hdr-extra className="flex flex-wrap items-center gap-2">

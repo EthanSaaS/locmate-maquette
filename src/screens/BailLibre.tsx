@@ -1,11 +1,12 @@
 /**
- * Nouveau bail · habitation, secteur libre (modèle CIM 2025).
- * Cinq étapes courtes (Parties → Bien → Durée → Loyer et charges → Dépôt, indexation et options),
- * un écran de contrôle, puis la génération du contrat (.docx et impression) enregistré dans le dossier du bien et du locataire.
+ * Nouveau bail · habitation, secteur libre (modèle CIM 2025) ; dans le parcours locatif, aussi secteur protégé,
+ * secteur libéralisé et bureaux, avec le contrat provisoire (contracts/provisoire.ts).
+ * Sept pages : Parties → Bien → Durée → Loyer et charges → Dépôt et indexation → Options → Tout est prêt.
+ * « Envoyer » crée le bail (contrat .docx rangé dans le dossier du bien et du locataire) et l'envoie par e-mail à chaque partie.
  * Tout ce que LocMate connaît déjà est prérempli ; seules les données du contrat sont demandées.
  */
 import { AnimatePresence, motion } from 'motion/react'
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, Download, FileText, Maximize2, Plus, Printer, ScanLine, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Download, FileText, Maximize2, Plus, Printer, ScanLine, Trash2, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TODAY } from '../data/seed'
@@ -13,24 +14,38 @@ import { fmtDate } from '../lib/format'
 import { useMe, useStore } from '../store/store'
 import { Button, Input, Status, Symbol, Textarea, Wordmark, cn } from '../ui/kit'
 import { HtmlPrintPreview, MARK } from '../ui/LeasePrint'
-import { buildDoc, checkLease, contractTitle, defaultEnd, defaultFirstIndexation, dueDates, generateDoc, PERIODS_PER_YEAR, situation, STEP_TITLES, suggestedDeposit, type Annexe, type Issue, type LibreLease, type Periodicite, type Preneur, type Step } from '../contracts/libre'
+import { buildDoc, checkLease, contractTitle, defaultEnd, defaultFirstIndexation, designation, dueDates, generateDoc, PERIODS_PER_YEAR, situation, STEP_TITLES, suggestedDeposit, type Annexe, type Issue, type LibreLease, type Periodicite, type Preneur } from '../contracts/libre'
+import { insertClauses, sortedClauses } from '../contracts/clauses'
+import { provisionalDoc, TEXTES as PROVISOIRE, type ProvisoireKind } from '../contracts/provisoire'
+import type { RenderedDoc } from '../contracts/engine'
 import { contractHtml } from '../contracts/html'
 import { contractDocxBlob, headLogosPng, logoPng } from '../contracts/docx'
 import { monthly, monthsBetween, termsFromContract } from '../contracts/bridge'
-import { amountWords, fmtAmount, intWords } from '../contracts/words'
+import { ownersLabel } from '../domain/onboarding'
 import { addDays } from '../domain/lease'
+import { amountWords, fmtAmount, intWords } from '../contracts/words'
 import { FROM_LEASE } from './NewProperty'
 import { Auto, Lbl, Q } from './BailFlow'
 
-const ALL_STEPS = [...STEP_TITLES, 'Contrôle'] as const
+// Les quatre premières pages sont celles de LocMate ; les trois dernières reprennent le prototype « Parcours locatif »
+const ALL_STEPS = [...STEP_TITLES.slice(0, 4), 'Dépôt et indexation', 'Options', 'Tout est prêt'] as const
+const LAST = ALL_STEPS.length - 1
 const HELP = [
   'Le bailleur et l’agence sont repris de la fiche du bien. Indiquez qui prend le logement.',
   'Repris de la fiche du bien : vérifiez la désignation telle qu’elle figurera au bail.',
   'Un an par défaut, renouvelable par tacite reconduction (préavis de trois mois, fixé par le modèle).',
   'Le bail indique un loyer annuel. Saisissez les montants en chiffres : LocMate écrit les lettres.',
+  'Dépôt de garantie, indexation du loyer et signature.',
   'Dernières précisions avant le contrôle du contrat.',
-  'Vérifiez ce qui manque, relisez le contrat, puis générez-le.',
+  'Relisez les informations importantes du bail, puis renseignez la date de signature.',
 ]
+/** Page de chaque contrôle : la date de signature se saisit sur « Tout est prêt », le lieu sur « Dépôt et indexation ». */
+const pageOf = (i: Issue, d: LibreLease) => (i.field === 'signature' && d.signature.lieu.trim() && !d.signature.date ? LAST : i.step)
+const validEmail = (e?: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e ?? '').trim())
+export interface SentInfo {
+  date: string
+  to: { role: 'Bailleur' | 'Preneur'; name: string; email: string }[]
+}
 
 const blankPreneur = (): Preneur => ({ civilite: '', prenom: '', nom: '', naissanceDate: '', naissanceLieu: '', nationalite: '', adresse: '' })
 const annexFrom = (label: string | undefined, bloc: string, etage: number): Annexe | null => (label ? { numero: /(\d+[A-Z]?)/i.exec(label)?.[1] ?? '', lot: '', etage, bloc } : null)
@@ -45,7 +60,21 @@ const firstOfNextMonth = (iso: string) => {
   return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
 }
 
-export default function BailLibre({ lotId, fromLeaseId, mode, importing, replacesLeaseId, deferred, onBack }: { lotId: string; fromLeaseId?: string; mode?: 'renew' | 'dup'; importing?: boolean; replacesLeaseId?: string; deferred?: boolean; onBack: () => void }) {
+export default function BailLibre({ lotId, fromLeaseId, mode, importing, replacesLeaseId, deferred, onBack, provisional, initialPreneurs, parcours }: {
+  lotId: string
+  fromLeaseId?: string
+  mode?: 'renew' | 'dup'
+  importing?: boolean
+  replacesLeaseId?: string
+  deferred?: boolean
+  onBack: () => void
+  /** Bail sans modèle validé (1.235, 887, bureau) : contrat provisoire du prototype. */
+  provisional?: ProvisoireKind
+  /** Preneurs repris des candidats du parcours locatif. */
+  initialPreneurs?: Preneur[]
+  /** Dans le parcours locatif : « Revenir plus tard », envoi déjà fait, suite du parcours. */
+  parcours?: { sent?: SentInfo & { leaseId: string }; onSent: (s: SentInfo & { leaseId: string }) => void; onContinue: () => void; onLater: () => void }
+}) {
   const nav = useNavigate()
   const lot = useStore((s) => s.lots.find((l) => l.id === lotId))!
   const building = useStore((s) => s.buildings.find((b) => b.id === lot.buildingId))!
@@ -78,7 +107,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
       templateId: 'CIM-2025',
       agence: { avec: sh.agency !== false, nom: agency.name, adresse: agency.address, rci: agency.rci.replace(/^RCI\s*/i, '').replace(/\s*\(démo\)$/, ''), gerant: agency.manager ?? '' },
       bailleur: owner.name,
-      preneurs: [blankPreneur()],
+      preneurs: initialPreneurs?.length ? structuredClone(initialPreneurs) : [blankPreneur()],
       bien: {
         immeubleNom: building.name,
         immeubleRue: building.address.replace(/,?\s*98000\s*Monaco$/i, ''),
@@ -101,6 +130,8 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
       indexation: { indice: fi.indice === 'ICC' ? 'ICC' : 'IRL', ...(fi.trimestre && fi.annee ? { trimestre: fi.trimestre, annee: fi.annee } : suggestQuarter(start)), valeur: fi.valeur ?? 0, premiere: fi.premiere && fi.premiere > start ? fi.premiere : defaultFirstIndexation(start), plancher: params.plancherParDefaut },
       electromenager: { present: sh.appliances?.present ?? true, etat: sh.appliances?.etat ?? 'bon' },
       signature: { lieu: 'Monaco', date: TODAY, exemplaires: 3 },
+      clauses: [],
+      note: '',
     }
     if (importing) {
       base.preneurs = [{ civilite: 'Mme', prenom: FROM_LEASE.tenant.firstName, nom: FROM_LEASE.tenant.lastName, naissanceDate: '', naissanceLieu: '', nationalite: '', adresse: '', email: FROM_LEASE.tenant.email }]
@@ -131,20 +162,34 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
   }
 
   const [data, setData] = useState<LibreLease>(initial)
-  const [step, setStep] = useState<number>(renewing ? 2 : 0)
+  const [step, setStep] = useState<number>(parcours?.sent ? LAST : renewing ? 2 : 0)
   const [dir, setDir] = useState(1)
   const [blocked, setBlocked] = useState<number | null>(null)
   const [draft, setDraft] = useState<{ data: LibreLease; step: number; at: string } | null>(null)
   const [others, setOthers] = useState({ insurance: '', fee: 10 })
   const [print, setPrint] = useState<'off' | 'preview' | 'final'>('off')
   const [done, setDone] = useState<{ ref: string; status: string; leaseId: string } | null>(null)
+  const [sent, setSent] = useState<(SentInfo & { leaseId: string }) | null>(parcours?.sent ?? null)
   const [busy, setBusy] = useState(false)
+  const [finished, setFinished] = useState(false)
+  // Clause personnalisée en cours : 0 = fermée, 1 = numéro d'article, 2 = texte
+  const [cl, setCl] = useState<{ stage: 0 | 1 | 2; art: string; txt: string }>({ stage: 0, art: '', txt: '' })
+  // Bailleurs destinataires de l'envoi : propriétaires du bien (fiche), adresse e-mail modifiable
+  const co = lot.sheet?.coOwners ?? []
+  const bailleurNames = co.length > 1 ? co.map((c) => ownersLabel([c])) : [data.bailleur]
+  const [bEmails, setBEmails] = useState<string[]>(() => bailleurNames.map((_, i) => (i === 0 ? owner?.email ?? '' : '')))
 
-  // Brouillon : proposé à la reprise, puis enregistré à chaque modification
+  // Brouillon : proposé à la reprise (repris d'office dans le parcours locatif), puis enregistré à chaque modification
   useEffect(() => {
     try {
       const raw = localStorage.getItem(draftKey)
-      if (raw && !fromLeaseId && !importing) setDraft(JSON.parse(raw))
+      if (raw && !fromLeaseId && !importing) {
+        const d = JSON.parse(raw)
+        if (parcours) {
+          setData({ ...d.data, clauses: d.data.clauses ?? [] })
+          if (!parcours.sent) setStep(d.step)
+        } else setDraft(d)
+      }
     } catch {
       /* stockage indisponible */
     }
@@ -165,25 +210,31 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
       return n
     })
   const issues = useMemo(() => checkLease(data, params), [data, params])
-  const errorsOf = (s: number) => issues.filter((i) => i.step === s && i.level === 'error')
-  const errFor = (field: string) => (blocked !== null || step === 5 ? issues.find((i) => i.field === field && i.level === 'error' && (blocked === i.step || step === 5))?.message : undefined)
+  const errorsOf = (s: number) => issues.filter((i) => pageOf(i, data) === s && i.level === 'error')
+  const errFor = (field: string) => (blocked !== null ? issues.find((i) => i.field === field && i.level === 'error' && blocked === pageOf(i, data))?.message : undefined)
+  // Contrat affiché : modèle CIM 2025 (secteur libre) avec les clauses personnalisées, ou contrat provisoire
+  const docOf = (d: LibreLease): RenderedDoc => (provisional ? provisionalDoc(d, provisional, { bailleurs: bailleurNames, plancherPct: params.plancherPct }) : insertClauses(buildDoc(d, params), d.clauses))
   const deferredData = useDeferredValue(data)
-  const previewHtml = useMemo(() => contractHtml(buildDoc(deferredData, params), { draft: true }), [deferredData, params])
+  const previewHtml = useMemo(() => contractHtml(docOf(deferredData), { draft: true }), [deferredData, params]) // eslint-disable-line react-hooks/exhaustive-deps
   const m = monthly(data)
   const perYear = PERIODS_PER_YEAR[data.loyer.periodicite]
+  const modelName = provisional ? PROVISOIRE.modele[provisional] : 'modèle CIM 2025'
+  const sectorWord = provisional === 'protege' ? 'secteur protégé' : provisional === 'loi887' ? 'secteur libéralisé' : provisional === 'bureau' ? 'bureau' : 'secteur libre'
 
   const go = (to: number) => {
     setDir(to > step ? 1 : -1)
     setBlocked(null)
     setStep(to)
+    window.scrollTo({ top: 0 })
   }
   const next = (force = false) => {
     if (!force && errorsOf(step).length) return setBlocked(step)
     go(step + 1)
   }
   const fix = (i: Issue) => {
-    go(i.step)
-    setBlocked(i.step)
+    const pg = pageOf(i, data)
+    go(pg)
+    setBlocked(pg)
     setTimeout(() => {
       const el = document.getElementById(`f-${i.field}`)
       el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -192,27 +243,37 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
   }
 
   const downloadDocx = async (ref: string) => {
-    const { doc } = generateDoc(data, params)
-    const blob = await contractDocxBlob(doc, await logoPng(MARK, 96), await headLogosPng([useStore.getState().agency.logo, useStore.getState().agency.chamberLogo]))
+    const blob = await contractDocxBlob(docOf(data), await logoPng(MARK, 96), await headLogosPng([useStore.getState().agency.logo, useStore.getState().agency.chamberLogo]))
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `bail-${ref.toLowerCase()}-${data.bien.immeubleNom.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.docx`
     a.click()
   }
 
-  const generate = async () => {
-    const { problems } = generateDoc(data, params)
-    if (issues.some((i) => i.level === 'error') || problems.length) {
-      toast({ title: 'Contrat incomplet', description: problems[0] ?? 'Corrigez les points signalés en rouge' })
-      return
-    }
+  // Destinataires de l'envoi : chaque bailleur et chaque preneur
+  const recipients = [
+    ...bailleurNames.map((name, i) => ({ role: 'Bailleur' as const, name, email: bEmails[i] ?? '', set: (v: string) => setBEmails((x) => x.map((y, j) => (j === i ? v : y))) })),
+    ...data.preneurs.map((p, i) => ({ role: 'Preneur' as const, name: p.morale ? p.raisonSociale ?? '' : designation(p), email: p.email ?? '', set: (v: string) => set((d) => void (d.preneurs[i].email = v)) })),
+  ]
+  const sendNeeds = [
+    ...issues.filter((i) => i.level === 'error').map((i) => i.message),
+    ...(provisional ? [] : generateDoc(data, params).problems),
+    ...(!data.signature.date ? ['date de signature'] : []),
+    ...recipients.filter((r) => !validEmail(r.email)).map((r) => `e-mail ${r.role === 'Bailleur' ? 'du bailleur' : 'du preneur'}${r.name.trim() ? ` ${r.name.trim()}` : ''}`),
+  ]
+  const uniqueNeeds = [...new Set(sendNeeds)]
+
+  /** « Envoyer » : crée le bail dans LocMate, range le contrat, puis l'envoie par e-mail à chaque partie (envoi simulé en démo). */
+  const send = () => {
+    if (uniqueNeeds.length) return setBlocked(LAST)
     setBusy(true)
     const status = authorized ? 'signature' : 'a_controler'
     const first = data.preneurs[0]
-    const contract = { templateId: data.templateId, version: buildDoc(data, params).version, data: structuredClone(data), params: { ...params }, generatedAt: new Date().toISOString(), by: me.name }
+    const doc = docOf(data)
+    const contract = { templateId: provisional ? doc.templateId : data.templateId, version: doc.version, data: structuredClone(data), params: { ...params }, generatedAt: new Date().toISOString(), by: me.name }
     const id = createLease({
       lotId,
-      regime: 'libre',
+      regime: provisional === 'protege' || provisional === 'loi887' ? provisional : 'libre',
       tenant: { civility: first.civilite || 'M.', firstName: first.morale ? (first.raisonSociale ?? '') : first.prenom, lastName: first.morale ? '' : first.nom, email: first.email ?? '', phone: first.telephone ?? '—', birthDate: first.naissanceDate, birthPlace: first.naissanceLieu, nationality: first.nationalite, profession: '—', employer: '—' },
       start: data.debut,
       months: monthsBetween(data.debut, data.fin),
@@ -233,25 +294,25 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
     editProperty(lotId, { sheet: { lotCopro: data.bien.lot, composition: data.bien.composition, bloc: data.bien.bloc, hasCave: !!data.bien.cave, cave: data.bien.cave ?? undefined, hasParking: !!data.bien.parking, parking: data.bien.parking ?? undefined, etat: data.bien.etat || undefined } })
     if (!agency.manager && data.agence.gerant) updateAgency({ manager: data.agence.gerant })
     const ref = useStore.getState().leases.find((l) => l.id === id)!.ref
-    try {
-      localStorage.removeItem(draftKey)
-    } catch {
-      /* rien */
-    }
-    await downloadDocx(ref).catch(() => toast({ title: 'Téléchargement bloqué', description: 'Le contrat reste disponible dans le dossier du bien' }))
-    setBusy(false)
+    const to = recipients.map((r) => ({ role: r.role, name: r.name, email: r.email.trim() }))
+    useStore.getState().addEvent({ date: TODAY, lotId, ownerId: owner.id, kind: 'bail', label: `Bail ${ref} envoyé par e-mail à ${to.map((x) => `${x.name} (${x.email})`).join(', ')}`, actor: me.name })
+    const info = { date: TODAY, to, leaseId: id }
+    setSent(info)
+    parcours?.onSent(info)
     setDone({ ref, status, leaseId: id })
+    setBusy(false)
+    toast({ title: 'Bail envoyé', description: `Un e-mail est parti à chaque partie (${to.length}).` })
   }
 
-  if (done)
+  if (done && !parcours && finished)
     return (
       <div className="luminous flex min-h-full flex-col items-center justify-center px-5 py-16 text-center" data-testid="libre-done">
         <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} className="btn-brand flex h-20 w-20 items-center justify-center rounded-full text-white">
           <Check size={36} strokeWidth={2.5} />
         </motion.div>
-        <h1 className="mt-8 text-[32px] font-extrabold tracking-[-0.035em]">{done.status === 'signature' ? 'Bail généré, prêt à signer.' : 'Bail généré, à contrôler.'}</h1>
+        <h1 className="mt-8 text-[32px] font-extrabold tracking-[-0.035em]">{done.status === 'signature' ? 'Bail envoyé aux parties.' : 'Bail envoyé, à contrôler.'}</h1>
         <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-muted">
-          Le contrat {done.ref} (modèle CIM 2025) est enregistré dans le dossier du bien et du locataire, avec les données saisies pour le réimprimer ou le renouveler.
+          Le contrat {done.ref} ({modelName}) est enregistré dans le dossier du bien et du locataire, avec les données saisies pour le réimprimer ou le renouveler.
           {done.status !== 'signature' && ' Un administrateur ou un gestionnaire doit le valider avant signature.'}
         </p>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
@@ -265,12 +326,11 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
             Voir le bien
           </Button>
         </div>
-        <HtmlPrintPreview open={print !== 'off'} html={contractHtml(generateDoc(data, params).doc)} name={`bail-${done.ref}.html`} title={`Bail ${done.ref} · ${contractTitle(data)}`} sub="Format A4 · modèle CIM 2025" onClose={() => setPrint('off')} extra={<Button variant="secondary" icon={<Download size={16} />} onClick={() => downloadDocx(done.ref)}><span className="hidden sm:inline">Word (.docx)</span></Button>} />
+        <HtmlPrintPreview open={print !== 'off'} html={contractHtml(docOf(data))} name={`bail-${done.ref}.html`} title={`Bail ${done.ref} · ${contractTitle(data)}`} sub={`Format A4 · ${modelName}`} onClose={() => setPrint('off')} extra={<Button variant="secondary" icon={<Download size={16} />} onClick={() => downloadDocx(done.ref)}><span className="hidden sm:inline">Word (.docx)</span></Button>} />
       </div>
     )
 
   const errorCount = issues.filter((i) => i.level === 'error').length
-  const warnCount = issues.filter((i) => i.level === 'warning').length
 
   return (
     <div className="luminous flex min-h-full flex-col" data-testid="bail-libre">
@@ -287,14 +347,19 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
           ))}
         </div>
         <span className="hidden text-[13px] font-medium text-faint sm:block">
-          {step < 5 ? `${step + 1} / 5` : 'Contrôle'} · brouillon enregistré
+          {step + 1} / {ALL_STEPS.length} · brouillon enregistré
         </span>
+        {parcours && (
+          <Button size="sm" onClick={parcours.onLater} data-testid="bail-later">
+            Revenir plus tard
+          </Button>
+        )}
         <button onClick={onBack} aria-label="Fermer" className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white">
           <X size={19} />
         </button>
       </header>
 
-      <div className={cn('mx-auto grid w-full max-w-[1280px] flex-1 gap-10 px-4 pb-12 sm:px-6 md:px-10', step < 5 && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')}>
+      <div className="mx-auto grid w-full max-w-[1280px] flex-1 gap-10 px-4 pb-12 sm:px-6 md:px-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col pt-4 lg:pt-10">
           {draft && (
             <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-brand/30 bg-white/85 px-4 py-3 text-[14px]" data-testid="libre-draft">
@@ -489,7 +554,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 4 && (
-                <Q eyebrow={`Nouveau bail · ${STEP_TITLES[4]}`} title="Dépôt, indexation, options" sub={HELP[4]}>
+                <Q eyebrow={`Nouveau bail · ${sectorWord} · ${ALL_STEPS[4]}`} title="Dépôt, indexation" sub={HELP[4]}>
                   <div className="card p-4" id="f-depot">
                     <div className="text-[13px] font-semibold text-body">Dépôt de garantie</div>
                     <div className="mt-2 grid grid-cols-[1fr_auto] items-end gap-3">
@@ -541,46 +606,24 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                     </label>
                   </div>
 
-                  <div className="card mt-4 space-y-3 p-4">
-                    <div className="text-[13px] font-semibold text-body">Options du contrat</div>
-                    <label className="flex cursor-pointer items-start gap-2.5 text-[14px]">
-                      <input type="checkbox" checked={data.electromenager.present} onChange={(e) => set((d) => void (d.electromenager.present = e.target.checked))} className="mt-1 accent-[#1f6bff]" />
-                      <span>
-                        <b>Électroménager fourni</b>
-                        <span className="block text-[13px] text-muted">Ajoute la clause d’entretien de l’électroménager.</span>
-                      </span>
-                    </label>
-                    {data.electromenager.present && (
-                      <div className="ml-6 grid grid-cols-2 gap-2">
-                        <Opt on={data.electromenager.etat === 'parfait'} onClick={() => set((d) => void (d.electromenager.etat = 'parfait'))} t="Parfait état" />
-                        <Opt on={data.electromenager.etat === 'bon'} onClick={() => set((d) => void (d.electromenager.etat = 'bon'))} t="Bon état" />
-                      </div>
-                    )}
-                    <label className="flex cursor-pointer items-start gap-2.5 text-[14px]">
-                      <input type="checkbox" checked={data.bien.clause21} onChange={(e) => set((d) => void (d.bien.clause21 = e.target.checked))} className="mt-1 accent-[#1f6bff]" />
-                      <span>
-                        <b>Lieux garnis de meubles (clause 2.1)</b>
-                        <span className="block text-[13px] text-muted">Le preneur garnit le logement de meubles suffisants pour garantir les loyers. Décochez si la clause n’est pas pertinente.</span>
-                      </span>
-                    </label>
-                  </div>
-
                   <div className="card mt-4 p-4" id="f-signature">
-                    <div className="text-[13px] font-semibold text-body">Signature</div>
-                    <div className="mt-2 grid grid-cols-[1fr_1fr_120px] gap-2">
+                    <div className="text-[13px] font-semibold text-body">Lieu et exemplaires</div>
+                    <div className="mt-2 grid grid-cols-[1fr_160px] gap-2">
                       <Input value={data.signature.lieu} onChange={(e) => set((d) => void (d.signature.lieu = e.target.value))} aria-label="Lieu de signature" />
-                      <Input type="date" value={data.signature.date} onChange={(e) => set((d) => void (d.signature.date = e.target.value))} aria-label="Date de signature" />
-                      <select value={data.signature.exemplaires} onChange={(e) => set((d) => void (d.signature.exemplaires = +e.target.value))} className="h-12 rounded-2xl border border-line-strong bg-white px-3 text-[14px] outline-none" aria-label="Exemplaires">
+                      <select value={data.signature.exemplaires} onChange={(e) => set((d) => void (d.signature.exemplaires = +e.target.value))} className="h-12 rounded-2xl border border-line-strong bg-white px-3 text-[14px] outline-none" aria-label="Nombre d’exemplaires">
                         <option value={2}>2 exemplaires</option>
                         <option value={3}>3 exemplaires</option>
                         <option value={4}>4 exemplaires</option>
                       </select>
                     </div>
-                    <Err m={errFor('signature')} />
+                    {blocked === 4 && !data.signature.lieu.trim() && <Err m="Indiquez le lieu de signature." />}
                   </div>
 
                   <Others title="Autres informations (hors contrat)">
-                    <div className="grid grid-cols-2 gap-3">
+                    <F label="Note interne (non reproduite au contrat)">
+                      <Textarea rows={3} value={data.note ?? ''} onChange={(e) => set((d) => void (d.note = e.target.value))} aria-label="Note interne" />
+                    </F>
+                    <div className="mt-3 grid grid-cols-2 gap-3">
                       <F label="Assurance habitation : expire le" help="Pour les rappels">
                         <Input type="date" value={others.insurance} onChange={(e) => setOthers({ ...others, insurance: e.target.value })} />
                       </F>
@@ -593,109 +636,189 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 5 && (
-                <div>
-                  <div className="text-[13px] font-semibold text-brand">Nouveau bail · Contrôle</div>
-                  <h1 className="mt-1 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Relisez, puis générez le contrat.</h1>
-                  <div className="mt-6 grid items-start gap-5 lg:grid-cols-[1.2fr_1fr]">
-                    <section className="card p-5">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <h2 className="text-[17px] font-bold">Points à régler</h2>
-                        <span className="text-[13px] text-muted">
-                          {errorCount} bloquant{errorCount > 1 ? 's' : ''} · {warnCount} à vérifier
+                <Q eyebrow={`Nouveau bail · ${sectorWord} · ${ALL_STEPS[5]}`} title="Options" sub={HELP[5]}>
+                  {provisional !== 'bureau' ? (
+                    <div className="card space-y-3 p-4" data-testid="bail-options">
+                      <div className="text-[13px] font-semibold text-body">Options du contrat</div>
+                      <label className="flex cursor-pointer items-start gap-2.5 text-[14px]">
+                        <input type="checkbox" checked={data.electromenager.present} onChange={(e) => set((d) => void (d.electromenager.present = e.target.checked))} className="mt-1 accent-[#1f6bff]" />
+                        <span>
+                          <b>Électroménager fourni</b>
+                          <span className="block text-[13px] text-muted">Ajoute la clause d’entretien de l’électroménager.</span>
                         </span>
-                      </div>
-                      {issues.length > 0 ? (
-                        <div className="mt-2 divide-y divide-[#eef1f6]" data-testid="libre-issues">
-                          {issues.map((i, k) => (
-                            <div key={k} className="flex items-center gap-3 py-2.5 text-[14px]">
-                              <Status tone={i.level === 'error' ? 'crit' : 'warn'}>{i.level === 'error' ? 'À corriger' : 'À vérifier'}</Status>
-                              <span className="min-w-0 flex-1">
-                                {i.message} <span className="text-[12px] text-muted">· {STEP_TITLES[i.step]}</span>
-                              </span>
-                              <button onClick={() => fix(i)} className="shrink-0 text-[13px] font-semibold text-brand hover:underline">
-                                {i.level === 'error' ? 'Corriger' : 'Vérifier'}
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#e4f6ec] px-4 py-3 text-[14px] font-medium text-[#0f7a4a]" data-testid="libre-ok">
-                          <Check size={16} strokeWidth={3} /> Aucun point à corriger. Aucun texte à compléter ne reste dans le contrat.
+                      </label>
+                      {data.electromenager.present && (
+                        <div className="ml-6 grid grid-cols-2 gap-2">
+                          <Opt on={data.electromenager.etat === 'parfait'} onClick={() => set((d) => void (d.electromenager.etat = 'parfait'))} t="Parfait état" />
+                          <Opt on={data.electromenager.etat === 'bon'} onClick={() => set((d) => void (d.electromenager.etat = 'bon'))} t="Bon état" />
                         </div>
                       )}
-                      {!authorized && <div className="mt-3 rounded-xl bg-[#fff4e0] px-4 py-3 text-[13px]">Votre rôle ne permet pas de valider un bail : il sera enregistré « à contrôler » pour un administrateur ou un gestionnaire.</div>}
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <Button onClick={() => setPrint('preview')} data-testid="libre-preview">
-                          Aperçu du contrat
-                        </Button>
-                        <Button variant="brand" loading={busy} disabled={errorCount > 0} onClick={generate} data-testid="libre-generate">
-                          Générer le bail
-                        </Button>
-                      </div>
-                      <p className="mt-2 text-[12px] text-[#6b7487]">Le contrat est généré au format Word et imprimable, rangé dans le dossier du bien et du locataire.</p>
-                    </section>
-                    {!errorCount ? (
-                      <Reminders data={data} />
-                    ) : (
-                      <section className="card p-5 text-[14px] text-muted">
-                        <h2 className="text-[17px] font-bold text-ink">Ce que LocMate rappellera</h2>
-                        <p className="mt-1">Les rappels (avis d’échéance, indexation, préavis, assurance) apparaîtront une fois les points bloquants corrigés.</p>
-                      </section>
-                    )}
-                  </div>
-                  <section className="card mt-5 p-5" data-testid="libre-summary">
-                    <h2 className="mb-2 text-[17px] font-bold">Récapitulatif</h2>
-                    <div className="grid gap-x-6 gap-y-2 text-[14px] sm:grid-cols-2">
-                      {[
-                        ['Bailleur', `${data.bailleur}${data.agence.avec ? ` · représenté par ${data.agence.nom}` : ' · sans agence'}`],
-                        [data.preneurs.length > 1 ? 'Preneurs' : 'Preneur', data.preneurs.map((p) => (p.morale ? p.raisonSociale : `${p.civilite} ${p.prenom} ${p.nom}`)).join(', ')],
-                        ['Bien', `${data.bien.immeubleNom} · n° ${data.bien.numero} (lot ${data.bien.lot || '…'})${data.bien.cave ? ' · cave' : ''}${data.bien.parking ? ' · parking' : ''}`],
-                        ['Durée', `${data.debut ? fmtDate(data.debut) : '…'} → ${data.fin ? fmtDate(data.fin) : '…'}`],
-                        ['Loyer annuel', `${fmtAmount(data.loyer.annuel)} € ${data.loyer.mode === 'hors_charges' ? 'hors charges' : 'charges comprises'}`],
-                        ['Dépôt de garantie', `${fmtAmount(data.depot.montant)} €`],
-                        ['Indexation', `${data.indexation.indice || '…'} · ${data.indexation.trimestre === 1 ? '1er' : `${data.indexation.trimestre}e`} trim. ${data.indexation.annee} · ${data.indexation.valeur ? String(data.indexation.valeur).replace('.', ',') : '…'}${data.indexation.plancher ? ` · plancher ${String(params.plancherPct).replace('.', ',')} %` : ''}`],
-                        ['Modèle', 'CIM 2025 · texte juridique non modifiable'],
-                      ].map(([k, v]) => (
-                        <div key={k} className="flex justify-between gap-3 border-b border-[#eef1f6] py-1.5">
-                          <span className="text-muted">{k}</span>
-                          <span className="text-right font-semibold">{v}</span>
+                      <label className="flex cursor-pointer items-start gap-2.5 text-[14px]">
+                        <input type="checkbox" checked={data.bien.clause21} onChange={(e) => set((d) => void (d.bien.clause21 = e.target.checked))} className="mt-1 accent-[#1f6bff]" />
+                        <span>
+                          <b>Lieux garnis de meubles (clause 2.1)</b>
+                          <span className="block text-[13px] text-muted">Le preneur garnit le logement de meubles suffisants pour garantir les loyers. Décochez si la clause n’est pas pertinente.</span>
+                        </span>
+                      </label>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">Aucune option standard pour ce modèle. Ajoutez au besoin une clause personnalisée.</div>
+                  )}
+
+                  <div className="mt-6 text-[13px] font-semibold text-body">Clauses personnalisées</div>
+                  {sortedClauses(data.clauses).length > 0 && (
+                    <div className="mt-2 space-y-2" data-testid="clause-list">
+                      {sortedClauses(data.clauses).map((c) => (
+                        <div key={c.i} className="flex items-start gap-3 rounded-2xl border border-line bg-white px-4 py-3">
+                          <div className="min-w-0 flex-1">
+                            <b className="text-[14px]">Article {c.art}</b>
+                            <p className="mt-0.5 text-[13px] whitespace-pre-line text-muted">{c.txt}</p>
+                          </div>
+                          <button onClick={() => set((d) => void d.clauses!.splice(c.i, 1))} className="text-[13px] font-semibold text-muted hover:text-crit" aria-label={`Retirer la clause de l’article ${c.art}`}>
+                            Retirer
+                          </button>
                         </div>
                       ))}
                     </div>
-                  </section>
-                </div>
+                  )}
+                  {cl.stage === 1 && (
+                    <div className="card mt-3 p-4" data-testid="clause-art">
+                      <div className="text-[13px] font-semibold text-body">Position de la clause</div>
+                      <F label="À quel article cette clause doit-elle figurer ?" className="mt-2">
+                        <Input type="number" min={1} step={1} inputMode="numeric" value={cl.art} onChange={(e) => setCl({ ...cl, art: e.target.value })} placeholder="Ex. 12" aria-label="Numéro d’article" />
+                      </F>
+                      <p className="mt-1.5 text-[12px] text-muted">Indiquez un numéro d’article. Si l’article existe déjà, la clause est placée en dessous du texte existant.</p>
+                      <div className="mt-3 flex justify-between">
+                        <Button variant="ghost" onClick={() => setCl({ stage: 0, art: '', txt: '' })}>
+                          Annuler
+                        </Button>
+                        <Button variant="brand" disabled={!(parseInt(cl.art, 10) >= 1)} onClick={() => setCl({ ...cl, art: String(parseInt(cl.art, 10)), stage: 2 })} data-testid="clause-next">
+                          Continuer →
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  {cl.stage === 2 && (
+                    <div className="card mt-3 p-4" data-testid="clause-txt">
+                      <div className="text-[13px] font-semibold text-body">Clause personnalisée · article {cl.art}</div>
+                      <F label="Texte de la clause" className="mt-2">
+                        <Textarea rows={6} value={cl.txt} onChange={(e) => setCl({ ...cl, txt: e.target.value })} placeholder="Rédigez le texte de la clause" aria-label="Texte de la clause" />
+                      </F>
+                      <div className="mt-3 flex justify-between">
+                        <Button variant="ghost" onClick={() => setCl({ stage: 0, art: '', txt: '' })}>
+                          Annuler
+                        </Button>
+                        <Button variant="brand" disabled={!cl.txt.trim()} onClick={() => (set((d) => void (d.clauses = [...(d.clauses ?? []), { art: cl.art, txt: cl.txt.trim() }])), setCl({ stage: 0, art: '', txt: '' }))} data-testid="clause-add">
+                          Ajouter la clause
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  {cl.stage === 0 && (
+                    <button onClick={() => setCl({ stage: 1, art: '', txt: '' })} className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[14px] font-semibold text-body hover:border-brand/40" data-testid="clause-open">
+                      <Plus size={15} /> Ajouter une clause personnalisée
+                    </button>
+                  )}
+                </Q>
+              )}
+
+              {step === LAST && (
+                <Q eyebrow={`Nouveau bail · ${sectorWord} · ${ALL_STEPS[LAST]}`} title="Tout est prêt" sub={HELP[LAST]}>
+                  <ReadyRecap data={data} params={params} bailleurs={co.length > 1 ? co.map((c) => ({ name: ownersLabel([c]), idt: [c.ne ? `né(e) le ${fmtDate(c.ne, 'long')}` : '', c.lieu ? `à ${c.lieu}` : '', c.nat, c.forme, c.rci ? `RCI ${c.rci}` : ''].filter(Boolean).join(' · ') })) : [{ name: data.bailleur, idt: owner ? `${owner.kind === 'societe' ? 'Société' : 'Personne'}${owner.address && owner.address !== 'À compléter' ? ` · ${owner.address}` : ''}` : '' }]} bureau={provisional === 'bureau'} onEdit={go} />
+                  <div className="card mt-4 p-4" id="f-signature">
+                    <div className="text-[13px] font-semibold text-body">Signature</div>
+                    <F label="Date de signature" help="Renseignez la date à laquelle le bail sera signé." className="mt-2">
+                      <Input type="date" value={data.signature.date} onChange={(e) => set((d) => void (d.signature.date = e.target.value))} aria-label="Date de signature" />
+                    </F>
+                    <p className="mt-2 text-[12px] text-muted">LocMate ne lance aucune demande de signature : cette page recueille seulement la date.</p>
+                  </div>
+                  <div className="card mt-4 p-4" data-testid="bail-envoi">
+                    <div className="flex items-center justify-between">
+                      <div className="text-[13px] font-semibold text-body">Envoi du bail</div>
+                      {sent && <Status tone="ok">Envoyé</Status>}
+                    </div>
+                    <p className="mt-1 text-[13px] text-muted">Au clic sur « Envoyer », LocMate envoie automatiquement un e-mail à chaque partie au contrat : le preneur et le bailleur.</p>
+                    {sent ? (
+                      <>
+                        <div className="mt-3 rounded-2xl bg-ok-bg px-4 py-3 text-[14px] font-semibold text-ok">Le bail a été envoyé le {fmtDate(sent.date, 'long')}.</div>
+                        <div className="mt-2 divide-y divide-line text-[14px]" data-testid="bail-sent-to">
+                          {sent.to.map((x) => (
+                            <div key={x.role + x.email} className="flex justify-between gap-3 py-2">
+                              <span className="text-muted">{x.role}</span>
+                              <span className="text-right">
+                                {x.name} · {x.email}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="mt-3 space-y-2">
+                          {recipients.map((r, i) => (
+                            <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-center gap-3">
+                              <div className="min-w-0">
+                                <b className="block truncate text-[14px]">{r.name.trim() || '—'}</b>
+                                <span className="text-[12px] text-muted">{r.role}</span>
+                              </div>
+                              <Input type="email" value={r.email} onChange={(e) => r.set(e.target.value)} placeholder="adresse e-mail" aria-label={`E-mail · ${r.role} ${r.name}`} />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-3 rounded-2xl bg-mist px-4 py-3 text-[13px] text-body">
+                          <b>Objet :</b> {provisional ? PROVISOIRE.modele[provisional].split(' · ')[0] : 'Bail d’habitation, secteur libre'} · {data.bien.immeubleNom} · {data.bien.numero}
+                          <br />
+                          Bonjour, vous trouverez ci-joint le bail relatif à {data.bien.immeubleNom} · {data.bien.numero}, signé le {data.signature.date ? fmtDate(data.signature.date, 'long') : '—'}.
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </Q>
               )}
             </motion.div>
           </AnimatePresence>
 
-          {step < 5 && (
-            <div className="mt-10">
-              {blocked === step && errorsOf(step).length > 0 && (
-                <div className="mb-3 rounded-2xl bg-crit-bg px-4 py-3 text-[14px]" data-testid="step-errors">
-                  <b>À compléter :</b> {errorsOf(step).map((i) => i.message).join(' ')}
-                  <button onClick={() => next(true)} className="ml-2 font-semibold text-brand hover:underline">
-                    Continuer et compléter plus tard
-                  </button>
-                </div>
-              )}
-              <div className="flex items-center justify-between">
-                <button onClick={() => (step === 0 ? onBack() : go(step - 1))} className="flex items-center gap-1.5 text-[15px] font-medium text-muted hover:text-ink">
-                  <ArrowLeft size={16} /> Retour
+          <div className="mt-10">
+            {step < LAST && blocked === step && errorsOf(step).length > 0 && (
+              <div className="mb-3 rounded-2xl bg-crit-bg px-4 py-3 text-[14px]" data-testid="step-errors">
+                <b>À compléter :</b> {errorsOf(step).map((i) => i.message).join(' ')}
+                <button onClick={() => next(true)} className="ml-2 font-semibold text-brand hover:underline">
+                  Continuer et compléter plus tard
                 </button>
-                <Button variant="dark" size="lg" iconRight={<ArrowRight size={17} />} onClick={() => next()}>
-                  {step === 4 ? 'Contrôler le bail' : 'Continuer'}
-                </Button>
               </div>
+            )}
+            {step === LAST && !sent && uniqueNeeds.length > 0 && (
+              <div className="mb-3 rounded-2xl bg-warn-bg px-4 py-3 text-[14px]" data-testid="send-needs">
+                Pour continuer : <b>{uniqueNeeds.slice(0, 4).join(', ')}{uniqueNeeds.length > 4 ? ` et ${uniqueNeeds.length - 4} autre(s)` : ''}</b>
+                {issues.some((i) => i.level === 'error') && (
+                  <button onClick={() => fix(issues.find((i) => i.level === 'error')!)} className="ml-2 font-semibold text-brand hover:underline">
+                    Corriger
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <button onClick={() => (step === 0 ? onBack() : go(step - 1))} className="flex items-center gap-1.5 text-[15px] font-medium text-muted hover:text-ink">
+                <ArrowLeft size={16} /> Retour
+              </button>
+              {step < LAST ? (
+                <Button variant="dark" size="lg" iconRight={<ArrowRight size={17} />} onClick={() => next()} data-testid="bail-next">
+                  {step === 5 ? 'Contrôler le bail' : 'Continuer'}
+                </Button>
+              ) : sent ? (
+                <Button variant="brand" size="lg" iconRight={<ArrowRight size={17} />} onClick={() => (parcours ? parcours.onContinue() : setFinished(true))} data-testid="bail-continue">
+                  Continuer
+                </Button>
+              ) : (
+                <Button variant="brand" size="lg" loading={busy} disabled={uniqueNeeds.length > 0} onClick={send} data-testid="bail-send">
+                  Envoyer ✉
+                </Button>
+              )}
             </div>
-          )}
-          {step === 5 && (
-            <button onClick={() => go(4)} className="mt-6 flex items-center gap-1.5 text-[15px] font-medium text-muted hover:text-ink">
-              <ArrowLeft size={16} /> Retour
-            </button>
-          )}
+          </div>
         </div>
 
-        <div className={cn('hidden', step < 5 && 'lg:block')}>
+        <div className="hidden lg:block">
           <div className="sticky top-6 pt-6">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
@@ -713,10 +836,10 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
       </div>
       <HtmlPrintPreview
         open={print !== 'off'}
-        html={print === 'preview' ? contractHtml(buildDoc(data, params)) : ''}
+        html={print === 'preview' ? contractHtml(docOf(data)) : ''}
         name="bail-brouillon.html"
         title={`Aperçu · ${contractTitle(data)}`}
-        sub={errorCount ? `Brouillon · ${errorCount} information${errorCount > 1 ? 's' : ''} à compléter (surlignée${errorCount > 1 ? 's' : ''})` : 'Format A4 · modèle CIM 2025 · prêt à générer'}
+        sub={errorCount ? `Brouillon · ${errorCount} information${errorCount > 1 ? 's' : ''} à compléter (surlignée${errorCount > 1 ? 's' : ''})` : `Format A4 · ${modelName} · prêt à générer`}
         onClose={() => setPrint('off')}
         extra={
           <Button variant="secondary" icon={<Download size={16} />} disabled={errorCount > 0} onClick={() => downloadDocx('brouillon')}>
@@ -900,28 +1023,42 @@ function PreneurCard({ i, p, count, errFor, onChange, onRemove }: { i: number; p
   )
 }
 
-/** Ce que LocMate rappellera dans « À faire aujourd'hui », calculé avec les règles de ce bail. */
-function Reminders({ data }: { data: LibreLease }) {
-  const params = useStore((s) => s.contractParams)
-  const avisLead = useStore((s) => s.avisLeadDays)
-  const t = termsFromContract(data, params, { by: '', ownerIds: [] })
-  const first = t.schedule[0]
-  const rows = [
-    ...(first ? [{ label: `Premier avis d’échéance (${fmtAmount(first.total)} €${first.prorata ? ', prorata' : ''})`, date: addDays(first.parts[0].from, -avisLead) }] : []),
-    ...t.alerts.filter((a) => a.kind === 'indexation' || a.kind === 'preavis_decision').slice(0, 3).map((a) => ({ label: a.kind === 'indexation' ? a.label : 'Bail à échéance : décision sur le préavis', date: a.date })),
-  ]
-  return (
-    <section className="card p-5" data-testid="libre-reminders">
-      <h2 className="text-[17px] font-bold">Ce que LocMate rappellera</h2>
-      <p className="text-[13px] text-muted">Ajouté automatiquement à « À faire aujourd’hui », au bon moment.</p>
-      <div className="mt-2 divide-y divide-[#eef1f6] text-[14px]">
-        {rows.map((r) => (
-          <div key={r.label + r.date} className="grid grid-cols-[100px_1fr] gap-3 py-2.5">
-            <span className="font-bold text-electric">{fmtDate(r.date)}</span>
-            <span>{r.label}</span>
-          </div>
-        ))}
+/** « Tout est prêt » : récapitulatif du bail, chaque carte renvoie à sa page (« Modifier »). */
+function ReadyRecap({ data, params, bailleurs, bureau, onEdit }: { data: LibreLease; params: { plancherPct: number }; bailleurs: { name: string; idt: string }[]; bureau: boolean; onEdit: (step: number) => void }) {
+  const miss = <span className="rounded bg-warn-bg px-1.5 text-[12px] text-warn italic">à compléter</span>
+  const E = (v: ReactNode) => (v === '' || v == null ? miss : v)
+  const row = (k: string, v: ReactNode) => (
+    <div key={k} className="flex justify-between gap-4 border-t border-[#f1f3f8] py-2 text-[14px] first:border-0">
+      <span className="text-muted">{k}</span>
+      <span className="text-right font-semibold">{v}</span>
+    </div>
+  )
+  const card = (t: string, step: number, rows: ReactNode) => (
+    <div className="card p-4" data-testid={`recap-${step}`}>
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[13px] font-bold tracking-wide text-muted uppercase">{t}</span>
+        <button onClick={() => onEdit(step)} className="text-[13px] font-semibold text-brand">
+          Modifier
+        </button>
       </div>
-    </section>
+      {rows}
+    </div>
+  )
+  const B = data.bien
+  const adr = [B.immeubleNom.trim(), B.immeubleRue.trim()].filter(Boolean).join(' – ')
+  const per = { mois: 'mois', trimestre: 'trimestre', annee: 'an' }[data.loyer.periodicite]
+  const cs = sortedClauses(data.clauses)
+  const desig = `${bureau ? 'Local à usage de bureau' : 'Appartement'}${B.pieces ? ` de ${B.pieces} pièce${B.pieces > 1 ? 's' : ''}` : ''}${B.numero ? `, portant le numéro ${B.numero}` : ''}${B.lot ? ` (lot ${B.lot})` : ''}${situation(B.etage, B.bloc) ? ` situé au ${situation(B.etage, B.bloc)}` : ''}`
+  const echeance = data.loyer.annuel / PERIODS_PER_YEAR[data.loyer.periodicite] + (data.loyer.mode === 'hors_charges' ? data.charges.parPeriode : 0)
+  return (
+    <div className="space-y-3" data-testid="ready-recap">
+      {card('Le bailleur', 0, <>{bailleurs.map((b) => row(b.name || '—', b.idt || ''))}{data.agence.avec ? row('Représenté par', `${data.agence.nom} · ${data.agence.gerant}`) : row('Représentation', 'Le bailleur signe seul')}</>)}
+      {card(data.preneurs.length > 1 ? 'Les preneurs' : 'Le preneur', 0, data.preneurs.map((p, i) => row(`${i + 1}`, E(p.morale ? p.raisonSociale : `${designation(p)}${p.naissanceDate ? ` · né(e) le ${fmtDate(p.naissanceDate, 'long')}` : ''}${p.naissanceLieu ? ` à ${p.naissanceLieu}` : ''}${p.nationalite ? ` · ${p.nationalite}` : ''}`))))}
+      {card('Le logement', 1, <>{row('Désignation', E(desig))}{row('Immeuble', E(adr ? `${adr} – MC 98000 Monaco` : ''))}{B.cave && row('Cave', `n° ${B.cave.numero}${B.cave.lot ? ` (lot ${B.cave.lot})` : ''}`)}{B.parking && row('Parking', `n° ${B.parking.numero}${B.parking.lot ? ` (lot ${B.parking.lot})` : ''}`)}</>)}
+      {card('La durée', 2, <>{row('Du', E(data.debut ? fmtDate(data.debut, 'long') : ''))}{row('Au', E(data.fin ? fmtDate(data.fin, 'long') : ''))}{!bureau && row('Reconduction', 'Tacite, par périodes d’un an')}</>)}
+      {card('Le loyer', 3, <>{row('Loyer annuel', E(data.loyer.annuel > 0 ? `${fmtAmount(data.loyer.annuel)} € (${fmtAmount(Math.round((data.loyer.annuel / 12) * 100) / 100)} € par mois)` : ''))}{row('Charges', data.loyer.mode === 'hors_charges' ? `${data.charges.mode === 'forfait' ? 'Forfait' : 'Provisions'} · ${fmtAmount(data.charges.parPeriode)} € par ${per}` : 'Comprises')}{row('Paiement', `${{ mois: 'Chaque mois', trimestre: 'Chaque trimestre', annee: 'Chaque année' }[data.loyer.periodicite]} · ${dueDates(data.debut, data.loyer.periodicite, data.loyer.jour || 1)} · ${{ virement: 'virement', prelevement: 'prélèvement', cheque: 'chèque', '': '—' }[data.loyer.paiement]}`)}{echeance > 0 && row('Soit', `${fmtAmount(echeance)} € à chaque échéance`)}{row('Indexation', `${data.indexation.indice || '—'}${data.indexation.plancher ? ` · plancher ${String(params.plancherPct).replace('.', ',')} %` : ''}`)}</>)}
+      {card('Le dépôt de garantie', 4, <>{row('Montant', E(data.depot.montant > 0 ? `${fmtAmount(data.depot.montant)} €` : ''))}{row('Versé', data.depot.destinataire === 'agence' ? 'À l’agence' : 'Au bailleur')}</>)}
+      {card('Les clauses personnalisées', 5, cs.length ? cs.map((c) => row(`Article ${c.art}`, <span className="font-normal whitespace-pre-line">{c.txt}</span>)) : <p className="mt-1 text-[13px] text-muted">Aucune clause personnalisée.</p>)}
+    </div>
   )
 }

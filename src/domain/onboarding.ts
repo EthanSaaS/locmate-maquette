@@ -67,6 +67,13 @@ export const DEMO_ID_SOCIETE: Partial<OnbOwner>[] = [
   { denom: 'Delta Patrimoine SAM', forme: 'SAM', rci: '08 S 04518', siege: '2 rue du Gabian, 98000 Monaco', repNom: 'Anna Conti', repQualite: 'Administrateur délégué' },
 ]
 
+/** Candidats locataires de démonstration (lecture simulée de la pièce d'identité ou de l'extrait RCI). */
+export const DEMO_ID_CANDIDAT: Partial<OnbOwner>[] = [
+  { civ: 'Monsieur', prenom: 'Julien', nom: 'Marchetti', ne: '1990-02-14', lieu: 'Lyon', nat: 'française', adrNum: '18', adrVoie: 'Rue de la République', adrCp: '69002', adrVille: 'Lyon' },
+  { civ: 'Madame', prenom: 'Sofia', nom: 'Conti', ne: '1992-07-09', lieu: 'Milan', nat: 'italienne', adrNum: '5', adrVoie: 'Via Torino', adrCp: '20123', adrVille: 'Milano' },
+]
+export const DEMO_ID_CANDIDAT_SOCIETE: Partial<OnbOwner>[] = [{ denom: 'Atlas Conseil SAM', forme: 'SAM', rci: '12 S 05678', siege: '3 avenue de Fontvieille, 98000 Monaco', repNom: 'Paul Garnier', repQualite: 'Directeur' }]
+
 // ── Formulaire ─────────────────────────────────────────────────────
 export interface OnbForm {
   secteur: Sector | ''

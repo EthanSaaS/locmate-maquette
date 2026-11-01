@@ -104,6 +104,10 @@ export interface LibreLease {
   indexation: { indice: 'IRL' | 'ICC' | ''; trimestre: number; annee: number; valeur: number; premiere: string; plancher: boolean }
   electromenager: { present: boolean; etat: 'parfait' | 'bon' }
   signature: { lieu: string; date: string; exemplaires: number }
+  /** Clauses personnalisées : numéro d'article puis texte ; à numéro identique, la suivante se place sous la précédente. */
+  clauses?: { art: string; txt: string }[]
+  /** Note interne (hors contrat, non reproduite). */
+  note?: string
 }
 
 export const PERIODS_PER_YEAR: Record<Periodicite, number> = { mois: 12, trimestre: 4, annee: 1 }
