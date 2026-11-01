@@ -1028,7 +1028,7 @@ function Created({ lotId, onNew }: { lotId: string; onNew: () => void }) {
   const stepLabel = m?.source === 'cree' ? '3 sur 3' : '2 sur 2'
   const launch = () => {
     if (!ficheOk) return setGate(true)
-    nav(`/bail?lot=${lotId}`)
+    nav(`/parcours-locatif?lot=${lotId}`)
   }
   return (
     <div data-testid="bien-created">

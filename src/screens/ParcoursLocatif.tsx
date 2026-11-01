@@ -16,6 +16,7 @@ import { DEMO_ID_CANDIDAT, DEMO_ID_CANDIDAT_SOCIETE, isValid, ownerName, ownersL
 import { freshParcours, idKey, newCand, piecesOf, STEPS, stepNeeds, useParcours, type ParcoursState } from '../domain/parcours'
 import { HABITATION, SHEET_KIND_LABEL } from '../domain/sheet'
 import { eur, fmtDate } from '../lib/format'
+import { lotStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
 import { Button, Input, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { useSheet } from '../ui/PropertySheet'
@@ -37,10 +38,15 @@ const toPreneur = (o: OnbOwner): Preneur =>
     ? { civilite: '', prenom: '', nom: '', naissanceDate: '', naissanceLieu: '', nationalite: '', adresse: o.siege, morale: true, raisonSociale: o.denom, email: o.email, telephone: o.tel }
     : { civilite: o.civ === 'Madame' ? 'Mme' : o.civ === 'Monsieur' ? 'M.' : '', prenom: o.prenom, nom: o.nom, naissanceDate: o.ne, naissanceLieu: o.lieu, nationalite: o.nat, adresse: adrOf(o), email: o.email, telephone: o.tel }
 
+/** Sans lot choisi (« + Nouveau › Bail ») : choix du lot ; sinon, le parcours du lot (repris là où il s'était arrêté). */
 export default function ParcoursLocatif() {
-  const nav = useNavigate()
   const [params] = useSearchParams()
   const lotId = params.get('lot') ?? ''
+  return lotId ? <Parcours key={lotId} lotId={lotId} /> : <ChoixLot />
+}
+
+function Parcours({ lotId }: { lotId: string }) {
+  const nav = useNavigate()
   const lot = useStore((s) => s.lots.find((l) => l.id === lotId))
   const building = useStore((s) => s.buildings.find((b) => b.id === lot?.buildingId))
   const owner = useStore((s) => s.owners.find((o) => o.id === lot?.ownerId))
@@ -400,6 +406,142 @@ const Head = ({ k, t, l }: { k: string; t: string; l: string }) => (
     <p className="mt-2 text-[15px] text-muted">{l}</p>
   </>
 )
+
+// ── Choix du lot (avant l'étape 1, non numéroté) ───────────────────
+function ChoixLot() {
+  const nav = useNavigate()
+  const [, setParams] = useSearchParams()
+  const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const owners = useStore((s) => s.owners)
+  const editProperty = useStore((s) => s.editProperty)
+  const toast = useStore((s) => s.toast)
+  const parcours = useParcours((s) => s.all)
+  const [q, setQ] = useState('')
+  const [renew, setRenew] = useState<string | null>(null)
+  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const rows = lots
+    .map((l) => ({ l, b: buildings.find((x) => x.id === l.buildingId)!, o: owners.find((x) => x.id === l.ownerId) }))
+    .filter(({ l, b, o }) => b && (q.trim() ? norm(`${b.name} ${l.number} ${b.quartier} ${o?.name ?? ''}`).includes(norm(q)) : ['vacant', 'preavis', 'preparation'].includes(l.status) || !!parcours[l.id]))
+    .sort((x, y) => +!!parcours[y.l.id] - +!!parcours[x.l.id] || x.b.name.localeCompare(y.b.name))
+    .slice(0, 40)
+  const pick = (id: string) => {
+    const l = lots.find((x) => x.id === id)!
+    if (mandateExpired(l.sheet?.mandat?.fin)) return setRenew(id)
+    setParams({ lot: id })
+  }
+  const rl = renew ? lots.find((x) => x.id === renew) : undefined
+  const rb = rl ? buildings.find((x) => x.id === rl.buildingId) : undefined
+  return (
+    <div className="luminous flex min-h-full flex-col" data-testid="choix-lot">
+      <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
+        <div className="flex items-center gap-2.5">
+          <Symbol size={32} />
+          <Wordmark className="text-[17px]" />
+        </div>
+        <div className="hidden text-[13px] text-muted sm:block">
+          À louer <span className="text-faint">›</span> <b className="text-ink">Parcours locatif</b>
+        </div>
+        <div className="flex-1" />
+        <button onClick={() => nav(-1)} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Fermer">
+          <X size={19} />
+        </button>
+      </header>
+      <div className="mx-auto grid w-full max-w-[1120px] flex-1 items-start gap-6 px-4 pt-2 pb-16 sm:px-6 lg:grid-cols-[300px_1fr]">
+        <aside className="card p-5 lg:sticky lg:top-6">
+          <div className="text-[13px] font-medium text-muted">{dayLabel()}</div>
+          <div className="mt-1 text-[22px] leading-tight font-extrabold tracking-[-0.02em]">Parcours locatif.</div>
+          <div className="mt-1 text-[13px] text-muted">Choix du lot</div>
+          <div className="mt-4 rounded-2xl bg-navy p-4 text-white">
+            <div className="text-[12px] font-semibold tracking-wide text-white/60 uppercase">Dossier en cours</div>
+            <div className="mt-1 text-[16px] font-bold">Aucun lot choisi</div>
+            <div className="text-[13px] text-white/70">Choisissez un lot pour ouvrir le dossier.</div>
+            <div className="mt-4 flex items-center justify-between text-[12px] text-white/70">
+              <span>Avancement</span>
+              <b className="text-white">0 %</b>
+            </div>
+            <div className="mt-1.5 h-1.5 rounded-full bg-white/15" />
+          </div>
+          <div className="mt-5 text-[12px] font-semibold tracking-wide text-muted uppercase">Étapes</div>
+          <ol className="mt-2 space-y-1">
+            {STEPS.map((st) => (
+              <li key={st.t} className="flex items-center gap-3 rounded-xl px-2 py-2 opacity-60">
+                <span className="h-5 w-5 shrink-0 rounded-full border border-line-strong bg-white" />
+                <span className="text-[14px] font-semibold">{st.t}</span>
+              </li>
+            ))}
+          </ol>
+        </aside>
+        <main className="card min-w-0 p-5 sm:p-6">
+          {rl && rb ? (
+            <div data-testid="renew">
+              <Head k="Parcours locatif · Choix du lot" t="Le mandat est expiré" l={`${rb.name} · lot ${rl.number} · mandat échu le ${fmtDate(rl.sheet!.mandat!.fin)}.`} />
+              <div className="mt-6 rounded-2xl bg-crit-bg px-4 py-4 text-[14px]" role="alert">
+                <b className="text-crit">Le bien ne peut pas être reloué avant le renouvellement du mandat.</b>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    variant="brand"
+                    onClick={() => {
+                      const d = new Date(TODAY + 'T12:00:00')
+                      d.setFullYear(d.getFullYear() + 3)
+                      editProperty(rl.id, { sheet: { mandat: { ...rl.sheet!.mandat!, fin: d.toISOString().slice(0, 10) } } })
+                      toast({ title: 'Mandat renouvelé pour 3 ans', description: 'Simulation · le parcours locatif peut commencer.' })
+                      setRenew(null)
+                      setParams({ lot: rl.id })
+                    }}
+                  >
+                    Renouveler le mandat pour 3 ans (simulation)
+                  </Button>
+                  <Button onClick={() => setRenew(null)}>Retour à la recherche</Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <Head k="Parcours locatif · Choix du lot" t="Quel lot souhaitez-vous louer ?" l="Recherchez un lot déjà sous gestion : on contrôle son mandat, puis le parcours locatif commence au candidat locataire." />
+              <Input className="mt-6" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Immeuble, lot, propriétaire" aria-label="Rechercher un lot" />
+              <div className="mt-3 space-y-2" data-testid="lot-list">
+                {rows.map(({ l, b, o }) => {
+                  const m = l.sheet?.mandat
+                  const sec = l.regime === 'libre' || l.regime === 'protege' || l.regime === 'loi887' ? SECT_LABEL[l.regime] : 'Secteur à définir'
+                  const p = parcours[l.id]
+                  return (
+                    <button key={l.id} onClick={() => pick(l.id)} className="w-full rounded-2xl border border-[#e6eaf2] bg-white px-4 py-3 text-left transition hover:border-brand/40 hover:bg-frost/40" data-testid={`lot-${l.id}`}>
+                      <span className="flex items-baseline justify-between gap-3">
+                        <b className="text-[15px]">
+                          {b.name} · lot {l.number}
+                        </b>
+                        <span className="text-[13px] text-muted">{b.quartier}</span>
+                      </span>
+                      <span className="mt-0.5 block text-[13px] text-muted">
+                        {lotStatusMeta[l.status].label} · {o?.name ?? 'Propriétaire à choisir'} · {l.rent > 0 ? eur(l.rent) : '—'}
+                      </span>
+                      <span className="mt-2 flex flex-wrap gap-1.5">
+                        <Status tone="neutral">{sec}</Status>
+                        {m && !isValid(m.fin) ? <Status tone="crit">Mandat expiré</Status> : <Status tone="ok">Mandat valide</Status>}
+                        {m?.type === 'location' && <Status tone="brand">Location seule</Status>}
+                        {p && <Status tone="warn">{`Parcours en cours · étape ${p.step} sur 4`}</Status>}
+                      </span>
+                    </button>
+                  )
+                })}
+                {rows.length === 0 && <p className="text-[14px] text-muted">Aucun lot ne correspond à cette recherche.</p>}
+              </div>
+              <div className="mt-5 rounded-2xl bg-frost px-4 py-3 text-[14px] text-body">
+                <b>Le lot n’apparaît pas ?</b> Il n’est pas encore sous gestion. Créez-le d’abord dans « Nouveau bien sous gestion » (fiche du bien et mandat), puis revenez lancer le parcours locatif.
+                <div className="mt-3">
+                  <Button variant="brand" size="sm" onClick={() => nav('/nouveau-bien')}>
+                    Nouveau bien sous gestion
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  )
+}
 
 // ── 1 · Candidat locataire ─────────────────────────────────────────
 function StepCandidat({ S, up }: { S: ParcoursState; up: Up }) {
