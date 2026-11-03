@@ -355,13 +355,21 @@ function History({ items }: { items: { date: string; by: string; label: string }
 }
 
 // ── Détail d'une opération ────────────────────────────────────────
-export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) {
+export function OpSheet({ r, onClose, next }: { r: Ref | null; onClose: () => void; next?: { count: number; go: () => void } }) {
   const s = useStore()
   if (!r) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
   const place = (id?: string) => {
     const l = s.lots.find((x) => x.id === id)
     return l ? `${s.buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : '—'
   }
+  const footer = next ? (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-[13.5px] text-muted">{next.count} autre{next.count > 1 ? 's' : ''} à traiter</span>
+      <Button variant="brand" iconRight={<ArrowRight size={15} />} onClick={next.go} data-testid="op-next">
+        Suivante
+      </Button>
+    </div>
+  ) : undefined
   if (r.type === 'line') {
     const l = s.bankLines.find((x) => x.id === r.id)!
     const st = s.bankStatements.find((x) => x.id === l.statementId)
@@ -400,7 +408,7 @@ export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) 
                 { label: 'Comptabilisé', state: l.status === 'identifie' ? ('done' as const) : ('todo' as const), sub: l.status === 'identifie' ? 'automatiquement' : 'après le rapprochement' },
               ]
     return (
-      <Sheet open onClose={onClose} width={600} title={`${l.amount > 0 ? '+' : '−'}${eur(Math.abs(l.amount), true)}`} subtitle={l.label}>
+      <Sheet open onClose={onClose} width={600} title={`${l.amount > 0 ? '+' : '−'}${eur(Math.abs(l.amount), true)}`} subtitle={l.label} footer={footer}>
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <Status tone={LINE_STATUS[l.status].tone}>{LINE_STATUS[l.status].label}</Status>
@@ -420,7 +428,7 @@ export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) 
       </Sheet>
     )
   }
-  if (r.type === 'invoice') return <InvoiceSheet id={r.id} onClose={onClose} place={place} />
+  if (r.type === 'invoice') return <InvoiceSheet id={r.id} onClose={onClose} place={place} footer={footer} />
   if (r.type === 'declared') {
     const e = s.echeances.find((x) => x.id === r.echeanceId)!
     const p = e.payments[r.idx]
@@ -624,14 +632,14 @@ function LineResolver({ line }: { line: BankLine }) {
   )
 }
 
-function InvoiceSheet({ id, onClose, place }: { id: string; onClose: () => void; place: (id?: string) => string }) {
+function InvoiceSheet({ id, onClose, place, footer }: { id: string; onClose: () => void; place: (id?: string) => string; footer?: ReactNode }) {
   const s = useStore()
   const i = s.invoices.find((x) => x.id === id)
   if (!i) return null
   const lines = s.bankLines.filter((l) => l.match?.invoiceId === i.id)
   const payerLabel = i.payer === 'agence' ? 'l’agence' : i.payer === 'recuperable' ? 'au locataire (récupérable)' : 'au propriétaire'
   return (
-    <Sheet open onClose={onClose} width={600} title={`${i.supplier} · ${eur(i.ttc, true)}`} subtitle={`Facture ${i.number} du ${fmtDate(i.date)}`}>
+    <Sheet open onClose={onClose} width={600} title={`${i.supplier} · ${eur(i.ttc, true)}`} subtitle={`Facture ${i.number} du ${fmtDate(i.date)}`} footer={footer}>
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-2">
           <Status tone={INVOICE_STATUS[i.status].tone}>{INVOICE_STATUS[i.status].label}</Status>

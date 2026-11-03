@@ -5,7 +5,7 @@
  * Aucune connexion bancaire, aucun virement exécuté : les relevés sont importés par l'agence.
  */
 import { ArrowDownLeft, ArrowUpRight, Check, FileText, Landmark, Paperclip, Receipt, Search, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MATCH_LABEL, norm, type Match } from '../data/accounting'
 import { eur, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
@@ -142,6 +142,15 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
   }
   const count = (s: OpState) => rows.filter((r) => r.state === s).length
   const list = rows.filter((r) => (!stmt || (r.ref.type === 'line' && lines.find((l) => l.id === (r.ref as { id: string }).id)?.statementId === stmt)) && (f === 'tout' || r.state === f) && (dir === 'tout' || (dir === 'in' ? r.amount > 0 : r.amount < 0)) && (!lot || r.lotId === lot || !!r.lotIds?.includes(lot)) && (!q || norm(`${r.who} ${r.label} ${r.category} ${place(r.lotId)} ${r.where ?? ''}`).includes(norm(q))))
+  // Arrivée depuis l'accueil (« Traiter ») : la première opération à traiter s'ouvre directement
+  const opened = useRef(false)
+  useEffect(() => {
+    if (voir === 'suivant' && !opened.current && list[0]) (opened.current = true), setOpen(list[0].ref)
+  }, [voir, list])
+  // « Suivante » : la prochaine opération encore à traiter (à rapprocher ou sans justificatif), dans l'ordre de la liste
+  const todo = list.filter((r) => r.state === 'atraiter' || r.state === 'justif')
+  const refKey = (r: Ref) => JSON.stringify(r)
+  const nextRef = open ? todo.find((r) => refKey(r.ref) !== refKey(open))?.ref : undefined
   const withSug = list.filter((r) => r.suggestion)
   const chosen = withSug.filter((r) => sel.has(r.key))
   const lotOptions = useMemo(() => [...new Set(rows.map((r) => r.lotId).filter(Boolean) as string[])].map((id) => ({ id, name: place(id) })).sort((a, b) => a.name.localeCompare(b.name)), [rows]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -287,11 +296,11 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
               </button>
             )}
           </div>
-          <p className="mt-3 text-[12px] text-faint">Ce qui demande une décision est aussi rassemblé sur l’accueil des Finances. Les écritures sont passées automatiquement : ouvrez une opération pour les voir.</p>
+          <p className="mt-3 text-[12px] text-faint">L’accueil des Finances compte ce qui reste à traiter et vous amène ici. Les écritures sont passées automatiquement : ouvrez une opération pour les voir.</p>
         </>
       )}
 
-      <OpSheet r={open} onClose={() => setOpen(null)} />
+      <OpSheet r={open} onClose={() => setOpen(null)} next={nextRef ? { count: todo.filter((r) => refKey(r.ref) !== refKey(open!)).length, go: () => setOpen(nextRef) } : undefined} />
       <InvoiceImport open={dialog === 'facture'} onClose={() => setDialog('')} />
       <BankImportDialog open={dialog === 'releve'} onClose={() => setDialog('')} />
       <Sheet open={dialog === 'releves'} onClose={() => setDialog('')} width={880} title="Relevés importés" subtitle="Compte mandant · aucune connexion bancaire">

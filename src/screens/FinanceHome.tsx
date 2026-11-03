@@ -79,8 +79,7 @@ function OpenHome({ go }: { go: FinanceGo }) {
               </section>
             )}
             <ReadyCard lines={a.ready} go={go} onOpen={setOpen} />
-            <DecideCard items={a.decide} go={go} onOpen={setOpen} />
-            <CompleteCard invoices={a.complete} go={go} />
+            <ToTreat a={a} go={go} />
             <WaitingCard w={a.waiting} />
             {total === 0 && <div className="card p-6 text-[14px] text-muted">Rien n’attend votre décision. Les nouveaux éléments apparaîtront au prochain relevé importé.</div>}
           </div>
@@ -320,6 +319,63 @@ function CompleteCard({ invoices, go }: { invoices: ReturnType<typeof useAttenti
         <Button size="sm" variant="brand" onClick={() => attach(`facture_${i.supplier.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${i.number}.pdf`)} data-testid="att-attach">
           Joindre la facture de démonstration
         </Button>
+      </div>
+    </section>
+  )
+}
+
+/**
+ * Ce qui se traite dans Opérations : l'accueil ne fait que compter et y envoyer, déjà filtré,
+ * sur la première opération à traiter. Un seul écran pour décider (le panneau de l'opération).
+ */
+function ToTreat({ a, go }: { a: ReturnType<typeof useAttention>; go: FinanceGo }) {
+  const tenants = useStore((s) => s.tenants)
+  const lines = a.decide.flatMap((x) => (x.type === 'line' ? [x.l] : []))
+  const gaps = a.decide.flatMap((x) => (x.type === 'gap' ? [x.e] : []))
+  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
+  const rows = [
+    lines.length && {
+      tone: 'warn' as const,
+      t: plural(lines.length, 'mouvement à reconnaître', 'mouvements à reconnaître'),
+      s: `LocMate hésite ou n’a rien trouvé · ${lines.slice(0, 2).map((l) => `${l.label.replace(/^(VIR|PRLV)( SEPA| INST)?\s+/, '').split(' REF')[0]} ${l.amount > 0 ? '+' : '−'}${eur(Math.abs(l.amount))}`).join(', ')}${lines.length > 2 ? '…' : ''}`,
+      cta: 'Traiter',
+      to: () => go({ vue: 'operations', filtre: 'atraiter', voir: 'suivant' }),
+      id: 'treat-lines',
+    },
+    a.complete.length && {
+      tone: 'crit' as const,
+      t: plural(a.complete.length, 'facture sans justificatif', 'factures sans justificatif'),
+      s: `À joindre pour le comptable · ${a.complete.slice(0, 2).map((i) => `${i.supplier} ${eur(i.ttc)}`).join(', ')}${a.complete.length > 2 ? '…' : ''}`,
+      cta: 'Joindre',
+      to: () => go({ vue: 'operations', filtre: 'justif', voir: 'suivant' }),
+      id: 'treat-justif',
+    },
+    gaps.length && {
+      tone: 'warn' as const,
+      t: plural(gaps.length, 'loyer payé autrement que le bail', 'loyers payés autrement que le bail'),
+      s: `Relancer le solde ou accepter le paiement au mois · ${gaps.slice(0, 2).map((e) => { const t = tenants.find((x) => x.id === e.tenantId); return `${t?.firstName} ${t?.lastName}` }).join(', ')}`,
+      cta: 'Décider',
+      to: () => go({ vue: 'loyers', sous: 'echeances' }),
+      id: 'treat-gaps',
+    },
+  ].filter(Boolean) as { tone: 'warn' | 'crit'; t: string; s: string; cta: string; to: () => void; id: string }[]
+  if (!rows.length) return null
+  return (
+    <section className="card p-5" data-testid="att-totreat">
+      <CardHead tone="warn" tag={`À traiter · ${a.decide.length + a.complete.length}`} title="Quelques opérations attendent votre décision" sub="Elles s’ouvrent une par une dans Opérations, avec les propositions de LocMate." />
+      <div className="mt-3 divide-y divide-line rounded-xl bg-mist/70 px-3">
+        {rows.map((r) => (
+          <div key={r.id} className="flex items-center gap-3 py-3">
+            <span className={cn('h-8 w-1.5 shrink-0 rounded-full', r.tone === 'crit' ? 'bg-crit' : 'bg-[#f79009]')} />
+            <span className="min-w-0 flex-1">
+              <b className="block text-[14.5px]">{r.t}</b>
+              <span className="block truncate text-[12.5px] text-muted">{r.s}</span>
+            </span>
+            <Button size="sm" variant="brand" iconRight={<ArrowRight size={14} />} onClick={r.to} data-testid={r.id}>
+              {r.cta}
+            </Button>
+          </div>
+        ))}
       </div>
     </section>
   )
