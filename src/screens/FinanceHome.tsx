@@ -62,40 +62,96 @@ function OpenHome({ go }: { go: FinanceGo }) {
   const cov = statementCoverage(useStore((s) => s.bankStatements), useStore((s) => s.statementFrequency))
   const total = a.ready.length + a.decide.length + a.complete.length + a.waiting.count + (cov.late ? 1 : 0)
   const close = a.decide.length + a.complete.length
+  const todo = a.ready.length + a.decide.length + a.complete.length
   return (
     <div data-testid="finance-home">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+      <MonthTimeline decide={a.decide.length} complete={a.complete.length} />
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <div>
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Ce qui demande votre attention{cov.coveredUntil ? ` · relevés jusqu’au ${fmtDayMonth(cov.coveredUntil)}` : ''}</span>
-            <span className="text-[13px] text-muted">
-              {total ? `${total} élément${total > 1 ? 's' : ''} · ${close} à regarder de près · rien ne bloque` : 'Tout est à jour'}
-            </span>
-          </div>
-          <div className="space-y-3" data-testid="attention">
-            {cov.late && (
-              <section className="card p-5" data-testid="att-statement">
-                <CardHead tone="warn" tag="Relevé à importer" title={`Le relevé était attendu le ${fmtDayMonth(cov.nextExpected)}`} sub={`Dernier relevé jusqu’au ${cov.coveredUntil ? fmtDayMonth(cov.coveredUntil) : '—'} · tant qu’il manque, aucune relance ne part au-delà de cette date`} right={<Button size="sm" variant="brand" icon={<Upload size={14} />} onClick={() => setImporting(true)}>Importer le relevé</Button>} />
-              </section>
-            )}
-            <ReadyCard lines={a.ready} go={go} onOpen={setOpen} />
-            <ToTreat a={a} go={go} />
-            <WaitingCard w={a.waiting} />
-            {total === 0 && <div className="card p-6 text-[14px] text-muted">Rien n’attend votre décision. Les nouveaux éléments apparaîtront au prochain relevé importé.</div>}
-          </div>
-          {/* Le tableau de bord suit directement les cartes : il remonte quand elles sont traitées */}
+          <StatementFlow todo={todo} late={cov.late} onImport={() => setImporting(true)} />
+          {/* Ce qui découle du relevé : présent seulement tant qu'il reste quelque chose à faire */}
+          {todo > 0 && (
+            <div className="relative mt-3 pl-7" data-testid="attention">
+              <span className="absolute top-0 bottom-4 left-[13px] w-0.5 rounded-full bg-[repeating-linear-gradient(to_bottom,#c9d3e6_0_6px,transparent_6px_11px)]" aria-hidden />
+              {(
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Ce qui demande votre attention</span>
+                  <span className="text-[13px] text-muted">
+                    {todo} élément{todo > 1 ? 's' : ''} · rien ne bloque
+                  </span>
+                </div>
+              )}
+              <div className="space-y-3">
+                <ReadyCard lines={a.ready} go={go} onOpen={setOpen} />
+                <ToTreat a={a} go={go} />
+                <WaitingCard w={a.waiting} />
+              </div>
+            </div>
+          )}
+          {/* Le tableau de bord suit : il remonte quand tout est traité */}
           <div className="mt-5">
             <MoneyAndWeek go={go} part="money" />
           </div>
+          {todo === 0 && (
+            <div className="mt-5">
+              <WaitingCard w={a.waiting} />
+            </div>
+          )}
         </div>
-        <div className="space-y-5 lg:mt-9">
+        <div className="space-y-5">
           <MoneyAndWeek go={go} part="week" />
-          <MonthRail decide={a.decide.length} complete={a.complete.length} />
         </div>
       </div>
       <OpSheet r={open} onClose={() => setOpen(null)} />
       <BankImportDialog open={importing} onClose={() => setImporting(false)} />
     </div>
+  )
+}
+
+/** Du relevé à la compta : relevé importé → reconnu automatiquement → ce qui reste à traiter (ou « tout est à jour »). */
+function StatementFlow({ todo, late, onImport }: { todo: number; late: boolean; onImport: () => void }) {
+  const statements = useStore((s) => s.bankStatements)
+  const lines = useStore((s) => s.bankLines)
+  const freq = useStore((s) => s.statementFrequency)
+  const cov = statementCoverage(statements, freq)
+  const last = [...statements].filter((x) => x.accountId === 'ba-mandant').sort((x, y) => x.periodEnd.localeCompare(y.periodEnd)).pop()
+  const ofLast = last ? lines.filter((l) => l.statementId === last.id) : lines
+  const auto = ofLast.filter((l) => l.status === 'identifie').length
+  const done = todo === 0
+  const steps: { n: number; t: string; s: string; st: 'done' | 'now' | 'warn' }[] = [
+    { n: 1, t: late ? 'Relevé à importer' : 'Relevé importé', s: late ? `attendu le ${fmtDayMonth(cov.nextExpected)}` : last ? `au ${fmtDayMonth(last.periodEnd)} · ${ofLast.length} lignes` : '—', st: late ? 'warn' : 'done' },
+    { n: 2, t: 'Reconnu par LocMate', s: `${auto} ligne${auto > 1 ? 's' : ''} reconnue${auto > 1 ? 's' : ''}`, st: 'done' },
+    { n: 3, t: done ? 'Tout est à jour' : 'À vérifier par vous', s: done ? 'rien en attente' : `${todo} élément${todo > 1 ? 's' : ''} ci-dessous`, st: done ? 'done' : 'now' },
+  ]
+  return (
+    <section className={cn('card p-5', done && 'ring-1 ring-ok/30')} data-testid="statement-flow">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Votre relevé bancaire</div>
+          <div className="mt-1 text-[18px] font-bold">
+            {late ? `Le relevé attendu le ${fmtDayMonth(cov.nextExpected)} n’est pas encore importé` : done ? `Relevé du ${last ? fmtDayMonth(last.periodEnd) : '—'} entièrement traité` : `Relevé du ${last ? fmtDayMonth(last.periodEnd) : '—'} : LocMate a fait le tri, il reste ${todo} élément${todo > 1 ? 's' : ''}`}
+          </div>
+          <div className="text-[13.5px] text-muted">{late ? 'Tant qu’il manque, aucune relance ne part au-delà du dernier relevé.' : `Prochain relevé attendu le ${fmtDayMonth(cov.nextExpected)} · importez-le, LocMate fait le reste.`}</div>
+        </div>
+        <Button size="sm" variant={late ? 'brand' : 'secondary'} icon={<Upload size={14} />} onClick={onImport} data-testid="flow-import">
+          Importer un relevé
+        </Button>
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        {steps.map((x, i) => (
+          <div key={x.n} className="relative">
+            <div className={cn('flex h-full items-center gap-3 rounded-2xl px-3.5 py-3', x.st === 'done' ? 'bg-ok-bg/60' : x.st === 'warn' ? 'bg-warn-bg' : 'bg-frost ring-2 ring-brand/60')}>
+              <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', x.st === 'done' ? 'bg-ok text-white' : x.st === 'warn' ? 'bg-[#f79009] text-white' : 'bg-brand text-white')}>{x.st === 'done' ? <Check size={15} strokeWidth={3} /> : x.n}</span>
+              <span className="min-w-0">
+                <b className="block text-[14px] leading-tight">{x.t}</b>
+                <span className="block truncate text-[12.5px] text-muted">{x.s}</span>
+              </span>
+            </div>
+            {i < steps.length - 1 && <ArrowRight size={14} className="absolute top-1/2 -right-[11px] z-10 -translate-y-1/2 rounded-full bg-white text-faint" />}
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -408,42 +464,46 @@ function WaitingCard({ w }: { w: ReturnType<typeof useAttention>['waiting'] }) {
   )
 }
 
-function MonthRail({ decide, complete }: { decide: number; complete: number }) {
+function MonthTimeline({ decide, complete }: { decide: number; complete: number }) {
   const echeances = useStore((s) => s.echeances)
   const relances = useStore((s) => s.relances)
-  const lines = useStore((s) => s.bankLines)
-  const last = useStore((s) => s.lastStatement)
   const closed = useStore((s) => s.closedPeriods.includes(PERIOD))
   const cov = statementCoverage(useStore((s) => s.bankStatements), useStore((s) => s.statementFrequency))
   const m = useMetrics()
   const cur = echeances.filter((e) => e.period === PERIOD)
   const quarterly = cur.filter((e) => monthsOf(e) > 1).length
   const rel = relances.filter((r) => r.date.startsWith(PERIOD)).length
-  const ok = lines.filter((l) => l.status === 'identifie').length
-  const steps: { t: string; s: string; st: 'done' | 'now' | 'todo' }[] = [
-    { t: `1er ${month} · Avis envoyés`, s: `${cur.length} avis${quarterly ? ` · dont ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
-    { t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''} ce mois-ci` : `${m.lateTenants.length} locataire${m.lateTenants.length > 1 ? 's' : ''} à relancer`, st: rel ? 'done' : 'todo' },
-    { t: `Relevés du mois · ${cov.ofMonth.length}`, s: `${cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—'} · ${ok} lignes sur ${lines.length} rapprochées · prochain attendu le ${fmtDayMonth(cov.nextExpected)}`, st: cov.late ? 'todo' : ok === lines.length ? 'done' : 'now' },
-    { t: `${fmtDayMonth(TODAY)} · Aujourd’hui`, s: `${decide} décision${decide > 1 ? 's' : ''}, ${complete} pièce${complete > 1 ? 's' : ''} à joindre`, st: 'now' },
-    { t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'à préparer après contrôle', st: 'todo' },
-    { t: `Clôture d’${month}`, s: 'CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
+  const open = decide + complete
+  const steps: { d: string; t: string; s: string; st: 'done' | 'now' | 'todo' }[] = [
+    { d: `1er ${month}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
+    { d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
+    { d: cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—', t: `Relevé${cov.ofMonth.length > 1 ? 's' : ''} importé${cov.ofMonth.length > 1 ? 's' : ''}`, s: `prochain le ${fmtDayMonth(cov.nextExpected)}`, st: cov.late ? 'todo' : 'done' },
+    { d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: open ? 'À vérifier' : 'À jour', s: open ? `${decide} décision${decide > 1 ? 's' : ''} · ${complete} pièce${complete > 1 ? 's' : ''}` : 'rien en attente', st: open ? 'now' : 'done' },
+    { d: 'Vers le 10', t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'après contrôle', st: 'todo' },
+    { d: 'Fin du mois', t: 'Clôture', s: 'CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
   ]
+  const now = steps.findIndex((x) => x.st === 'now')
   return (
-    <aside className="card p-5" data-testid="month-rail">
-      <div className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">{month} · où en est le mois</div>
-      <div className="mt-2">
-        {steps.map((x) => (
-          <div key={x.t} className="flex gap-3 border-b border-line py-2.5 last:border-0">
-            <span className={cn('mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full', x.st === 'done' ? 'bg-ok text-white' : x.st === 'now' ? 'ring-2 ring-brand ring-inset' : 'ring-2 ring-line ring-inset')}>{x.st === 'done' && <Check size={11} strokeWidth={3} />}</span>
-            <span className="text-[13px]">
-              <b>{x.t}</b>
-              <span className="block text-[12px] text-muted">{x.s}</span>
-            </span>
-          </div>
-        ))}
+    <section className="card px-5 pt-4 pb-5" data-testid="month-rail">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">{month} · où en est le mois</span>
+        <span className="text-[12.5px] text-muted">Rien ne bloque : ce qui reste ouvert passe au mois suivant</span>
       </div>
-      <p className="mt-3 text-[12.5px] text-muted">Rien ne bloque : ce qui reste ouvert est simplement reporté sur le mois suivant.</p>
-    </aside>
+      <div className="no-scrollbar -mx-1 mt-4 overflow-x-auto px-1">
+        <ol className="grid min-w-[760px] grid-cols-6">
+          {steps.map((x, i) => (
+            <li key={x.t} className="relative pr-3">
+              {i < steps.length - 1 && <span className={cn('absolute top-[11px] right-0 left-6 h-0.5', x.st === 'done' ? 'bg-ok/50' : 'bg-line')} aria-hidden />}
+              <span className={cn('relative flex h-6 w-6 items-center justify-center rounded-full', x.st === 'done' ? 'bg-ok text-white' : x.st === 'now' ? 'bg-brand text-white ring-4 ring-brand/15' : 'bg-white ring-2 ring-line ring-inset')}>{x.st === 'done' ? <Check size={12} strokeWidth={3} /> : x.st === 'now' ? <span className="h-2 w-2 rounded-full bg-white" /> : null}</span>
+              <div className="mt-2.5 text-[11.5px] font-semibold text-faint">{x.d}</div>
+              <div className={cn('text-[14px] font-bold', x.st === 'now' && 'text-brand')}>{x.t}</div>
+              <div className="text-[12.5px] leading-snug text-muted">{x.s}</div>
+              {i === now && <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-brand px-2 text-[10.5px] font-bold text-white">Vous êtes ici</span>}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
   )
 }
 
