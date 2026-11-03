@@ -171,6 +171,8 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
   const [done, setDone] = useState<{ ref: string; status: string; leaseId: string } | null>(null)
   const [sent, setSent] = useState<(SentInfo & { leaseId: string }) | null>(parcours?.sent ?? null)
   const [busy, setBusy] = useState(false)
+  const [sendError, setSendError] = useState<string[] | null>(null)
+  const kicker = parcours ? 'Parcours locatif · Bail' : 'Nouveau bail'
   const [finished, setFinished] = useState(false)
   // Clause personnalisée en cours : 0 = fermée, 1 = numéro d'article, 2 = texte
   const [cl, setCl] = useState<{ stage: 0 | 1 | 2; art: string; txt: string }>({ stage: 0, art: '', txt: '' })
@@ -320,7 +322,9 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
 
   /** « Envoyer » : crée le bail dans LocMate, range le contrat, puis l'envoie par e-mail à chaque partie (envoi simulé en démo). */
   const send = () => {
-    if (uniqueNeeds.length) return setBlocked(LAST)
+    // Échec visible : on dit ce qui empêche l'envoi, en rouge, plutôt que de griser le bouton
+    if (uniqueNeeds.length) return setSendError(uniqueNeeds)
+    setSendError(null)
     setBusy(true)
     const status = authorized ? 'signature' : 'a_controler'
     const first = data.preneurs[0]
@@ -405,7 +409,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
           {step + 1} / {ALL_STEPS.length} · brouillon enregistré
         </span>
         <Button size="sm" variant="ghost" icon={<Sparkles size={14} />} onClick={fillDemo} data-testid="bail-demo-fill">
-          Remplir (démo)
+          Remplir pour tester
         </Button>
         {parcours && (
           <Button size="sm" onClick={parcours.onLater} data-testid="bail-later">
@@ -440,7 +444,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
           <AnimatePresence mode="wait" custom={dir}>
             <motion.div key={step} initial={{ opacity: 0, x: dir * 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: dir * -14 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
               {step === 0 && (
-                <Q eyebrow={`Nouveau bail · secteur libre · ${STEP_TITLES[0]}`} title="Qui signe le bail ?" sub={HELP[0]}>
+                <Q eyebrow={`${kicker} · secteur libre · ${STEP_TITLES[0]}`} title="Qui signe le bail ?" sub={HELP[0]}>
                   <div className="card p-4" id="f-bailleur">
                     <div className="text-[12px] font-semibold tracking-wide text-faint uppercase">Le bailleur</div>
                     <Input className="mt-2" value={data.bailleur} onChange={(e) => set((d) => void (d.bailleur = e.target.value))} aria-label="Bailleur" />
@@ -482,7 +486,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 1 && (
-                <Q eyebrow={`Nouveau bail · ${STEP_TITLES[1]}`} title="Quel logement est loué ?" sub={HELP[1]}>
+                <Q eyebrow={`${kicker} · ${STEP_TITLES[1]}`} title="Quel logement est loué ?" sub={HELP[1]}>
                   {lot.sheet?.furnished && <div className="mb-3 rounded-2xl bg-warn-bg px-4 py-3 text-[13px]">La fiche indique un logement <b>meublé</b> : le modèle CIM 2025 ne comporte pas de clause propre au meublé. À vérifier avant signature (point à valider juridiquement).</div>}
                   <div className="grid grid-cols-2 gap-3">
                     <F id="immeuble" label="Immeuble" err={errFor('immeuble')}>
@@ -532,7 +536,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 2 && (
-                <Q eyebrow={`Nouveau bail · ${STEP_TITLES[2]}`} title="Pour combien de temps ?" sub={HELP[2]}>
+                <Q eyebrow={`${kicker} · ${STEP_TITLES[2]}`} title="Pour combien de temps ?" sub={HELP[2]}>
                   <div className="grid grid-cols-2 gap-3">
                     <F id="debut" label="Début du bail" err={errFor('debut')}>
                       <Input type="date" value={data.debut} onChange={(e) => set((d) => void ((d.debut = e.target.value), (d.fin = defaultEnd(e.target.value)), (d.indexation.premiere = defaultFirstIndexation(e.target.value))))} aria-label="Début du bail" />
@@ -548,7 +552,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 3 && (
-                <Q eyebrow={`Nouveau bail · ${STEP_TITLES[3]}`} title="Combien, et comment payer ?" sub={HELP[3]}>
+                <Q eyebrow={`${kicker} · ${STEP_TITLES[3]}`} title="Combien, et comment payer ?" sub={HELP[3]}>
                   <div className="grid grid-cols-2 gap-3" id="f-loyer">
                     <F label="Loyer annuel" err={errFor('loyer')}>
                       <Input type="number" min={0} step="0.01" value={data.loyer.annuel || ''} onChange={(e) => set((d) => void (d.loyer.annuel = +e.target.value))} suffix="€" aria-label="Loyer annuel" />
@@ -612,7 +616,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 4 && (
-                <Q eyebrow={`Nouveau bail · ${sectorWord} · ${ALL_STEPS[4]}`} title="Dépôt, indexation" sub={HELP[4]}>
+                <Q eyebrow={`${kicker} · ${sectorWord} · ${ALL_STEPS[4]}`} title="Dépôt, indexation" sub={HELP[4]}>
                   <div className="card p-4" id="f-depot">
                     <div className="text-[13px] font-semibold text-body">Dépôt de garantie</div>
                     <div className="mt-2 grid grid-cols-[1fr_auto] items-end gap-3">
@@ -694,7 +698,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 5 && (
-                <Q eyebrow={`Nouveau bail · ${sectorWord} · ${ALL_STEPS[5]}`} title="Options" sub={HELP[5]}>
+                <Q eyebrow={`${kicker} · ${sectorWord} · ${ALL_STEPS[5]}`} title="Options" sub={HELP[5]}>
                   {provisional !== 'bureau' ? (
                     <div className="card space-y-3 p-4" data-testid="bail-options">
                       <div className="text-[13px] font-semibold text-body">Options du contrat</div>
@@ -781,7 +785,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === LAST && (
-                <Q eyebrow={`Nouveau bail · ${sectorWord} · ${ALL_STEPS[LAST]}`} title="Tout est prêt" sub={HELP[LAST]}>
+                <Q eyebrow={`${kicker} · ${sectorWord} · ${ALL_STEPS[LAST]}`} title="Tout est prêt" sub={HELP[LAST]}>
                   <ReadyRecap data={data} params={params} bailleurs={co.length > 1 ? co.map((c) => ({ name: ownersLabel([c]), idt: [c.ne ? `né(e) le ${fmtDate(c.ne, 'long')}` : '', c.lieu ? `à ${c.lieu}` : '', c.nat, c.forme, c.rci ? `RCI ${c.rci}` : ''].filter(Boolean).join(' · ') })) : [{ name: data.bailleur, idt: owner ? `${owner.kind === 'societe' ? 'Société' : 'Personne'}${owner.address && owner.address !== 'À compléter' ? ` · ${owner.address}` : ''}` : '' }]} bureau={provisional === 'bureau'} onEdit={go} />
                   <div className="card mt-4 p-4" id="f-signature">
                     <div className="text-[13px] font-semibold text-body">Signature</div>
@@ -845,7 +849,12 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                 </button>
               </div>
             )}
-            {step === LAST && !sent && uniqueNeeds.length > 0 && (
+            {step === LAST && !sent && sendError && uniqueNeeds.length > 0 && (
+              <div className="mb-3 rounded-2xl border border-crit/30 bg-crit-bg px-4 py-3 text-[14px] text-crit" role="alert" data-testid="send-error">
+                <b>L’envoi a échoué.</b> Le bail n’a été envoyé à personne. À corriger : {uniqueNeeds.join(', ')}.
+              </div>
+            )}
+            {step === LAST && !sent && !(sendError && uniqueNeeds.length) && uniqueNeeds.length > 0 && (
               <div className="mb-3 rounded-2xl bg-warn-bg px-4 py-3 text-[14px]" data-testid="send-needs">
                 Pour continuer : <b>{uniqueNeeds.slice(0, 4).join(', ')}{uniqueNeeds.length > 4 ? ` et ${uniqueNeeds.length - 4} autre(s)` : ''}</b>
                 {issues.some((i) => i.level === 'error') && (
@@ -868,7 +877,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
                   Continuer
                 </Button>
               ) : (
-                <Button variant="brand" size="lg" loading={busy} disabled={uniqueNeeds.length > 0} onClick={send} data-testid="bail-send">
+                <Button variant="brand" size="lg" loading={busy} onClick={send} data-testid="bail-send">
                   Envoyer ✉
                 </Button>
               )}

@@ -65,7 +65,7 @@ export default function BailFlow() {
   return <BailFlowInner />
 }
 
-export function LeaseGate({ lotId, res, name, onBack }: { lotId: string; res: NonNullable<ReturnType<typeof useSheet>>['res']; name: string; onBack: () => void }) {
+export function LeaseGate({ lotId, res, name, onBack, kicker = 'Nouveau bail' }: { lotId: string; res: NonNullable<ReturnType<typeof useSheet>>['res']; name: string; onBack: () => void; kicker?: string }) {
   const nav = useNavigate()
   const title = res.gate === 'no_template' ? 'Modèle de bail non disponible pour ce secteur' : res.gate === 'no_sector' ? 'Secteur à compléter' : 'La fiche du bien n’est pas encore prête'
   const sub =
@@ -87,7 +87,7 @@ export function LeaseGate({ lotId, res, name, onBack }: { lotId: string; res: No
         </button>
       </header>
       <div className="mx-auto w-full max-w-[620px] flex-1 px-5 pt-10 pb-16" data-testid="lease-gate">
-        <div className="text-[14px] font-semibold text-brand">Nouveau bail · {name}</div>
+        <div className="text-[14px] font-semibold text-brand">{kicker} · {name}</div>
         <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">{title}</h1>
         <p className="mt-3 text-[15px] text-muted">{sub}</p>
         {res.gate !== 'no_template' && res.gate !== 'no_sector' && (

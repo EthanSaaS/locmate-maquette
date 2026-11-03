@@ -15,12 +15,11 @@ export const TEXTES = {
   objet: (bien: string, quartier: string, secteur: string): Run[] => [t('Le bailleur s’engage à donner en location au candidat le bien suivant : '), b(bien), t(`, ${quartier || 'Monaco'}, relevant du `), b(secteur), t('.')],
   art2: 'Article 2 · Conditions financières',
   financier: (loyer: string, charges: string): Run[] => [t('Loyer mensuel : '), b(loyer), t('. Provision sur charges : '), b(charges), t('.')],
-  art3: 'Article 3 · Conditions suspensives',
-  conditions: 'L’engagement est soumis aux conditions suivantes :',
-  /** Les conditions suspensives restent « à définir » : leur texte n'est pas encore rédigé. */
-  conditionAdefinir: '{{à définir}}',
+  art3: 'Article 3 · Somme versée par le candidat',
+  montant: (m: string): Run[] => [t('À la signature du présent engagement, le candidat locataire verse la somme de '), b(m), t('.')],
   art4: 'Article 4 · Signature du bail',
   signature: (date: string): Run[] => [t('Le bail devra être signé au plus tard le '), b(date), t('.')],
+  faitLe: (date: string): Run[] => [t('Fait à Monaco, le '), b(date), t('.')],
   signatures: 'Signatures',
   sigBailleur: 'Le bailleur',
   sigCandidat: 'Le candidat locataire',
@@ -84,7 +83,7 @@ const names = (a: Party[]) => {
   return n.length > 1 ? `${n.slice(0, -1).join(', ')} et ${n[n.length - 1]}` : n[0] ?? ''
 }
 
-export function engagementDoc(d: { bailleurs: Party[]; candidats: Party[]; bien: string; quartier: string; secteur: string; loyer: string; charges: string; date: string; conditions: number }): RenderedDoc {
+export function engagementDoc(d: { bailleurs: Party[]; candidats: Party[]; bien: string; quartier: string; secteur: string; loyer: string; charges: string; date: string; dateSignature: string; montant: string }): RenderedDoc {
   const H = (text: string): RenderedBlock => ({ k: 'h1', lines: [[t(text)]] })
   const P = (runs: Run[]): RenderedBlock => ({ k: 'p', lines: [runs] })
   const blocks: RenderedBlock[] = [
@@ -100,10 +99,10 @@ export function engagementDoc(d: { bailleurs: Party[]; candidats: Party[]; bien:
     H(TEXTES.art2),
     P(TEXTES.financier(d.loyer, d.charges)),
     H(TEXTES.art3),
-    P([t(TEXTES.conditions)]),
-    ...(d.conditions ? Array.from({ length: d.conditions }, (_, i): RenderedBlock => P([t(`${i + 1}. `), t(TEXTES.conditionAdefinir)])) : [P([t(TEXTES.conditionAdefinir)])]),
+    P(TEXTES.montant(d.montant)),
     H(TEXTES.art4),
     P(TEXTES.signature(long(d.date))),
+    P(TEXTES.faitLe(long(d.dateSignature))),
     { k: 'h1', lines: [[t(TEXTES.signatures)]], keep: true },
     { k: 'sign', lines: [], cells: [[[t(TEXTES.sigBailleur)]], [[t(names(d.bailleurs))]], [[t(TEXTES.sigCandidat)]], [[t(names(d.candidats))]]] },
   ]

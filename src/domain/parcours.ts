@@ -6,7 +6,7 @@
  */
 import { create } from 'zustand'
 import type { SentInfo } from '../screens/BailLibre'
-import { newOwner, ownerOk, type OnbOwner } from './onboarding'
+import { newOwner, type OnbOwner } from './onboarding'
 
 export const STEPS = [
   { t: 'Candidat locataire', done: 'Candidat retenu' },
@@ -17,33 +17,36 @@ export const STEPS = [
 
 export const newCand = (): OnbOwner => ({ ...newOwner(), part: '' })
 
-/** Pièces du dossier : la liste dépend du type de candidat ; toutes sont facultatives. */
-export const piecesOf = (o: OnbOwner): [string, string][] =>
-  o.type === 'societe'
-    ? [
-        ['signataire', 'Pièce d’identité du signataire'],
-        ['statuts', 'Statuts'],
-        ['immat', 'Extrait d’immatriculation'],
-        ['pouvoirs', 'Pouvoirs du signataire'],
-        ['garantie', 'Garantie (caution, dépôt ou garantie bancaire)'],
-      ]
-    : [
-        ['identite', 'Pièce d’identité'],
-        ['domicile', 'Justificatif de domicile'],
-        ['revenus', 'Justificatifs de revenus ou d’activité'],
-        ['garantie', 'Garant avec ses pièces, ou garantie bancaire'],
-      ]
-export const idKey = (o: OnbOwner) => (o.type === 'societe' ? 'signataire' : 'identite')
+/** Pièces du dossier proposées à chaque candidat (toutes facultatives), puis les « pièces en plus » ajoutées par l'agence. */
+export const BASE_PIECES: [string, string][] = [
+  ['fiche', 'Fiche de renseignement du locataire'],
+  ['identite', 'Pièces d’identité'],
+  ['domicile', 'Justificatif de domicile'],
+]
+export const piecesOf = (_o: OnbOwner, extra: { k: string; l: string }[] = []): [string, string][] => [...BASE_PIECES, ...extra.map((x) => [x.k, x.l] as [string, string])]
+/** La pièce d'identité lue pour remplir la fiche est cochée d'office. */
+export const idKey = (_o: OnbOwner) => 'identite'
+
+/** Avant l'entrée dans le bien : aucun point bloquant ; chaque point (sauf les clés) peut recevoir son document. */
+export const entreeItems = (bureau: boolean): { k: string; t: string; doc: string }[] => [
+  { k: 'assurance', t: bureau ? 'Assurance multirisque' : 'Assurance habitation', doc: 'Attestation d’assurance' },
+  { k: 'smeg', t: 'Contrat SMEG', doc: 'Contrat SMEG' },
+  { k: 'enregistrement', t: 'Enregistrement du bail', doc: 'Bail enregistré' },
+  { k: 'edl', t: 'État des lieux', doc: 'État des lieux' },
+]
 
 export interface ParcoursState {
   lotId: string
   /** Étape en cours (1 à 4) et étape la plus avancée atteinte. */
   step: number
   max: number
-  cand: { list: (OnbOwner & { idRead?: boolean })[]; pieces: Record<number, Record<string, string>>; tab: number }
-  eng: { date: string; cond: Record<string, boolean>; sub: 0 | 1; sent: boolean; signe: boolean }
+  cand: { list: (OnbOwner & { idRead?: boolean })[]; pieces: Record<number, Record<string, string>>; tab: number; extra?: Record<number, { k: string; l: string }[]> }
+  /** Engagement : date de signature de l'engagement, date limite du bail, montant à verser ; 0 = rédaction, 1 = engagement envoyé. */
+  eng: { dateSignature?: string; date: string; montant?: string; cond: Record<string, boolean>; sub: 0 | 1; sent: boolean; signe: boolean; paye?: boolean }
   bail?: SentInfo & { leaseId: string }
   cles: Record<string, boolean | string>
+  /** Documents de l'étape 4 (nom du fichier), par point. */
+  docs?: Record<string, string>
   savedAt: string
 }
 export const freshParcours = (lotId: string, societe = false): ParcoursState => ({
@@ -51,7 +54,8 @@ export const freshParcours = (lotId: string, societe = false): ParcoursState => 
   step: 1,
   max: 1,
   cand: { list: [{ ...newCand(), type: societe ? 'societe' : 'personne' }], pieces: {}, tab: 0 },
-  eng: { date: '', cond: {}, sub: 0, sent: false, signe: false },
+  eng: { dateSignature: '', date: '', montant: '', cond: {}, sub: 0, sent: false, signe: false, paye: false },
+  docs: {},
   cles: {},
   savedAt: new Date().toISOString(),
 })
@@ -92,18 +96,18 @@ export const useParcours = create<{ all: Record<string, ParcoursState>; save: (s
   },
 }))
 
-/** Ce qui manque pour passer l'étape (mêmes libellés que le prototype). Le bail (étape 3) a ses propres contrôles. */
-export function stepNeeds(s: ParcoursState, blockKeys: [string, string][]): string[] {
+/** Ce qui manque pour passer l'étape. Étapes 1 et 4 : rien n'est bloquant. Le bail (étape 3) a ses propres contrôles. */
+export function stepNeeds(s: ParcoursState): string[] {
   const r: string[] = []
-  if (s.step === 1) s.cand.list.forEach((o, i) => !ownerOk(o) && r.push(s.cand.list.length > 1 ? `candidat ${i + 1}` : 'candidat'))
   if (s.step === 2) {
-    if (!s.eng.date) r.push('date limite')
-    if (s.eng.sub === 1 && !s.eng.signe) r.push('engagement signé')
+    if (s.eng.sub === 0) {
+      if (!s.eng.dateSignature) r.push('date de signature de l’engagement')
+      if (!s.eng.date) r.push('date limite de signature du bail')
+    } else {
+      if (!s.eng.signe) r.push('engagement signé')
+      if (!s.eng.paye) r.push('montant payé')
+    }
   }
   if (s.step === 3 && !s.bail) r.push('envoi du bail')
-  if (s.step === 4) {
-    blockKeys.forEach(([k, l]) => !s.cles[k] && r.push(l.toLowerCase()))
-    if (!s.cles.remise) r.push('clés remises')
-  }
   return r
 }

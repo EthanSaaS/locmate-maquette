@@ -265,7 +265,7 @@ export default function NewProperty() {
         <div className="flex-1" />
         {view === 'form' && (
           <Button size="sm" variant="ghost" icon={<Sparkles size={14} />} onClick={fillDemo} data-testid="property-demo-fill">
-            Remplir (démo)
+            Remplir pour tester
           </Button>
         )}
         <button onClick={() => nav('/biens')} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Fermer">
@@ -1066,7 +1066,7 @@ function Created({ lotId, onNew }: { lotId: string; onNew: () => void }) {
         {ficheOk ? (
           <Res tone="ok" t="Fiche du bien complète" d="Loyer, charges, dépôt de garantie, titre de propriété et composition renseignés." pill="Complète" />
         ) : (
-          <Res tone="warn" t="Fiche du bien incomplète" d={`Loyer, charges, dépôt de garantie, titre de propriété, composition, cave et parking. Elle est requise pour créer un bail.${sheet ? ` Remplie à ${sheet.res.pct} %.` : ''}`} pill="À compléter" />
+          <Res tone="warn" t="Fiche du bien incomplète" d={`Loyer, charges, dépôt de garantie, titre de propriété, composition, cave et parking. Elle est requise pour le parcours locatif.${sheet ? ` Remplie à ${sheet.res.pct} %.` : ''}`} pill="À compléter" />
         )}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">

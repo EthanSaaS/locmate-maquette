@@ -228,7 +228,7 @@ export function Shell() {
             {(close) => (
               <>
                 <MenuItem icon={<Building2 size={16} />} hint="Bail ou saisie" onClick={() => (close(), nav('/nouveau-bien'))}>Bien</MenuItem>
-                {canLease && <MenuItem icon={<FileSignature size={16} />} hint="Parcours locatif" onClick={() => (close(), nav('/parcours-locatif'))}>Bail</MenuItem>}
+                {canLease && <MenuItem icon={<FileSignature size={16} />} hint="Candidat → entrée" onClick={() => (close(), nav('/parcours-locatif'))}>Parcours locatif</MenuItem>}
                 {canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions?nouveau=1'))}>Intervention</MenuItem>}
                 {canGrowth && <MenuItem icon={<UserPlus size={16} />} hint="Growth" onClick={() => (close(), nav('/growth?nouveau=1'))}>Prospect propriétaire</MenuItem>}
                 <MenuItem icon={<Wallet size={16} />} onClick={() => (close(), nav('/argent?vue=impayes'))}>Encaissement</MenuItem>
@@ -391,7 +391,7 @@ export function Palette() {
               <Command.List className="max-h-[400px] overflow-y-auto p-2">
                 <Command.Empty className="py-12 text-center text-[14px] text-muted">Aucun résultat</Command.Empty>
                 <Command.Group heading="Actions">
-                  <Item icon={<FileSignature size={16} />} value="Créer un bail" keywords={['parcours locatif', 'location', 'candidat']} onSelect={() => go(() => nav('/parcours-locatif'))} />
+                  <Item icon={<FileSignature size={16} />} value="Parcours locatif" keywords={['bail', 'créer un bail', 'location', 'candidat']} onSelect={() => go(() => nav('/parcours-locatif'))} />
                   <Item icon={<Smartphone size={16} />} value="Ouvrir l’espace locataire" keywords={['signalement', 'panne']} onSelect={() => go(() => nav('/app-locataire'))} />
                   <Item icon={<Upload size={16} />} value="Importer mes données (LOCKimmo, Excel…)" keywords={['migration', 'import']} onSelect={() => go(() => nav('/import'))} />
                   <Item icon={<Wallet size={16} />} value="Revenus de l’agence" keywords={['commissions', 'honoraires']} onSelect={() => go(() => nav('/argent?vue=agence'))} />

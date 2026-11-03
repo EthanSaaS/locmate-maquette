@@ -27,6 +27,7 @@ import { stageOf, type Prospect } from '../data/growth'
 import { usePlanEvents } from '../lib/planning'
 import { BAR, mine, nowHHMM, timedFirst } from '../ui/MobilePlanning'
 import { mandateExpired, parcoursLabel, useParcoursOf } from './ParcoursLocatif'
+import { RadarDot, RadarReveal, prefersReducedMotion } from '../ui/RadarReveal'
 
 type LayerKey = 'occupation' | 'loyers' | 'interventions' | 'relocation' | 'echeances' | 'prospects'
 const LAYERS: { key: LayerKey; label: string; icon: ReactNode }[] = [
@@ -265,18 +266,48 @@ export default function MapHome() {
   }
 
   const [params, setParams] = useSearchParams()
+  // Fin du parcours locatif (« &radar=1 ») : cinématique radar sur le bien, une seule fois, une fois la caméra posée
+  const root = useRef<HTMLDivElement>(null)
+  const [radar, setRadar] = useState<null | { lotId: string; phase: 'wait' | 'play' | 'dot'; x: number; y: number; title: string; address: string }>(null)
   useEffect(() => {
     const f = params.get('focus')
     if (f && lots.some((l) => l.id === f)) {
       setTimeout(() => focus(f, 'occupation'), 400)
+      if (params.get('radar') === '1') {
+        const l = lots.find((x) => x.id === f)!
+        const b = buildings.find((x) => x.id === l.buildingId)!
+        setRadar({ lotId: f, phase: 'wait', x: 0, y: 0, title: `${b.name} · lot ${l.number}`, address: `${b.address}, ${b.quartier}, Monaco` })
+        // Position : le bien choisi est centré dans la zone visible de la carte (entre le panneau de gauche et celui du lot)
+        setTimeout(() => {
+          const r = root.current?.getBoundingClientRect()
+          const w = r?.width ?? window.innerWidth
+          const h = r?.height ?? window.innerHeight
+          const compact = w < 768
+          setRadar((x) => x && { ...x, phase: 'play', x: compact ? w / 2 : (400 + (w - 460)) / 2, y: h / 2 })
+        }, 2400)
+      }
       setParams({}, { replace: true })
     }
   }, [])
+  // Le point reste allumé jusqu'à ce que l'on déplace la carte ou que l'on change de bien
+  useEffect(() => {
+    if (radar?.phase !== 'dot') return
+    const el = root.current
+    const off = (e: Event) => (e.target as HTMLElement)?.tagName === 'CANVAS' && setRadar(null)
+    el?.addEventListener('pointerdown', off)
+    el?.addEventListener('wheel', off)
+    return () => (el?.removeEventListener('pointerdown', off), el?.removeEventListener('wheel', off))
+  }, [radar?.phase])
+  useEffect(() => {
+    if (radar && radar.phase !== 'wait' && lotId !== radar.lotId) setRadar(null)
+  }, [lotId]) // eslint-disable-line react-hooks/exhaustive-deps
   const building = buildings.find((b) => b.id === bId)
   const lot = lots.find((x) => x.id === lotId)
 
   return (
-    <div className="luminous relative h-full overflow-hidden">
+    <div ref={root} className="luminous relative h-full overflow-hidden">
+      {radar?.phase === 'play' && <RadarReveal x={radar.x} y={radar.y} title={radar.title} address={radar.address} onDone={() => setRadar((r) => r && { ...r, phase: 'dot' })} />}
+      {radar?.phase === 'dot' && <RadarDot x={radar.x} y={radar.y} pulse={!prefersReducedMotion()} />}
       <Map3D
             buildings={buildings}
             lotCount={lotCount}

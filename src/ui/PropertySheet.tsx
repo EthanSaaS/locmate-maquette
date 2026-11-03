@@ -43,7 +43,7 @@ export function useSheet(lotId: string | undefined): { ctx: SheetCtx; res: Sheet
 const sectionOf = (id: string): SectionId => (id.startsWith('doc:') ? 'documents' : FIELDS.find((f) => f.id === id)?.section ?? 'identification')
 
 // ── Accès au bail ──────────────────────────────────────────────────
-/** Bouton « Créer un bail » : actif seulement si la fiche est prête et que le secteur dispose d'un modèle. */
+/** Bouton « Lancer un parcours locatif » : actif seulement si la fiche est prête et que le secteur dispose d'un modèle. */
 export function LeaseCta({ lotId, res, onJump, size = 'md', importing }: { lotId: string; res: SheetResult; onJump: (id: string) => void; size?: 'md' | 'lg' | 'sm'; importing?: boolean }) {
   const nav = useNavigate()
   const canLease = useCan('lease_generation')
@@ -65,18 +65,18 @@ export function LeaseCta({ lotId, res, onJump, size = 'md', importing }: { lotId
   if (res.gate === 'no_sector')
     return (
       <Button size={size} icon={<AlertTriangle size={16} />} onClick={() => onJump('sector')} data-testid="lease-cta-blocked">
-        Choisir le secteur pour créer un bail
+        Choisir le secteur pour lancer le parcours locatif
       </Button>
     )
   if (res.gate === 'not_ready')
     return (
       <Button size={size} icon={<FileSignature size={16} />} onClick={() => onJump(res.leaseMissing[0]?.id ?? 'sector')} data-testid="lease-cta-blocked">
-        Compléter la fiche pour créer un bail
+        Compléter la fiche pour lancer le parcours locatif
       </Button>
     )
   return (
-    <Button variant="brand" size={size} icon={<FileSignature size={16} />} onClick={() => nav(`/bail?lot=${lotId}${importing ? '&import=1' : ''}`)} data-testid="lease-cta">
-      {importing ? 'Reprendre le bail importé' : 'Créer un bail'}
+    <Button variant="brand" size={size} icon={<FileSignature size={16} />} onClick={() => nav(importing ? `/bail?lot=${lotId}&import=1` : `/parcours-locatif?lot=${lotId}`)} data-testid="lease-cta">
+      {importing ? 'Reprendre le bail importé' : 'Lancer un parcours locatif'}
     </Button>
   )
 }
@@ -96,7 +96,7 @@ export function SheetStatus({ lotId, res, onJump, importing }: { lotId: string; 
       <div className={cn('mt-4 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-[14px]', res.ready ? 'bg-ok-bg/70' : 'bg-mist')} data-testid="lease-ready">
         <span className={cn('mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full', res.ready ? 'bg-ok text-white' : 'border border-line-strong bg-white')}>{res.ready && <Check size={12} strokeWidth={3} />}</span>
         <div className="min-w-0">
-          <div className="font-semibold">{res.ready ? 'Prêt pour créer un bail' : 'Pas encore prêt pour créer un bail'}</div>
+          <div className="font-semibold">{res.ready ? 'Prêt pour le parcours locatif' : 'Pas encore prêt pour le parcours locatif'}</div>
           <div className="text-[13px] text-muted">
             {res.ready ? (res.template ? `Modèle : ${res.template === 'CIM-2025' ? 'bail CIM 2025' : res.template}` : 'Aucun modèle de bail pour ce secteur') : `${res.leaseMissing.length} point${res.leaseMissing.length > 1 ? 's' : ''} à régler pour le bail`}
           </div>

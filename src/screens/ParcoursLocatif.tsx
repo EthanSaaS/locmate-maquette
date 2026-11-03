@@ -5,15 +5,17 @@
  * L'état est enregistré à chaque modification : « Revenir plus tard » ramène à la Carte, et l'on reprend au même endroit
  * depuis la Carte ou la fiche du bien. « Clôturer le parcours » active le bail : le lot passe « Loué ».
  */
-import { Check, Plus, Sparkles, UploadCloud, X } from 'lucide-react'
+import { AlertTriangle, Check, Plus, Sparkles, UploadCloud, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { contractHtml } from '../contracts/html'
 import { engagementDoc, type Party } from '../contracts/engagement'
 import type { Preneur } from '../contracts/libre'
+import type { Doc } from '../data/types'
 import { TODAY, addDays } from '../data/seed'
 import { DEMO_ID_CANDIDAT, DEMO_ID_CANDIDAT_SOCIETE, isValid, ownerName, ownerOk, ownersLabel, type OnbOwner } from '../domain/onboarding'
-import { freshParcours, idKey, newCand, piecesOf, STEPS, stepNeeds, useParcours, type ParcoursState } from '../domain/parcours'
+import { entreeItems, freshParcours, idKey, newCand, piecesOf, STEPS, stepNeeds, useParcours, type ParcoursState } from '../domain/parcours'
+import { DatePick } from '../ui/DatePick'
 import { HABITATION, SHEET_KIND_LABEL } from '../domain/sheet'
 import { eur, fmtDate } from '../lib/format'
 import { lotStatusMeta } from '../lib/status'
@@ -55,6 +57,7 @@ function Parcours({ lotId }: { lotId: string }) {
   const signLease = useStore((s) => s.signLease)
   const addEvent = useStore((s) => s.addEvent)
   const toast = useStore((s) => s.toast)
+  const addDocument = useStore((s) => s.addDocument)
   const sheet = useSheet(lotId || undefined)
   const saved = useParcours((s) => s.all[lotId])
   const saveState = useParcours((s) => s.save)
@@ -96,17 +99,8 @@ function Parcours({ lotId }: { lotId: string }) {
   const co = lot.sheet?.coOwners ?? []
   const proprio = co.length ? ownersLabel(co) : owner?.name ?? '—'
   const gestion = m ? m.type === 'gestion' : true
-  const clesItems: [string, string, boolean, string][] = [
-    ['assurance', bureau ? 'Attestation d’assurance multirisque du locataire' : 'Attestation d’assurance habitation du locataire', true, 'Sans attestation, les clés ne sont pas remises.'],
-    ['depot', 'Dépôt de garantie encaissé', true, ''],
-    ['loyer1', 'Premier loyer encaissé', true, ''],
-    ['edl', 'État des lieux d’entrée signé', true, 'Relevé des compteurs inclus.'],
-    ['smeg', 'Abonnement électricité et gaz auprès de la SMEG', false, ''],
-    ['compteurs', 'Relevés de compteurs reportés au dossier', false, ''],
-    ['syndic', 'Syndic informé du nouveau locataire', false, ''],
-    gestion ? ['gestion', 'Quittancement et indexation paramétrés', false, 'Le bien passe en gestion courante.'] : ['dossier', 'Dossier complet remis au propriétaire', false, 'Bail signé, état des lieux, dossier du locataire. Fin du mandat de location seule.'],
-  ]
-  const needs = stepNeeds(S, clesItems.filter((x) => x[2]).map(([k, l]) => [k, l]))
+  const items = entreeItems(bureau)
+  const needs = stepNeeds(S)
   const candLabel = ownersLabel(S.cand.list)
   const go = (step: number) => {
     up((s) => {
@@ -115,7 +109,7 @@ function Parcours({ lotId }: { lotId: string }) {
     })
     window.scrollTo({ top: 0 })
   }
-  /** Démo : remplit l'étape en cours avec des données fictives (champs vides seulement) pour avancer vite. */
+  /** Remplir pour tester : complète l'étape en cours avec des données fictives (champs vides seulement). */
   const fillDemo = () => {
     up((s) => {
       if (s.step === 1)
@@ -126,43 +120,49 @@ function Parcours({ lotId }: { lotId: string }) {
           if (!c.email.trim()) c.email = `${who}@exemple.com`
           if (!c.tel.trim()) c.tel = '+33 6 12 34 56 78'
           if (c.type !== 'societe' && !c.prof.trim()) c.prof = 'Cadre financier'
-          s.cand.pieces[i] = { ...Object.fromEntries(piecesOf(c).map(([k]) => [k, `${k}_${who}.pdf`])), ...(s.cand.pieces[i] ?? {}) }
+          s.cand.pieces[i] = { ...Object.fromEntries(piecesOf(c, s.cand.extra?.[i]).map(([k]) => [k, `${k}_${who}.pdf`])), ...(s.cand.pieces[i] ?? {}) }
         })
       if (s.step === 2) {
+        if (!s.eng.dateSignature) s.eng.dateSignature = TODAY
         if (!s.eng.date) s.eng.date = addDays(TODAY, 14)
-        s.eng.cond.c1 = true
-        if (s.eng.sub === 1) (s.eng.sent = true), (s.eng.signe = true)
+        if (!s.eng.montant) s.eng.montant = String(lot.rent || '')
+        if (s.eng.sub === 1) (s.eng.signe = true), (s.eng.paye = true)
       }
       if (s.step === 4) {
-        clesItems.forEach(([k]) => void (s.cles[k] = true))
+        const docs = (s.docs ??= {})
+        items.forEach((x) => void (docs[x.k] ||= `${x.doc.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, '-')}.pdf`))
         if (!s.cles.nbCles) s.cles.nbCles = '3'
         if (!s.cles.nbBadges) s.cles.nbBadges = '1'
         if (!s.cles.desc) s.cles.desc = '2 clés porte palière, 1 clé boîte aux lettres, 1 badge parking'
         s.cles.remise = true
       }
     })
-    toast({ title: 'Données de démonstration ajoutées', description: 'Étape remplie avec des informations fictives · vous pouvez tout modifier' })
+    toast({ title: 'Données de test ajoutées', description: 'Étape remplie avec des informations fictives · vous pouvez tout modifier' })
   }
   const demoBtn = (
     <Button size="sm" variant="ghost" icon={<Sparkles size={14} />} onClick={fillDemo} data-testid="parcours-demo-fill">
-      Remplir (démo)
+      Remplir pour tester
     </Button>
   )
+  /** Clôture : le bail est activé (lot « Loué »), les documents rejoignent le dossier, puis la Carte joue la cinématique radar. */
   const finish = () => {
-    if (needs.length) return
     const lease = leases.find((l) => l.id === S.bail?.leaseId)
     if (lease && lease.status !== 'actif') signLease(lease.id)
-    addEvent({ date: TODAY, lotId: lot.id, kind: 'bail', label: `Parcours locatif terminé · clés remises à ${candLabel || 'le locataire'}`, actor: 'Camille Rinaldi' })
+    const KIND: Record<string, Doc['kind']> = { assurance: 'Attestation assurance', smeg: 'Document du bien', enregistrement: 'Bail', edl: 'État des lieux' }
+    items.forEach((x) => {
+      const f = S.docs?.[x.k]
+      if (f) addDocument({ name: f, kind: KIND[x.k], lotId: lot.id, ownerId: lot.ownerId || undefined, tenantId: lease?.tenantId, leaseId: lease?.id, date: TODAY, size: '—', status: 'recu' })
+    })
+    addEvent({ date: TODAY, lotId: lot.id, kind: 'bail', label: `Parcours locatif terminé${S.cles.remise ? ` · clés remises à ${candLabel || 'le locataire'}` : ''}`, actor: 'Camille Rinaldi' })
     clearState(lot.id)
-    toast({ title: 'Parcours terminé', description: `${name} est loué à ${candLabel || 'le locataire retenu'}.` })
-    toMap()
+    nav(`/?focus=${lot.id}&radar=1`)
   }
 
   // ── Étape 3 : le bail (plein écran, contrat à côté) ──
   if (S.step === 3) {
     const res = sheet?.res
     const blocked = !res || !lot.ownerId || res.gate === 'no_sector' || res.gate === 'not_ready'
-    if (blocked && !S.bail) return <LeaseGate lotId={lot.id} res={res!} name={`${building.name} · ${lot.number}`} onBack={() => go(2)} />
+    if (blocked && !S.bail) return <LeaseGate lotId={lot.id} res={res!} name={`${building.name} · ${lot.number}`} onBack={() => go(2)} kicker="Parcours locatif · Bail" />
     const provisional = bureau ? 'bureau' : sector === 'protege' || sector === 'loi887' ? sector : undefined
     return (
       <BailLibre
@@ -170,15 +170,16 @@ function Parcours({ lotId }: { lotId: string }) {
         lotId={lot.id}
         provisional={provisional}
         initialPreneurs={S.cand.list.map(toPreneur)}
-        onBack={() => up((s) => void ((s.step = 2), (s.eng.sub = 1)))}
+        onBack={() => up((s) => void ((s.step = 2), (s.eng.sub = s.eng.sent ? 1 : 0)))}
         parcours={{ sent: S.bail, onSent: (b) => up((s) => void (s.bail = b)), onContinue: () => go(4), onLater: later }}
       />
     )
   }
 
-  // ── Étape 2 · Vérifiez l'engagement ──
-  if (S.step === 2 && S.eng.sub === 1) {
+  // ── Étape 2 · Engagement : « Vérifiez l'engagement » (informations à gauche, modèle à droite), puis « Engagement envoyé » ──
+  if (S.step === 2) {
     const bailleurs: Party[] = co.length ? co : [{ type: owner?.kind ?? 'personne', label: owner?.name ?? '' }]
+    const montant = +String(S.eng.montant ?? '').replace(',', '.') || 0
     const doc = engagementDoc({
       bailleurs,
       candidats: S.cand.list,
@@ -188,16 +189,16 @@ function Parcours({ lotId }: { lotId: string }) {
       loyer: lot.rent > 0 ? eur(lot.rent) : '',
       charges: lot.charges > 0 ? eur(lot.charges) : '',
       date: S.eng.date,
-      conditions: Object.values(S.eng.cond).filter(Boolean).length,
+      dateSignature: S.eng.dateSignature ?? '',
+      montant: montant > 0 ? eur(montant) : '',
     })
     const html = contractHtml(doc)
     const sh = lot.sheet ?? {}
     const M = <span className="text-[13px] font-semibold text-warn">à renseigner</span>
     const V = (v?: string | number | null) => (v === undefined || v === null || String(v).trim() === '' ? M : String(v))
     const annex = (on?: boolean, a?: { numero: string; lot: string; etage: number | null }) => (on && a ? `Oui · n° ${a.numero}${a.lot ? ` · lot ${a.lot}` : ''}${a.etage !== null ? ` · étage ${a.etage}` : ''}` : on === false ? 'Non' : M)
-    const nc = Object.values(S.eng.cond).filter(Boolean).length
-    const back = () => up((s) => void (s.eng.sub = 0))
-    const party = (o: OnbOwner | Party, title: string, n: number) => {
+    const toFiche = () => nav(`/biens/${lot.id}?tab=fiche`)
+    const party = (o: OnbOwner | Party, title: string, n: number, onEdit: () => void) => {
       const p = o as OnbOwner
       const soc = p.type === 'societe'
       const rows: [string, ReactNode][] = 'label' in o && o.label && !p.nom && !p.denom
@@ -209,105 +210,137 @@ function Parcours({ lotId }: { lotId: string }) {
       if (p.tel?.trim()) rows.push(['Téléphone', p.tel])
       if (!soc && p.prof?.trim()) rows.push(['Profession', p.prof])
       if (p.part && n > 1) rows.push(['Part', `${p.part} %`])
-      return <RecapCard key={title} title={title} rows={rows} onEdit={back} />
+      return <RecapCard key={title} title={title} rows={rows} onEdit={onEdit} />
+    }
+    const sentPage = S.eng.sub === 1
+    const send = () => {
+      if (needs.length) return
+      up((s) => void ((s.eng.sent = true), (s.eng.sub = 1)))
+      addEvent({ date: TODAY, lotId: lot.id, kind: 'bail', label: `Engagement de location envoyé à la signature · ${candLabel}`, actor: 'Camille Rinaldi' })
+      window.scrollTo({ top: 0 })
     }
     return (
-      <div className="luminous flex min-h-full flex-col" data-testid="eng-review">
+      <div className="luminous flex min-h-full flex-col" data-testid={sentPage ? 'eng-sent' : 'eng-review'}>
         <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
           <div className="flex items-center gap-2.5">
             <Symbol size={32} />
             <Wordmark className="text-[17px]" />
           </div>
+          <div className="hidden text-[13px] text-muted sm:block">
+            Carte <span className="text-faint">›</span> <b className="text-ink">Parcours locatif</b>
+          </div>
           <div className="mx-auto flex gap-1.5" aria-label="Avancement">
             <i className="h-1.5 w-10 rounded-full bg-ok" />
             <i className="h-1.5 w-10 rounded-full bg-brand" />
             <i className="h-1.5 w-10 rounded-full bg-line" />
+            <i className="h-1.5 w-10 rounded-full bg-line" />
           </div>
-          <span className="hidden text-[13px] font-medium text-muted sm:block">Étape 2 sur 4 · Rédaction</span>
+          <span className="hidden text-[13px] font-medium text-muted sm:block">Étape 2 sur 4 · {sentPage ? 'Engagement envoyé' : 'Rédaction'}</span>
           {demoBtn}
-          <button onClick={back} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Retour">
-            <X size={19} />
-          </button>
+          <Button size="sm" onClick={later} data-testid="later-eng">
+            Revenir plus tard
+          </Button>
         </header>
-        <div className="mx-auto grid w-full max-w-[1240px] flex-1 items-start gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[minmax(0,460px)_1fr]">
-          <section className="space-y-3">
-            <div className="text-[13px] font-semibold text-brand">Engagement de location · Rédaction</div>
-            <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Vérifiez l’engagement</h1>
-            <p className="text-[15px] text-muted">L’engagement est prérempli avec les informations du dossier. Contrôlez-le à droite, puis envoyez-le à la signature.</p>
-            <RecapCard
-              title="Le bien"
-              onEdit={back}
-              rows={[
-                ['Type', V(kind ? SHEET_KIND_LABEL[kind] : lot.type)],
+        {sentPage ? (
+          <div className="mx-auto w-full max-w-[720px] flex-1 px-4 pb-16 sm:px-6">
+            <div className="text-[13px] font-semibold text-brand">Engagement de location · Envoyé</div>
+            <h1 className="mt-1 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Engagement envoyé</h1>
+            <p className="mt-2 text-[15px] text-muted">L’engagement a été envoyé aux parties pour signature. Indiquez ci-dessous quand il est signé et que le candidat a payé le montant prévu.</p>
+            <div className="card mt-6 divide-y divide-line px-5">
+              {[
                 ['Bien', name],
-                ['Quartier', V(building.quartier)],
-                ['Immeuble', V(building.address)],
-                ['N° de l’appartement', V(lot.number)],
-                ['Lot de copropriété', V(sh.lotCopro)],
-                ['Étage', V(lot.floor)],
-                ['Nombre de pièces', V(lot.rooms)],
-                ['Composition', V(sh.composition)],
-                ['Cave', annex(sh.hasCave, sh.cave)],
-                ['Parking', annex(sh.hasParking, sh.parking)],
-                ['Secteur', sector ? SECT_LABEL[sector].replace('Secteur ', '').replace(/^./, (c) => c.toUpperCase()) : bureau ? 'Bureau' : M],
-                ['Mandat', mandatLabel],
-              ]}
-            />
-            {bailleurs.map((o, i) => party(o, bailleurs.length > 1 ? `Le bailleur ${i + 1}` : 'Le bailleur', bailleurs.length))}
-            {S.cand.list.map((o, i) => party(o, S.cand.list.length > 1 ? `Le candidat locataire ${i + 1}` : 'Le candidat locataire', S.cand.list.length))}
-            <RecapCard
-              title="L’engagement"
-              onEdit={back}
-              rows={[
-                ['Loyer mensuel', lot.rent > 0 ? eur(lot.rent) : M],
-                ['Charges', lot.charges > 0 ? eur(lot.charges) : M],
-                ['Dépôt de garantie', sh.finance?.depot ? eur(sh.finance.depot) : M],
-                ['Date limite du bail', S.eng.date ? fmtDate(S.eng.date) : M],
-                ['Conditions suspensives', <span key="c">{nc ? `${nc} condition(s) · ` : ''}<span className="text-warn">à définir</span></span>],
-              ]}
-            />
-            {S.eng.sent && (
-              <>
-                <div className="rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">
-                  <b>Engagement envoyé à la signature.</b> Cochez la case ci-dessous quand toutes les parties ont signé.
+                ['Candidat', candLabel || '—'],
+                ['Signature de l’engagement', S.eng.dateSignature ? fmtDate(S.eng.dateSignature) : '—'],
+                ['Date limite du bail', S.eng.date ? fmtDate(S.eng.date) : '—'],
+                ['Montant à verser', montant > 0 ? eur(montant) : '—'],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 py-2.5 text-[14px]">
+                  <span className="text-muted">{k}</span>
+                  <span className="text-right font-semibold">{v}</span>
                 </div>
-                <Chk on={S.eng.signe} onChange={(v) => up((s) => void (s.eng.signe = v))} label="Engagement signé par les parties" block testid="eng-signe" />
-              </>
-            )}
-            <div className="flex flex-wrap items-center gap-2 pt-2">
-              <Button variant="ghost" onClick={back}>
-                ← Modifier
+              ))}
+            </div>
+            <div className="mt-4 space-y-2">
+              <Chk on={S.eng.signe} onChange={(v) => up((s) => void (s.eng.signe = v))} label="Engagement signé par les parties" testid="eng-signe" />
+              <Chk on={!!S.eng.paye} onChange={(v) => up((s) => void (s.eng.paye = v))} label={`Montant${montant > 0 ? ` de ${eur(montant)}` : ''} payé par le candidat`} desc="Le montant défini dans l’engagement." testid="eng-paye" />
+            </div>
+            <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-[#e6eaf2] pt-5">
+              <Button onClick={() => up((s) => void (s.eng.sub = 0))} data-testid="eng-back">
+                ← Revoir l’engagement
               </Button>
-              <Button onClick={later} data-testid="later-eng">
-                Revenir plus tard
+              <span className="min-w-0 flex-1 text-[13px] text-muted">{needs.length ? <>Pour continuer : <b className="text-ink">{needs.join(', ')}</b></> : 'Tout est en ordre pour cette étape.'}</span>
+              <Button variant="brand" size="lg" disabled={needs.length > 0} onClick={() => go(3)} data-testid="eng-continue">
+                Continuer →
               </Button>
-              <span className="flex-1" />
-              {S.eng.sent ? (
-                <Button variant="brand" size="lg" disabled={!S.eng.signe} onClick={() => go(3)} data-testid="eng-continue">
-                  Continuer →
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto grid w-full max-w-[1240px] flex-1 items-start gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[minmax(0,460px)_1fr]">
+            <section className="space-y-3">
+              <div className="text-[13px] font-semibold text-brand">Étape 2 sur 4 · Engagement de location</div>
+              <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Vérifiez l’engagement</h1>
+              <p className="text-[15px] text-muted">L’engagement est prérempli avec les informations du dossier. Choisissez les deux dates, contrôlez-le à droite, puis envoyez-le à la signature.</p>
+              <div className="card space-y-3 p-4" data-testid="eng-form">
+                <span className="text-[13px] font-bold tracking-wide text-muted uppercase">L’engagement</span>
+                <DatePick label="Date de signature de l’engagement" value={S.eng.dateSignature ?? ''} onChange={(v) => up((s) => void (s.eng.dateSignature = v))} testid="date-signature" />
+                <DatePick label="Date limite de signature du bail" value={S.eng.date} min={S.eng.dateSignature || undefined} onChange={(v) => up((s) => void (s.eng.date = v))} testid="date-limite" />
+                <label className="block">
+                  <span className="mb-1.5 block text-[13px] font-medium text-muted">Montant versé par le candidat à la signature</span>
+                  <Input type="number" min={0} step="any" inputMode="decimal" value={S.eng.montant ?? ''} onChange={(e) => up((s) => void (s.eng.montant = e.target.value))} suffix="€" aria-label="Montant versé par le candidat" />
+                </label>
+                {[
+                  ['Loyer mensuel', lot.rent > 0 ? eur(lot.rent) : M],
+                  ['Charges', lot.charges > 0 ? eur(lot.charges) : M],
+                  ['Dépôt de garantie', sh.finance?.depot ? eur(sh.finance.depot) : M],
+                ].map(([k, v]) => (
+                  <div key={k as string} className="flex justify-between gap-4 border-t border-[#f1f3f8] pt-2 text-[14px]">
+                    <span className="text-muted">{k}</span>
+                    <span className="text-right font-semibold">{v}</span>
+                  </div>
+                ))}
+              </div>
+              <RecapCard
+                title="Le bien"
+                onEdit={toFiche}
+                rows={[
+                  ['Type', V(kind ? SHEET_KIND_LABEL[kind] : lot.type)],
+                  ['Bien', name],
+                  ['Quartier', V(building.quartier)],
+                  ['Immeuble', V(building.address)],
+                  ['N° de l’appartement', V(lot.number)],
+                  ['Lot de copropriété', V(sh.lotCopro)],
+                  ['Étage', V(lot.floor)],
+                  ['Nombre de pièces', V(lot.rooms)],
+                  ['Composition', V(sh.composition)],
+                  ['Cave', annex(sh.hasCave, sh.cave)],
+                  ['Parking', annex(sh.hasParking, sh.parking)],
+                  ['Secteur', sector ? SECT_LABEL[sector].replace('Secteur ', '').replace(/^./, (c) => c.toUpperCase()) : bureau ? 'Bureau' : M],
+                  ['Mandat', mandatLabel],
+                ]}
+              />
+              {bailleurs.map((o, i) => party(o, bailleurs.length > 1 ? `Le bailleur ${i + 1}` : 'Le bailleur', bailleurs.length, toFiche))}
+              {S.cand.list.map((o, i) => party(o, S.cand.list.length > 1 ? `Le candidat locataire ${i + 1}` : 'Le candidat locataire', S.cand.list.length, () => go(1)))}
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <Button onClick={() => go(1)} data-testid="eng-prev">
+                  Précédent
                 </Button>
-              ) : (
-                <Button
-                  variant="brand"
-                  size="lg"
-                  onClick={() => (up((s) => void (s.eng.sent = true)), addEvent({ date: TODAY, lotId: lot.id, kind: 'bail', label: `Engagement de location envoyé à la signature · ${candLabel}`, actor: 'Camille Rinaldi' }))}
-                  data-testid="eng-send"
-                >
+                <span className="min-w-0 flex-1 text-[13px] text-muted">{needs.length > 0 && <>Pour continuer : <b className="text-ink">{needs.join(', ')}</b></>}</span>
+                <Button variant="brand" size="lg" disabled={needs.length > 0} onClick={send} data-testid="eng-send">
                   Envoyer l’engagement à la signature ✉
                 </Button>
-              )}
-            </div>
-          </section>
-          <aside className="card overflow-hidden lg:sticky lg:top-4">
-            <div className="flex items-center justify-between border-b border-[#eef1f6] px-5 py-3">
-              <span className="text-[13px] font-bold tracking-wide text-muted uppercase">Engagement prérempli</span>
-              <button onClick={() => setBig(true)} className="text-[13px] font-semibold text-brand">
-                ↗ Agrandir
-              </button>
-            </div>
-            <iframe title="Engagement prérempli" srcDoc={html} className="h-[72vh] w-full bg-mist" data-testid="eng-doc" />
-          </aside>
-        </div>
+              </div>
+            </section>
+            <aside className="card overflow-hidden lg:sticky lg:top-4">
+              <div className="flex items-center justify-between border-b border-[#eef1f6] px-5 py-3">
+                <span className="text-[13px] font-bold tracking-wide text-muted uppercase">Engagement prérempli</span>
+                <button onClick={() => setBig(true)} className="text-[13px] font-semibold text-brand">
+                  ↗ Agrandir
+                </button>
+              </div>
+              <iframe title="Engagement prérempli" srcDoc={html} className="h-[72vh] w-full bg-mist" data-testid="eng-doc" />
+            </aside>
+          </div>
+        )}
         {big && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4" onClick={() => setBig(false)}>
             <div className="flex h-[94vh] w-full max-w-[900px] flex-col" onClick={(e) => e.stopPropagation()}>
@@ -322,7 +355,7 @@ function Parcours({ lotId }: { lotId: string }) {
     )
   }
 
-  // ── Étapes 1, 2 et 4 : panneau latéral et page de travail ──
+  // ── Étapes 1 et 4 : panneau latéral et page de travail ──
   const pct = Math.round((Math.min(Math.max(S.max - 1, 0), 4) / 4) * 100)
   const last = S.step === 4
   return (
@@ -402,8 +435,7 @@ function Parcours({ lotId }: { lotId: string }) {
 
         <main className="card min-w-0 p-5 sm:p-6">
           {S.step === 1 && <StepCandidat S={S} up={up} />}
-          {S.step === 2 && <StepEngagement S={S} up={up} />}
-          {S.step === 4 && <StepCles S={S} up={up} items={clesItems} />}
+          {S.step === 4 && <StepCles S={S} up={up} items={items} />}
           <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-[#e6eaf2] pt-5">
             <Button onClick={() => (S.step === 1 ? toMap() : go(S.step - 1))} data-testid="prev">
               Précédent
@@ -421,7 +453,7 @@ function Parcours({ lotId }: { lotId: string }) {
               variant="brand"
               size="lg"
               disabled={needs.length > 0}
-              onClick={() => (last ? finish() : S.step === 2 ? up((s) => void (s.eng.sub = 1)) : go(S.step + 1))}
+              onClick={() => (last ? finish() : go(S.step + 1))}
               data-testid={last ? 'finish' : 'next'}
             >
               {last ? 'Clôturer le parcours' : 'Continuer'}
@@ -584,10 +616,11 @@ function StepCandidat({ S, up }: { S: ParcoursState; up: Up }) {
   const t = Math.min(Math.max(S.cand.tab || 0, 0), S.cand.list.length - 1)
   const o = S.cand.list[t]
   const P = S.cand.pieces[t] ?? {}
+  const [extra, setExtra] = useState<string | null>(null)
   const count = (i: number) => {
     const c = S.cand.list[i]
     const p = S.cand.pieces[i] ?? {}
-    const L = piecesOf(c)
+    const L = piecesOf(c, S.cand.extra?.[i])
     return `${L.filter(([k]) => p[k] || (k === idKey(c) && c.idRead)).length} / ${L.length}`
   }
   return (
@@ -643,81 +676,126 @@ function StepCandidat({ S, up }: { S: ParcoursState; up: Up }) {
         ))}
       </div>
       <div className="mt-3 space-y-2" role="tabpanel" data-testid="pieces">
-        {piecesOf(o).map(([k, l]) => {
+        {piecesOf(o, S.cand.extra?.[t]).map(([k, l]) => {
           const fn = P[k]
           const auto = k === idKey(o) && o.idRead && !fn
+          const custom = (S.cand.extra?.[t] ?? []).some((x) => x.k === k)
           return (
-            <label key={k} className={cn('flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3', auto || fn ? 'border-ok/30 bg-ok-bg/40' : 'border-dashed border-line-strong bg-white hover:border-brand')} data-testid={`piece-${k}`}>
-              <input type="file" className="sr-only" aria-label={`Ajouter : ${l}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) up((s) => void (s.cand.pieces[t] = { ...(s.cand.pieces[t] ?? {}), [k]: f.name })) }} />
-              {auto || fn ? <Check size={18} className="shrink-0 text-ok" strokeWidth={3} /> : <UploadCloud size={18} className="shrink-0 text-brand" />}
-              <span className="min-w-0">
-                <b className="block text-[14px]">
-                  {l}
-                  {auto || fn ? ' ✓' : ''}
-                </b>
-                <small className="text-[12.5px] text-muted">{auto ? 'Lue pour renseigner la fiche · déjà au dossier' : fn ? `${fn} · Ajoutée · cliquez pour remplacer` : 'Facultatif · cliquez pour ajouter'}</small>
-              </span>
-            </label>
+            <div key={k} className="flex items-center gap-2">
+              <label className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3', auto || fn ? 'border-ok/30 bg-ok-bg/40' : 'border-dashed border-line-strong bg-white hover:border-brand')} data-testid={`piece-${k}`}>
+                <input type="file" className="sr-only" aria-label={`Ajouter : ${l}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) up((s) => void (s.cand.pieces[t] = { ...(s.cand.pieces[t] ?? {}), [k]: f.name })) }} />
+                {auto || fn ? <Check size={18} className="shrink-0 text-ok" strokeWidth={3} /> : <UploadCloud size={18} className="shrink-0 text-brand" />}
+                <span className="min-w-0">
+                  <b className="block text-[14px]">
+                    {l}
+                    {auto || fn ? ' ✓' : ''}
+                  </b>
+                  <small className="text-[12.5px] text-muted">{auto ? 'Lue pour renseigner la fiche · déjà au dossier' : fn ? `${fn} · Ajoutée · cliquez pour remplacer` : 'Facultatif · cliquez pour ajouter'}</small>
+                </span>
+              </label>
+              {custom && (
+                <button onClick={() => up((s) => { s.cand.extra![t] = s.cand.extra![t].filter((x) => x.k !== k); if (s.cand.pieces[t]) delete s.cand.pieces[t][k] })} className="px-2 text-[13px] font-semibold text-muted hover:text-crit" aria-label={`Retirer la pièce ${l}`}>
+                  Retirer
+                </button>
+              )}
+            </div>
           )
         })}
+        {extra === null ? (
+          <button onClick={() => setExtra('')} className="flex h-10 items-center gap-2 rounded-xl border border-dashed border-line-strong px-4 text-[14px] font-semibold text-ink hover:border-brand hover:text-brand" data-testid="piece-add">
+            <Plus size={16} /> Pièce en plus
+          </button>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-3" data-testid="piece-new">
+            <Input autoFocus value={extra} onChange={(e) => setExtra(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && extra.trim() && (up((s) => void ((s.cand.extra ??= {})[t] = [...(s.cand.extra[t] ?? []), { k: `x${Date.now()}`, l: extra.trim() }])), setExtra(null))} placeholder="Nom de la pièce (ex. Avis d’imposition)" aria-label="Nom de la pièce" className="min-w-[240px] flex-1" />
+            <Button variant="brand" disabled={!extra.trim()} onClick={() => (up((s) => void ((s.cand.extra ??= {})[t] = [...(s.cand.extra[t] ?? []), { k: `x${Date.now()}`, l: extra.trim() }])), setExtra(null))} data-testid="piece-new-add">
+              Ajouter
+            </Button>
+            <Button variant="ghost" onClick={() => setExtra(null)}>
+              Annuler
+            </Button>
+          </div>
+        )}
       </div>
-      <div className="mt-3 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric" data-testid="conformite">
+      <div className="mt-4 flex items-start gap-3 rounded-2xl border border-crit/30 bg-crit-bg px-4 py-3 text-[14px] font-semibold text-crit" role="alert" data-testid="conformite">
+        <AlertTriangle size={18} className="mt-0.5 shrink-0" />
         Pour toute location dépassant un loyer mensuel hors charges de 10 000 €, l’agence est obligée de faire un contrôle de conformité.
       </div>
     </div>
   )
 }
 
-// ── 2 · Engagement de location ─────────────────────────────────────
-function StepEngagement({ S, up }: { S: ParcoursState; up: Up }) {
-  return (
-    <div data-testid="step-engagement">
-      <Head k="Étape 2 sur 4" t="Engagement de location" l="Formalisez l’accord entre le propriétaire et le candidat avant la rédaction du bail." />
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-muted">Date limite de signature du bail</span>
-          <Input type="date" value={S.eng.date} onChange={(e) => up((s) => void (s.eng.date = e.target.value))} aria-label="Date limite de signature du bail" />
-        </label>
-      </div>
-      <div className="mt-6 text-[12px] font-semibold tracking-wide text-muted uppercase">Conditions suspensives</div>
-      <div className="mt-2 space-y-2">
-        {[1, 2, 3, 4].map((i) => (
-          <Chk key={i} on={!!S.eng.cond[`c${i}`]} onChange={(v) => up((s) => void (s.eng.cond[`c${i}`] = v))} label="À définir" testid={`cond-${i}`} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
 // ── 4 · Avant l'entrée dans le bien ────────────────────────────────
-function StepCles({ S, up, items }: { S: ParcoursState; up: Up; items: [string, string, boolean, string][] }) {
+function StepCles({ S, up, items }: { S: ParcoursState; up: Up; items: { k: string; t: string; doc: string }[] }) {
   const C = S.cles
+  const D = S.docs ?? {}
   const txt = (k: string) => (typeof C[k] === 'string' ? (C[k] as string) : '')
+  const setDoc = (k: string, name: string | null) => up((s) => void (name ? ((s.docs ??= {})[k] = name) : s.docs && delete s.docs[k]))
+  const done = items.filter((x) => D[x.k]).length + (C.remise ? 1 : 0)
   return (
     <div data-testid="step-cles">
-      <Head k="Étape 4 sur 4" t="Avant l’entrée dans le bien" l="Les points bloquants doivent être levés avant la remise des clés. Les autres démarches restent à suivre." />
-      <div className="mt-6 space-y-2">
-        {items.map(([k, l, block, d]) => (
-          <Chk key={k} on={!!C[k]} onChange={(v) => up((s) => void (s.cles[k] = v))} label={l} desc={d} block={block} testid={`cle-${k}`} />
-        ))}
+      <Head k="Étape 4 sur 4" t="Avant l’entrée dans le bien" l="Les points à suivre avant l’entrée du locataire. Aucun n’est bloquant : ajoutez les documents au fur et à mesure, même plus tard." />
+      <div className="mt-2 text-[13px] text-muted">
+        {done} point{done > 1 ? 's' : ''} sur {items.length + 1}
       </div>
-      <div className="mt-6 text-[12px] font-semibold tracking-wide text-muted uppercase">Clés et badges</div>
-      <div className="mt-2 grid gap-3 sm:grid-cols-[140px_140px_1fr]">
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-muted">Nombre de clés</span>
-          <Input type="number" min={0} value={txt('nbCles')} onChange={(e) => up((s) => void (s.cles.nbCles = e.target.value))} aria-label="Nombre de clés" />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-muted">Nombre de badges</span>
-          <Input type="number" min={0} value={txt('nbBadges')} onChange={(e) => up((s) => void (s.cles.nbBadges = e.target.value))} aria-label="Nombre de badges" />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium text-muted">Description (libre)</span>
-          <Input value={txt('desc')} onChange={(e) => up((s) => void (s.cles.desc = e.target.value))} placeholder="Ex. 2 clés porte palière, 1 clé cave, badge parking" aria-label="Description des clés" />
-        </label>
-      </div>
-      <div className="mt-6">
-        <Chk on={!!C.remise} onChange={(v) => up((s) => void (s.cles.remise = v))} label="Clés remises au locataire" desc="À cocher une fois les points bloquants levés." testid="cle-remise" />
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {items.map((x) => {
+          const f = D[x.k]
+          const pick = (
+            <input type="file" className="sr-only" aria-label={`${f ? 'Remplacer' : 'Ajouter'} : ${x.doc}`} onChange={(e) => { const file = e.target.files?.[0]; if (file) setDoc(x.k, file.name) }} />
+          )
+          return (
+            <div key={x.k} className={cn('rounded-2xl border p-4', f ? 'border-ok/30 bg-ok-bg/40' : 'border-[#e6eaf2] bg-white')} data-testid={`entree-${x.k}`}>
+              <div className="flex items-center gap-2">
+                <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full', f ? 'bg-ok text-white' : 'border border-line-strong bg-white')}>{f && <Check size={12} strokeWidth={3} />}</span>
+                <b className="text-[15px]">{x.t}</b>
+              </div>
+              <div className="mt-1 text-[13px] text-muted">{x.doc}</div>
+              {f ? (
+                <>
+                  <div className="mt-3 flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-[13px] font-semibold text-ok" data-testid={`entree-${x.k}-file`}>
+                    <Check size={14} strokeWidth={3} className="shrink-0" />
+                    <span className="truncate">{f}</span>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <label className="lm-btn inline-flex h-8 cursor-pointer items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[13px] font-semibold hover:border-[#bcd0f7]">
+                      {pick}
+                      Remplacer
+                    </label>
+                    <Button size="sm" variant="ghost" onClick={() => setDoc(x.k, null)} data-testid={`entree-${x.k}-remove`}>
+                      Retirer
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <label className="lm-btn mt-3 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-white px-3 text-[13px] font-semibold text-ink hover:border-brand hover:text-brand" data-testid={`entree-${x.k}-add`}>
+                  {pick}
+                  <Plus size={14} /> Ajouter
+                </label>
+              )}
+            </div>
+          )
+        })}
+        <div className={cn('rounded-2xl border p-4 sm:col-span-2', C.remise ? 'border-ok/30 bg-ok-bg/40' : 'border-[#e6eaf2] bg-white')} data-testid="entree-cles">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={!!C.remise} onChange={(e) => up((s) => void (s.cles.remise = e.target.checked))} className="h-4 w-4 accent-[#1f6bff]" data-testid="cle-remise" />
+            <b className="text-[15px]">Remise des clés</b>
+          </label>
+          <div className="mt-3 grid gap-3 sm:grid-cols-[140px_140px_1fr]">
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-muted">Nombre de clés</span>
+              <Input type="number" min={0} value={txt('nbCles')} onChange={(e) => up((s) => void (s.cles.nbCles = e.target.value))} aria-label="Nombre de clés" />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-muted">Nombre de badges</span>
+              <Input type="number" min={0} value={txt('nbBadges')} onChange={(e) => up((s) => void (s.cles.nbBadges = e.target.value))} aria-label="Nombre de badges" />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-medium text-muted">Description (libre)</span>
+              <Input value={txt('desc')} onChange={(e) => up((s) => void (s.cles.desc = e.target.value))} placeholder="Ex. 2 clés porte palière, 1 clé cave, badge parking" aria-label="Description des clés" />
+            </label>
+          </div>
+        </div>
       </div>
     </div>
   )
