@@ -17,7 +17,7 @@ import { useStore } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
 import { useDepositsToSettle } from '../ui/Deposit'
 import { Button, Status, cn } from '../ui/kit'
-import { OpSheet, type Ref } from './ComptaHub'
+import { AttachZone, FlowPath, OpSheet, type Ref } from './ComptaHub'
 import { relanceState } from '../lib/relances'
 import { statementCoverage } from '../lib/statements'
 
@@ -64,7 +64,7 @@ function OpenHome({ go }: { go: FinanceGo }) {
   const close = a.decide.length + a.complete.length
   return (
     <div data-testid="finance-home">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <div>
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Ce qui demande votre attention{cov.coveredUntil ? ` · relevés jusqu’au ${fmtDayMonth(cov.coveredUntil)}` : ''}</span>
@@ -89,9 +89,9 @@ function OpenHome({ go }: { go: FinanceGo }) {
             <MoneyAndWeek go={go} part="money" />
           </div>
         </div>
-        <div className="space-y-5 lg:mt-8">
-          <MonthRail decide={a.decide.length} complete={a.complete.length} />
+        <div className="space-y-5 lg:mt-9">
           <MoneyAndWeek go={go} part="week" />
+          <MonthRail decide={a.decide.length} complete={a.complete.length} />
         </div>
       </div>
       <OpSheet r={open} onClose={() => setOpen(null)} />
@@ -104,10 +104,10 @@ function CardHead({ tone, tag, title, sub, link, right }: { tone: 'ok' | 'warn' 
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <div className={cn('text-[11.5px] font-bold tracking-[0.06em] uppercase', { ok: 'text-ok', warn: 'text-warn', crit: 'text-crit', neutral: 'text-muted' }[tone])}>{tag}</div>
-        <div className="mt-0.5 text-[16px] font-bold">{title}</div>
+        <Tag tone={tone}>{tag}</Tag>
+        <div className="mt-2 text-[18px] font-bold tracking-[-0.01em]">{title}</div>
         {(sub || link) && (
-          <div className="text-[13px] text-muted">
+          <div className="mt-0.5 text-[14px] text-muted">
             {sub}
             {link && (
               <>
@@ -125,6 +125,69 @@ function CardHead({ tone, tag, title, sub, link, right }: { tone: 'ok' | 'warn' 
   )
 }
 
+const TAG_TONE = { ok: 'bg-ok-bg text-ok', warn: 'bg-warn-bg text-warn', crit: 'bg-crit-bg text-crit', neutral: 'bg-mist text-muted' }
+function Tag({ tone, children }: { tone: keyof typeof TAG_TONE; children: ReactNode }) {
+  return <span className={cn('inline-flex h-7 items-center rounded-full px-3 text-[12px] font-bold tracking-[0.05em] uppercase', TAG_TONE[tone])}>{children}</span>
+}
+
+/** Le haut d'une carte, comme le panneau d'une opération : gros montant, d'où il vient, son état. */
+function AmountHead({ amount, title, status, tone, meta }: { amount: number; title: ReactNode; status: string; tone: 'warn' | 'crit'; meta: ReactNode }) {
+  return (
+    <div>
+      <div className={cn('num text-[30px] leading-tight font-extrabold tracking-[-0.02em]', amount > 0 && 'text-ok')}>
+        {amount > 0 ? '+ ' : '− '}
+        {eur(Math.abs(amount), true)}
+      </div>
+      <div className="text-[15px] text-muted">{title}</div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Status tone={tone}>{status}</Status>
+        <span className="text-[13px] text-faint">{meta}</span>
+      </div>
+    </div>
+  )
+}
+
+function BankLabel({ label }: { label: string }) {
+  return (
+    <div>
+      <div className="mb-1 text-[12px] font-bold tracking-[0.08em] text-muted uppercase">Libellé de la banque</div>
+      <div className="rounded-xl bg-mist px-3.5 py-2.5 font-mono text-[14px]">{label}</div>
+    </div>
+  )
+}
+
+/** Après un clic : la carte confirme en une phrase et propose d'annuler, puis l'élément suivant arrive. */
+type Done = { title: string; sub: string; undo: () => void }
+function DoneCard({ done, onUndo }: { done: Done; onUndo: () => void }) {
+  return (
+    <motion.section initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="card flex flex-col items-center px-6 py-9 text-center" data-testid="att-done">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-ok-bg text-ok">
+        <Check size={28} strokeWidth={2.6} />
+      </span>
+      <div className="mt-3 text-[20px] font-extrabold">{done.title}</div>
+      <div className="mt-1 max-w-[440px] text-[14.5px] text-muted">{done.sub}</div>
+      <button onClick={onUndo} className="mt-4 flex h-10 items-center gap-2 rounded-full bg-mist px-4 text-[14px] font-bold hover:bg-frost" data-testid="att-undo">
+        <RotateCcw size={15} /> Annuler
+      </button>
+    </motion.section>
+  )
+}
+function useDone() {
+  const [done, setDone] = useState<Done | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const show = (d: Done) => {
+    window.clearTimeout(timer.current)
+    setDone(d)
+    timer.current = window.setTimeout(() => setDone(null), 3500)
+  }
+  const undo = () => {
+    window.clearTimeout(timer.current)
+    done?.undo()
+    setDone(null)
+  }
+  return { done, show, undo }
+}
+
 function ReadyCard({ lines, go, onOpen }: { lines: BankLine[]; go: FinanceGo; onOpen: (r: Ref) => void }) {
   const resolveLine = useStore((s) => s.resolveLine)
   const toast = useStore((s) => s.toast)
@@ -136,23 +199,21 @@ function ReadyCard({ lines, go, onOpen }: { lines: BankLine[]; go: FinanceGo; on
     toast({ title: `${lines.length} opération${lines.length > 1 ? 's' : ''} rapprochée${lines.length > 1 ? 's' : ''}`, description: 'Propositions de LocMate validées · comptabilité mise à jour' })
   }
   return (
-    <section className="card p-5" data-testid="att-ready">
+    <section className="card p-6" data-testid="att-ready">
       <CardHead
         tone="ok"
         tag={`Prêt à valider · ${lines.length}`}
         title="LocMate a tout préparé, vous vérifiez en un coup d’œil"
-        sub="Correspondances sûres. Rien n’est validé sans votre clic."
+        sub="Montant exact et nom dans le libellé. Rien n’est validé sans votre clic."
         link={() => go({ vue: 'operations', filtre: 'atraiter' })}
-        right={
-          <Button variant="brand" size="sm" icon={<Check size={14} />} onClick={accept} data-testid="att-accept-all">
-            Tout valider · {lines.length}
-          </Button>
-        }
       />
-      <div className="mt-3 rounded-xl bg-mist/70 px-3">
+      <div className="mt-4 rounded-2xl bg-mist/70 px-4">
         {lines.slice(0, 4).map((l) => (
-          <button key={l.id} onClick={() => onOpen({ type: 'line', id: l.id })} className="flex w-full items-center justify-between gap-3 border-b border-line/70 py-2 text-left text-[13px] last:border-0 hover:text-brand">
-            <span className="min-w-0 truncate">
+          <button key={l.id} onClick={() => onOpen({ type: 'line', id: l.id })} className="flex w-full items-center gap-3 border-b border-line/70 py-3 text-left text-[14.5px] last:border-0 hover:text-brand">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ok-bg text-ok">
+              <Check size={13} strokeWidth={3} />
+            </span>
+            <span className="min-w-0 flex-1 truncate">
               <b>{l.label}</b> <span className="text-muted">· {describe(l.suggestion!)}</span>
             </span>
             <span className={cn('num shrink-0 font-bold', l.amount > 0 && 'text-ok')}>
@@ -161,7 +222,15 @@ function ReadyCard({ lines, go, onOpen }: { lines: BankLine[]; go: FinanceGo; on
             </span>
           </button>
         ))}
-        {lines.length > 4 && <div className="py-2 text-[12.5px] text-muted">et {lines.length - 4} autres · total {eur(sum, true)}</div>}
+        {lines.length > 4 && <div className="py-3 text-[13.5px] text-muted">et {lines.length - 4} autres · total {eur(sum, true)}</div>}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button variant="brand" size="lg" icon={<Check size={16} />} onClick={accept} data-testid="att-accept-all">
+          Tout valider · {lines.length}
+        </Button>
+        <Button size="lg" onClick={() => go({ vue: 'operations', filtre: 'atraiter' })}>
+          Voir une par une
+        </Button>
       </div>
     </section>
   )
@@ -190,67 +259,178 @@ function useDescribe() {
   }
 }
 
+/** Ce que le choix va changer, en une phrase. */
+const CONSEQUENCE: Record<Match['kind'], string> = {
+  loyer: 'le loyer sera marqué payé sur le compte du locataire',
+  depot: 'le dépôt de garantie sera enregistré comme reçu',
+  facture: 'la facture sera marquée payée',
+  reversement: 'le virement au propriétaire sera confirmé',
+  frais_bancaires: 'classé en frais bancaires',
+  honoraires: 'classé en honoraires transférés à l’agence',
+  remboursement: 'classé en remboursement',
+  appel_fonds: 'l’appel de fonds sera marqué réglé',
+  attente: 'mis de côté, à affecter plus tard',
+}
+
 type DecideItem = { type: 'line'; id: string; l: BankLine } | { type: 'gap'; id: string; e: Echeance }
 function DecideCard({ items, go, onOpen }: { items: DecideItem[]; go: FinanceGo; onOpen: (r: Ref) => void }) {
   const [i, setI] = useState(0)
   const [pick, setPick] = useState(0)
+  const [remember, setRemember] = useState(false)
+  const { done, show, undo } = useDone()
   const s = useStore()
   const describe = useDescribe()
+  if (done) return <DoneCard done={done} onUndo={undo} />
   if (!items.length) return null
   const idx = Math.min(i, items.length - 1)
   const it = items[idx]
-  const next = () => (setI((idx + 1) % items.length), setPick(0))
+  const reset = () => (setPick(0), setRemember(false))
+  const next = () => (setI((idx + 1) % items.length), reset())
+  const head = (
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <Tag tone="warn">À décider · {items.length}</Tag>
+      <Counter i={idx} n={items.length} next={next} />
+    </div>
+  )
+
   if (it.type === 'gap') {
     const e = it.e
     const t = s.tenants.find((x) => x.id === e.tenantId)
     const g = paymentGap(e)!
+    const line = s.bankLines.find((l) => l.match?.echeanceId === e.id)
+    const lastPay = e.payments[e.payments.length - 1]
+    const months = monthsOf(e)
     const opts = [
-      { label: 'Garder le trimestre', sub: `relancer le solde de ${eur(dueOf(e))}`, run: () => s.setArrangement(e.id, 'garder', 'Solde à relancer') },
-      { label: 'Accepter le paiement au mois', sub: `pour ce trimestre · ${eur(monthlyOf(e))} le 1er de chaque mois`, run: () => s.setArrangement(e.id, 'mensuel_accepte', 'Paiement mensuel accepté pour cet avis') },
+      { label: `Relancer les ${eur(dueOf(e))} restants`, why: 'le bail reste payé au trimestre', then: 'un rappel partira selon les règles de relance de l’agence', run: () => s.setArrangement(e.id, 'garder', 'Solde à relancer') },
+      { label: 'Accepter le paiement au mois', why: 'pour ce trimestre seulement', then: `plus de relance ; ${eur(monthlyOf(e))} attendus le 1er de chaque mois`, run: () => s.setArrangement(e.id, 'mensuel_accepte', 'Paiement mensuel accepté pour cet avis') },
     ]
+    const validate = () => {
+      const o = opts[pick]
+      o.run()
+      reset()
+      show({ title: 'C’est noté', sub: `${t?.firstName} ${t?.lastName} · ${o.label.toLowerCase()}. Visible dans Loyers et sur le compte du locataire.`, undo: () => useStore.setState((st) => ({ echeances: st.echeances.map((x) => (x.id === e.id ? { ...x, arrangement: undefined } : x)) })) })
+    }
     return (
-      <section className="card p-5" data-testid="att-decide">
-        <CardHead
-          tone="warn"
-          tag={`À décider · ${items.length}`}
-          title={`${t?.firstName} ${t?.lastName} paie au mois, son bail est trimestriel`}
-          sub={`${g.monthsPaid} mois réglé${(g.monthsPaid ?? 0) > 1 ? 's' : ''} sur ${monthsOf(e)} · ${eur(paidOf(e))} sur ${eur(totalOf(e))} · avis ${coverOf(e)}`}
-          link={() => go({ vue: 'loyers', sous: 'echeances' })}
-          right={<Counter i={idx} n={items.length} next={next} />}
-        />
-        <Options opts={opts.map((o) => ({ label: o.label, sub: o.sub }))} pick={pick} setPick={setPick} />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="brand" onClick={() => (opts[pick].run(), s.toast({ title: 'Décision enregistrée', description: `${opts[pick].label} · visible dans Loyers et sur le compte du locataire` }), setPick(0))} data-testid="att-decide-ok">
-            Valider ce choix
+      <section className="card p-6" data-testid="att-decide">
+        {head}
+        <AmountHead amount={lastPay?.amount ?? paidOf(e)} title={`${t?.firstName} ${t?.lastName} · paiement reçu`} status="Différent du bail" tone="warn" meta={`${lastPay ? fmtDate(lastPay.date, 'long') : ''} · avis ${coverOf(e)}`} />
+        <div className="mt-5">
+          <FlowPath
+            steps={[
+              { label: 'Avis trimestriel', state: 'done', sub: `${eur(totalOf(e))} · ${coverOf(e)}` },
+              { label: 'Paiement reçu', state: 'done', sub: `${g.monthsPaid} mois sur ${months}` },
+              { label: 'Votre décision', state: 'wait', sub: 'relancer ou accepter' },
+              { label: 'Suivi du solde', state: 'todo', sub: 'automatique ensuite' },
+            ]}
+          />
+        </div>
+        {line && (
+          <div className="mt-5">
+            <BankLabel label={line.label} />
+          </div>
+        )}
+        <div className="mt-5 flex gap-2">
+          {Array.from({ length: months }, (_, k) => {
+            const paid = k < (g.monthsPaid ?? 0)
+            return (
+              <div key={k} className={cn('flex-1 rounded-2xl px-3 py-3 text-center', paid ? 'bg-ok-bg text-ok' : 'border-2 border-dashed border-line-strong text-muted')}>
+                <div className="text-[13px] font-semibold capitalize">{monthLabel(addMonths(e.period, k)).split(' ')[0]}</div>
+                <div className="mt-0.5 flex items-center justify-center gap-1 text-[15px] font-extrabold">{paid ? <><Check size={15} strokeWidth={3} /> payé</> : eur(monthlyOf(e))}</div>
+              </div>
+            )
+          })}
+        </div>
+        <Proposals title="Que fait-on pour le reste ?" opts={opts} pick={pick} setPick={setPick} />
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button size="lg" variant="brand" icon={<Check size={16} />} onClick={validate} data-testid="att-decide-ok">
+            {opts[pick].label}
           </Button>
-          <span className="text-[12.5px] text-muted">Changer le rythme du bail lui-même se fait dans le bail.</span>
+          <Button size="lg" variant="ghost" onClick={() => go({ vue: 'loyers', sous: 'echeances' })}>
+            Voir dans Loyers
+          </Button>
         </div>
       </section>
     )
   }
+
   const l = it.l
-  const opts = candidates(l, s).map((m) => ({ m, label: describe(m), sub: m === l.suggestion ? `Proposé par LocMate · ${l.suggestion?.reason ?? ''}` : m.kind === 'attente' ? 'le montant reste visible jusqu’à son affectation' : MATCH_LABEL[m.kind] }))
+  const ms = candidates(l, s).filter((m) => m.kind !== 'attente')
+  const opts = ms.map((m) => ({ m, label: describe(m), why: m === l.suggestion ? (l.suggestion?.reason ?? 'proposé par LocMate') : m.kind === 'depot' || m.kind === 'remboursement' ? MATCH_LABEL[m.kind] : 'même montant', then: CONSEQUENCE[m.kind] }))
+  const pattern = l.label.split(/\s+/).filter((w) => w.length > 2 && !/^\d+$/.test(w)).slice(0, 3).join(' ')
+  const apply = (m: Match, text: string) => {
+    const prev = l
+    s.resolveLine(l.id, matchOf(m), { remember: remember && pattern && m.kind !== 'attente' ? pattern : undefined })
+    reset()
+    show({
+      title: m.kind === 'attente' ? 'Mis de côté' : 'C’est rapproché',
+      sub: `${text} · ${l.amount > 0 ? '+' : '−'}${eur(Math.abs(l.amount), true)}. ${m.kind === 'attente' ? 'Il reste visible dans Opérations, rien ne bloque.' : 'Comptabilité mise à jour.'}`,
+      undo: () => (useStore.getState().resolveLine(prev.id, null), useStore.setState((st) => ({ bankLines: st.bankLines.map((x) => (x.id === prev.id ? prev : x)) }))),
+    })
+  }
   return (
-    <section className="card p-5" data-testid="att-decide">
-      <CardHead
-        tone="warn"
-        tag={`À décider · ${items.length}`}
-        title={
-          <>
-            {l.label} · <span className={cn('num', l.amount > 0 && 'text-ok')}>{l.amount > 0 ? '+' : '−'}{eur(Math.abs(l.amount), true)}</span>
-          </>
-        }
-        sub={`${fmtDayMonth(l.date)} · ${opts.length > 2 ? `${opts.length - 1} explications possibles. Laquelle ?` : 'Aucune correspondance sûre. Que faire ?'}`}
-        link={() => go({ vue: 'operations', filtre: 'atraiter' })}
-        right={<Counter i={idx} n={items.length} next={next} />}
-      />
-      <Options opts={opts.map((o) => ({ label: o.label, sub: o.sub }))} pick={pick} setPick={setPick} extra={{ label: 'Autre…', sub: 'chercher une échéance, une facture, un propriétaire', run: () => onOpen({ type: 'line', id: l.id }) }} />
-      <div className="mt-3">
-        <Button size="sm" variant="brand" onClick={() => (s.resolveLine(l.id, matchOf(opts[pick].m)), s.toast({ title: 'Opération rapprochée', description: opts[pick].label }), setPick(0))} data-testid="att-decide-ok">
-          Valider ce choix
+    <section className="card p-6" data-testid="att-decide">
+      {head}
+      <AmountHead amount={l.amount} title={`${l.label.replace(/^(VIR|PRLV)( SEPA| INST)?\s+/, '').split(' REF')[0]} · ${l.amount > 0 ? 'virement reçu' : 'paiement émis'}`} status="À rapprocher" tone="warn" meta={fmtDate(l.date, 'long')} />
+      <div className="mt-5">
+        <FlowPath
+          steps={[
+            { label: 'Mouvement bancaire', state: 'done', sub: `relevé du ${fmtDayMonth(l.date)}` },
+            { label: 'Rapprochement', state: 'wait', sub: opts.length > 1 ? `${opts.length} possibilités` : 'à décider' },
+            { label: 'Justificatif', state: 'todo', sub: 'selon le choix' },
+            { label: 'Comptabilisé', state: 'todo', sub: 'automatique' },
+          ]}
+        />
+      </div>
+      <div className="mt-5">
+        <BankLabel label={l.label} />
+      </div>
+      {opts.length ? (
+        <Proposals title={opts.length > 1 ? 'Rapprochements proposés par LocMate · à vous de choisir' : 'Proposition de LocMate'} opts={opts} pick={pick} setPick={setPick}>
+          {pattern && (
+            <label className="mt-3 flex items-center gap-2.5 text-[14px]">
+              <input type="checkbox" checked={remember} onChange={(ev) => setRemember(ev.target.checked)} className="h-4 w-4 accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
+            </label>
+          )}
+        </Proposals>
+      ) : (
+        <div className="mt-5 rounded-2xl bg-warn-bg/60 px-4 py-3.5 text-[14.5px]">LocMate n’a rien trouvé de sûr. Cherchez à quoi correspond ce mouvement, ou mettez-le de côté.</div>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {opts.length > 0 && (
+          <Button size="lg" variant="brand" icon={<Check size={16} />} onClick={() => apply(opts[pick].m, opts[pick].label)} data-testid="att-decide-ok">
+            Rapprocher : {opts[pick].label.split(' · ').slice(0, 2).join(' · ')}
+          </Button>
+        )}
+        <Button size="lg" variant="ghost" onClick={() => onOpen({ type: 'line', id: l.id })}>
+          Autre rapprochement
+        </Button>
+        <Button size="lg" variant="ghost" onClick={() => apply({ kind: 'attente' }, 'Compte d’attente')}>
+          Compte d’attente
         </Button>
       </div>
     </section>
+  )
+}
+
+/** L'encadré des propositions, comme dans le détail d'une opération : grandes options, la raison, ce qui va changer. */
+function Proposals({ title, opts, pick, setPick, children }: { title: string; opts: { label: string; why: string; then: string }[]; pick: number; setPick: (i: number) => void; children?: ReactNode }) {
+  return (
+    <div className="mt-5 rounded-2xl border border-[#f3d9a4] bg-[#fffaf0] p-4">
+      <div className="text-[13.5px] font-bold text-warn">{title}</div>
+      <div className="mt-3 space-y-2">
+        {opts.map((o, k) => (
+          <button key={k} onClick={() => setPick(k)} className={cn('flex w-full items-start gap-3 rounded-xl px-4 py-3.5 text-left transition', pick === k ? 'bg-white ring-2 ring-brand' : 'bg-white/70 hover:bg-white')} data-testid="att-option">
+            <span className={cn('mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full', pick === k ? 'bg-brand' : 'ring-2 ring-line-strong')}>{pick === k && <span className="h-2 w-2 rounded-full bg-white" />}</span>
+            <span className="min-w-0">
+              <span className="block text-[15.5px] font-bold">{o.label}</span>
+              <span className="block text-[13.5px] text-muted">{o.why}</span>
+              <span className="mt-1 block text-[13.5px] font-semibold text-ok">→ {o.then}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {children}
+    </div>
   )
 }
 
@@ -271,55 +451,61 @@ function candidates(l: BankLine, s: ReturnType<typeof useStore.getState>): Match
 function Counter({ i, n, next }: { i: number; n: number; next: () => void }) {
   if (n < 2) return null
   return (
-    <span className="flex items-center gap-2 text-[12.5px] text-muted">
+    <span className="flex items-center gap-3 text-[13.5px] text-muted">
+      <span className="flex gap-1">
+        {Array.from({ length: n }, (_, k) => (
+          <span key={k} className={cn('h-2 rounded-full transition-all', k === i ? 'w-5 bg-brand' : 'w-2 bg-line-strong')} />
+        ))}
+      </span>
       {i + 1} sur {n}
-      <button onClick={next} className="font-semibold text-brand" data-testid="att-next">
+      <button onClick={next} className="font-bold text-brand" data-testid="att-next">
         Suivant →
       </button>
     </span>
   )
 }
 
-function Options({ opts, pick, setPick, extra }: { opts: { label: string; sub: string }[]; pick: number; setPick: (i: number) => void; extra?: { label: string; sub: string; run: () => void } }) {
-  return (
-    <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-      {opts.map((o, k) => (
-        <button key={k} onClick={() => setPick(k)} className={cn('rounded-xl px-3.5 py-2.5 text-left transition', pick === k ? 'bg-frost ring-2 ring-brand' : 'bg-mist hover:bg-white hover:ring-1 hover:ring-line')} data-testid="att-option">
-          <span className="block text-[13.5px] font-semibold">{o.label}</span>
-          {o.sub && <span className="block text-[12px] text-muted">{o.sub}</span>}
-        </button>
-      ))}
-      {extra && (
-        <button onClick={extra.run} className="rounded-xl bg-mist px-3.5 py-2.5 text-left hover:bg-white hover:ring-1 hover:ring-line">
-          <span className="block text-[13.5px] font-semibold">{extra.label}</span>
-          <span className="block text-[12px] text-muted">{extra.sub}</span>
-        </button>
-      )}
-    </div>
-  )
-}
-
 function CompleteCard({ invoices, go }: { invoices: ReturnType<typeof useAttention>['complete']; go: FinanceGo }) {
   const s = useStore()
-  const file = useRef<HTMLInputElement>(null)
+  const { done, show, undo } = useDone()
+  if (done) return <DoneCard done={done} onUndo={undo} />
   if (!invoices.length) return null
   const i = invoices[0]
-  const attach = (name: string) => (s.updateInvoice(i.id, { file: name }, 'Justificatif joint depuis l’accueil'), s.toast({ title: 'Justificatif joint', description: `${i.supplier} · ${i.number}` }))
+  const line = s.bankLines.find((l) => l.match?.invoiceId === i.id)
+  const attach = (name: string) => {
+    s.updateInvoice(i.id, { file: name }, 'Justificatif joint depuis l’accueil')
+    show({ title: 'Facture jointe', sub: `${i.supplier} · ${i.number} · ${eur(i.ttc, true)}. Le comptable la retrouvera dans les documents du mois.`, undo: () => s.updateInvoice(i.id, { file: undefined }, 'Justificatif retiré') })
+  }
   const place = (() => {
     const l = s.lots.find((x) => x.id === i.lotId)
     return l ? `${s.buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}` : 'facture commune'
   })()
   return (
-    <section className="card p-5" data-testid="att-complete">
-      <CardHead tone="crit" tag={`À compléter · ${invoices.length}`} title={`${i.supplier} · ${eur(i.ttc, true)} sans justificatif`} sub={`Facture ${i.number} · ${place}`} link={() => go({ vue: 'operations', filtre: 'justif' })} />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button onClick={() => file.current?.click()} className="flex min-w-[240px] flex-1 items-center gap-2 rounded-xl border-2 border-dashed border-[#b8c8ee] bg-[#f7faff] px-3.5 py-2.5 text-left text-[13px] text-muted hover:border-brand">
-          <Upload size={15} className="text-brand" /> Glissez la facture ici, ou choisissez un fichier
+    <section className="card p-6" data-testid="att-complete">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <Tag tone="crit">À compléter · {invoices.length}</Tag>
+        <button onClick={() => go({ vue: 'operations', filtre: 'justif' })} className="text-[13.5px] font-bold text-brand" data-testid="see-in-ops">
+          Voir dans Opérations →
         </button>
-        <input ref={file} type="file" accept=".pdf,image/*" className="hidden" onChange={(e) => e.target.files?.[0] && attach(e.target.files[0].name)} />
-        <Button size="sm" variant="brand" onClick={() => attach(`facture_${i.supplier.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${i.number}.pdf`)} data-testid="att-attach">
-          Joindre la facture de démonstration
-        </Button>
+      </div>
+      <AmountHead amount={-(line ? Math.abs(line.amount) : i.ttc)} title={`${i.supplier} · ${line ? 'paiement émis' : `facture ${i.number}`}`} status="Justificatif manquant" tone="crit" meta={`${place}${line ? ` · ${fmtDate(line.date, 'long')}` : ''}`} />
+      <div className="mt-5">
+        <FlowPath
+          steps={[
+            { label: line ? 'Mouvement bancaire' : 'Facture saisie', state: 'done', sub: line ? `relevé du ${fmtDayMonth(line.date)}` : i.number },
+            { label: 'Rapprochement', state: 'done', sub: i.supplier },
+            { label: 'Justificatif', state: 'wait', sub: 'la facture à joindre' },
+            { label: 'Comptabilisé', state: 'todo', sub: 'dès la pièce jointe' },
+          ]}
+        />
+      </div>
+      {line && (
+        <div className="mt-5">
+          <BankLabel label={line.label} />
+        </div>
+      )}
+      <div className="mt-5">
+        <AttachZone onFile={attach} demo={`facture_${i.supplier.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${i.number}.pdf`} />
       </div>
     </section>
   )
@@ -449,29 +635,39 @@ function MoneyAndWeek({ go, part }: { go: FinanceGo; part: 'money' | 'week' }) {
         </div>
       </section>
     )
+  const days = (() => {
+    const d = new Date(`${TODAY}T12:00:00`)
+    const end = new Date(d)
+    end.setDate(d.getDate() + ((7 - d.getDay()) % 7))
+    return `${fmtDayMonth(TODAY)} → ${fmtDayMonth(end.toISOString().slice(0, 10))}`
+  })()
   return (
-      <section className="card p-6" data-testid="this-week">
-        <h3 className="text-[16px] font-bold">Cette semaine</h3>
-        <div className="mt-2">
-          {week.map((x) => (
-            <button key={x.t} onClick={x.to} className="group flex w-full items-center justify-between gap-3 border-b border-line py-2.5 text-left last:border-0">
-              <span className="min-w-0">
-                <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: x.c }} />
-                <b className="text-[13.5px]">{x.t}</b>
-                <span className="block pl-4 text-[12px] text-muted">{x.s}</span>
+    <section className="overflow-hidden rounded-[24px] bg-navy p-6 text-white shadow-[0_24px_60px_-30px_rgba(11,21,48,0.7)]" data-testid="this-week">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-[22px] font-extrabold tracking-[-0.02em]">Cette semaine</h3>
+        <span className="text-[13px] text-white/60">{days}</span>
+      </div>
+      <div className="mt-1 text-[14px] text-white/70">{week.length ? `${week.length} chose${week.length > 1 ? 's' : ''} à faire avancer` : 'Rien d’urgent cette semaine'}</div>
+      <div className="mt-4 space-y-2">
+        {week.map((x) => (
+          <button key={x.t} onClick={x.to} className="group flex w-full items-center gap-3 rounded-2xl bg-white/[0.07] px-4 py-3.5 text-left transition hover:bg-white/[0.13]">
+            <span className="h-9 w-1.5 shrink-0 rounded-full" style={{ background: x.c === '#1f6bff' ? '#7fb0ff' : x.c }} />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline justify-between gap-3">
+                <b className="text-[15.5px] leading-snug">{x.t}</b>
+                {x.v && <span className="num shrink-0 text-[15.5px] font-extrabold">{x.v}</span>}
               </span>
-              <span className="num flex items-center gap-1 text-[13.5px] font-bold">
-                {x.v}
-                <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
-              </span>
-            </button>
-          ))}
-          <div className="flex justify-between pt-3 text-[13px]">
-            <span className="text-muted">Prochaines échéances · 21 j</span>
-            <b className="num">{eur(upcoming)}</b>
-          </div>
-        </div>
-      </section>
+              <span className="block text-[13px] text-white/60">{x.s}</span>
+            </span>
+            <ArrowRight size={16} className="shrink-0 text-white/50 transition group-hover:translate-x-0.5 group-hover:text-white" />
+          </button>
+        ))}
+      </div>
+      <div className="mt-4 flex justify-between border-t border-white/10 pt-3.5 text-[14px]">
+        <span className="text-white/60">Prochaines échéances · 21 jours</span>
+        <b className="num">{eur(upcoming)}</b>
+      </div>
+    </section>
   )
 }
 

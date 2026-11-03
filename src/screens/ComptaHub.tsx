@@ -285,7 +285,7 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: string 
 }
 
 // ── Parcours de l'argent : rend la contrepartie évidente ─────────
-function FlowPath({ steps }: { steps: { label: string; state: 'done' | 'wait' | 'todo'; sub?: string }[] }) {
+export function FlowPath({ steps }: { steps: { label: string; state: 'done' | 'wait' | 'todo'; sub?: string }[] }) {
   return (
     <div className="no-scrollbar -mx-1 overflow-x-auto px-1 pb-1">
       <div className="flex min-w-max items-start gap-1">
@@ -681,7 +681,7 @@ function InvoiceSheet({ id, onClose, place }: { id: string; onClose: () => void;
   )
 }
 /** Joindre un justificatif : déposer un fichier, ou la pièce de démonstration. */
-function AttachZone({ onFile, demo }: { onFile: (name: string) => void; demo: string }) {
+export function AttachZone({ onFile, demo }: { onFile: (name: string) => void; demo: string }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
     <div className="w-full rounded-2xl border-2 border-dashed border-[#b8c8ee] bg-[#f7faff] p-5 text-center" data-testid="attach-zone">
