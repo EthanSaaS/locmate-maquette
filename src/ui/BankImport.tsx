@@ -31,6 +31,12 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
   }, [open])
   const read = (file: string) => {
     setStep('read')
+    // Démo : le relevé du 1er au 13 octobre attend d'être importé ; c'est lui qui est lu en premier
+    if (s.pendingStatement && account === 'ba-mandant')
+      return void setTimeout(() => {
+        setRes(s.importPendingStatement())
+        setStep('done')
+      }, 1600)
     setTimeout(() => {
       setP(s.previewStatement(account, format, file))
       setStep('preview')
@@ -83,7 +89,7 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
             <span className="text-[13px] text-muted">{FORMAT_LABEL[format]}</span>
           </button>
           <button onClick={() => read(fmt.ext)} className="mt-2 w-full text-center text-[13px] font-semibold text-brand">
-            Utiliser le relevé de démonstration ({fmt.ext})
+            Utiliser le relevé de démonstration ({s.pendingStatement && account === 'ba-mandant' ? s.pendingStatement.statement.file : fmt.ext})
           </button>
           <div className="mt-4 flex gap-2 rounded-2xl bg-frost/60 px-4 py-3 text-[13px] text-body">
             <Info size={14} className="mt-0.5 shrink-0 text-brand" />
@@ -175,7 +181,7 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
               <Button onClick={() => (onClose(), onReview())}>Vérifier les opérations</Button>
             )}
             <Button variant="brand" onClick={() => (onClose(), s.toast({ title: 'Relevé importé', description: `${res.identified} opérations rapprochées · ${res.toCheck + res.unidentified} à vérifier` }))}>
-              Terminer
+              {res.toCheck + res.unidentified > 0 && !onReview ? 'Voir ce qui reste à vérifier' : 'Terminer'}
             </Button>
           </div>
         </div>

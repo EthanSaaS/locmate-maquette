@@ -31,10 +31,10 @@ const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps
     short: 'Finances',
     title: 'Finances et comptabilité · tout le processus',
     steps: [
-      { t: 'Ce qui demande votre attention', d: 'Accueil : LocMate a lu le relevé du 13 oct. et range ce qu’il a vu : à valider, à décider, à compléter, en attente. Rien ne bloque.', to: '/argent' },
+      { t: 'Importer le relevé', d: 'Accueil : le relevé au 13 oct. est arrivé. « Importer le relevé » puis « Utiliser le relevé de démonstration » : LocMate lit 112 lignes et en reconnaît 108 seul.', to: '/argent' },
+      { t: 'Ce qui demande votre attention', d: 'Ce qui découle du relevé : prêt à valider, à traiter dans Opérations, en attente d’un tiers. Rien ne bloque. Une fois tout traité, le tableau de bord remonte.', to: '/argent' },
       { t: 'Tout valider', d: '« Prêt à valider » : un clic rapproche les correspondances sûres. Opérations et comptabilité se mettent à jour.', to: '/argent' },
-      { t: 'Décider', d: '« À décider » : MARTIN IMMOBILIER, loyer ou dépôt ? Choisir puis « Suivant » : un locataire trimestriel qui n’a payé qu’un mois.', to: '/argent' },
-      { t: 'Joindre une facture', d: '« À compléter » : la facture manquante se joint sur place, sans chercher la ligne.', to: '/argent' },
+      { t: 'Traiter, une par une', d: '« À traiter » › Traiter : le panneau de MARTIN IMMOBILIER s’ouvre (loyer ou dépôt ?). Rapprocher, puis « Suivante ». « Joindre » ouvre la facture sans justificatif.', to: '/argent' },
       { t: 'Opérations, le registre', d: 'Toutes les lignes du relevé, factures et paiements attendus. En haut : lignes rapprochées et écart à 0 €.', to: '/argent?vue=operations' },
       { t: 'Le détail d’une opération', d: 'Cliquer une ligne : étapes, libellé de la banque, rapprochements proposés, compte d’attente, écritures repliées.', to: '/argent?vue=operations&filtre=atraiter' },
       { t: 'Factures', d: 'Déposer plusieurs factures à la fois : LocMate lit le fournisseur, le montant, propose le bien et la répartition.', to: '/argent?vue=operations&voir=factures' },

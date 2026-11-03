@@ -196,12 +196,15 @@ const fresh = () => {
   acc.statements[0].opening = Math.round((oct.opening - 126_480) * 100) / 100
   return {
     ...base,
-    lastStatement: { date: '2026-10-13', file: 'releve_mandant_01-13oct.csv', ops: acc.lines.length, matched: acc.lines.filter((l) => l.status === 'identifie').length } as StatementImport,
+    // Démo : le relevé du 1er au 13 octobre est arrivé mais pas encore importé. L'agence l'importe depuis l'accueil
+    // des Finances ; LocMate le lit, rapproche, et « Ce qui demande votre attention » en découle.
+    lastStatement: { date: acc.statements[0].periodEnd, file: acc.statements[0].file, ops: acc.statements[0].lines, matched: acc.statements[0].lines } as StatementImport,
+    pendingStatement: { statement: oct, lines: acc.lines } as { statement: BankStatement; lines: BankLine[] } | null,
     bankAccounts: structuredClone(acc_.bankAccounts) as BankAccount[],
-    bankStatements: acc.statements,
+    bankStatements: [acc.statements[0]],
     statementFrequency: 'hebdomadaire' as import('../lib/statements').StatementFrequency,
     messageTemplates: structuredClone(DEFAULT_TEMPLATES) as import('../lib/templates').MessageTemplate[],
-    bankLines: acc.lines,
+    bankLines: [] as BankLine[],
     invoices: acc.invoices,
     fundCalls,
     matchRules: [] as MatchRule[],
@@ -423,6 +426,9 @@ interface State extends Data {
   /** Texte d'un modèle rempli pour un destinataire. */
   fillTemplate: (id: import('../lib/templates').TemplateId, vars: Record<string, string>) => string
   bankLines: BankLine[]
+  /** Démo : relevé arrivé, pas encore importé (importé depuis l'accueil des Finances). */
+  pendingStatement: { statement: BankStatement; lines: BankLine[] } | null
+  importPendingStatement: () => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number } | null
   invoices: SupplierInvoice[]
   matchRules: MatchRule[]
   reviewValidations: ReviewValidation[]
@@ -1034,6 +1040,13 @@ export const useStore = create<State>((set, get) => ({
     })
     rememberUse(lines)
     return { identified: lines.filter((l) => l.status === 'identifie').length, toCheck: lines.filter((l) => l.status === 'a_verifier').length, unidentified: lines.filter((l) => l.status === 'non_identifie').length, duplicates: statement.duplicates, confirmed }
+  },
+  importPendingStatement: () => {
+    const p = get().pendingStatement
+    if (!p) return null
+    const lines = p.lines
+    set((s) => ({ bankStatements: [...s.bankStatements, p.statement], bankLines: [...s.bankLines, ...lines], pendingStatement: null, lastStatement: { date: p.statement.periodEnd, file: p.statement.file, ops: lines.length, matched: lines.filter((l) => l.status === 'identifie').length } }))
+    return { identified: lines.filter((l) => l.status === 'identifie').length, toCheck: lines.filter((l) => l.status === 'a_verifier').length, unidentified: lines.filter((l) => l.status === 'non_identifie').length, duplicates: 0, confirmed: 0 }
   },
   resolveLine: (lineId, match, opts) => {
     const st = get()

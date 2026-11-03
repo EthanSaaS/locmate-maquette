@@ -62,7 +62,9 @@ function OpenHome({ go }: { go: FinanceGo }) {
   const cov = statementCoverage(useStore((s) => s.bankStatements), useStore((s) => s.statementFrequency))
   const total = a.ready.length + a.decide.length + a.complete.length + a.waiting.count + (cov.late ? 1 : 0)
   const close = a.decide.length + a.complete.length
-  const todo = a.ready.length + a.decide.length + a.complete.length
+  const pending = useStore((s) => s.pendingStatement)
+  // Démo : tant que le relevé n'est pas importé, rien n'est encore préparé
+  const todo = pending ? 0 : a.ready.length + a.decide.length + a.complete.length
   return (
     <div data-testid="finance-home">
       <MonthTimeline decide={a.decide.length} complete={a.complete.length} />
@@ -71,7 +73,7 @@ function OpenHome({ go }: { go: FinanceGo }) {
           <StatementFlow todo={todo} late={cov.late} onImport={() => setImporting(true)} />
           {/* Ce qui découle du relevé : présent seulement tant qu'il reste quelque chose à faire */}
           {todo > 0 && (
-            <div className="relative mt-3 pl-7" data-testid="attention">
+            <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="relative mt-3 pl-7" data-testid="attention">
               <span className="absolute top-0 bottom-4 left-[13px] w-0.5 rounded-full bg-[repeating-linear-gradient(to_bottom,#c9d3e6_0_6px,transparent_6px_11px)]" aria-hidden />
               {(
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
@@ -86,13 +88,13 @@ function OpenHome({ go }: { go: FinanceGo }) {
                 <ToTreat a={a} go={go} />
                 <WaitingCard w={a.waiting} />
               </div>
-            </div>
+            </motion.div>
           )}
           {/* Le tableau de bord suit : il remonte quand tout est traité */}
           <div className="mt-5">
             <MoneyAndWeek go={go} part="money" />
           </div>
-          {todo === 0 && (
+          {todo === 0 && !pending && (
             <div className="mt-5">
               <WaitingCard w={a.waiting} />
             </div>
@@ -117,8 +119,13 @@ function StatementFlow({ todo, late, onImport }: { todo: number; late: boolean; 
   const last = [...statements].filter((x) => x.accountId === 'ba-mandant').sort((x, y) => x.periodEnd.localeCompare(y.periodEnd)).pop()
   const ofLast = last ? lines.filter((l) => l.statementId === last.id) : lines
   const auto = ofLast.filter((l) => l.status === 'identifie').length
-  const done = todo === 0
-  const steps: { n: number; t: string; s: string; st: 'done' | 'now' | 'warn' }[] = [
+  const pending = useStore((s) => s.pendingStatement)
+  const done = todo === 0 && !pending
+  const steps: { n: number; t: string; s: string; st: 'done' | 'now' | 'warn' | 'todo' }[] = pending ? [
+    { n: 1, t: 'Relevé à importer', s: `${pending.statement.file} · ${pending.lines.length} lignes`, st: 'now' },
+    { n: 2, t: 'Reconnu par LocMate', s: 'automatique, à l’import', st: 'todo' },
+    { n: 3, t: 'À vérifier par vous', s: 'ce qui reste, ici même', st: 'todo' },
+  ] : [
     { n: 1, t: late ? 'Relevé à importer' : 'Relevé importé', s: late ? `attendu le ${fmtDayMonth(cov.nextExpected)}` : last ? `au ${fmtDayMonth(last.periodEnd)} · ${ofLast.length} lignes` : '—', st: late ? 'warn' : 'done' },
     { n: 2, t: 'Reconnu par LocMate', s: `${auto} ligne${auto > 1 ? 's' : ''} reconnue${auto > 1 ? 's' : ''}`, st: 'done' },
     { n: 3, t: done ? 'Tout est à jour' : 'À vérifier par vous', s: done ? 'rien en attente' : `${todo} élément${todo > 1 ? 's' : ''} ci-dessous`, st: done ? 'done' : 'now' },
@@ -129,19 +136,19 @@ function StatementFlow({ todo, late, onImport }: { todo: number; late: boolean; 
         <div>
           <div className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Votre relevé bancaire</div>
           <div className="mt-1 text-[18px] font-bold">
-            {late ? `Le relevé attendu le ${fmtDayMonth(cov.nextExpected)} n’est pas encore importé` : done ? `Relevé du ${last ? fmtDayMonth(last.periodEnd) : '—'} entièrement traité` : `Relevé du ${last ? fmtDayMonth(last.periodEnd) : '—'} : LocMate a fait le tri, il reste ${todo} élément${todo > 1 ? 's' : ''}`}
+            {pending ? `Votre relevé au ${fmtDayMonth(pending.statement.periodEnd)} est arrivé` : late ? `Le relevé attendu le ${fmtDayMonth(cov.nextExpected)} n’est pas encore importé` : done ? `Relevé du ${last ? fmtDayMonth(last.periodEnd) : '—'} entièrement traité` : `Relevé du ${last ? fmtDayMonth(last.periodEnd) : '—'} : LocMate a fait le tri, il reste ${todo} élément${todo > 1 ? 's' : ''}`}
           </div>
-          <div className="text-[13.5px] text-muted">{late ? 'Tant qu’il manque, aucune relance ne part au-delà du dernier relevé.' : `Prochain relevé attendu le ${fmtDayMonth(cov.nextExpected)} · importez-le, LocMate fait le reste.`}</div>
+          <div className="text-[13.5px] text-muted">{pending ? 'Importez-le : LocMate lit les opérations, reconnaît les paiements et vous prépare ce qui demande votre attention.' : late ? 'Tant qu’il manque, aucune relance ne part au-delà du dernier relevé.' : `Prochain relevé attendu le ${fmtDayMonth(cov.nextExpected)} · importez-le, LocMate fait le reste.`}</div>
         </div>
-        <Button size="sm" variant={late ? 'brand' : 'secondary'} icon={<Upload size={14} />} onClick={onImport} data-testid="flow-import">
-          Importer un relevé
+        <Button size={pending ? 'lg' : 'sm'} variant={late || pending ? 'brand' : 'secondary'} icon={<Upload size={pending ? 16 : 14} />} onClick={onImport} data-testid="flow-import">
+          {pending ? 'Importer le relevé' : 'Importer un relevé'}
         </Button>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2">
         {steps.map((x, i) => (
           <div key={x.n} className="relative">
-            <div className={cn('flex h-full items-center gap-3 rounded-2xl px-3.5 py-3', x.st === 'done' ? 'bg-ok-bg/60' : x.st === 'warn' ? 'bg-warn-bg' : 'bg-frost ring-2 ring-brand/60')}>
-              <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', x.st === 'done' ? 'bg-ok text-white' : x.st === 'warn' ? 'bg-[#f79009] text-white' : 'bg-brand text-white')}>{x.st === 'done' ? <Check size={15} strokeWidth={3} /> : x.n}</span>
+            <div className={cn('flex h-full items-center gap-3 rounded-2xl px-3.5 py-3', x.st === 'done' ? 'bg-ok-bg/60' : x.st === 'warn' ? 'bg-warn-bg' : x.st === 'todo' ? 'border border-dashed border-line-strong bg-white' : 'bg-frost ring-2 ring-brand/60')}>
+              <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', x.st === 'done' ? 'bg-ok text-white' : x.st === 'warn' ? 'bg-[#f79009] text-white' : x.st === 'todo' ? 'bg-mist text-faint' : 'bg-brand text-white')}>{x.st === 'done' ? <Check size={15} strokeWidth={3} /> : x.n}</span>
               <span className="min-w-0">
                 <b className="block text-[14px] leading-tight">{x.t}</b>
                 <span className="block truncate text-[12.5px] text-muted">{x.s}</span>
@@ -473,8 +480,16 @@ function MonthTimeline({ decide, complete }: { decide: number; complete: number 
   const cur = echeances.filter((e) => e.period === PERIOD)
   const quarterly = cur.filter((e) => monthsOf(e) > 1).length
   const rel = relances.filter((r) => r.date.startsWith(PERIOD)).length
+  const pending = useStore((s) => s.pendingStatement)
   const open = decide + complete
-  const steps: { d: string; t: string; s: string; st: 'done' | 'now' | 'todo' }[] = [
+  const steps: { d: string; t: string; s: string; st: 'done' | 'now' | 'todo' }[] = pending ? [
+    { d: `1er ${month}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
+    { d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
+    { d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: 'Relevé à importer', s: `relevé arrivé, jusqu’au ${fmtDayMonth(pending.statement.periodEnd)}`, st: 'now' },
+    { d: 'Ensuite', t: 'À vérifier', s: 'ce que LocMate n’a pas pu trancher', st: 'todo' },
+    { d: 'Vers le 10', t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'après contrôle', st: 'todo' },
+    { d: 'Fin du mois', t: 'Clôture', s: 'CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
+  ] : [
     { d: `1er ${month}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
     { d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
     { d: cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—', t: `Relevé${cov.ofMonth.length > 1 ? 's' : ''} importé${cov.ofMonth.length > 1 ? 's' : ''}`, s: `prochain le ${fmtDayMonth(cov.nextExpected)}`, st: cov.late ? 'todo' : 'done' },
