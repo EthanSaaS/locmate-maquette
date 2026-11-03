@@ -450,6 +450,19 @@ export function OpSheet({ r, onClose }: { r: Ref | null; onClose: () => void }) 
   )
 }
 
+/** Ce que le rapprochement va changer, en une phrase. */
+const CONSEQUENCE: Record<MatchKind, string> = {
+  loyer: 'le loyer sera marqué payé sur le compte du locataire',
+  depot: 'le dépôt de garantie sera enregistré comme reçu',
+  facture: 'la facture sera marquée payée',
+  reversement: 'le virement au propriétaire sera confirmé',
+  frais_bancaires: 'classé en frais bancaires',
+  honoraires: 'classé en honoraires transférés à l’agence',
+  remboursement: 'classé en remboursement',
+  appel_fonds: 'l’appel de fonds sera marqué réglé',
+  attente: 'mis de côté, à affecter plus tard',
+}
+
 /** Associer un mouvement bancaire : en vocabulaire métier, jamais en comptes. */
 function LineResolver({ line }: { line: BankLine }) {
   const s = useStore()
@@ -491,49 +504,54 @@ function LineResolver({ line }: { line: BankLine }) {
   }
   if (!edit)
     return (
-      <div className={cn('rounded-2xl border p-4', line.status === 'identifie' ? 'border-ok/25 bg-ok-bg/40' : 'border-warn/30 bg-warn-bg/50')}>
+      <div className={cn('rounded-2xl border', line.status === 'identifie' ? 'border-ok/25 bg-ok-bg/40 p-4' : 'border-[#f3d9a4] bg-[#fffaf0] p-5')}>
         {line.status === 'identifie' && line.match ? (
           <>
             <div className="text-[12px] font-semibold text-ok">Associé</div>
             <div className="text-[15px] font-semibold">{describe(line.match)}</div>
           </>
         ) : line.suggestion ? (
-          <>
-            <div className="text-[12px] font-semibold text-warn">{line.suggestion.doubt ? 'Rapprochements proposés par LocMate · à vous de choisir' : 'Proposition de LocMate'}</div>
-            {(() => {
-              const opts = [line.suggestion, ...(line.suggestion.alternatives ?? [])]
-              if (opts.length === 1) return (
-                <>
-                  <div className="text-[15px] font-semibold">{describe(line.suggestion)}</div>
-                  {line.suggestion.reason && <div className="text-[13px] text-muted">{line.suggestion.reason}</div>}
-                </>
-              )
-              return (
-                <div className="mt-2 space-y-1.5" data-testid="line-options">
+          (() => {
+            const opts = [line.suggestion, ...(line.suggestion.alternatives ?? [])]
+            const pick = opts[alt] ?? line.suggestion
+            const several = opts.length > 1
+            return (
+              <div data-testid="line-proposals">
+                <div className="text-[17px] font-bold">{line.amount > 0 ? 'À quoi correspond ce virement ?' : 'À quoi correspond ce paiement ?'}</div>
+                <div className="mt-0.5 text-[14px] text-warn">{several ? `LocMate propose ${opts.length} possibilités · choisissez la bonne` : 'Proposition de LocMate · vérifiez puis confirmez'}</div>
+                <div className="mt-3 space-y-2" data-testid="line-options">
                   {opts.map((o, k) => (
-                    <button key={k} onClick={() => setAlt(k)} className={cn('block w-full rounded-xl px-3 py-2 text-left', alt === k ? 'bg-white ring-2 ring-brand' : 'bg-white/70 hover:bg-white')}>
-                      <span className="block text-[14px] font-semibold">{describe(o)}</span>
-                      {k === 0 && line.suggestion!.reason && <span className="block text-[12px] text-muted">{line.suggestion!.reason}</span>}
+                    <button key={k} onClick={() => setAlt(k)} className={cn('flex w-full items-start gap-3 rounded-2xl px-4 py-3.5 text-left transition', alt === k ? 'bg-white shadow-sm ring-2 ring-brand' : 'bg-white/60 hover:bg-white')}>
+                      <span className={cn('mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full', alt === k ? 'bg-brand' : 'ring-2 ring-line-strong')}>{alt === k && <span className="h-2 w-2 rounded-full bg-white" />}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 text-[15.5px] font-bold">
+                          {describe(o)}
+                          {k === 0 && several && <span className="rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-white">Le plus probable</span>}
+                        </span>
+                        <span className="block text-[13.5px] text-muted">{k === 0 && line.suggestion!.reason ? line.suggestion!.reason : 'autre explication possible'}</span>
+                        <span className="mt-1 block text-[13.5px] font-semibold text-ok">→ {CONSEQUENCE[o.kind]}</span>
+                      </span>
                     </button>
                   ))}
                 </div>
-              )
-            })()}
-            <label className="mt-2 flex items-center gap-2 text-[13px]">
-              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
-            </label>
-            <div className="mt-3 flex gap-2">
-              <Button size="sm" variant="brand" icon={<Check size={14} />} onClick={() => { const o = [line.suggestion!, ...(line.suggestion!.alternatives ?? [])][alt] ?? line.suggestion!; save({ kind: o.kind, echeanceId: o.echeanceId, tenantId: o.tenantId, invoiceId: o.invoiceId, ownerId: o.ownerId, fundCallId: o.fundCallId, note: o.note }) }}>
-                {line.suggestion.alternatives?.length ? 'Rapprocher' : 'Confirmer'}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setEdit(true)}>
-                Autre rapprochement
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => save({ kind: 'attente' })}>
-                Compte d’attente
-              </Button>
-            </div>
-          </>
+                <label className="mt-3 flex items-center gap-2.5 text-[14px]">
+                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
+                </label>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button variant="brand" icon={<Check size={15} />} onClick={() => save({ kind: pick.kind, echeanceId: pick.echeanceId, tenantId: pick.tenantId, invoiceId: pick.invoiceId, ownerId: pick.ownerId, fundCallId: pick.fundCallId, note: pick.note })}>
+                    {several ? 'Rapprocher' : 'Confirmer'} : {describe(pick).split(' · ').slice(0, 2).join(' · ')}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setEdit(true)}>
+                    Autre rapprochement
+                  </Button>
+                  <Button variant="ghost" onClick={() => save({ kind: 'attente' })}>
+                    Compte d’attente
+                  </Button>
+                </div>
+                <div className="mt-2 text-[12.5px] text-muted">Compte d’attente : le montant est mis de côté et reste visible jusqu’à son affectation. Rien ne bloque.</div>
+              </div>
+            )
+          })()
         ) : null}
         {line.status === 'identifie' && (
           <button onClick={() => setEdit(true)} className="mt-2 text-[13px] font-semibold text-brand">
