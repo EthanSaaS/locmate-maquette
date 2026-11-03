@@ -5,14 +5,14 @@
  * L'état est enregistré à chaque modification : « Revenir plus tard » ramène à la Carte, et l'on reprend au même endroit
  * depuis la Carte ou la fiche du bien. « Clôturer le parcours » active le bail : le lot passe « Loué ».
  */
-import { Check, Plus, UploadCloud, X } from 'lucide-react'
+import { Check, Plus, Sparkles, UploadCloud, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { contractHtml } from '../contracts/html'
 import { engagementDoc, type Party } from '../contracts/engagement'
 import type { Preneur } from '../contracts/libre'
-import { TODAY } from '../data/seed'
-import { DEMO_ID_CANDIDAT, DEMO_ID_CANDIDAT_SOCIETE, isValid, ownerName, ownersLabel, type OnbOwner } from '../domain/onboarding'
+import { TODAY, addDays } from '../data/seed'
+import { DEMO_ID_CANDIDAT, DEMO_ID_CANDIDAT_SOCIETE, isValid, ownerName, ownerOk, ownersLabel, type OnbOwner } from '../domain/onboarding'
 import { freshParcours, idKey, newCand, piecesOf, STEPS, stepNeeds, useParcours, type ParcoursState } from '../domain/parcours'
 import { HABITATION, SHEET_KIND_LABEL } from '../domain/sheet'
 import { eur, fmtDate } from '../lib/format'
@@ -115,6 +115,39 @@ function Parcours({ lotId }: { lotId: string }) {
     })
     window.scrollTo({ top: 0 })
   }
+  /** Démo : remplit l'étape en cours avec des données fictives (champs vides seulement) pour avancer vite. */
+  const fillDemo = () => {
+    up((s) => {
+      if (s.step === 1)
+        s.cand.list.forEach((c, i) => {
+          if (!ownerOk(c)) Object.assign(c, (c.type === 'societe' ? DEMO_ID_CANDIDAT_SOCIETE : DEMO_ID_CANDIDAT)[i % (c.type === 'societe' ? 1 : 2)])
+          c.idRead = true
+          const who = (ownerName(c) || 'candidat').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, '.')
+          if (!c.email.trim()) c.email = `${who}@exemple.com`
+          if (!c.tel.trim()) c.tel = '+33 6 12 34 56 78'
+          if (c.type !== 'societe' && !c.prof.trim()) c.prof = 'Cadre financier'
+          s.cand.pieces[i] = { ...Object.fromEntries(piecesOf(c).map(([k]) => [k, `${k}_${who}.pdf`])), ...(s.cand.pieces[i] ?? {}) }
+        })
+      if (s.step === 2) {
+        if (!s.eng.date) s.eng.date = addDays(TODAY, 14)
+        s.eng.cond.c1 = true
+        if (s.eng.sub === 1) (s.eng.sent = true), (s.eng.signe = true)
+      }
+      if (s.step === 4) {
+        clesItems.forEach(([k]) => void (s.cles[k] = true))
+        if (!s.cles.nbCles) s.cles.nbCles = '3'
+        if (!s.cles.nbBadges) s.cles.nbBadges = '1'
+        if (!s.cles.desc) s.cles.desc = '2 clés porte palière, 1 clé boîte aux lettres, 1 badge parking'
+        s.cles.remise = true
+      }
+    })
+    toast({ title: 'Données de démonstration ajoutées', description: 'Étape remplie avec des informations fictives · vous pouvez tout modifier' })
+  }
+  const demoBtn = (
+    <Button size="sm" variant="ghost" icon={<Sparkles size={14} />} onClick={fillDemo} data-testid="parcours-demo-fill">
+      Remplir (démo)
+    </Button>
+  )
   const finish = () => {
     if (needs.length) return
     const lease = leases.find((l) => l.id === S.bail?.leaseId)
@@ -191,6 +224,7 @@ function Parcours({ lotId }: { lotId: string }) {
             <i className="h-1.5 w-10 rounded-full bg-line" />
           </div>
           <span className="hidden text-[13px] font-medium text-muted sm:block">Étape 2 sur 4 · Rédaction</span>
+          {demoBtn}
           <button onClick={back} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Retour">
             <X size={19} />
           </button>
@@ -302,6 +336,7 @@ function Parcours({ lotId }: { lotId: string }) {
           Carte <span className="text-faint">›</span> <b className="text-ink">Parcours locatif</b>
         </div>
         <div className="flex-1" />
+        {demoBtn}
         <Button size="sm" onClick={later} data-testid="later-top">
           Revenir plus tard
         </Button>

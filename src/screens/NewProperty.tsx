@@ -182,6 +182,18 @@ export default function NewProperty() {
     }, 500 + READ_FIELDS.length * 230 + 300)
   }
 
+  /** Démo : remplit le formulaire avec un bien fictif complet (adresse à Monaco, propriétaire, mandat à créer). */
+  const fillDemo = () => {
+    const adr = { adrNum: '8', adrVoie: 'avenue Princesse Grace' }
+    const b = buildings.find((x) => norm(x.address) === norm(fullAddress(adr)))
+    const taken = new Set(lots.filter((l) => l.buildingId === b?.id).map((l) => norm(l.number)))
+    const lot = ['4A', '4B', '5A', '5B', '6A', '6B', '7A', '7B'].find((n) => !taken.has(norm(n))) ?? `${(taken.size % 9) + 1}C`
+    const o = { ...newOwner(), ...DEMO_ID_PERSONNE[0], email: 'giulia.rossi@exemple.com', tel: '+377 6 80 12 34 56', iban: 'MC58 1123 9000 0100 0000 0123 456', prof: 'Architecte' }
+    setMode('manuel')
+    setF({ ...freshForm(), typeBien: 'appartement', secteur: 'libre', adrCp: '98000', adrVille: 'Monaco', ...adr, buildingName: b ? '' : 'Le Larvotto Démo', built: 1988, lot, etage: lot.charAt(0), owners: [o], mode: 'create', mandat: 'gestion', duree: '3', honoraires: '8' })
+    toast({ title: 'Données de démonstration ajoutées', description: 'Bien fictif au Larvotto · vous pouvez tout modifier avant d’enregistrer' })
+  }
+
   const later = () => {
     drafts.save({ id: draftId, step: view === 'mandat' ? 'mandat' : 'form', form: f, fromLease })
     toast({ title: 'Brouillon enregistré', description: 'Reprenez-le depuis Biens, à la même étape.' })
@@ -251,6 +263,11 @@ export default function NewProperty() {
           Biens <span className="text-faint">›</span> <b className="text-ink">Nouveau bien sous gestion</b>
         </div>
         <div className="flex-1" />
+        {view === 'form' && (
+          <Button size="sm" variant="ghost" icon={<Sparkles size={14} />} onClick={fillDemo} data-testid="property-demo-fill">
+            Remplir (démo)
+          </Button>
+        )}
         <button onClick={() => nav('/biens')} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-white" aria-label="Fermer">
           <X size={19} />
         </button>

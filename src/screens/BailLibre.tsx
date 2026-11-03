@@ -6,7 +6,7 @@
  * Tout ce que LocMate connaît déjà est prérempli ; seules les données du contrat sont demandées.
  */
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Download, FileText, Maximize2, Plus, Printer, ScanLine, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Download, FileText, Maximize2, Plus, Printer, ScanLine, Sparkles, Trash2, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TODAY } from '../data/seed'
@@ -221,6 +221,61 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
   const modelName = provisional ? PROVISOIRE.modele[provisional] : 'modèle CIM 2025'
   const sectorWord = provisional === 'protege' ? 'secteur protégé' : provisional === 'loi887' ? 'secteur libéralisé' : provisional === 'bureau' ? 'bureau' : 'secteur libre'
 
+  /** Démo : remplit les champs encore vides avec des valeurs fictives plausibles ; ce qui est déjà saisi est gardé. */
+  const fillDemo = () => {
+    const mail = (a: string, b: string) => `${a}.${b}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z.]+/g, '') + '@exemple.com'
+    set((d) => {
+      if (!d.bailleur.trim()) d.bailleur = bailleurNames[0] || 'Propriétaire de démonstration'
+      d.preneurs.forEach((pr, i) => {
+        if (pr.morale) {
+          if (!pr.raisonSociale?.trim()) pr.raisonSociale = 'Atlas Conseil SAM'
+        } else {
+          if (!pr.civilite) pr.civilite = i ? 'M.' : (DEMO_ID.civilite as Preneur['civilite'])
+          if (!pr.prenom.trim() || !pr.nom.trim()) Object.assign(pr, i ? { prenom: 'Marco', nom: 'Bellini' } : { prenom: DEMO_ID.prenom, nom: DEMO_ID.nom })
+          if (!pr.naissanceDate) pr.naissanceDate = DEMO_ID.naissanceDate!
+          if (!pr.naissanceLieu.trim()) pr.naissanceLieu = DEMO_ID.naissanceLieu!
+          if (!pr.nationalite.trim()) pr.nationalite = DEMO_ID.nationalite!
+        }
+        if (!pr.adresse.trim()) pr.adresse = '18 rue de la République, 69002 Lyon'
+        if (!validEmail(pr.email)) pr.email = mail(pr.morale ? 'contact' : pr.prenom || 'preneur', pr.morale ? (pr.raisonSociale ?? 'societe').split(' ')[0] : pr.nom || String(i + 1))
+        if (!pr.telephone?.trim()) pr.telephone = '+377 6 40 12 34 56'
+      })
+      const b = d.bien
+      if (!b.immeubleNom.trim()) b.immeubleNom = 'Le Mirabeau'
+      if (!b.immeubleRue.trim()) b.immeubleRue = 'avenue Princesse Grace'
+      if (!(b.pieces > 0)) b.pieces = 3
+      if (!b.numero.trim()) b.numero = '3B'
+      if (!b.lot.trim()) b.lot = '87'
+      if (b.etage === null || Number.isNaN(b.etage)) b.etage = 3
+      if (!b.composition.trim()) b.composition = 'entrée, séjour, cuisine, deux chambres, salle de bains, WC'
+      if (!b.etat) b.etat = 'bon'
+      for (const a of [b.cave, b.parking]) if (a) (a.numero ||= '12'), (a.lot ||= '204')
+      if (!d.debut) {
+        const n = new Date(`${TODAY}T12:00:00`)
+        d.debut = new Date(Date.UTC(n.getFullYear(), n.getMonth() + 1, 1)).toISOString().slice(0, 10)
+      }
+      if (!d.fin || d.fin <= d.debut) d.fin = defaultEnd(d.debut)
+      if (!(d.loyer.annuel > 0)) d.loyer.annuel = 36000
+      if (!(d.loyer.jour >= 1 && d.loyer.jour <= 28)) d.loyer.jour = 1
+      if (!d.loyer.paiement) d.loyer.paiement = 'virement'
+      if (!(d.charges.parPeriode > 0)) d.charges.parPeriode = (3600 / PERIODS_PER_YEAR[d.loyer.periodicite]) | 0
+      if (!(d.charges.annuelles > 0)) d.charges.annuelles = 3600
+      if (!(d.depot.montant > 0)) d.depot.montant = suggestedDeposit(d, params)
+      if (d.depot.destinataire === 'agence' && !d.agence.avec) d.depot.destinataire = 'bailleur'
+      if (!d.indexation.indice) d.indexation.indice = 'IRL'
+      if (!(d.indexation.trimestre >= 1 && d.indexation.trimestre <= 4)) d.indexation.trimestre = 2
+      if (!(d.indexation.annee > 1990)) d.indexation.annee = 2026
+      if (!(d.indexation.valeur > 0)) d.indexation.valeur = 145.17
+      if (!d.indexation.premiere) d.indexation.premiere = defaultFirstIndexation(d.debut)
+      if (!d.signature.lieu.trim()) d.signature.lieu = 'Monaco'
+      if (!d.signature.date) d.signature.date = TODAY
+      if (!d.signature.exemplaires) d.signature.exemplaires = 2 + d.preneurs.length - 1
+    })
+    setBEmails((x) => x.map((e, i) => (validEmail(e) ? e : mail('bailleur', String(i + 1)))))
+    setBlocked(null)
+    toast({ title: 'Données de démonstration ajoutées', description: 'Seuls les champs vides ont été remplis · vous pouvez tout modifier' })
+  }
+
   const go = (to: number) => {
     setDir(to > step ? 1 : -1)
     setBlocked(null)
@@ -349,6 +404,9 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
         <span className="hidden text-[13px] font-medium text-faint sm:block">
           {step + 1} / {ALL_STEPS.length} · brouillon enregistré
         </span>
+        <Button size="sm" variant="ghost" icon={<Sparkles size={14} />} onClick={fillDemo} data-testid="bail-demo-fill">
+          Remplir (démo)
+        </Button>
         {parcours && (
           <Button size="sm" onClick={parcours.onLater} data-testid="bail-later">
             Revenir plus tard
