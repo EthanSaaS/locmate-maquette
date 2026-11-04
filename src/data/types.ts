@@ -109,6 +109,8 @@ export interface Owner {
   origin?: string
   hue: number
   portal: boolean
+  /** Identité complète (personne, ou société et son représentant) : source unique pour « Nouveau bien sous gestion » et le « Parcours locatif ». */
+  identity?: import('../domain/onboarding').OnbOwner
 }
 
 export interface MandateFee {

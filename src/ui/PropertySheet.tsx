@@ -13,6 +13,8 @@ import { noticeDates } from '../domain/lease'
 import { nextRevision } from '../lib/leaseTasks'
 import { MANDATE_LABEL, type MandateType } from '../domain/property'
 import { MANDATE_KIND_LABEL, MANDATE_STATUS_LABEL, fmtPct, isValid, ownersLabel, type LotMandate } from '../domain/onboarding'
+import { partyRows, saveLotParty, useLotParties } from '../domain/party'
+import { OwnerCard } from '../screens/NewProperty'
 import { FIELDS, SECTIONS, SECTORS, SHEET_KIND_LABEL, docFields, evaluateSheet, compositionText, matchDoc, suggestRef, type PropertySheet, type SectionId, type SheetCtx, type SheetItem, type SheetKind, type SheetResult, type SheetFinance } from '../domain/sheet'
 import { eur, fmtDate } from '../lib/format'
 import { leaseStatusMeta } from '../lib/status'
@@ -247,6 +249,44 @@ function Pick({ on, onClick, children, className }: { on: boolean; onClick: () =
   )
 }
 /** Ligne « Mandat » : type, durée, fin, honoraires et statut du mandat établi ou importé avec le bien. */
+/** Identité complète des propriétaires du bien (source unique : leurs fiches propriétaire), modifiable sur place. */
+function LotPartiesBlock({ lot }: { lot: Lot }) {
+  const parties = useLotParties(lot)
+  const [edit, setEdit] = useState<number | null>(null)
+  if (!parties.length) return null
+  return (
+    <div className="mt-3 space-y-2" data-testid="lot-parties">
+      {parties.map((p, i) =>
+        edit === i ? (
+          <div key={i}>
+            <OwnerCard o={p.identity} i={i} n={parties.length} kind="own" title={parties.length > 1 ? `Propriétaire ${i + 1}` : 'Le propriétaire'} onChange={(x) => saveLotParty(lot, i, { ...p.identity, ...x })} />
+            <Button size="sm" className="mt-2" onClick={() => setEdit(null)}>
+              Terminé
+            </Button>
+          </div>
+        ) : (
+          <div key={i} className="rounded-xl bg-mist px-3 py-2.5 text-[13px]" data-testid={`lot-party-${i}`}>
+            <div className="flex items-center justify-between gap-2">
+              <b className="text-[13px] tracking-wide text-muted uppercase">{parties.length > 1 ? `Propriétaire ${i + 1} · ${p.part} %` : 'Identité du propriétaire'}</b>
+              <button onClick={() => setEdit(i)} className="text-[13px] font-semibold text-brand">
+                Modifier
+              </button>
+            </div>
+            <div className="mt-1 grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
+              {partyRows(p.identity, (d) => fmtDate(d, 'long')).map(([k, v], j) => (
+                <div key={j} className="flex justify-between gap-3">
+                  <span className="text-muted">{k}</span>
+                  <span className="text-right font-semibold">{v || <span className="text-warn">à renseigner</span>}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ),
+      )}
+    </div>
+  )
+}
+
 function LotMandateLine({ m, onSigned }: { m: LotMandate; onSigned: () => void }) {
   const ok = isValid(m.fin)
   return (
@@ -695,6 +735,7 @@ function Gestion({ ctx, res, flash }: SP) {
               Propriétaires et parts : <b className="text-ink">{s.coOwners.map((c) => `${ownersLabel([c])} (${fmtPct(parseFloat(c.part))} %)`).join(', ')}</b>
             </div>
           )}
+          <LotPartiesBlock lot={ctx.lot} />
         </Fld>
         <Fld id="agency" {...p(res, flash)} wide>
           <YesNo value={s.agency} onChange={(v) => ed({ sheet: { agency: v } })} yes="Oui, par l’agence" no="Sans agence" />

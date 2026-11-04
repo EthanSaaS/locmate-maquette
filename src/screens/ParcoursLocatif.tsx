@@ -13,9 +13,10 @@ import { engagementDoc, type Party } from '../contracts/engagement'
 import type { Preneur } from '../contracts/libre'
 import type { Doc } from '../data/types'
 import { TODAY, addDays } from '../data/seed'
-import { DEMO_ID_CANDIDAT, DEMO_ID_CANDIDAT_SOCIETE, isValid, ownerName, ownerOk, ownersLabel, type OnbOwner } from '../domain/onboarding'
+import { DEMO_ID_CANDIDAT, DEMO_ID_CANDIDAT_SOCIETE, isValid, newOwner, ownerName, ownerOk, ownersLabel, type OnbOwner } from '../domain/onboarding'
 import { entreeItems, freshParcours, idKey, newCand, piecesOf, STEPS, stepNeeds, useParcours, type ParcoursState } from '../domain/parcours'
 import { DatePick } from '../ui/DatePick'
+import { lotParties, partyRows, repName, saveLotParty } from '../domain/party'
 import { HABITATION, SHEET_KIND_LABEL } from '../domain/sheet'
 import { eur, fmtDate } from '../lib/format'
 import { lotStatusMeta } from '../lib/status'
@@ -23,7 +24,7 @@ import { useStore } from '../store/store'
 import { Button, Input, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { useSheet } from '../ui/PropertySheet'
 import { LeaseGate } from './BailFlow'
-import BailLibre from './BailLibre'
+import BailLibre, { partyToPreneur } from './BailLibre'
 import { OwnerCard } from './NewProperty'
 
 const SECT_LABEL: Record<string, string> = { libre: 'Secteur libre', protege: 'Secteur protégé', loi887: 'Secteur libéralisé' }
@@ -35,10 +36,7 @@ const fmtLong = (d?: string) => (d ? new Date(d + 'T12:00:00').toLocaleDateStrin
 const candTab = (o: OnbOwner, i: number) => ownerName(o) || `Candidat ${i + 1}`
 const adrOf = (o: OnbOwner) => (o.type === 'societe' ? o.siege.trim() : [`${o.adrNum} ${o.adrVoie}`.trim(), [o.adrCp, o.adrVille].filter((x) => x.trim()).join(' ')].filter(Boolean).join(', '))
 /** Candidat du parcours → preneur du bail (repris sans ressaisie). */
-const toPreneur = (o: OnbOwner): Preneur =>
-  o.type === 'societe'
-    ? { civilite: '', prenom: '', nom: '', naissanceDate: '', naissanceLieu: '', nationalite: '', adresse: o.siege, morale: true, raisonSociale: o.denom, email: o.email, telephone: o.tel }
-    : { civilite: o.civ === 'Madame' ? 'Mme' : o.civ === 'Monsieur' ? 'M.' : '', prenom: o.prenom, nom: o.nom, naissanceDate: o.ne, naissanceLieu: o.lieu, nationalite: o.nat, adresse: adrOf(o), email: o.email, telephone: o.tel }
+const toPreneur = (o: OnbOwner): Preneur => partyToPreneur(o)
 
 /** Sans lot choisi (« + Nouveau › Bail ») : choix du lot ; sinon, le parcours du lot (repris là où il s'était arrêté). */
 export default function ParcoursLocatif() {
@@ -66,6 +64,8 @@ function Parcours({ lotId }: { lotId: string }) {
   const bureau = !!kind && !HABITATION.includes(kind)
   const [S, setS] = useState<ParcoursState>(() => saved ?? freshParcours(lotId, bureau))
   const [big, setBig] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)
+  const owners = useStore((s) => s.owners)
   useEffect(() => {
     if (lot) saveState(S)
   }, [S]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -115,6 +115,8 @@ function Parcours({ lotId }: { lotId: string }) {
       if (s.step === 1)
         s.cand.list.forEach((c, i) => {
           if (!ownerOk(c)) Object.assign(c, (c.type === 'societe' ? DEMO_ID_CANDIDAT_SOCIETE : DEMO_ID_CANDIDAT)[i % (c.type === 'societe' ? 1 : 2)])
+          if (c.type === 'societe' && !repName(c.rep)) Object.assign(c, { rep: DEMO_ID_CANDIDAT_SOCIETE[0].rep, repNom: DEMO_ID_CANDIDAT_SOCIETE[0].repNom, repQualite: DEMO_ID_CANDIDAT_SOCIETE[0].repQualite })
+          if (c.type === 'personne') for (const [k, v] of Object.entries(DEMO_ID_CANDIDAT[i % 2])) if (!String((c as unknown as Record<string, unknown>)[k] ?? '').trim()) (c as unknown as Record<string, unknown>)[k] = v
           c.idRead = true
           const who = (ownerName(c) || 'candidat').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, '.')
           if (!c.email.trim()) c.email = `${who}@exemple.com`
@@ -123,6 +125,17 @@ function Parcours({ lotId }: { lotId: string }) {
           s.cand.pieces[i] = { ...Object.fromEntries(piecesOf(c, s.cand.extra?.[i]).map(([k]) => [k, `${k}_${who}.pdf`])), ...(s.cand.pieces[i] ?? {}) }
         })
       if (s.step === 2) {
+        // Bailleurs : on complète les champs encore vides de leurs fiches (source unique), dont le représentant d'une société
+        lotParties(lot, useStore.getState().owners).forEach((p, i) => {
+          const x = { ...p.identity }
+          if (x.type === 'societe' && !repName(x.rep)) x.rep = { civ: 'Monsieur', nom: 'Gallo', prenom: 'Thomas', ne: '1969-05-12', lieu: 'Monaco', nat: 'monégasque', qualite: 'Gérant' }
+          if (x.type === 'personne') {
+            if (!x.ne) x.ne = '1965-04-08'
+            if (!x.lieu) x.lieu = 'Monaco'
+            if (!x.nat) x.nat = 'monégasque'
+          }
+          saveLotParty(lot, i, x)
+        })
         if (!s.eng.dateSignature) s.eng.dateSignature = TODAY
         if (!s.eng.date) s.eng.date = addDays(TODAY, 14)
         if (!s.eng.montant) s.eng.montant = String(lot.rent || '')
@@ -131,6 +144,7 @@ function Parcours({ lotId }: { lotId: string }) {
       if (s.step === 4) {
         const docs = (s.docs ??= {})
         items.forEach((x) => void (docs[x.k] ||= `${x.doc.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, '-')}.pdf`))
+        items.forEach((x) => void (s.cles[x.k] = true))
         if (!s.cles.nbCles) s.cles.nbCles = '3'
         if (!s.cles.nbBadges) s.cles.nbBadges = '1'
         if (!s.cles.desc) s.cles.desc = '2 clés porte palière, 1 clé boîte aux lettres, 1 badge parking'
@@ -178,7 +192,8 @@ function Parcours({ lotId }: { lotId: string }) {
 
   // ── Étape 2 · Engagement : « Vérifiez l'engagement » (informations à gauche, modèle à droite), puis « Engagement envoyé » ──
   if (S.step === 2) {
-    const bailleurs: Party[] = co.length ? co : [{ type: owner?.kind ?? 'personne', label: owner?.name ?? '' }]
+    const parties = lotParties(lot, owners)
+    const bailleurs: Party[] = parties.length ? parties.map((p) => p.identity) : [{ type: owner?.kind ?? 'personne', label: owner?.name ?? '' }]
     const montant = +String(S.eng.montant ?? '').replace(',', '.') || 0
     const doc = engagementDoc({
       bailleurs,
@@ -198,19 +213,23 @@ function Parcours({ lotId }: { lotId: string }) {
     const V = (v?: string | number | null) => (v === undefined || v === null || String(v).trim() === '' ? M : String(v))
     const annex = (on?: boolean, a?: { numero: string; lot: string; etage: number | null }) => (on && a ? `Oui · n° ${a.numero}${a.lot ? ` · lot ${a.lot}` : ''}${a.etage !== null ? ` · étage ${a.etage}` : ''}` : on === false ? 'Non' : M)
     const toFiche = () => nav(`/biens/${lot.id}?tab=fiche`)
-    const party = (o: OnbOwner | Party, title: string, n: number, onEdit: () => void) => {
-      const p = o as OnbOwner
-      const soc = p.type === 'societe'
-      const rows: [string, ReactNode][] = 'label' in o && o.label && !p.nom && !p.denom
-        ? [['Propriétaire', o.label], ['Adresse', V(owner?.address === 'À compléter' ? '' : owner?.address)], ['E-mail', V(owner?.email)]]
-        : soc
-          ? [['Type', 'Société'], ['Dénomination', V(p.denom)], ['Forme', V(p.forme)], ['N° RCI', V(p.rci)], ['Siège', V(p.siege)], ['Représentant', V(p.repNom)], ['Qualité', V(p.repQualite)]]
-          : [['Type', 'Personne'], ['Civilité', V(p.civ)], ['Nom', V(p.nom)], ['Prénom', V(p.prenom)], ['Né(e) le', V(fmtLong(p.ne))], ['Lieu de naissance', V(p.lieu)], ['Nationalité', V(p.nat)], ['Adresse', V(p.adrVoie?.trim() ? adrOf(p) : '')]]
-      if (p.email?.trim()) rows.push(['E-mail', p.email])
-      if (p.tel?.trim()) rows.push(['Téléphone', p.tel])
-      if (!soc && p.prof?.trim()) rows.push(['Profession', p.prof])
-      if (p.part && n > 1) rows.push(['Part', `${p.part} %`])
-      return <RecapCard key={title} title={title} rows={rows} onEdit={onEdit} />
+    // Une partie : identité complète (mêmes champs et même ordre que « Nouveau bien sous gestion »), modifiable sur place
+    const party = (o: OnbOwner, title: string, n: number, key: string, save: (x: OnbOwner) => void, kind: 'bailleur' | 'cand') => {
+      if (editing === key)
+        return (
+          <div key={key} className="card p-3">
+            <OwnerCard o={o} i={0} n={1} kind={kind} title={title} showPart={kind === 'bailleur' && n > 1} onChange={(x) => save({ ...o, ...x })} />
+            <Button size="sm" className="mt-2" onClick={() => setEditing(null)} data-testid={`done-${key}`}>
+              Terminé
+            </Button>
+          </div>
+        )
+      const rows: [string, ReactNode][] = partyRows(o, fmtLong).map(([k, v]) => [k, V(v)])
+      if (o.email?.trim()) rows.push(['E-mail', o.email])
+      if (o.tel?.trim()) rows.push(['Téléphone', o.tel])
+      if (o.type !== 'societe' && o.prof?.trim()) rows.push(['Profession', o.prof])
+      if (o.part && n > 1) rows.push(['Part', `${o.part} %`])
+      return <RecapCard key={key} title={title} rows={rows} onEdit={() => setEditing(key)} testid={`recap-${key}`} />
     }
     const sentPage = S.eng.sub === 1
     const send = () => {
@@ -250,7 +269,7 @@ function Parcours({ lotId }: { lotId: string }) {
               {[
                 ['Bien', name],
                 ['Candidat', candLabel || '—'],
-                ['Signature de l’engagement', S.eng.dateSignature ? fmtDate(S.eng.dateSignature) : '—'],
+                ['Date de signature de l’engagement locatif', S.eng.dateSignature ? fmtDate(S.eng.dateSignature) : '—'],
                 ['Date limite du bail', S.eng.date ? fmtDate(S.eng.date) : '—'],
                 ['Montant à verser', montant > 0 ? eur(montant) : '—'],
               ].map(([k, v]) => (
@@ -282,11 +301,11 @@ function Parcours({ lotId }: { lotId: string }) {
               <p className="text-[15px] text-muted">L’engagement est prérempli avec les informations du dossier. Choisissez les deux dates, contrôlez-le à droite, puis envoyez-le à la signature.</p>
               <div className="card space-y-3 p-4" data-testid="eng-form">
                 <span className="text-[13px] font-bold tracking-wide text-muted uppercase">L’engagement</span>
-                <DatePick label="Date de signature de l’engagement" value={S.eng.dateSignature ?? ''} onChange={(v) => up((s) => void (s.eng.dateSignature = v))} testid="date-signature" />
+                <DatePick label="Date de signature de l’engagement locatif" value={S.eng.dateSignature ?? ''} onChange={(v) => up((s) => void (s.eng.dateSignature = v))} testid="date-signature" />
                 <DatePick label="Date limite de signature du bail" value={S.eng.date} min={S.eng.dateSignature || undefined} onChange={(v) => up((s) => void (s.eng.date = v))} testid="date-limite" />
                 <label className="block">
                   <span className="mb-1.5 block text-[13px] font-medium text-muted">Montant versé par le candidat à la signature</span>
-                  <Input type="number" min={0} step="any" inputMode="decimal" value={S.eng.montant ?? ''} onChange={(e) => up((s) => void (s.eng.montant = e.target.value))} suffix="€" aria-label="Montant versé par le candidat" />
+                  <Input type="number" min={0} step="any" inputMode="decimal" value={S.eng.montant ?? ''} onChange={(e) => up((s) => void (s.eng.montant = e.target.value))} suffix="€" aria-label="Montant versé par le candidat" className="[appearance:textfield] [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none" data-testid="montant" />
                 </label>
                 {[
                   ['Loyer mensuel', lot.rent > 0 ? eur(lot.rent) : M],
@@ -318,8 +337,10 @@ function Parcours({ lotId }: { lotId: string }) {
                   ['Mandat', mandatLabel],
                 ]}
               />
-              {bailleurs.map((o, i) => party(o, bailleurs.length > 1 ? `Le bailleur ${i + 1}` : 'Le bailleur', bailleurs.length, toFiche))}
-              {S.cand.list.map((o, i) => party(o, S.cand.list.length > 1 ? `Le candidat locataire ${i + 1}` : 'Le candidat locataire', S.cand.list.length, () => go(1)))}
+              {parties.length
+                ? parties.map((p, i) => party(p.identity, parties.length > 1 ? `Le bailleur ${i + 1}` : 'Le bailleur', parties.length, `bailleur-${i}`, (x) => saveLotParty(lot, i, x), 'bailleur'))
+                : party({ ...newOwner(), nom: owner?.name ?? '' }, 'Le bailleur', 1, 'bailleur-0', () => {}, 'bailleur')}
+              {S.cand.list.map((o, i) => party(o, S.cand.list.length > 1 ? `Le candidat locataire ${i + 1}` : 'Le candidat locataire', S.cand.list.length, `cand-${i}`, (x) => up((st) => void Object.assign(st.cand.list[i], x)), 'cand'))}
               <div className="flex flex-wrap items-center gap-2 pt-2">
                 <Button onClick={() => go(1)} data-testid="eng-prev">
                   Précédent
@@ -731,7 +752,8 @@ function StepCles({ S, up, items }: { S: ParcoursState; up: Up; items: { k: stri
   const D = S.docs ?? {}
   const txt = (k: string) => (typeof C[k] === 'string' ? (C[k] as string) : '')
   const setDoc = (k: string, name: string | null) => up((s) => void (name ? ((s.docs ??= {})[k] = name) : s.docs && delete s.docs[k]))
-  const done = items.filter((x) => D[x.k]).length + (C.remise ? 1 : 0)
+  // Un point est fait quand il est coché ; le document est indépendant (l'ajouter ne coche rien, cocher ne touche pas au document)
+  const done = items.filter((x) => !!C[x.k]).length + (C.remise ? 1 : 0)
   return (
     <div data-testid="step-cles">
       <Head k="Étape 4 sur 4" t="Avant l’entrée dans le bien" l="Les points à suivre avant l’entrée du locataire. Aucun n’est bloquant : ajoutez les documents au fur et à mesure, même plus tard." />
@@ -745,11 +767,11 @@ function StepCles({ S, up, items }: { S: ParcoursState; up: Up; items: { k: stri
             <input type="file" className="sr-only" aria-label={`${f ? 'Remplacer' : 'Ajouter'} : ${x.doc}`} onChange={(e) => { const file = e.target.files?.[0]; if (file) setDoc(x.k, file.name) }} />
           )
           return (
-            <div key={x.k} className={cn('rounded-2xl border p-4', f ? 'border-ok/30 bg-ok-bg/40' : 'border-[#e6eaf2] bg-white')} data-testid={`entree-${x.k}`}>
-              <div className="flex items-center gap-2">
-                <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full', f ? 'bg-ok text-white' : 'border border-line-strong bg-white')}>{f && <Check size={12} strokeWidth={3} />}</span>
+            <div key={x.k} className={cn('rounded-2xl border p-4', C[x.k] ? 'border-ok/30 bg-ok-bg/40' : 'border-[#e6eaf2] bg-white')} data-testid={`entree-${x.k}`}>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={!!C[x.k]} onChange={(e) => up((s) => void (s.cles[x.k] = e.target.checked))} className="h-4 w-4 accent-[#1f6bff]" data-testid={`entree-${x.k}-check`} />
                 <b className="text-[15px]">{x.t}</b>
-              </div>
+              </label>
               <div className="mt-1 text-[13px] text-muted">{x.doc}</div>
               {f ? (
                 <>
@@ -814,17 +836,17 @@ function Chk({ on, onChange, label, desc, block, testid }: { on: boolean; onChan
     </label>
   )
 }
-function RecapCard({ title, rows, onEdit }: { title: string; rows: [string, ReactNode][]; onEdit: () => void }) {
+function RecapCard({ title, rows, onEdit, testid }: { title: string; rows: [string, ReactNode][]; onEdit: () => void; testid?: string }) {
   return (
-    <div className="card p-4">
+    <div className="card p-4" data-testid={testid}>
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[13px] font-bold tracking-wide text-muted uppercase">{title}</span>
         <button onClick={onEdit} className="text-[13px] font-semibold text-brand">
           Modifier
         </button>
       </div>
-      {rows.map(([k, v]) => (
-        <div key={k} className="flex justify-between gap-4 border-t border-[#f1f3f8] py-2 text-[14px] first:border-0">
+      {rows.map(([k, v], j) => (
+        <div key={j} className="flex justify-between gap-4 border-t border-[#f1f3f8] py-2 text-[14px] first:border-0">
           <span className="text-muted">{k}</span>
           <span className="text-right font-semibold">{v}</span>
         </div>

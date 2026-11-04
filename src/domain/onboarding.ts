@@ -34,7 +34,20 @@ export interface OnbOwner {
   siege: string
   repNom: string
   repQualite: string
+  /** Société : la personne qui la représente (« Représentée par »), avec une identité complète. */
+  rep?: Rep
 }
+/** Représentant d'une société : mêmes champs qu'une personne physique, plus sa qualité. */
+export interface Rep {
+  civ: '' | 'Madame' | 'Monsieur'
+  nom: string
+  prenom: string
+  ne: string
+  lieu: string
+  nat: string
+  qualite: string
+}
+export const newRep = (): Rep => ({ civ: '', nom: '', prenom: '', ne: '', lieu: '', nat: '', qualite: '' })
 export const newOwner = (): OnbOwner => ({ type: 'personne', part: '100', civ: '', prenom: '', nom: '', ne: '', lieu: '', nat: '', adrVoie: '', adrNum: '', adrCp: '98000', adrVille: 'Monaco', more: false, email: '', tel: '', prof: '', iban: '', denom: '', forme: '', rci: '', siege: '', repNom: '', repQualite: '' })
 export const ownerName = (o: OnbOwner) => (o.type === 'societe' ? o.denom.trim() : [o.prenom, o.nom].map((x) => x.trim()).filter(Boolean).join(' '))
 export const ownersLabel = (a: { type: 'personne' | 'societe'; denom: string; prenom: string; nom: string }[]) => {
@@ -63,8 +76,8 @@ export const DEMO_ID_PERSONNE: Partial<OnbOwner>[] = [
   { civ: 'Madame', prenom: 'Claire', nom: 'Dupont', ne: '1975-11-21', lieu: 'Nice', nat: 'française', adrNum: '4', adrVoie: 'Rue Grimaldi', adrCp: '98000', adrVille: 'Monaco' },
 ]
 export const DEMO_ID_SOCIETE: Partial<OnbOwner>[] = [
-  { denom: 'SCI Mirabel Patrimoine', forme: 'SCI', rci: '19 S 07312', siege: '9 avenue Princesse Grace, 98000 Monaco', repNom: 'Luca Gastaldi', repQualite: 'Gérant' },
-  { denom: 'Delta Patrimoine SAM', forme: 'SAM', rci: '08 S 04518', siege: '2 rue du Gabian, 98000 Monaco', repNom: 'Anna Conti', repQualite: 'Administrateur délégué' },
+  { denom: 'SCI Mirabel Patrimoine', forme: 'SCI', rci: '19 S 07312', siege: '9 avenue Princesse Grace, 98000 Monaco', repNom: 'M. Luca Gastaldi', repQualite: 'Gérant', rep: { civ: 'Monsieur', nom: 'Gastaldi', prenom: 'Luca', ne: '1966-02-19', lieu: 'Monaco', nat: 'monégasque', qualite: 'Gérant' } },
+  { denom: 'Delta Patrimoine SAM', forme: 'SAM', rci: '08 S 04518', siege: '2 rue du Gabian, 98000 Monaco', repNom: 'Mme Anna Conti', repQualite: 'Administrateur délégué', rep: { civ: 'Madame', nom: 'Conti', prenom: 'Anna', ne: '1974-08-03', lieu: 'Milan', nat: 'italienne', qualite: 'Administrateur délégué' } },
 ]
 
 /** Candidats locataires de démonstration (lecture simulée de la pièce d'identité ou de l'extrait RCI). */
@@ -72,7 +85,7 @@ export const DEMO_ID_CANDIDAT: Partial<OnbOwner>[] = [
   { civ: 'Monsieur', prenom: 'Julien', nom: 'Marchetti', ne: '1990-02-14', lieu: 'Lyon', nat: 'française', adrNum: '18', adrVoie: 'Rue de la République', adrCp: '69002', adrVille: 'Lyon' },
   { civ: 'Madame', prenom: 'Sofia', nom: 'Conti', ne: '1992-07-09', lieu: 'Milan', nat: 'italienne', adrNum: '5', adrVoie: 'Via Torino', adrCp: '20123', adrVille: 'Milano' },
 ]
-export const DEMO_ID_CANDIDAT_SOCIETE: Partial<OnbOwner>[] = [{ denom: 'Atlas Conseil SAM', forme: 'SAM', rci: '12 S 05678', siege: '3 avenue de Fontvieille, 98000 Monaco', repNom: 'Paul Garnier', repQualite: 'Directeur' }]
+export const DEMO_ID_CANDIDAT_SOCIETE: Partial<OnbOwner>[] = [{ denom: 'Atlas Conseil SAM', forme: 'SAM', rci: '12 S 05678', siege: '3 avenue de Fontvieille, 98000 Monaco', repNom: 'M. Paul Garnier', repQualite: 'Directeur', rep: { civ: 'Monsieur', nom: 'Garnier', prenom: 'Paul', ne: '1977-05-28', lieu: 'Nice', nat: 'française', qualite: 'Directeur' } }]
 
 // ── Formulaire ─────────────────────────────────────────────────────
 export interface OnbForm {

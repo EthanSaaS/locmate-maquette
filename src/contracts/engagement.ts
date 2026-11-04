@@ -19,7 +19,7 @@ export const TEXTES = {
   montant: (m: string): Run[] => [t('À la signature du présent engagement, le candidat locataire verse la somme de '), b(m), t('.')],
   art4: 'Article 4 · Signature du bail',
   signature: (date: string): Run[] => [t('Le bail devra être signé au plus tard le '), b(date), t('.')],
-  faitLe: (date: string): Run[] => [t('Fait à Monaco, le '), b(date), t('.')],
+  faitLe: (date: string): Run[] => [t('Date de signature de l’engagement locatif : '), b(date), t(', à Monaco.')],
   signatures: 'Signatures',
   sigBailleur: 'Le bailleur',
   sigCandidat: 'Le candidat locataire',
@@ -44,6 +44,8 @@ export interface Party {
   siege?: string
   repNom?: string
   repQualite?: string
+  /** Représentant de la société : identité complète. */
+  rep?: { civ: string; nom: string; prenom: string; ne: string; lieu: string; nat: string; qualite: string }
   /** Nom seul (fiche LocMate sans identité détaillée). */
   label?: string
 }
@@ -67,7 +69,7 @@ export function partyLines(o: Party): Line[] {
   if (o.type === 'societe')
     return [
       [b(o.denom), t(o.forme?.trim() ? `, ${o.forme.trim()}` : ''), t(', immatriculée au RCI sous le numéro '), b(o.rci)],
-      [t('Dont le siège est '), o.siege?.trim() ? t(o.siege.trim()) : b(''), t(', représentée par '), b(o.repNom), t(o.repQualite?.trim() ? `, ${o.repQualite.trim()}` : '')],
+      [t('Dont le siège est '), o.siege?.trim() ? t(o.siege.trim()) : b(''), t(', représentée par '), b(o.rep ? `${o.rep.civ === 'Madame' ? 'Mme ' : o.rep.civ === 'Monsieur' ? 'M. ' : ''}${[o.rep.prenom, o.rep.nom].filter((x) => x.trim()).join(' ')}`.trim() : o.repNom), ...(o.rep ? [t(`, ${o.rep.civ === 'Madame' ? 'née' : 'né'} le `), b(long(o.rep.ne)), t(', à '), b(o.rep.lieu), t(', de nationalité '), b(o.rep.nat)] : []), t((o.rep?.qualite ?? o.repQualite)?.trim() ? `, ${(o.rep?.qualite ?? o.repQualite)!.trim()}` : '')],
     ]
   const civ = o.civ === 'Madame' ? 'Mme ' : o.civ === 'Monsieur' ? 'M. ' : ''
   const nm = [o.prenom, o.nom].map((x) => (x ?? '').trim()).filter(Boolean).join(' ')

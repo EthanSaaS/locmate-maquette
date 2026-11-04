@@ -21,7 +21,9 @@ import type { RenderedDoc } from '../contracts/engine'
 import { contractHtml } from '../contracts/html'
 import { contractDocxBlob, headLogosPng, logoPng } from '../contracts/docx'
 import { monthly, monthsBetween, termsFromContract } from '../contracts/bridge'
-import { ownersLabel } from '../domain/onboarding'
+import { DEMO_ID_CANDIDAT, DEMO_ID_CANDIDAT_SOCIETE, newOwner, newRep, ownersLabel, type OnbOwner } from '../domain/onboarding'
+import { addressOf, displayName, repName, saveLotParty, useLotParties } from '../domain/party'
+import { OwnerCard } from './NewProperty'
 import { addDays } from '../domain/lease'
 import { amountWords, fmtAmount, intWords } from '../contracts/words'
 import { FROM_LEASE } from './NewProperty'
@@ -47,6 +49,31 @@ export interface SentInfo {
   to: { role: 'Bailleur' | 'Preneur'; name: string; email: string }[]
 }
 
+/** Preneur du contrat ⇄ fiche partie commune (personne, ou société et son représentant). */
+export function preneurToParty(p: Preneur): OnbOwner {
+  if (p.party) return { ...newOwner(), ...p.party, email: p.email ?? p.party.email ?? '', tel: p.telephone ?? p.party.tel ?? '' }
+  const a = p.adresse.match(/^(\d+\s?\w?)\s+(.+?),\s*(\d{5})\s+(.+)$/)
+  const base: OnbOwner = { ...newOwner(), part: '', email: p.email ?? '', tel: p.telephone ?? '' }
+  if (p.morale) return { ...base, type: 'societe', denom: p.raisonSociale ?? '', siege: p.adresse, rep: newRep() }
+  return { ...base, type: 'personne', civ: p.civilite === 'Mme' ? 'Madame' : p.civilite === 'M.' ? 'Monsieur' : '', prenom: p.prenom, nom: p.nom, ne: p.naissanceDate, lieu: p.naissanceLieu, nat: p.nationalite, ...(a ? { adrNum: a[1], adrVoie: a[2], adrCp: a[3], adrVille: a[4] } : { adrVoie: p.adresse }) }
+}
+export function partyToPreneur(o: OnbOwner): Preneur {
+  const soc = o.type === 'societe'
+  return {
+    civilite: soc ? '' : o.civ === 'Madame' ? 'Mme' : o.civ === 'Monsieur' ? 'M.' : '',
+    prenom: soc ? '' : o.prenom,
+    nom: soc ? '' : o.nom,
+    naissanceDate: soc ? '' : o.ne,
+    naissanceLieu: soc ? '' : o.lieu,
+    nationalite: soc ? '' : o.nat,
+    adresse: addressOf(o),
+    morale: soc,
+    raisonSociale: soc ? o.denom : undefined,
+    email: o.email,
+    telephone: o.tel,
+    party: o,
+  }
+}
 const blankPreneur = (): Preneur => ({ civilite: '', prenom: '', nom: '', naissanceDate: '', naissanceLieu: '', nationalite: '', adresse: '' })
 const annexFrom = (label: string | undefined, bloc: string, etage: number): Annexe | null => (label ? { numero: /(\d+[A-Z]?)/i.exec(label)?.[1] ?? '', lot: '', etage, bloc } : null)
 const suggestQuarter = (start: string) => {
@@ -180,6 +207,12 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
   const co = lot.sheet?.coOwners ?? []
   const bailleurNames = co.length > 1 ? co.map((c) => ownersLabel([c])) : [data.bailleur]
   const [bEmails, setBEmails] = useState<string[]>(() => bailleurNames.map((_, i) => (i === 0 ? owner?.email ?? '' : '')))
+  // Bailleurs : fiches propriétaires du bien (source unique) ; la désignation au contrat suit leur nom
+  const parties = useLotParties(lot)
+  const partiesName = parties.map((p) => displayName(p.identity)).filter(Boolean).join(' et ')
+  useEffect(() => {
+    if (partiesName && partiesName !== data.bailleur) set((d) => void (d.bailleur = partiesName))
+  }, [partiesName]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Brouillon : proposé à la reprise (repris d'office dans le parcours locatif), puis enregistré à chaque modification
   useEffect(() => {
@@ -225,12 +258,20 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
 
   /** Démo : remplit les champs encore vides avec des valeurs fictives plausibles ; ce qui est déjà saisi est gardé. */
   const fillDemo = () => {
+    parties.forEach((p, i) => {
+      const x = { ...p.identity }
+      if (x.type === 'societe' && !repName(x.rep)) x.rep = { civ: 'Monsieur', nom: 'Gallo', prenom: 'Thomas', ne: '1969-05-12', lieu: 'Monaco', nat: 'monégasque', qualite: 'Gérant' }
+      if (x.type === 'personne') (x.ne ||= '1965-04-08'), (x.lieu ||= 'Monaco'), (x.nat ||= 'monégasque')
+      saveLotParty(lot, i, x)
+    })
     const mail = (a: string, b: string) => `${a}.${b}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z.]+/g, '') + '@exemple.com'
     set((d) => {
       if (!d.bailleur.trim()) d.bailleur = bailleurNames[0] || 'Propriétaire de démonstration'
       d.preneurs.forEach((pr, i) => {
         if (pr.morale) {
           if (!pr.raisonSociale?.trim()) pr.raisonSociale = 'Atlas Conseil SAM'
+          const x = preneurToParty(pr)
+          if (!repName(x.rep)) Object.assign(pr, partyToPreneur({ ...x, ...DEMO_ID_CANDIDAT_SOCIETE[0], denom: x.denom || 'Atlas Conseil SAM', siege: x.siege || pr.adresse || DEMO_ID_CANDIDAT_SOCIETE[0].siege! }))
         } else {
           if (!pr.civilite) pr.civilite = i ? 'M.' : (DEMO_ID.civilite as Preneur['civilite'])
           if (!pr.prenom.trim() || !pr.nom.trim()) Object.assign(pr, i ? { prenom: 'Marco', nom: 'Bellini' } : { prenom: DEMO_ID.prenom, nom: DEMO_ID.nom })
@@ -446,8 +487,19 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               {step === 0 && (
                 <Q eyebrow={`${kicker} · secteur libre · ${STEP_TITLES[0]}`} title="Qui signe le bail ?" sub={HELP[0]}>
                   <div className="card p-4" id="f-bailleur">
-                    <div className="text-[12px] font-semibold tracking-wide text-faint uppercase">Le bailleur</div>
-                    <Input className="mt-2" value={data.bailleur} onChange={(e) => set((d) => void (d.bailleur = e.target.value))} aria-label="Bailleur" />
+                    {parties.length ? (
+                      <div className="space-y-3" data-testid="bail-bailleurs">
+                        {parties.map((p, i) => (
+                          <OwnerCard key={i} o={p.identity} i={i} n={parties.length} kind="bailleur" showPart={parties.length > 1} onChange={(x) => saveLotParty(lot, i, { ...p.identity, ...x })} />
+                        ))}
+                        <p className="text-[12px] text-muted">Repris de la fiche du bien et de celles des propriétaires : une modification ici les met à jour.</p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-[12px] font-semibold tracking-wide text-faint uppercase">Le bailleur</div>
+                        <Input className="mt-2" value={data.bailleur} onChange={(e) => set((d) => void (d.bailleur = e.target.value))} aria-label="Bailleur" />
+                      </>
+                    )}
                     <Err m={errFor('bailleur')} />
                     <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-[14px]" id="f-agence">
                       <input type="checkbox" checked={data.agence.avec} onChange={(e) => set((d) => void ((d.agence.avec = e.target.checked), !e.target.checked && (d.depot.destinataire = 'bailleur')))} className="mt-1 accent-[#1f6bff]" />
@@ -473,7 +525,19 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
 
                   <div className="mt-6 space-y-4">
                     {data.preneurs.map((p, i) => (
-                      <PreneurCard key={i} i={i} p={p} count={data.preneurs.length} errFor={errFor} onChange={(fn) => set((d) => fn(d.preneurs[i]))} onRemove={() => set((d) => void d.preneurs.splice(i, 1))} />
+                      <div key={i} id={`f-preneur-${i}-nom`}>
+                        <OwnerCard
+                          o={preneurToParty(p)}
+                          i={i}
+                          n={data.preneurs.length}
+                          kind="cand"
+                          title={data.preneurs.length > 1 ? `Preneur ${i + 1}` : 'Le preneur'}
+                          onChange={(x) => set((d) => void (d.preneurs[i] = partyToPreneur({ ...preneurToParty(d.preneurs[i]), ...x })))}
+                          onDel={() => set((d) => void d.preneurs.splice(i, 1))}
+                          onRead={() => set((d) => void (d.preneurs[i] = partyToPreneur({ ...preneurToParty(d.preneurs[i]), ...(d.preneurs[i].morale ? DEMO_ID_CANDIDAT_SOCIETE[0] : DEMO_ID_CANDIDAT[i % 2]) })))}
+                        />
+                        {[`preneur-${i}-nom`, `preneur-${i}-raison`, `preneur-${i}-civilite`, `preneur-${i}-naissance`, `preneur-${i}-lieu`, `preneur-${i}-nationalite`, `preneur-${i}-adresse`].map((f) => errFor(f) && <Err key={f} m={errFor(f)} />)}
+                      </div>
                     ))}
                   </div>
                   {data.preneurs.length < 4 && (

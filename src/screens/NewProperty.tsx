@@ -18,6 +18,7 @@ import {
   lireFin,
   mandatFin,
   newOwner,
+  newRep,
   ownerName,
   ownersLabel,
   partsInfo,
@@ -27,7 +28,9 @@ import {
   type LotMandate,
   type OnbForm,
   type OnbOwner,
+  type Rep,
 } from '../domain/onboarding'
+import { addressOf, displayName, identityOf, partyRows, repName, saveIdentity, useLotParties } from '../domain/party'
 import { SHEET_KIND_LABEL, type PropertySheet, type Sector, type SheetKind } from '../domain/sheet'
 import { useStore } from '../store/store'
 import { Button, Input, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
@@ -117,17 +120,8 @@ const SECT_CHOICES: [Sector, string, string][] = [
 const SECT_LABEL: Record<Sector, string> = { libre: 'Secteur libre', protege: 'Secteur protégé', loi887: 'Secteur libéralisé' }
 
 /** Fiche propriétaire LocMate → propriétaire du parcours (identité préremplie, à vérifier). */
-function fromOwner(o: Owner): OnbOwner {
-  const a = (o.address || '').match(/^(\d+\s?\w?)\s+(.+?),\s*(\d{5})\s+(.+)$/)
-  const known = (v?: string) => (v && !/à compléter|^—$/i.test(v) ? v : '')
-  const base: OnbOwner = { ...newOwner(), existingId: o.id, type: o.kind, email: known(o.email), tel: known(o.phone), iban: known(o.iban), nat: known(o.nationality).toLowerCase() }
-  if (a) Object.assign(base, { adrNum: a[1], adrVoie: a[2], adrCp: a[3], adrVille: a[4] })
-  else if (known(o.address)) base.adrVoie = o.address
-  if (o.kind === 'societe') return { ...base, denom: o.name, forme: o.form ?? '', repNom: o.representative ?? '', siege: known(o.address) }
-  const parts = o.name.replace(/^(M\.|Mme|Monsieur|Madame)\s+/, '').split(' ')
-  return { ...base, civ: o.civility === 'Mme' ? 'Madame' : o.civility === 'M.' ? 'Monsieur' : '', prenom: o.firstName ?? parts.slice(0, -1).join(' '), nom: o.lastName ?? parts.slice(-1).join(' ') }
-}
-const ownerAddress = (o: OnbOwner) => (o.type === 'societe' ? o.siege.trim() : [`${o.adrNum} ${o.adrVoie}`.trim(), [o.adrCp, o.adrVille].filter((x) => x.trim()).join(' ')].filter(Boolean).join(', '))
+/** Fiche propriétaire LocMate → propriétaire du parcours : l'identité complète vient de la source unique (domain/party.ts). */
+const fromOwner = (o: Owner): OnbOwner => identityOf(o)
 
 type View = 'form' | 'mandat' | 'created'
 
@@ -188,9 +182,11 @@ export default function NewProperty() {
     const b = buildings.find((x) => norm(x.address) === norm(fullAddress(adr)))
     const taken = new Set(lots.filter((l) => l.buildingId === b?.id).map((l) => norm(l.number)))
     const lot = ['4A', '4B', '5A', '5B', '6A', '6B', '7A', '7B'].find((n) => !taken.has(norm(n))) ?? `${(taken.size % 9) + 1}C`
-    const o = { ...newOwner(), ...DEMO_ID_PERSONNE[0], email: 'giulia.rossi@exemple.com', tel: '+377 6 80 12 34 56', iban: 'MC58 1123 9000 0100 0000 0123 456', prof: 'Architecte' }
+    // Deux propriétaires fictifs : une personne et une société avec son représentant (fiche complète)
+    const o = { ...newOwner(), ...DEMO_ID_PERSONNE[0], part: '60', email: 'giulia.rossi@exemple.com', tel: '+377 6 80 12 34 56', iban: 'MC58 1123 9000 0100 0000 0123 456', prof: 'Architecte' }
+    const sci: OnbOwner = { ...newOwner(), type: 'societe', ...DEMO_ID_SOCIETE[0], part: '40', email: 'contact@mirabel-patrimoine.mc', tel: '+377 93 15 22 40' }
     setMode('manuel')
-    setF({ ...freshForm(), typeBien: 'appartement', secteur: 'libre', adrCp: '98000', adrVille: 'Monaco', ...adr, buildingName: b ? '' : 'Le Larvotto Démo', built: 1988, lot, etage: lot.charAt(0), owners: [o], mode: 'create', mandat: 'gestion', duree: '3', honoraires: '8' })
+    setF({ ...freshForm(), typeBien: 'appartement', secteur: 'libre', adrCp: '98000', adrVille: 'Monaco', ...adr, buildingName: b ? '' : 'Le Larvotto Démo', built: 1988, lot, etage: lot.charAt(0), owners: [o, sci], mode: 'create', mandat: 'gestion', duree: '3', honoraires: '8' })
     toast({ title: 'Données de démonstration ajoutées', description: 'Bien fictif au Larvotto · vous pouvez tout modifier avant d’enregistrer' })
   }
 
@@ -203,9 +199,11 @@ export default function NewProperty() {
   const finalize = () => {
     if (miss.length || duplicate) return
     const imp = f.mode === 'import'
-    const first = f.owners[0]
-    const ownerId = first.existingId ?? addOwner({ name: ownerName(first), kind: first.type, email: first.email || undefined, phone: first.tel || undefined, address: ownerAddress(first) || undefined, rate: imp ? undefined : +f.honoraires })
-    const coOwners: CoOwner[] = f.owners.map(({ existingId, more, email, tel, prof, iban, ...o }, i) => ({ ...o, ownerId: i === 0 ? ownerId : existingId }))
+    // Chaque propriétaire a sa fiche LocMate (créée si besoin) qui porte son identité complète : source unique des deux parcours
+    const ids = f.owners.map((o, i) => o.existingId ?? addOwner({ name: displayName(o) || ownerName(o), kind: o.type, email: o.email || undefined, phone: o.tel || undefined, address: addressOf(o) || undefined, rate: imp || i > 0 ? undefined : +f.honoraires }))
+    f.owners.forEach((o, i) => saveIdentity(ids[i], o))
+    const ownerId = ids[0]
+    const coOwners: CoOwner[] = f.owners.map(({ existingId, more, email, tel, prof, iban, ...o }, i) => ({ ...o, ownerId: ids[i] }))
     const mandat: LotMandate = imp ? { type: f.mandat, source: 'pdf', debut: TODAY, fin: f.echeance, fichier: f.pdfName, statut: 'importe' } : { type: f.mandat, source: 'cree', duree: +f.duree, debut: TODAY, fin: mandatFin(f), honoraires: +f.honoraires, statut: 'envoye' }
     const floor = parseInt(f.etage, 10)
     const id = createProperty({
@@ -683,105 +681,163 @@ function AddressInputs({ o, onChange, idp }: { o: Pick<OnbOwner, 'adrNum' | 'adr
   )
 }
 
-/** Fiche d'une partie (propriétaire du bien, ou candidat locataire dans le parcours locatif) : personne ou société. */
-export function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick, kind = 'own', title }: { o: OnbOwner; i: number; n: number; owners?: Owner[]; onChange: (p: Partial<OnbOwner>) => void; onDel: () => void; onRead: () => void; onPick?: (id: string) => void; kind?: 'own' | 'cand'; title?: string }) {
+/** Liste des nationalités (les plus fréquentes d'abord), partagée par toutes les fiches de personne. */
+export function NatSelect({ value, onChange, label = 'Nationalité' }: { value: string; onChange: (v: string) => void; label?: string }) {
+  const rest = [...NAT_ALL.filter((x) => !NAT_TOP.includes(x))].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+      <option value="">Choisir une nationalité</option>
+      <optgroup label="Les plus fréquentes">
+        {NAT_TOP.map((x) => (
+          <option key={x} value={x}>
+            {cap(x)}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="Toutes les autres">
+        {rest.map((x) => (
+          <option key={x} value={x}>
+            {cap(x)}
+          </option>
+        ))}
+      </optgroup>
+    </Select>
+  )
+}
+
+/**
+ * Fiche d'une partie, la même partout : propriétaire (Nouveau bien sous gestion, fiche du bien), bailleur (engagement, bail)
+ * et candidat locataire ou preneur. Personne : Civilité, Nom, Prénom, Né(e) le, Lieu de naissance, Nationalité, Adresse.
+ * Société : Dénomination, Forme, N° RCI, Siège, puis « Représentée par » qui ouvre la fiche complète du représentant.
+ */
+export function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick, kind = 'own', title, showPart }: { o: OnbOwner; i: number; n: number; owners?: Owner[]; onChange: (p: Partial<OnbOwner>) => void; onDel?: () => void; onRead?: () => void; onPick?: (id: string) => void; kind?: 'own' | 'cand' | 'bailleur'; title?: string; showPart?: boolean }) {
   const own = kind === 'own'
+  const cand = kind === 'cand'
   const soc = o.type === 'societe'
+  const rep = o.rep ?? newRep()
+  const [repOpen, setRepOpen] = useState(!repName(o.rep))
+  const tid = own ? 'owner' : cand ? 'cand' : 'bailleur'
   const fld = (k: keyof OnbOwner, label: string, x: { ph?: string; type?: string; full?: boolean } = {}) => (
     <L t={label} className={x.full ? 'sm:col-span-2' : ''}>
       <Input type={x.type ?? 'text'} value={String(o[k] ?? '')} onChange={(e) => onChange({ [k]: e.target.value } as Partial<OnbOwner>)} placeholder={x.ph} aria-label={label} />
     </L>
   )
-  const rest = [...NAT_ALL.filter((x) => !NAT_TOP.includes(x))].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
+  const setRep = (p: Partial<Rep>) => {
+    const r = { ...rep, ...p }
+    onChange({ rep: r, repNom: repName(r), repQualite: r.qualite })
+  }
+  const repFld = (k: keyof Rep, label: string, x: { ph?: string; type?: string } = {}) => (
+    <L t={label}>
+      <Input type={x.type ?? 'text'} value={rep[k]} onChange={(e) => setRep({ [k]: e.target.value } as Partial<Rep>)} placeholder={x.ph} aria-label={`Représentant · ${label}`} />
+    </L>
+  )
+  const civ = (v: OnbOwner['civ'], set: (c: 'Madame' | 'Monsieur') => void, aria: string) => (
+    <div className="flex gap-2" role="group" aria-label={aria}>
+      {(['Madame', 'Monsieur'] as const).map((c) => (
+        <Pick key={c} on={v === c} onClick={() => set(c)}>
+          {c}
+        </Pick>
+      ))}
+    </div>
+  )
+  const label = title ?? (own ? (n > 1 ? `Propriétaire ${i + 1}` : 'Le propriétaire') : cand ? (n > 1 ? `Candidat locataire ${i + 1}` : 'Le candidat locataire') : n > 1 ? `Bailleur ${i + 1}` : 'Le bailleur')
   return (
-    <div className="rounded-2xl border border-[#e6eaf2] bg-white p-4" data-testid={`${own ? 'owner' : 'cand'}-${i}`}>
+    <div className="rounded-2xl border border-[#e6eaf2] bg-white p-4" data-testid={`${tid}-${i}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[14px] font-bold">{title ?? (own ? (n > 1 ? `Propriétaire ${i + 1}` : 'Le propriétaire') : n > 1 ? `Candidat locataire ${i + 1}` : 'Le candidat locataire')}</span>
+        <span className="text-[14px] font-bold">{label}</span>
         <span className="flex-1" />
-        {n > 1 && (
+        {n > 1 && onDel && (
           <button onClick={onDel} className="text-[13px] font-semibold text-muted hover:text-crit">
             Retirer
           </button>
         )}
-        <div className="flex rounded-xl bg-mist p-0.5" role="group" aria-label={own ? 'Type de propriétaire' : 'Type de candidat'}>
+        <div className="flex rounded-xl bg-mist p-0.5" role="group" aria-label={`Type · ${label}`}>
           {(['personne', 'societe'] as const).map((k) => (
-            <button key={k} aria-pressed={o.type === k} onClick={() => onChange({ type: k })} className={cn('h-8 rounded-[10px] px-3 text-[13px] font-semibold', o.type === k ? 'bg-white text-ink shadow-sm' : 'text-muted')}>
+            <button key={k} aria-pressed={o.type === k} onClick={() => onChange({ type: k, ...(k === 'societe' && !o.rep ? { rep: newRep() } : {}) })} className={cn('h-8 rounded-[10px] px-3 text-[13px] font-semibold', o.type === k ? 'bg-white text-ink shadow-sm' : 'text-muted')}>
               {k === 'personne' ? 'Personne' : 'Société'}
             </button>
           ))}
         </div>
       </div>
 
-      <div className={cn('mt-3 grid gap-2', own && 'sm:grid-cols-[1fr_auto]')}>
-        {own && owners && onPick && (
-          <Select value={o.existingId ?? ''} onChange={(e) => onPick(e.target.value)} aria-label="Propriétaire déjà dans LocMate" data-testid={`owner-pick-${i}`}>
-            <option value="">Nouveau propriétaire (fiche créée)</option>
-            {owners.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name} · déjà dans LocMate
-              </option>
-            ))}
-          </Select>
-        )}
-        <button onClick={onRead} className="flex items-center gap-3 rounded-xl border border-[#dfe4ee] bg-white px-3 py-1.5 text-left hover:border-brand" data-testid={`${own ? 'owner' : 'cand'}-read-${i}`}>
-          <ScanFace size={20} className="shrink-0 text-brand" />
-          <span>
-            <b className="block text-[13px]">{soc ? 'Lire un extrait d’immatriculation' : 'Lire une pièce d’identité'}</b>
-            <small className="text-[12px] text-muted">Démo : {soc ? 'un extrait fictif remplit la société' : 'une pièce fictive remplit l’identité'}, vous vérifiez</small>
-          </span>
-        </button>
-      </div>
+      {(onRead || (own && owners && onPick)) && (
+        <div className={cn('mt-3 grid gap-2', own && owners && onPick && 'sm:grid-cols-[1fr_auto]')}>
+          {own && owners && onPick && (
+            <Select value={o.existingId ?? ''} onChange={(e) => onPick(e.target.value)} aria-label="Propriétaire déjà dans LocMate" data-testid={`owner-pick-${i}`}>
+              <option value="">Nouveau propriétaire (fiche créée)</option>
+              {owners.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name} · déjà dans LocMate
+                </option>
+              ))}
+            </Select>
+          )}
+          {onRead && (
+            <button onClick={onRead} className="flex items-center gap-3 rounded-xl border border-[#dfe4ee] bg-white px-3 py-1.5 text-left hover:border-brand" data-testid={`${tid}-read-${i}`}>
+              <ScanFace size={20} className="shrink-0 text-brand" />
+              <span>
+                <b className="block text-[13px]">{soc ? 'Lire un extrait d’immatriculation' : 'Lire une pièce d’identité'}</b>
+                <small className="text-[12px] text-muted">Démo : {soc ? 'un extrait fictif remplit la société' : 'une pièce fictive remplit l’identité'}, vous vérifiez</small>
+              </span>
+            </button>
+          )}
+        </div>
+      )}
 
       {soc ? (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {fld('denom', 'Dénomination sociale', { full: true })}
-          {fld('forme', 'Forme juridique', { ph: 'Ex. SCI' })}
-          {fld('rci', 'N° RCI', { ph: 'Ex. 19 S 07312' })}
-          {fld('siege', 'Siège social', { ph: 'Ex. 9 avenue Princesse Grace, 98000 Monaco', full: true })}
-          {fld('repNom', 'Représentant légal', { ph: 'Nom et prénom' })}
-          {fld('repQualite', 'Qualité', { ph: 'Ex. gérant' })}
-        </div>
+        <>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {fld('denom', 'Dénomination sociale', { full: true })}
+            {fld('forme', 'Forme juridique', { ph: 'Ex. SCI' })}
+            {fld('rci', 'N° RCI', { ph: 'Ex. 19 S 07312' })}
+            {fld('siege', 'Siège social', { ph: 'Ex. 9 avenue Princesse Grace, 98000 Monaco', full: true })}
+          </div>
+          <div className="mt-3 rounded-2xl border border-line bg-mist/50" data-testid={`${tid}-rep-${i}`}>
+            <button onClick={() => setRepOpen(!repOpen)} aria-expanded={repOpen} className="flex w-full items-center gap-2 px-4 py-3 text-left">
+              <span className="text-[13px] font-medium text-muted">Représentée par</span>
+              <b className="min-w-0 flex-1 truncate text-[14px]">{repName(o.rep) || <span className="font-semibold text-warn">à renseigner</span>}</b>
+              <ChevronDown size={15} className={cn('shrink-0 text-muted transition', repOpen && 'rotate-180')} />
+            </button>
+            {repOpen && (
+              <div className="border-t border-line px-4 pt-3 pb-4">
+                <div className="flex items-center gap-2">
+                  <Status tone="neutral">Personne</Status>
+                  {civ(rep.civ, (c) => setRep({ civ: c }), 'Civilité du représentant')}
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {repFld('nom', 'Nom')}
+                  {repFld('prenom', 'Prénom')}
+                  {repFld('ne', 'Né(e) le', { type: 'date' })}
+                  {repFld('lieu', 'Lieu de naissance', { ph: 'Ville de naissance' })}
+                  <L t="Nationalité">
+                    <NatSelect value={rep.nat} onChange={(v) => setRep({ nat: v })} label="Représentant · Nationalité" />
+                  </L>
+                  {repFld('qualite', 'Qualité', { ph: 'Ex. gérant' })}
+                </div>
+              </div>
+            )}
+          </div>
+        </>
       ) : (
         <>
-          <div className="mt-3 flex gap-2" role="group" aria-label="Civilité">
-            {(['Madame', 'Monsieur'] as const).map((c) => (
-              <Pick key={c} on={o.civ === c} onClick={() => onChange({ civ: c })}>
-                {c}
-              </Pick>
-            ))}
-          </div>
+          <div className="mt-3">{civ(o.civ, (c) => onChange({ civ: c }), 'Civilité')}</div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {fld('prenom', 'Prénom')}
             {fld('nom', 'Nom')}
-            {fld('ne', 'Né le', { type: 'date' })}
-            {fld('lieu', 'À', { ph: 'Ville de naissance' })}
+            {fld('prenom', 'Prénom')}
+            {fld('ne', 'Né(e) le', { type: 'date' })}
+            {fld('lieu', 'Lieu de naissance', { ph: 'Ville de naissance' })}
             <L t="Nationalité" className="sm:col-span-2">
-              <Select value={o.nat} onChange={(e) => onChange({ nat: e.target.value })} aria-label="Nationalité">
-                <option value="">Choisir une nationalité</option>
-                <optgroup label="Les plus fréquentes">
-                  {NAT_TOP.map((x) => (
-                    <option key={x} value={x}>
-                      {cap(x)}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Toutes les autres">
-                  {rest.map((x) => (
-                    <option key={x} value={x}>
-                      {cap(x)}
-                    </option>
-                  ))}
-                </optgroup>
-              </Select>
+              <NatSelect value={o.nat} onChange={(v) => onChange({ nat: v })} />
             </L>
             <div className="sm:col-span-2">
-              <span className="mb-1.5 block text-[13px] font-medium text-muted">Adresse actuelle (« Demeurant »)</span>
-              <AddressInputs o={o} onChange={onChange} idp={`own-${i}`} />
+              <span className="mb-1.5 block text-[13px] font-medium text-muted">Adresse</span>
+              <AddressInputs o={o} onChange={onChange} idp={`${tid}-${i}`} />
+              <p className="mt-1 text-[12px] text-muted">Exemple : 18 Rue de la République, 69002 Lyon</p>
             </div>
           </div>
         </>
       )}
-      {own && (
+      {(own || showPart) && (
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <L t="Pourcentage de part dans le bien">
             <Input type="number" min={0} step="any" inputMode="decimal" value={o.part} onChange={(e) => onChange({ part: e.target.value })} suffix="%" aria-label="Pourcentage de part dans le bien" />
@@ -796,7 +852,7 @@ export function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick, ki
           {fld('email', 'E-mail', { type: 'email' })}
           {fld('tel', 'Téléphone', { type: 'tel' })}
           {!soc && fld('prof', 'Profession', { full: true })}
-          {fld('iban', own ? 'IBAN pour le reversement des loyers' : 'IBAN pour le prélèvement du loyer', { full: true })}
+          {fld('iban', cand ? 'IBAN pour le prélèvement du loyer' : 'IBAN pour le reversement des loyers', { full: true })}
         </div>
       )}
     </div>
@@ -865,6 +921,7 @@ function MandatReview({ f, onBack, onLater, onSend }: { f: OnbForm; onBack: () =
               {f.owners.length > 1 && row('Parts', f.owners.map((o) => fmtPct(parseFloat(o.part)) + ' %').join(' / '))}
             </>,
           )}
+          {f.owners.map((o, i) => card(f.owners.length > 1 ? `Propriétaire ${i + 1}` : 'Identité du propriétaire', <div data-testid={`mandat-owner-${i}`}>{partyRows(o, fmt).map(([k, v], j) => <div key={j}>{row(k, v || '—')}</div>)}</div>))}
           {card(
             'Le mandat',
             <>
@@ -1003,8 +1060,13 @@ function Party({ o }: { o: OnbOwner }) {
         {V(o.denom)}
         {o.forme.trim() ? ', ' + o.forme.trim() : ''}, immatriculée au RCI sous le numéro {V(o.rci)}
         <br />
-        Dont le siège est {V(o.siege, false)}, représentée par {V(o.repNom)}
-        {o.repQualite.trim() ? ', ' + o.repQualite.trim() : ''}
+        Dont le siège est {V(o.siege, false)}, représentée par {V(repName(o.rep) || o.repNom)}
+        {o.rep ? (
+          <>
+            , {o.rep.civ === 'Madame' ? 'née' : 'né'} le {o.rep.ne ? <b>{fmtLong(o.rep.ne)}</b> : ph}, à {V(o.rep.lieu)}, de nationalité {V(o.rep.nat)}
+          </>
+        ) : null}
+        {(o.rep?.qualite ?? o.repQualite).trim() ? ', ' + (o.rep?.qualite ?? o.repQualite).trim() : ''}
       </div>
     )
   const nm = ownerName(o)

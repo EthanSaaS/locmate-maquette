@@ -68,6 +68,8 @@ export interface Preneur {
   /** Utile ailleurs (signature électronique, espace locataire) : pas dans le contrat. */
   email?: string
   telephone?: string
+  /** Fiche complète saisie (même composant que les propriétaires) : société et son représentant compris. Hors contrat. */
+  party?: import('../domain/onboarding').OnbOwner
 }
 export interface Annexe {
   numero: string
