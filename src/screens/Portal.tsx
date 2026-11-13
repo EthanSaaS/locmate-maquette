@@ -12,7 +12,8 @@ import { Avatar, Symbol, Wordmark, cn } from '../ui/kit'
 import { OwnerVatSummary } from '../ui/Vat'
 import { useLotAccounts } from '../lib/lotAccounts'
 import { lotStatementHtml, ownerMultiHtml } from '../lib/financeDocs'
-import { OwnerYearButton } from '../ui/AccountDocs'
+import { OwnerQuarterButton, OwnerYearButton, LAST_QUARTER_MONTH } from '../ui/AccountDocs'
+import { quarterOf } from '../lib/annual'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { TICKET_STAGE, stageText } from '../data/extra'
 import { IncidentTimeline } from '../ui/IncidentKit'
@@ -453,6 +454,7 @@ function Ln({ k, v }: { k: string; v: string }) {
 
 function DocTab({ ownerId }: { ownerId: string }) {
   const toast = useStore((s) => s.toast)
+  const quarterly = useStore((s) => s.mandates.find((m) => m.ownerId === ownerId)?.statementRhythm === 'trimestriel')
   const documents = useStore((s) => s.documents)
   const docs = [
     { name: 'Relevé d’octobre 2026', date: '2026-10-20' },
@@ -466,6 +468,16 @@ function DocTab({ ownerId }: { ownerId: string }) {
   return (
     <div className="pt-4">
       <div className="mb-4 text-[24px] font-bold tracking-[-0.025em]">Documents</div>
+      {quarterly && (
+        <OwnerQuarterButton ownerId={ownerId} className="mb-2.5 flex w-full items-center gap-3.5 rounded-[20px] border border-line bg-white px-5 py-4 text-left">
+          <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-[#eef4ff] text-[10px] font-bold text-brand">PDF</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-semibold">Relevé du {quarterOf(LAST_QUARTER_MONTH).label}</span>
+            <span className="block text-[12.5px] text-muted">Votre relevé de gestion trimestriel, bien par bien</span>
+          </span>
+          <Download size={17} className="text-muted" />
+        </OwnerQuarterButton>
+      )}
       <OwnerYearButton ownerId={ownerId} className="mb-2.5 flex w-full items-center gap-3.5 rounded-[20px] bg-navy px-5 py-4 text-left text-white">
         <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-white/15 text-[10px] font-bold">PDF</span>
         <span className="min-w-0 flex-1">

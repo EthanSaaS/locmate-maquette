@@ -9,7 +9,8 @@ import { useStore } from '../store/store'
 import { revStatusMeta } from '../lib/status'
 import { Pills } from '../ui/kit'
 import { Button, Dialog, Field, Input, Select, Status, Textarea, cn } from '../ui/kit'
-import { OwnerYearButton } from '../ui/AccountDocs'
+import { OwnerQuarterButton, OwnerYearButton } from '../ui/AccountDocs'
+import { quarterOf } from '../lib/annual'
 
 const PERIODS = ['2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05']
 
@@ -78,6 +79,9 @@ export function Moteur() {
 
   const reversements = useStore((s) => s.reversements)
   const notify = useStore((s) => s.notify)
+  const updateMandate = useStore((s) => s.updateMandate)
+  const quarterly = mandate.statementRhythm === 'trimestriel'
+  const qt = quarterOf(period)
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<'releve' | 'biens' | 'controles' | 'corrections' | 'mandat'>('releve')
   const [migration, setMigration] = useState(false)
@@ -116,7 +120,7 @@ export function Moteur() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-semibold">{o.name}</span>
                     <span className="block truncate text-[12px] text-muted">
-                      {n} bien{n > 1 ? 's' : ''} · {r ? (r.status === 'vire' || r.status === 'en_cours' ? 'envoyé' : 'à envoyer') : '—'}
+                      {n} bien{n > 1 ? 's' : ''}{input.mandates.find((m) => m.ownerId === o.id)?.statementRhythm === 'trimestriel' ? ' · trimestriel' : ''} · {r ? (r.status === 'vire' || r.status === 'en_cours' ? 'envoyé' : 'à envoyer') : '—'}
                     </span>
                   </span>
                   <span className={cn('num text-[14px] font-bold', net < 0 && 'text-crit')}>{eur(net)}</span>
@@ -143,16 +147,33 @@ export function Moteur() {
                   <span className="pointer-events-none absolute right-0">▾</span>
                 </label>
                 <div className="text-[20px] font-extrabold tracking-[-0.02em]">{owner.name}</div>
+                <div className="mt-2 flex items-center gap-2 text-[12.5px] text-muted" data-testid="statement-rhythm">
+                  <span>Relevé envoyé</span>
+                  <span className="inline-flex rounded-lg border border-line bg-white p-0.5">
+                    {(['mensuel', 'trimestriel'] as const).map((r) => (
+                      <button
+                        key={r}
+                        onClick={() => (updateMandate(mandate.id, { statementRhythm: r }), toast({ title: r === 'trimestriel' ? 'Relevé de gestion trimestriel' : 'Relevé de gestion mensuel', description: `${owner.name} · ${r === 'trimestriel' ? 'un relevé par trimestre, les reversements gardent leur rythme' : 'un relevé chaque mois'}` }))}
+                        className={cn('rounded-md px-2.5 py-1 font-semibold', (mandate.statementRhythm ?? 'mensuel') === r ? 'bg-navy text-white' : 'text-body hover:bg-frost')}
+                      >
+                        {r === 'mensuel' ? 'Chaque mois' : 'Chaque trimestre'}
+                      </button>
+                    ))}
+                  </span>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => toast({ title: 'Relevé exporté', description: 'PDF et CSV avec le détail des calculs · simulation' })}>
                   PDF
                 </Button>
+                <OwnerQuarterButton ownerId={ownerId} period={period} className={cn('lm-btn inline-flex h-8 items-center rounded-xl border px-3 text-[13px] font-semibold', quarterly ? 'border-brand bg-[#eef4ff] text-brand' : 'border-[#dfe4ee] bg-white hover:bg-frost/60')}>
+                  Relevé du {qt.label}{qt.months[2] >= PERIOD ? ' (en cours)' : ''}
+                </OwnerQuarterButton>
                 <OwnerYearButton ownerId={ownerId} className="lm-btn inline-flex h-8 items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[13px] font-semibold hover:bg-frost/60">
                   Récapitulatif annuel {period.slice(0, 4)}
                 </OwnerYearButton>
-                <Button size="sm" variant="brand" onClick={() => (notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: 'Relevé envoyé', description: `${owner.name} · dans son espace propriétaire` }))}>
-                  Envoyer au propriétaire
+                <Button size="sm" variant="brand" onClick={() => (quarterly ? notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé du ${qt.label} est disponible`, body: 'Loyers, honoraires, charges et travaux, bien par bien', tab: 'finances' }) : notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: quarterly ? `Relevé du ${qt.label} envoyé` : 'Relevé envoyé', description: `${owner.name} · dans son espace propriétaire` }))}>
+                  {quarterly ? 'Envoyer le relevé du trimestre' : 'Envoyer au propriétaire'}
                 </Button>
               </div>
             </div>
@@ -304,6 +325,7 @@ export function Moteur() {
                 <Kv k="Plafond" v={mandate.cap ? `${eur(mandate.cap)} / lot / mois` : '—'} />
                 <Kv k="Frais" v={mandate.fees.length ? mandate.fees.map((f) => f.label).join(', ') : '—'} />
                 <Kv k="Reversement" v={`le ${mandate.reversementDay} du mois`} />
+                <Kv k="Relevé de gestion" v={quarterly ? 'Chaque trimestre (+ récapitulatif annuel)' : 'Chaque mois (+ récapitulatif annuel)'} />
                 {mandate.exceptions.length > 0 && <Kv k="Exceptions" v={mandate.exceptions.join(' · ')} />}
               </div>
             )}

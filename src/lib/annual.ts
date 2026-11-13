@@ -20,6 +20,26 @@ export interface OwnerYearLot {
 }
 export function ownerYear(input: StatementInput, ownerId: string, year: string, settlements: DepositSettlement[]) {
   const periods = [...new Set(input.echeances.map((e) => e.period).filter((p) => p.startsWith(year)))].sort()
+  return { ...ownerPeriods(input, ownerId, periods, (d) => !!d && d.startsWith(year), settlements), year }
+}
+
+/** Trimestre civil d'un mois « AAAA-MM » : { key: '2026-T3', months: ['2026-07','2026-08','2026-09'] }. */
+export function quarterOf(period: string) {
+  const [y, m] = period.split('-').map(Number)
+  const q = Math.floor((m - 1) / 3) + 1
+  const months = [0, 1, 2].map((i) => `${y}-${String((q - 1) * 3 + 1 + i).padStart(2, '0')}`)
+  return { key: `${y}-T${q}`, year: String(y), q, months, label: `${q === 1 ? '1er' : `${q}e`} trimestre ${y}` }
+}
+
+/** Relevé de gestion trimestriel : mêmes calculs que le récapitulatif annuel, sur les mois du trimestre déjà échus. */
+export function ownerQuarter(input: StatementInput, ownerId: string, period: string, settlements: DepositSettlement[], current: string) {
+  const qt = quarterOf(period)
+  const known = new Set(input.echeances.map((e) => e.period))
+  const periods = qt.months.filter((p) => p <= current && known.has(p))
+  return { ...ownerPeriods(input, ownerId, periods, (d) => !!d && qt.months.some((p) => d.startsWith(p)), settlements), quarter: qt, complete: periods.length === 3 && qt.months[2] < current }
+}
+
+function ownerPeriods(input: StatementInput, ownerId: string, periods: string[], inPeriod: (d: string | undefined) => boolean, settlements: DepositSettlement[]) {
   const lots: OwnerYearLot[] = input.lots
     .filter((l) => l.ownerId === ownerId)
     .map((lot) => {
@@ -33,11 +53,11 @@ export function ownerYear(input: StatementInput, ownerId: string, year: string, 
         net += s.net
       }
       const lease = input.leases.find((x) => x.id === lot.leaseId && (x.status === 'actif' || x.status === 'preavis'))
-      const repairsFromDeposit = settlements.filter((x) => x.lotId === lot.id && x.status !== 'brouillon' && (x.sentAt ?? '').startsWith(year)).reduce((a, x) => a + x.deductions.filter((d) => d.source === 'edl').reduce((b, d) => b + d.amount, 0), 0)
+      const repairsFromDeposit = settlements.filter((x) => x.lotId === lot.id && x.status !== 'brouillon' && inPeriod(x.sentAt)).reduce((a, x) => a + x.deductions.filter((d) => d.source === 'edl').reduce((b, d) => b + d.amount, 0), 0)
       return { lot, months: periods, rents: r2(rents), chargesCollected: r2(chargesCollected), fees: r2(fees), expenses: r2(expenses), net: r2(net), deposit: lease?.deposit ?? 0, repairsFromDeposit: r2(repairsFromDeposit) }
     })
   const sum = (k: keyof Pick<OwnerYearLot, 'rents' | 'chargesCollected' | 'fees' | 'expenses' | 'net' | 'deposit' | 'repairsFromDeposit'>) => r2(lots.reduce((a, l) => a + l[k], 0))
-  return { year, periods, lots, totals: { rents: sum('rents'), chargesCollected: sum('chargesCollected'), fees: sum('fees'), expenses: sum('expenses'), net: sum('net'), deposit: sum('deposit'), repairsFromDeposit: sum('repairsFromDeposit') } }
+  return { periods, lots, totals: { rents: sum('rents'), chargesCollected: sum('chargesCollected'), fees: sum('fees'), expenses: sum('expenses'), net: sum('net'), deposit: sum('deposit'), repairsFromDeposit: sum('repairsFromDeposit') } }
 }
 
 /** À-nouveaux : ce qui est repris au 1er janvier de l'exercice suivant. */

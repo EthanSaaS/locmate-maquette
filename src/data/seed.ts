@@ -367,6 +367,7 @@ export const mandates: Mandate[] = owners.map((o, i) => {
     exceptions,
     reversementDay: i % 3 === 0 ? 10 : 20,
     vat: 20,
+    statementRhythm: i === 11 || i === 2 ? 'trimestriel' : 'mensuel',
   }
 })
 

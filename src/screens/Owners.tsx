@@ -7,7 +7,8 @@ import { PERIOD } from '../data/seed'
 import { ownerStatement } from '../lib/finance'
 import { eur, fmtDate, monthLabel, pct } from '../lib/format'
 import { statusOf, totalOf } from '../lib/finance'
-import { OwnerYearButton } from '../ui/AccountDocs'
+import { LAST_QUARTER_MONTH, OwnerQuarterButton, OwnerYearButton } from '../ui/AccountDocs'
+import { quarterOf } from '../lib/annual'
 import { useMetrics, useStatementInput } from '../lib/selectors'
 import { echeanceStatusMeta, lotStatusMeta, revStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
@@ -160,6 +161,7 @@ export function Owner() {
               ['Téléphone', owner.phone],
               ['IBAN', mask(owner.iban)],
               ['Reversement', `le ${mandate.reversementDay} du mois`],
+              ['Relevé de gestion', mandate.statementRhythm === 'trimestriel' ? 'chaque trimestre' : 'chaque mois'],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 py-2">
                 <dt className="text-muted">{k}</dt>
@@ -175,10 +177,21 @@ export function Owner() {
               <dt className="text-muted">Mandat de gestion</dt>
               <dd className="font-semibold">signé le {fmtDate(mandate.signedAt)}</dd>
             </div>
-            <div className="flex justify-between gap-3 py-2">
-              <dt className="text-muted">Relevé de gestion de {month}</dt>
-              <dd className="font-semibold">{rev && (rev.status === 'vire' || rev.status === 'en_cours') ? 'envoyé' : 'à envoyer'}</dd>
-            </div>
+            {mandate.statementRhythm === 'trimestriel' ? (
+              <div className="flex items-center justify-between gap-3 py-2">
+                <dt className="text-muted">Relevé de gestion du {quarterOf(LAST_QUARTER_MONTH).label}</dt>
+                <dd>
+                  <OwnerQuarterButton ownerId={owner.id} className="font-semibold text-brand">
+                    Ouvrir
+                  </OwnerQuarterButton>
+                </dd>
+              </div>
+            ) : (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-muted">Relevé de gestion de {month}</dt>
+                <dd className="font-semibold">{rev && (rev.status === 'vire' || rev.status === 'en_cours') ? 'envoyé' : 'à envoyer'}</dd>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-3 py-2">
               <dt className="text-muted">Récapitulatif annuel {PERIOD.slice(0, 4)}</dt>
               <dd>

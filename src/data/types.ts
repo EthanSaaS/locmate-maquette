@@ -131,6 +131,8 @@ export interface Mandate {
   exceptions: string[]
   reversementDay: number
   vat: number
+  /** Rythme du relevé de gestion envoyé au propriétaire (le récapitulatif annuel existe dans tous les cas). */
+  statementRhythm?: 'mensuel' | 'trimestriel'
 }
 
 export interface Tenant {

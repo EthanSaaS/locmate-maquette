@@ -4,7 +4,7 @@ import type { Echeance, Lot } from '../data/types'
 import { allocate, weightOf } from './allocation'
 import { depositDeadline, proposeDeductions, refundOf, totalDeductions, type DepositSettlement } from './deposits'
 import { tenantAccountRows } from './tenantAccount'
-import { ownerYear, yearEnd } from './annual'
+import { ownerQuarter, ownerYear, quarterOf, yearEnd } from './annual'
 import type { Lease, Mandate } from '../data/types'
 
 let n = 0
@@ -60,6 +60,18 @@ t('Récapitulatif annuel : loyers, honoraires, charges et net par bien, dépôt 
   const y = ownerYear(input, 'o1', '2026', [])
   assert.deepEqual(y.periods, ['2026-09', '2026-10'])
   assert.deepEqual([y.totals.rents, y.totals.chargesCollected, y.totals.fees, y.totals.expenses, y.totals.net, y.totals.deposit], [2000, 200, 120, 240, 1640, 3000])
+})
+t('Relevé trimestriel : mois du trimestre seulement, provisoire tant que le trimestre n’est pas fini', () => {
+  const l = { ...lot('a', 60), ownerId: 'o1', leaseId: 'L' }
+  const ech = (period: string): Echeance => ({ id: period, leaseId: 'L', lotId: 'a', tenantId: 't', period, due: `${period}-01`, rent: 1000, charges: 100, payments: [{ date: `${period}-02`, amount: 1100, mode: 'Virement' }], relanceLevel: 0 })
+  const input = { lots: [l], echeances: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10'].map(ech), expenses: [], mandates: [{ id: 'm', ref: 'M', ownerId: 'o1', signedAt: '', rate: 6, base: 'hc_encaisse', fees: [], exceptions: [], reversementDay: 10, vat: 20 } as Mandate], leases: [{ id: 'L', lotId: 'a', status: 'actif', deposit: 3000 } as Lease], reversements: [] }
+  assert.deepEqual(quarterOf('2026-08').months, ['2026-07', '2026-08', '2026-09'])
+  assert.equal(quarterOf('2026-01').label, '1er trimestre 2026')
+  const q3 = ownerQuarter(input, 'o1', '2026-08', [], '2026-10')
+  assert.deepEqual(q3.periods, ['2026-07', '2026-08', '2026-09'])
+  assert.deepEqual([q3.totals.rents, q3.totals.fees, q3.totals.net, q3.complete], [3000, 180, 2820, true])
+  const q4 = ownerQuarter(input, 'o1', '2026-10', [], '2026-10')
+  assert.deepEqual([q4.periods, q4.complete], [['2026-10'], false])
 })
 t('À-nouveaux : soldes des lots, dépôts détenus, locataires débiteurs, fournisseurs, compte d’attente', () => {
   const y = yearEnd({ lots: [{ lot: lot('a', 50), available: 1200 }, { lot: lot('b', 50), available: 0 }], leases: [{ status: 'actif', deposit: 3000 } as Lease], settlements: [], tenants: [], input: { lots: [], echeances: [{ id: 'e', leaseId: 'l', lotId: 'a', tenantId: 't', period: '2026-10', due: '2026-10-01', rent: 900, charges: 100, payments: [{ date: '2026-10-02', amount: 400, mode: 'Virement' }], relanceLevel: 0 }], expenses: [], mandates: [], leases: [], reversements: [] }, invoices: [{ status: 'a_payer', ttc: 300, paid: 0, supplier: 'S', number: 'F1' } as never], lines: [{ status: 'non_identifie', amount: 50 } as never] })

@@ -10,7 +10,7 @@ import type { AgencyProfile } from '../data/team'
 import type { Owner, Tenant } from '../data/types'
 import type { AccountRow } from './tenantAccount'
 import { SOURCE_LABEL, refundOf, type DepositSettlement } from './deposits'
-import type { OwnerYearLot, ownerYear, yearEnd } from './annual'
+import type { OwnerYearLot, ownerQuarter, ownerYear, yearEnd } from './annual'
 import { eur, fmtDate, monthLabel } from './format'
 import type { Entry } from './ledger'
 import { JOURNALS } from './ledger'
@@ -179,6 +179,18 @@ export function ownerYearHtml(owner: Owner, y: ReturnType<typeof ownerYear>, whe
   ${y.totals.repairsFromDeposit ? `<p>Retenues sur dépôts de garantie affectées aux réparations : <b>${eur(y.totals.repairsFromDeposit, true)}</b>.</p>` : ''}
   <p class="muted">Les dépôts de garantie ne sont pas des revenus : ils sont détenus pour le compte des locataires. Ce récapitulatif sert de base à vos déclarations ; leur traitement fiscal (notamment pour un résident fiscal français) est à valider avec votre conseiller.</p>`
   return page(`Récapitulatif annuel ${y.year}`, owner.name, agency, body, 'Document de démonstration · traitement fiscal à valider')
+}
+
+// ── Relevé de gestion trimestriel du propriétaire ─────────────────
+export function ownerQuarterHtml(owner: Owner, y: ReturnType<typeof ownerQuarter>, where: (l: OwnerYearLot) => string, agency: AgencyProfile) {
+  const title = `Relevé de gestion · ${y.quarter.label}`
+  const months = y.periods.length ? y.periods.map((p) => monthLabel(p)).join(', ') : 'aucun mois échu'
+  const body = `<h1>${esc(title)}</h1><p class="muted">${esc(owner.name)} · mois compris : ${esc(months)}${y.complete ? '' : ' · trimestre en cours, relevé provisoire'}</p>
+  <div class="kpis"><div><span>Loyers encaissés</span><b>${eur(y.totals.rents, true)}</b></div><div><span>Honoraires de gestion</span><b>${eur(y.totals.fees, true)}</b></div><div><span>Charges et travaux</span><b>${eur(y.totals.expenses, true)}</b></div><div><span>Net revenant au propriétaire</span><b class="pos">${eur(y.totals.net, true)}</b></div></div>
+  <table class="t"><tr><th>Bien</th><th class="n">Loyers</th><th class="n">Provisions de charges</th><th class="n">Honoraires</th><th class="n">Charges et travaux</th><th class="n">Net</th><th class="n">Dépôt détenu</th></tr>${y.lots.map((l) => `<tr><td>${esc(where(l))}</td><td class="n">${n2(l.rents)}</td><td class="n">${n2(l.chargesCollected)}</td><td class="n">${n2(l.fees)}</td><td class="n">${n2(l.expenses)}</td><td class="n">${n2(l.net)}</td><td class="n">${n2(l.deposit)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${n2(y.totals.rents)}</td><td class="n">${n2(y.totals.chargesCollected)}</td><td class="n">${n2(y.totals.fees)}</td><td class="n">${n2(y.totals.expenses)}</td><td class="n">${n2(y.totals.net)}</td><td class="n">${n2(y.totals.deposit)}</td></tr></table>
+  ${y.totals.repairsFromDeposit ? `<p>Retenues sur dépôts de garantie affectées aux réparations : <b>${eur(y.totals.repairsFromDeposit, true)}</b>.</p>` : ''}
+  <p class="muted">Ce relevé additionne les relevés mensuels du trimestre, calculés de la même façon. Les dépôts de garantie ne sont pas des revenus : ils sont détenus pour le compte des locataires.</p>`
+  return page(title, owner.name, agency, body, 'Document de démonstration')
 }
 
 // ── Clôture annuelle : à-nouveaux ─────────────────────────────────

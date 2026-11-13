@@ -5,9 +5,9 @@
 import { CalendarCheck, FileText, Lock, Send } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { PERIOD, TODAY } from '../data/seed'
-import { ownerYear, yearEnd } from '../lib/annual'
+import { ownerQuarter, ownerYear, quarterOf, yearEnd } from '../lib/annual'
 import { refundOf, STATUS_LABEL } from '../lib/deposits'
-import { ownerYearHtml, tenantStatementHtml, yearEndHtml } from '../lib/financeDocs'
+import { ownerQuarterHtml, ownerYearHtml, tenantStatementHtml, yearEndHtml } from '../lib/financeDocs'
 import { eur } from '../lib/format'
 import { useLotAccounts, lotName } from '../lib/lotAccounts'
 import { useStatementInput } from '../lib/selectors'
@@ -100,6 +100,40 @@ export function OwnerYearButton({ ownerId, children, className }: { ownerId: str
         </Button>
       )}
       <HtmlPrintPreview html={y ? ownerYearHtml(owner, y, (l) => `${buildings.find((b) => b.id === l.lot.buildingId)?.name} · ${l.lot.number}`, agency) : ''} name={`recapitulatif-${YEAR}-${ownerId}.html`} title={`Récapitulatif annuel ${YEAR}`} sub={owner.name} open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
+/** Dernier trimestre terminé à la date de la démo (ex. octobre 2026 → 3e trimestre 2026). */
+export const LAST_QUARTER_MONTH = (() => {
+  const q = quarterOf(PERIOD)
+  const [y, m] = q.months[0].split('-').map(Number)
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+})()
+
+/** Relevé de gestion trimestriel d'un propriétaire (agence et espace propriétaire). `period` = un mois du trimestre. */
+export function OwnerQuarterButton({ ownerId, period = LAST_QUARTER_MONTH, children, className }: { ownerId: string; period?: string; children?: ReactNode; className?: string }) {
+  const input = useStatementInput()
+  const owner = useStore((s) => s.owners.find((o) => o.id === ownerId))
+  const buildings = useStore((s) => s.buildings)
+  const settlements = useStore((s) => s.depositSettlements)
+  const agency = useStore((s) => s.agency)
+  const [open, setOpen] = useState(false)
+  const q = useMemo(() => (open ? ownerQuarter(input, ownerId, period, settlements, PERIOD) : null), [open, input, ownerId, period, settlements])
+  if (!owner) return null
+  const label = quarterOf(period).label
+  return (
+    <>
+      {children ? (
+        <button onClick={() => setOpen(true)} className={className} data-testid="owner-quarter">
+          {children}
+        </button>
+      ) : (
+        <Button size="sm" icon={<CalendarCheck size={14} />} onClick={() => setOpen(true)} data-testid="owner-quarter">
+          Relevé du {label}
+        </Button>
+      )}
+      <HtmlPrintPreview html={q ? ownerQuarterHtml(owner, q, (l) => `${buildings.find((b) => b.id === l.lot.buildingId)?.name} · ${l.lot.number}`, agency) : ''} name={`releve-${quarterOf(period).key}-${ownerId}.html`} title={`Relevé de gestion · ${label}`} sub={owner.name} open={open} onClose={() => setOpen(false)} />
     </>
   )
 }
