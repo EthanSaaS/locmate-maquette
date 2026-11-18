@@ -185,8 +185,8 @@ export function Shell() {
     return () => window.removeEventListener('keydown', h)
   }, [])
   return (
-    <div className="relative h-full overflow-hidden bg-mist">
-      <header className={cn('pointer-events-none absolute inset-x-0 top-0 z-40 flex h-[76px] items-center gap-3 px-4 md:px-6', loc.pathname !== '/' && 'bg-gradient-to-b from-mist via-mist/90 to-mist/0')}>
+    <div className="relative h-full overflow-hidden bg-[#f7f9fc]">
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-40 flex h-[76px] items-center gap-3 px-4 md:px-6">
         <button onClick={() => nav('/')} className="glass pointer-events-auto flex h-11 items-center gap-2.5 rounded-full pr-4 pl-1.5">
           <SymbolTile size={32} />
           <Wordmark className="hidden text-[17px] sm:inline" />
@@ -197,7 +197,7 @@ export function Shell() {
               const on = m.match(loc.pathname)
               return (
                 <button key={m.to} onClick={() => nav(m.to)} className={cn('relative h-9 rounded-full px-4 text-[14px] font-semibold transition-colors md:px-5', on ? 'text-white' : 'text-body hover:text-ink')}>
-                  {on && <motion.span layoutId="mode" className="btn-brand absolute inset-0 rounded-full" transition={{ type: 'spring', stiffness: 480, damping: 36 }} />}
+                  {on && <motion.span layoutId="mode" className="absolute inset-0 rounded-full bg-[#0a1430]" transition={{ type: 'spring', stiffness: 480, damping: 36 }} />}
                   <span className="relative flex items-center gap-1.5">
                     {m.label}
                     {m.label === 'Messages' && unread > 0 && <span className={cn('num flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-bold', on ? 'bg-white text-electric' : 'bg-brand text-white')}>{unread}</span>}
@@ -333,8 +333,8 @@ export function PageHead({ eyebrow, title, subtitle, right }: { eyebrow?: ReactN
     <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
       <div className="max-w-[720px]">
         {eyebrow && <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-brand">{eyebrow}</div>}
-        <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em] text-ink">{title}</h1>
-        {subtitle && <p className="mt-3 text-[15px] leading-relaxed text-muted">{subtitle}</p>}
+        <h1 className="text-[46px] leading-[1.02] font-extrabold tracking-[-0.04em] text-ink">{title}</h1>
+        {subtitle && <p className="mt-4 text-[17px] leading-relaxed">{subtitle}</p>}
       </div>
       {right}
     </div>

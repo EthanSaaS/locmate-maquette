@@ -239,3 +239,136 @@ button {
 .lm-keep .card { border-color: var(--color-line); }
 .lm-keep .lm-input { height: 3rem; font-size: 15px; padding-left: 1rem; padding-right: 1rem; border-color: var(--color-line-strong); }
 .lm-keep textarea.lm-input { height: auto; }
+
+/* ─── ADN de la LP · version D (ciel intermédiaire, titres Bricolage soulignés) ───
+   Repris de la landing page : ciel en haut de page avec nuages immobiles, titres en
+   Bricolage Grotesque, logo et onglet actif à l'encre marine. Le texte, les tableaux
+   et les montants restent en Plus Jakarta Sans ; les couleurs d'état ne changent pas. */
+:root {
+  --lp-ink: #0a1430;
+  --lp-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+  --lp-clouds: url('./assets/clouds/c1.webp') right -70px top 26px / 460px auto no-repeat,
+    url('./assets/clouds/c2.webp') left -90px top 70px / 330px auto no-repeat,
+    url('./assets/clouds/c3.webp') left 30% top -4px / 170px auto no-repeat;
+  --lp-sky: radial-gradient(50% 360px at 82% 0px, rgba(150, 196, 255, 0.45), rgba(150, 196, 255, 0) 72%) top / 100% 540px no-repeat,
+    linear-gradient(180deg, #6aa6f4 0px, #8fbcf6 110px, #b4d2fa 230px, #d6e7fd 360px, #eef4fe 470px, #f7f9fc 540px) top / 100% 540px no-repeat;
+  /* Trait tracé à la main sous les titres (comme le surlignage de la LP), en blanc sur le ciel */
+  --lp-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'%3E%3Cpath d='M3 8.5C40 3.5 120 2.5 197 6' fill='none' stroke='%23ffffff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* Ciel en haut de chaque page (défile avec la page), fond clair ensuite */
+#panel,
+.luminous.min-h-full {
+  background: var(--lp-clouds), var(--lp-sky), #f7f9fc;
+  background-attachment: local;
+}
+
+/* Logo : « LocMate » à l'encre avec le point bleu de la LP */
+.wordmark-mate {
+  background: none;
+  color: var(--lp-ink);
+  -webkit-text-fill-color: var(--lp-ink);
+}
+.wordmark-mate::after {
+  content: '';
+  display: inline-block;
+  width: 0.27em;
+  height: 0.27em;
+  margin-left: 0.06em;
+  border-radius: 50%;
+  background: #0b3fd0;
+}
+
+/* Titres en Bricolage Grotesque (titres de page et de bloc, jamais les montants) */
+:is(h1, h2, h3):not(.num):not(.num *):not([class*='uppercase']),
+div:is([class*='text-[17px]'], [class*='text-[18px]'], [class*='text-[19px]'], [class*='text-[20px]'], [class*='text-[22px]'], [class*='text-[24px]'], [class*='text-[26px]'], [class*='text-[28px]']):is([class*='font-bold'], [class*='font-extrabold']):not(.num):not(.num *) {
+  font-family: var(--lp-display);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+/* Titre de page : grand, souligné du trait de la LP */
+#panel h1,
+.luminous h1 {
+  position: relative;
+  display: inline-block;
+  font-size: 46px;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  color: var(--lp-ink);
+}
+#panel h1::after,
+.luminous h1::after {
+  content: '';
+  position: absolute;
+  left: -2%;
+  bottom: -0.2em;
+  width: 104%;
+  height: 0.2em;
+  background: var(--lp-mark) center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+/* Phrase sous le titre : à l'encre, posée sur le ciel */
+#panel h1 + p,
+.luminous h1 + p {
+  margin-top: 16px;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--lp-ink);
+  opacity: 0.82;
+}
+
+/* Connexion : le ciel de la LP, titre souligné, carte blanche */
+.luminous.min-h-full.lp-login {
+  background: url('./assets/clouds/c1.webp') right -120px bottom 40px / 640px auto no-repeat,
+    url('./assets/clouds/c2.webp') left -110px bottom 120px / 440px auto no-repeat,
+    url('./assets/clouds/c3.webp') left 12% top 90px / 210px auto no-repeat,
+    url('./assets/clouds/c2.webp') right 8% top 40px / 250px auto no-repeat,
+    radial-gradient(58% 420px at 80% 0%, rgba(150, 196, 255, 0.6), rgba(150, 196, 255, 0) 72%),
+    linear-gradient(180deg, #2f76ee 0%, #5c9af2 26%, #86b6f6 54%, #c9dffc 80%, #f1f7ff 100%);
+}
+.lp-login .glass {
+  background: #fff;
+  box-shadow: 0 1px 0 rgba(10, 20, 48, 0.04), 0 18px 40px -14px rgba(13, 52, 130, 0.45);
+}
+.lp-tag {
+  font-family: var(--lp-display);
+  font-weight: 650;
+  font-size: 42px;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  color: var(--lp-ink);
+}
+.lp-tag b {
+  position: relative;
+  display: inline-block;
+  font-weight: 650;
+  color: var(--lp-ink);
+}
+.lp-tag b::after {
+  content: '';
+  position: absolute;
+  left: -3%;
+  bottom: -0.16em;
+  width: 106%;
+  height: 0.24em;
+  background: var(--lp-mark) center / 100% 100% no-repeat;
+}
+.lp-tag br {
+  display: none;
+}
+.lp-tag span {
+  display: block;
+  margin-top: 16px;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--lp-ink);
+  opacity: 0.82;
+}
+.lp-onsky {
+  color: var(--lp-ink);
+  opacity: 0.85;
+}

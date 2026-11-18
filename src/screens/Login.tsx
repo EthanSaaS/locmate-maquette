@@ -8,17 +8,13 @@ export default function Login() {
   const login = useStore((s) => s.login)
   const [loading, setLoading] = useState(false)
   return (
-    <div className="luminous relative flex min-h-full items-center justify-center overflow-hidden px-5 py-12">
-      {/* Rayon de lumière, repris du logo */}
-      <div className="pointer-events-none absolute top-[58%] left-1/2 h-[2px] w-[1100px] -translate-x-1/2 bg-gradient-to-r from-transparent via-[#2e9bff]/40 to-transparent blur-[1px]" />
-      <div className="pointer-events-none absolute top-[58%] left-1/2 h-40 w-[700px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#2e9bff]/10 blur-3xl" />
-
+    <div className="luminous lp-login relative flex min-h-full items-center justify-center overflow-hidden px-5 py-12">
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }} className="relative flex w-full max-w-[440px] flex-col items-center text-center">
         <div className="flex items-center gap-4"><Symbol size={84} /><Wordmark className="text-[52px]" /></div>
-        <p className="mt-6 text-[17px] leading-relaxed text-body">
-          La gestion locative <b className="font-semibold text-ink">enfin simple</b>.
+        <p className="lp-tag mt-6">
+          La gestion locative <b>enfin simple</b>.
           <br />
-          <span className="text-muted">Pensée pour les agences de Monaco.</span>
+          <span>Pensée pour les agences de Monaco.</span>
         </p>
 
         <div className="glass mt-10 w-full rounded-[28px] p-7 text-left">
@@ -41,8 +37,8 @@ export default function Login() {
             <Lock size={12} /> Connexion simulée · données de démonstration
           </p>
         </div>
-        <p className="mt-6 text-[14px] text-muted">Première connexion : la reprise de vos données démarre juste après.</p>
-        <p className="mt-8 text-[13px] text-faint">LocMate s’occupe du suivi. Vous gardez les décisions.</p>
+        <p className="lp-onsky mt-6 text-[14px]">Première connexion : la reprise de vos données démarre juste après.</p>
+        <p className="lp-onsky mt-8 text-[13px]">LocMate s’occupe du suivi. Vous gardez les décisions.</p>
       </motion.div>
     </div>
   )
