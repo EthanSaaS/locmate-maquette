@@ -250,16 +250,17 @@ button {
   --lp-clouds: url('./assets/clouds/c1.webp') right -70px top 26px / 460px auto no-repeat,
     url('./assets/clouds/c2.webp') left -90px top 70px / 330px auto no-repeat,
     url('./assets/clouds/c3.webp') left 30% top -4px / 170px auto no-repeat;
-  --lp-sky: radial-gradient(50% 360px at 82% 0px, rgba(150, 196, 255, 0.45), rgba(150, 196, 255, 0) 72%) top / 100% 540px no-repeat,
-    linear-gradient(180deg, #6aa6f4 0px, #8fbcf6 110px, #b4d2fa 230px, #d6e7fd 360px, #eef4fe 470px, #f7f9fc 540px) top / 100% 540px no-repeat;
+  /* Dégradé long (1 500 px) : sur les pages longues, le bas reste légèrement bleuté */
+  --lp-sky: radial-gradient(50% 360px at 82% 0px, rgba(150, 196, 255, 0.45), rgba(150, 196, 255, 0) 72%) top / 100% 600px no-repeat,
+    linear-gradient(180deg, #6aa6f4 0px, #8fbcf6 160px, #b4d2fa 420px, #d6e7fd 760px, #e6effd 1150px, #f1f6fe 1500px) top / 100% 1500px no-repeat;
   /* Trait tracé à la main sous les titres (comme le surlignage de la LP), en blanc sur le ciel */
   --lp-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'%3E%3Cpath d='M3 8.5C40 3.5 120 2.5 197 6' fill='none' stroke='%23ffffff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
-/* Ciel en haut de chaque page (défile avec la page), fond clair ensuite */
+/* Ciel en haut de chaque page (défile avec la page), fond bleuté très clair ensuite */
 #panel,
 .luminous.min-h-full {
-  background: var(--lp-clouds), var(--lp-sky), #f7f9fc;
+  background: var(--lp-clouds), var(--lp-sky), #f1f6fe;
   background-attachment: local;
 }
 
