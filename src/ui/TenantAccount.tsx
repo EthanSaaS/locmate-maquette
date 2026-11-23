@@ -79,7 +79,7 @@ export function TenantAccountSheet({ tenantId, onClose }: { tenantId: string | n
         </div>
         {open.length > 0 && (
           <div data-testid="tenant-open-months">
-            <div className="mb-1.5 text-[13px] font-semibold">Mois encore en retard · {open.length}</div>
+            <div className="mb-1.5 text-[13px] font-semibold">Loyers restant dus · {open.length}</div>
             <div className="divide-y divide-line border-y border-line">
               {open.map((e) => (
                 <div key={e.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
@@ -91,7 +91,7 @@ export function TenantAccountSheet({ tenantId, onClose }: { tenantId: string | n
                 </div>
               ))}
             </div>
-            <div className="mt-1.5 text-[12px] text-muted">Le prochain règlement soldera d’abord le mois le plus ancien.</div>
+            <div className="mt-1.5 text-[12px] text-muted">Le prochain virement identifié sur le relevé soldera d’abord le loyer le plus ancien.</div>
           </div>
         )}
         <div className="flex flex-wrap gap-2">
