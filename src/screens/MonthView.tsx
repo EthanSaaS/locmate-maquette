@@ -57,12 +57,15 @@ function useTenantName() {
 /** Mois en cours : ce qui vient des mois précédents et reste à prendre en compte. */
 export function CarriedOver({ onOpen }: { onOpen: (p: string) => void }) {
   const echeances = useStore((s) => s.echeances)
+  const bankLines = useStore((s) => s.bankLines)
   const name = useTenantName()
   const items = useMemo(() => {
     const open = echeances.filter((e) => e.period < CURRENT_PERIOD && (e.months ?? 1) === 1 && dueOf(e) > 0.01 && e.due >= '2026-09-01')
-    const late = echeances.filter((e) => e.period < CURRENT_PERIOD && e.payments.some((p) => receiptMonth(e, p) === CURRENT_PERIOD))
+    // Un loyer payé en retard n'apparaît qu'une fois identifié par le relevé bancaire importé
+    const onStatement = (id?: string) => !!id && bankLines.some((l) => l.id === id && l.status === 'identifie')
+    const late = echeances.filter((e) => e.period < CURRENT_PERIOD && e.payments.some((p) => receiptMonth(e, p) === CURRENT_PERIOD && onStatement(p.bankLineId)))
     return { open, late }
-  }, [echeances])
+  }, [echeances, bankLines])
   if (!items.open.length && !items.late.length) return null
   const prev = addMonths(`${CURRENT_PERIOD}-01`, -1).slice(0, 7)
   return (
