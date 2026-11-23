@@ -8,8 +8,8 @@ import type { FundCall, SupplierInvoice } from '../data/accounting'
 import { PERIOD } from '../data/seed'
 import type { Building, Echeance, Lease, Lot, Owner, Tenant } from '../data/types'
 import { useStore } from '../store/store'
-import { dueOf, lotStatement, r2, totalOf } from './finance'
-import { useLedger, type Entry } from './ledger'
+import { dueOf, lotStatement, monthName, r2, receiptsOf, totalOf } from './finance'
+import { lotAccountCode, useLedger, type Entry } from './ledger'
 import { useStatementInput } from './selectors'
 
 /** Mouvement lisible du compte du lot (ce que voient l'agence, le propriétaire et le comptable). */
@@ -61,6 +61,7 @@ export function useLotAccounts() {
   const invoices = useStore((s) => s.invoices)
   const fundCalls = useStore((s) => s.fundCalls)
   const settlements = useStore((s) => s.depositSettlements)
+  const bankLines = useStore((s) => s.bankLines)
   return useMemo(() => {
     const st = (l: Lot) => lotStatement(input, l, PERIOD)
     const nets = new Map(input.lots.map((l) => [l.id, Math.max(0, st(l).net)]))
@@ -88,13 +89,15 @@ export function useLotAccounts() {
       const fees = r2(s.commission + s.fees.reduce((a, f) => a + f.amount, 0))
       const available = r2(s.net - extra - reversed + callsPaid + depositIn)
       const entries = ledger.entries.filter((x) => x.lotId === lot.id)
-      const code = `467${lot.id.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9)}`
+      const code = lotAccountCode(lot.id)
       const ledgerBalance = r2(entries.filter((x) => x.account === code).reduce((a, x) => a + x.credit - x.debit, 0))
       const moves: LotMove[] = []
-      if (e) {
-        e.payments.forEach((p) => moves.push({ date: p.date, label: `Loyer encaissé · ${tenant ? `${tenant.firstName} ${tenant.lastName}` : 'locataire'}${p.confirmed === false ? ' (déclaré, à confirmer par relevé)' : ''}`, kind: 'loyer', amount: p.amount }))
-      }
-      if (fees) moves.push({ date: '2026-10-15', label: `Honoraires de gestion · ${String(s.rate).replace('.', ',')} %`, kind: 'honoraires', amount: -fees })
+      // Encaissements du mois : loyers arrivés ce mois-ci, y compris un loyer d'un mois précédent payé en retard
+      const who = tenant ? `${tenant.firstName} ${tenant.lastName}` : 'locataire'
+      receiptsOf(input.echeances, lot.id, PERIOD).forEach(({ e: x, p, late }) => moves.push({ date: p.date, label: late ? `Loyer ${monthName(x.period)} reçu en ${monthName(PERIOD).split(' ')[0]} · ${who}` : `Loyer ${monthName(x.period)} encaissé · ${who}${p.confirmed === false ? ' (déclaré, à confirmer par relevé)' : ''}`, kind: 'loyer', amount: p.amount }))
+      // Loyer d'un mois à venir payé d'avance : au compte du lot, avec ce libellé
+      bankLines.filter((l) => l.status === 'identifie' && l.match?.kind === 'avance' && l.match.tenantId === lot.tenantId).forEach((l) => moves.push({ date: l.date, label: `Loyer ${l.match?.period ? monthName(l.match.period) : ''} payé d’avance · ${who}`, kind: 'loyer', amount: l.amount, detail: 'Reste au compte du lot jusqu’à son échéance' }))
+      if (fees) moves.push({ date: '2026-10-15', label: `Honoraires de gestion · ${String(s.rate).replace('.', ',')} % · virés à l’agence avec leur facture`, kind: 'honoraires', amount: -fees })
       s.expenses.forEach((x) => moves.push({ date: x.date, label: x.label, kind: 'charge', amount: -x.amount, detail: 'Supportée par le propriétaire' }))
       fromDeposit.forEach(({ d, x }) => moves.push({ date: d.sentAt ?? d.departure, label: `Retenue sur dépôt de garantie · ${x.label}`, kind: 'depot', amount: x.amount }))
       invs.filter((i) => !i.expenseId && !i.split && i.payer === 'proprietaire' && i.funds !== 'proprietaire').forEach((i) => moves.push({ date: i.date, label: `${i.category} · ${i.supplier}`, kind: 'charge', amount: -i.ttc, piece: i.number, detail: i.funds === 'agence' ? 'Avancée par l’agence' : 'À régler depuis le compte du lot' }))
@@ -129,7 +132,7 @@ export function useLotAccounts() {
     const byLot = (id?: string) => all.find((a) => a.lot.id === id)
     const byOwner = (id?: string) => all.filter((a) => a.lot.ownerId === id)
     return { all, byLot, byOwner }
-  }, [input, ledger.entries, buildings, owners, tenants, invoices, fundCalls, settlements])
+  }, [input, ledger.entries, buildings, owners, tenants, invoices, fundCalls, settlements, bankLines])
 }
 
 export const lotName = (a: Pick<LotAccount, 'lot' | 'building'>) => `${a.building?.name ?? ''} · ${a.lot.number}`

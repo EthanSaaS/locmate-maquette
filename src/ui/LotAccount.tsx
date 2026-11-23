@@ -326,9 +326,9 @@ function Calls({ a }: { a: LotAccount }) {
 }
 
 function Entries({ a, onPdf }: { a: LotAccount; onPdf?: () => void }) {
-  const [j, setJ] = useState<'tous' | 'VT' | 'BQ' | 'AC' | 'HO'>('tous')
+  const [j, setJ] = useState<'tous' | 'gestion' | 'agence'>('tous')
   const all = [...a.entries].sort((x, y) => x.date.localeCompare(y.date) || x.eventId.localeCompare(y.eventId) || y.debit - x.debit)
-  const es = all.filter((e) => j === 'tous' || e.j === j)
+  const es = all.filter((e) => j === 'tous' || e.book === j)
   const debit = es.reduce((s, e) => s + e.debit, 0)
   const credit = es.reduce((s, e) => s + e.credit, 0)
   const code = `467${a.lot.id.replace(/[^a-z0-9]/gi, '').toUpperCase()}`
@@ -342,11 +342,9 @@ function Entries({ a, onPdf }: { a: LotAccount; onPdf?: () => void }) {
       <div className="mb-3 flex flex-wrap gap-2">
         {(
           [
-            ['tous', 'Tous les journaux'],
-            ['VT', 'Ventes · VT'],
-            ['BQ', 'Banque · BQ'],
-            ['AC', 'Achats · AC'],
-            ['HO', 'Honoraires · HO'],
+            ['tous', 'Tout · journal OD'],
+            ['gestion', 'Comptabilité de gestion'],
+            ['agence', 'Comptabilité de l’agence'],
           ] as const
         ).map(([k, l]) => (
           <button key={k} onClick={() => setJ(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', j === k ? 'border-navy bg-navy text-white' : 'border-[#dfe4ee] bg-white text-ink hover:border-line-strong')}>

@@ -12,7 +12,7 @@ import { useStore } from '../store/store'
 import { Bars } from '../ui/charts'
 import { Avatar, Button, Dialog, Pills, Status, Symbol, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
-import { JOURNALS, useLedger } from '../lib/ledger'
+import { BOOKS, JOURNALS, useLedger } from '../lib/ledger'
 
 type Vue = 'tresorerie' | 'honoraires' | 'journal' | 'exports'
 
@@ -102,7 +102,7 @@ export function Tresorerie() {
           </div>
           <div className="mt-1.5 text-[13px] text-muted">Fonds détenus pour compte de tiers : {Math.round((b.bank / 3_500_000) * 100)} % du plafond garanti (montant d’exemple)</div>
         </div>
-        <div className="card p-6 text-[13px] leading-relaxed text-muted">Plan de comptes et schémas d’écritures d’exemple. La comptabilité mandant de production sera définie et validée avec un expert-comptable.</div>
+        <div className="card p-6 text-[13px] leading-relaxed text-muted">Deux comptabilités séparées (gestion : un 467 par lot ; agence : honoraires et TVA), un seul journal OD. Système validé oralement par le cabinet, version écrite en cours de validation.</div>
       </div>
     </div>
   )
@@ -114,11 +114,11 @@ export function Journal() {
   const entries = useEntries()
   const [j, setJ] = useState('tous')
   const [limit, setLimit] = useState(20)
-  const list = entries.filter((e) => j === 'tous' || e.j === j)
+  const list = entries.filter((e) => j === 'tous' || e.book === j)
   return (
     <>
       <div className="mb-5">
-        <Pills value={j} onChange={setJ} items={[{ value: 'tous', label: 'Tous', count: entries.length }, ...(Object.keys(JOURNALS) as (keyof typeof JOURNALS)[]).map((k) => ({ value: k, label: JOURNALS[k], count: entries.filter((e) => e.j === k).length }))]} />
+        <Pills value={j} onChange={setJ} items={[{ value: 'tous', label: `Tout · journal ${JOURNALS.OD.toLowerCase()}`, count: entries.length }, ...(Object.keys(BOOKS) as (keyof typeof BOOKS)[]).map((k) => ({ value: k, label: BOOKS[k], count: entries.filter((e) => e.book === k).length }))]} />
       </div>
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[820px] text-[14px]">

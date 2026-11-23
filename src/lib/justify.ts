@@ -30,7 +30,7 @@ export function justify(d: JustifyInput) {
   const toPay = r2(d.invoices.filter((i) => i.funds === 'mandant' && i.status !== 'payee').reduce((a, i) => a + i.ttc - i.paid, 0))
   const mandant = d.lines.filter((l) => l.accountId === 'ba-mandant')
   const suspense = r2(mandant.filter((l) => l.status !== 'identifie' || l.match?.kind === 'attente').reduce((a, l) => a + l.amount, 0))
-  const other = r2(mandant.filter((l) => l.status === 'identifie' && ['depot', 'frais_bancaires', 'honoraires', 'remboursement'].includes(l.match?.kind ?? '')).reduce((a, l) => a + l.amount, 0))
+  const other = r2(mandant.filter((l) => l.status === 'identifie' && ['depot', 'frais_bancaires', 'honoraires', 'remboursement', 'avance'].includes(l.match?.kind ?? '')).reduce((a, l) => a + l.amount, 0))
   const declared = r2(d.echeances.reduce((a, e) => a + e.payments.filter((p) => p.confirmed === false).reduce((x, p) => x + p.amount, 0), 0))
   const expected = r2(owners + deposits + fees + charges + transit + toPay + suspense + other - declared)
   const last = [...d.statements].filter((s) => s.accountId === 'ba-mandant').sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]
@@ -39,11 +39,11 @@ export function justify(d: JustifyInput) {
     { k: 'Comptes des lots · à reverser aux propriétaires', v: owners, sub: `${d.input.lots.length} lots · ${sts.length} propriétaires` },
     { k: 'Virements transmis, pas encore débités', v: transit, sub: 'En attente du prochain relevé' },
     { k: 'Dépôts de garantie détenus', v: deposits, sub: `${activeLeases.length} dépôts, jamais reversés` },
-    { k: 'Honoraires de gestion à prélever', v: fees, sub: 'Facture d’honoraires à émettre' },
+    { k: 'Honoraires de gestion à virer à l’agence', v: fees, sub: 'Mis en évidence par le solde des 467 · la facture est créée au virement' },
     { k: 'Provisions sur charges', v: charges, sub: 'Pour la régularisation annuelle' },
     { k: 'Factures fournisseurs à payer', v: toPay, sub: 'Réglées depuis le compte mandant' },
-    { k: 'Mouvements en attente d’affectation', v: suspense, sub: 'À identifier dans les contrôles' },
-    { k: 'Autres mouvements identifiés', v: other, sub: 'Dépôts reçus, frais bancaires, remboursements' },
+    { k: 'Mouvements à identifier', v: suspense, sub: 'En alerte, sans écriture, jusqu’à leur affectation par l’agence' },
+    { k: 'Autres mouvements identifiés', v: other, sub: 'Dépôts reçus, loyers payés d’avance, honoraires virés, frais bancaires, remboursements' },
     { k: 'Paiements déclarés, pas encore sur relevé', v: -declared, sub: 'Comptés chez le locataire, pas encore en banque' },
   ]
   return { owners, deposits, fees, charges, transit, toPay, suspense, declared, expected, bank, gap: r2(bank - expected), last, lines: lines.filter((l) => Math.abs(l.v) > 0.004), nDeposits: activeLeases.length }

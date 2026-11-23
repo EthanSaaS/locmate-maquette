@@ -60,18 +60,20 @@ export function statementFile(st: BankStatement, lines: BankLine[]) {
 }
 
 export function balanceFile(entries: Entry[]) {
+  // Deux comptabilités séparées : un même numéro (512, 467) n'est jamais additionné entre gestion et agence
   const map = new Map<string, { name: string; d: number; c: number }>()
   entries.forEach((e) => {
-    const x = map.get(e.account) ?? { name: e.accountName, d: 0, c: 0 }
+    const k = `${e.book};${e.account}`
+    const x = map.get(k) ?? { name: e.accountName, d: 0, c: 0 }
     x.d += e.debit
     x.c += e.credit
-    map.set(e.account, x)
+    map.set(k, x)
   })
-  return '﻿' + ['Compte;Libellé;Total débit;Total crédit;Solde', ...[...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, clean(v.name), n2(v.d), n2(v.c), n2(v.d - v.c)].join(';'))].join('\r\n')
+  return '﻿' + ['Comptabilité;Compte;Libellé;Total débit;Total crédit;Solde', ...[...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, clean(v.name), n2(v.d), n2(v.c), n2(v.d - v.c)].join(';'))].join('\r\n')
 }
 
 export function ledgerFile(entries: Entry[]) {
-  return '﻿' + ['Compte;Libellé du compte;Date;Journal;Pièce;Libellé;Débit;Crédit', ...[...entries].sort((a, b) => a.account.localeCompare(b.account) || a.date.localeCompare(b.date)).map((e) => [e.account, clean(e.accountName), dmy(e.date), e.j, clean(e.piece), clean(e.label), n2(e.debit), n2(e.credit)].join(';'))].join('\r\n')
+  return '﻿' + ['Comptabilité;Compte;Libellé du compte;Date;Journal;Pièce;Libellé;Débit;Crédit', ...[...entries].sort((a, b) => a.book.localeCompare(b.book) || a.account.localeCompare(b.account) || a.date.localeCompare(b.date)).map((e) => [e.book, e.account, clean(e.accountName), dmy(e.date), e.j, clean(e.piece), clean(e.label), n2(e.debit), n2(e.credit)].join(';'))].join('\r\n')
 }
 
 /** Grand livre détaillé par lot : chaque écriture rattachée à son lot et à son bail (lecture des comptables). */

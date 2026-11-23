@@ -3,7 +3,7 @@
  * Les comptables et commissaires aux comptes lisent par bien ; le propriétaire n'est qu'un regroupement.
  * Modèles de démonstration : plan de comptes et présentations à valider avec l'expert-comptable de l'agence.
  */
-import type { BankLine, FundCall, SupplierInvoice } from '../data/accounting'
+import type { BankLine, BankStatement, FundCall, SupplierInvoice } from '../data/accounting'
 import { BEARER_LABEL, FUNDS_LABEL, FUND_REASON, MATCH_LABEL } from '../data/accounting'
 import { PERIOD, TODAY } from '../data/seed'
 import type { AgencyProfile } from '../data/team'
@@ -64,7 +64,7 @@ export function grandLivreLotsHtml(accounts: LotAccount[], agency: AgencyProfile
       return `<div class="lot"><h3>${esc(lotTitle(a))} <span class="muted" style="font-weight:400">· ${esc(a.owner?.name ?? '')}${a.lease ? ` · bail ${esc(a.lease.ref)}` : ' · vacant'}</span></h3><table class="t"><tr><th>Date</th><th>Jnl</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th></tr>${es.map((e) => `<tr><td>${esc(fmtDate(e.date))}</td><td>${esc(e.j)}</td><td>${esc(e.piece)}</td><td>${esc(e.account)}</td><td>${esc(e.label)}</td><td class="n">${n2(e.debit)}</td><td class="n">${n2(e.credit)}</td></tr>`).join('')}<tr class="tot"><td colspan="5">Total du lot · solde du compte 467 : ${n2(a.ledgerBalance)}</td><td class="n">${n2(d)}</td><td class="n">${n2(c)}</td></tr></table></div>`
     })
     .join('')
-  const body = `<div class="title"><div class="k">Grand livre · ${esc(month)}</div><h1>Grand livre détaillé par lot</h1><div class="r">Journaux : ${Object.entries(JOURNALS).map(([k, v]) => `${k} ${v}`).join(' · ')}</div></div>${parts}`
+  const body = `<div class="title"><div class="k">Grand livre · ${esc(month)}</div><h1>Grand livre détaillé par lot</h1><div class="r">Comptabilité de gestion · un seul journal : ${Object.entries(JOURNALS).map(([k, v]) => `${k} ${v}`).join(' · ')} · un compte 467 par lot</div></div>${parts}`
   return page('Grand livre par lot', month, agency, body)
 }
 
@@ -115,10 +115,18 @@ export interface JustifyLike {
 }
 export function reconciliationHtml(j: JustifyLike, lines: BankLine[], agency: AgencyProfile) {
   const pending = lines.filter((l) => l.status !== 'identifie')
-  const body = `<div class="title"><div class="k">${esc(month)}</div><h1>État de rapprochement bancaire</h1><div class="r">Compte mandant · relevé du ${esc(j.last ? fmtDate(j.last.periodEnd) : '')} (${esc(j.last?.file ?? '')})</div></div>
+  const body = `<div class="title"><div class="k">${esc(month)}</div><h1>État de rapprochement bancaire</h1><div class="r">Compte bancaire de gestion · relevé du ${esc(j.last ? fmtDate(j.last.periodEnd) : '')} (${esc(j.last?.file ?? '')})</div></div>
 <table class="t"><tr><th>Poste</th><th>Détail</th><th class="n">Montant</th></tr>${j.lines.map((l) => `<tr><td>${esc(l.k)}</td><td class="muted">${esc(l.sub)}</td><td class="n">${n2(l.v)}</td></tr>`).join('')}<tr class="sub"><td colspan="2">Solde attendu (comptabilité)</td><td class="n">${n2(j.expected)}</td></tr><tr class="sub"><td colspan="2">Solde du relevé bancaire</td><td class="n">${n2(j.bank)}</td></tr><tr class="tot"><td colspan="2">Écart ${Math.abs(j.gap) < 0.01 ? '<span class="ok">nul</span>' : '<span class="ko">à justifier</span>'}</td><td class="n">${n2(j.gap)}</td></tr></table>
-<section><h2>Mouvements restant à affecter (${pending.length})</h2><table class="t"><tr><th>Date</th><th>Libellé</th><th>Statut</th><th class="n">Montant</th></tr>${pending.map((l) => `<tr><td>${esc(fmtDate(l.date))}</td><td>${esc(l.label)}</td><td>${l.status === 'a_verifier' ? 'À vérifier' : 'Non identifié'}</td><td class="n">${n2(l.amount)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Aucun</td></tr>'}</table></section>`
+<section><h2>Lignes du relevé non lettrées, en alerte (${pending.length})</h2><p class="muted">Aucune écriture tant que l’agence ne les a pas identifiées ; elles restent ouvertes et seront lettrées au relevé suivant si besoin.</p><table class="t"><tr><th>Date</th><th>Libellé</th><th>Statut</th><th class="n">Montant</th></tr>${pending.map((l) => `<tr><td>${esc(fmtDate(l.date))}</td><td>${esc(l.label)}</td><td>${l.status === 'a_verifier' ? 'À vérifier' : 'Non identifié'}</td><td class="n">${n2(l.amount)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Aucun</td></tr>'}</table></section>`
   return page('État de rapprochement bancaire', month, agency, body)
+}
+
+// ── 6 bis. Relevé du compte bancaire de gestion (document remis au cabinet) ──
+export function bankStatementHtml(st: BankStatement, lines: BankLine[], agency: AgencyProfile) {
+  const ls = lines.filter((l) => l.statementId === st.id).sort((a, b) => a.date.localeCompare(b.date))
+  const body = `<div class="title"><div class="k">${esc(month)}</div><h1>Relevé du compte bancaire de gestion</h1><div class="r">${esc(st.file)} · du ${esc(fmtDate(st.periodStart))} au ${esc(fmtDate(st.periodEnd))}</div></div>
+<table class="t"><tr><th>Date</th><th>Libellé</th><th>Lettrage</th><th class="n">Montant</th></tr><tr class="sub"><td colspan="3">Solde initial</td><td class="n">${n2(st.opening)}</td></tr>${ls.map((l) => `<tr><td>${esc(fmtDate(l.date))}</td><td>${esc(l.label)}</td><td>${l.status === 'identifie' && l.match && l.match.kind !== 'attente' ? esc(MATCH_LABEL[l.match.kind]) : '<span class="ko">à identifier</span>'}</td><td class="n ${l.amount < 0 ? 'neg' : ''}">${n2(l.amount)}</td></tr>`).join('')}<tr class="tot"><td colspan="3">Solde final</td><td class="n">${n2(st.closing)}</td></tr></table>`
+  return page('Relevé du compte de gestion', `${st.periodStart} → ${st.periodEnd}`, agency, body)
 }
 
 // ── 7. Dossier pour le commissaire aux comptes ──

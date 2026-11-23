@@ -47,7 +47,7 @@ const SCENARIOS: { id: string; plan: PlanId; short: string; title: string; steps
       { t: 'Relances, appels de fonds, dépôts, charges', d: 'Les sous-onglets de Loyers : retards et relances avec PDF, appels de fonds, dépôts à rendre, régularisation annuelle.', to: '/argent?vue=loyers&sous=impayes' },
       { t: 'Propriétaires', d: 'Reversements prêts à saisir dans votre banque (aucun virement exécuté), puis relevés de gestion (CRG).', to: '/argent?vue=proprietaires&sous=reversements' },
       { t: 'Fin de mois', d: 'Contrôles, honoraires par mandat, TVA, documents pour le comptable.', to: '/argent?vue=mois&sous=honoraires' },
-      { t: 'Clôturer le mois', d: '« Clôturer » même s’il reste des points ouverts : ils sont reportés sur le mois suivant.', to: '/argent?vue=mois&sous=cloture' },
+      { t: 'Rapprochement du mois', d: 'Pas de mois figé : on valide le rapprochement, ce qui n’est pas lettré reste ouvert, en alerte, jusqu’au relevé suivant.', to: '/argent?vue=mois&sous=cloture' },
       { t: 'Le bilan du mois', d: 'L’accueil affiche le bilan d’octobre : chiffres définitifs, trois mois, reporté, documents. « Rouvrir (démo) » pour rejouer.', to: '/argent' },
     ],
   },

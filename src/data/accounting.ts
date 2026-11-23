@@ -5,7 +5,7 @@
  * Toutes les données ci-dessous sont fictives (démonstration).
  */
 import type { Echeance, Expense, Owner, Reversement, Tenant } from './types'
-import { ownerStatement, type StatementInput } from '../lib/finance'
+import { lotStatement, ownerStatement, type StatementInput } from '../lib/finance'
 import { PERIOD, addDays } from './seed'
 
 export type StatementFormat = 'pdf' | 'csv' | 'excel' | 'pdf_scan'
@@ -35,9 +35,10 @@ export interface BankStatement {
   duplicates: number
 }
 
-export type MatchKind = 'loyer' | 'facture' | 'reversement' | 'frais_bancaires' | 'honoraires' | 'depot' | 'remboursement' | 'appel_fonds' | 'attente'
+export type MatchKind = 'loyer' | 'avance' | 'facture' | 'reversement' | 'frais_bancaires' | 'honoraires' | 'depot' | 'remboursement' | 'appel_fonds' | 'attente'
 export const MATCH_LABEL: Record<MatchKind, string> = {
   loyer: 'Loyer et charges',
+  avance: 'Loyer payé d’avance',
   facture: 'Règlement de facture',
   reversement: 'Reversement propriétaire',
   frais_bancaires: 'Frais bancaires',
@@ -45,7 +46,7 @@ export const MATCH_LABEL: Record<MatchKind, string> = {
   depot: 'Dépôt de garantie',
   remboursement: 'Remboursement',
   appel_fonds: 'Règlement d’un appel de fonds',
-  attente: 'En attente d’affectation',
+  attente: 'À identifier (alerte)',
 }
 
 export interface Match {
@@ -55,6 +56,8 @@ export interface Match {
   invoiceId?: string
   ownerId?: string
   fundCallId?: string
+  /** Mois concerné (AAAA-MM), pour un loyer payé d'avance */
+  period?: string
   note?: string
 }
 
@@ -254,12 +257,14 @@ export function seedAccounting(d: { echeances: Echeance[]; tenants: Tenant[]; ex
     return line
   }
   for (const e of d.echeances) {
-    if (e.period !== PERIOD) continue
+    // Loyers d'octobre, et loyers d'un mois précédent arrivés en octobre (payés en retard)
+    if (e.period !== PERIOD && !e.payments.some((p) => p.date.startsWith(PERIOD))) continue
     e.payments.forEach((p) => {
-      if (p.date > '2026-10-13') return
+      if (p.date > '2026-10-13' || (e.period !== PERIOD && !p.date.startsWith(PERIOD))) return
       const t = d.tenants.find((x) => x.id === e.tenantId)
       const prefix = p.mode === 'Prélèvement' ? 'PRLV SEPA' : p.mode === 'Chèque' ? 'REMISE CHQ' : 'VIR SEPA'
-      const line = add({ date: p.date, label: `${prefix} ${t?.lastName.toUpperCase()} ${t?.firstName.charAt(0)}. LOYER OCT`, amount: p.amount, status: 'identifie', match: { kind: 'loyer', echeanceId: e.id, tenantId: e.tenantId } })
+      const month = ['JANV', 'FEVR', 'MARS', 'AVR', 'MAI', 'JUIN', 'JUIL', 'AOUT', 'SEPT', 'OCT', 'NOV', 'DEC'][Number(e.period.slice(5, 7)) - 1]
+      const line = add({ date: p.date, label: `${prefix} ${t?.lastName.toUpperCase()} ${t?.firstName.charAt(0)}. LOYER ${month}`, amount: p.amount, status: 'identifie', match: { kind: 'loyer', echeanceId: e.id, tenantId: e.tenantId } })
       p.bankLineId = line.id
       p.confirmed = true
     })
@@ -300,6 +305,17 @@ export function seedAccounting(d: { echeances: Echeance[]; tenants: Tenant[]; ex
     r.confirmedAt = '2026-10-10'
     add({ date: '2026-10-10', label: `VIR SEPA ${o.name.toUpperCase()} REVERSEMENT SEPT`, amount: -net, status: 'identifie', match: { kind: 'reversement', ownerId: r.ownerId } })
   })
+  // Honoraires de gestion de septembre virés au compte de l'agence : ce virement crée la facture de l'agence
+  {
+    const sept = Math.round(d.input.lots.reduce((a, l) => a + lotStatement(d.input, l, '2026-09').commission, 0) * 100) / 100
+    if (sept > 0) add({ date: '2026-10-10', label: 'VIR AGENCE HONORAIRES DE GESTION SEPT', amount: -sept, status: 'identifie', match: { kind: 'honoraires', period: '2026-09' } })
+  }
+  // Loyer de novembre payé d'avance : inscrit au compte du lot avec le libellé « payé d'avance »
+  {
+    const e = d.echeances.find((x) => x.period === PERIOD && x.lotId === 'aurore-5A' && x.payments.length) ?? d.echeances.find((x) => x.period === PERIOD && (x.months ?? 1) === 1 && x.payments.length && !x.vat && x.lotId !== 'helios-5B')
+    const t = e && d.tenants.find((x) => x.id === e.tenantId)
+    if (e && t) add({ date: '2026-10-12', label: `VIR SEPA ${t.lastName.toUpperCase()} ${t.firstName.charAt(0)}. LOYER NOV`, amount: Math.round((e.rent + e.charges) * 100) / 100, status: 'identifie', match: { kind: 'avance', tenantId: t.id, period: '2026-11' } })
+  }
   // Restes à traiter du dernier import : jamais forcés
   add({ date: '2026-10-09', label: 'VIR INST M ROSSI', amount: 850, status: 'a_verifier', suggestion: { kind: 'depot', note: 'Complément de dépôt de garantie ?', reason: 'Montant rond, payeur déjà connu comme candidat', doubt: true, alternatives: [{ kind: 'remboursement', note: 'Remboursement d’un trop-perçu' }] }, history: [{ date: '2026-10-14', by: 'LocMate', label: 'Proposition faite, à confirmer' }] })
   // Un tiers paie un loyer : le libellé cite le lot, mais un dépôt du même montant est aussi possible

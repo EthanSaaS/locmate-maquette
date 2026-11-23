@@ -5,6 +5,7 @@ import { allocate, weightOf } from './allocation'
 import { depositDeadline, proposeDeductions, refundOf, totalDeductions, type DepositSettlement } from './deposits'
 import { tenantAccountRows } from './tenantAccount'
 import { ownerQuarter, ownerYear, quarterOf, yearEnd } from './annual'
+import { lotStatement } from './finance'
 import type { Lease, Mandate } from '../data/types'
 
 let n = 0
@@ -78,4 +79,28 @@ t('À-nouveaux : soldes des lots, dépôts détenus, locataires débiteurs, four
   assert.deepEqual([y.lots.length, y.lotsTotal, y.deposits, y.tenantsTotal, y.suppliersTotal, y.suspense], [1, 1200, 3000, 600, 300, 50])
 })
 
+
+console.log('Règles validées par le cabinet')
+t('Loyer payé en retard : compté et reversé le mois de son arrivée ; jamais deux fois le même', () => {
+  const l = { ...lot('a', 60), ownerId: 'o1', leaseId: 'L' }
+  const e = (period: string, date?: string): Echeance => ({ id: period, leaseId: 'L', lotId: 'a', tenantId: 't', period, due: `${period}-01`, rent: 1000, charges: 100, payments: date ? [{ date, amount: 1100, mode: 'Virement' }] : [], relanceLevel: 0 })
+  const input = { lots: [l], echeances: [e('2026-09', '2026-10-04'), e('2026-10', '2026-10-02')], expenses: [], mandates: [{ id: 'm', ref: 'M', ownerId: 'o1', signedAt: '', rate: 6, base: 'hc_encaisse', fees: [{ label: 'Frais', amount: 15, unit: 'mois_lot' }], cap: 10, exceptions: [], reversementDay: 10, vat: 20 } as Mandate], leases: [], reversements: [] }
+  const oct = lotStatement(input, l, '2026-10')
+  const sep = lotStatement(input, l, '2026-09')
+  assert.deepEqual([oct.collected, oct.rentPart, oct.late.length, sep.collected], [2200, 2000, 1, 0])
+  // Ni plafond ni frais fixes, même si un ancien mandat en portait
+  assert.deepEqual([oct.commission, oct.fees.length, oct.capped], [120, 0, false])
+})
+t('Loyer payé d’avance : reste au compte du lot jusqu’au mois de son échéance', () => {
+  const l = { ...lot('a', 60), ownerId: 'o1', leaseId: 'L' }
+  const ech: Echeance = { id: 'n', leaseId: 'L', lotId: 'a', tenantId: 't', period: '2026-11', due: '2026-11-01', rent: 1000, charges: 100, payments: [{ date: '2026-10-28', amount: 1100, mode: 'Virement' }], relanceLevel: 0 }
+  const input = { lots: [l], echeances: [ech], expenses: [], mandates: [], leases: [], reversements: [] }
+  assert.deepEqual([lotStatement(input, l, '2026-10').collected, lotStatement(input, l, '2026-11').collected], [0, 1100])
+})
+t('Paiement partiel : au prorata du TTC', () => {
+  const l = { ...lot('a', 60), ownerId: 'o1', leaseId: 'L' }
+  const ech: Echeance = { id: 'p', leaseId: 'L', lotId: 'a', tenantId: 't', period: '2026-10', due: '2026-10-01', rent: 1000, charges: 100, vat: 220, payments: [{ date: '2026-10-03', amount: 660, mode: 'Virement' }], relanceLevel: 0 }
+  const st = lotStatement({ lots: [l], echeances: [ech], expenses: [], mandates: [], leases: [], reversements: [] }, l, '2026-10')
+  assert.deepEqual([st.rentPart, st.chargesPart, st.vatPart], [500, 50, 110])
+})
 console.log(`\n${n} tests réussis`)

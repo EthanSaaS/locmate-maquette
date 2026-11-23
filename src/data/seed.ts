@@ -348,11 +348,9 @@ export const owners: Owner[] = ownerSeeds.map(([kind, a, first, last, nat], i) =
 // ── Mandats & règles de commission ────────────────────────────────
 const rates = [7, 6, 6.5, 7, 5.5, 8, 7, 6, 6.5, 7, 6, 5, 7.5, 6, 7, 6.5, 5.5, 7, 6, 7, 8, 6]
 export const mandates: Mandate[] = owners.map((o, i) => {
+  // Ni plafond d'honoraires ni frais de tenue de compte (règles retirées, validé avec le cabinet)
   const fees: Mandate['fees'] = []
-  if (i % 4 === 1) fees.push({ label: 'Frais de tenue de compte', amount: 15, unit: 'mois_lot' })
-  if (i % 5 === 2) fees.push({ label: 'Garantie loyers impayés (option)', amount: 2.5, unit: 'pct' })
   const exceptions: string[] = []
-  if (i === 4) exceptions.push('Commission plafonnée à 450 € par lot et par mois')
   if (i === 1) exceptions.push('Lot 7B — Cap Fleuri : honoraires de gestion offerts 3 mois après remise en location (accord commercial)')
   if (i === 11) exceptions.push('Reversement trimestriel à la demande du mandant')
   return {
@@ -363,7 +361,6 @@ export const mandates: Mandate[] = owners.map((o, i) => {
     rate: rates[i],
     base: i % 6 === 3 ? 'cc_encaisse' : 'hc_encaisse',
     fees,
-    cap: i === 4 ? 450 : undefined,
     exceptions,
     reversementDay: i % 3 === 0 ? 10 : 20,
     vat: 20,
@@ -495,6 +492,8 @@ for (const id of ['mirabel-3B', 'helios-9B', 'port-7A', 'charles-5C', 'cap-2A', 
 // Locataires « anciens » (historique) : ancien occupant du 7B
 export const formerTenant = makeTenant(null, { civility: 'M.', firstName: 'Oliver', lastName: 'Whitfield', nationality: 'Britannique' })
 
+const r2s = (n: number) => Math.round(n * 100) / 100
+
 // ── Échéances (mai → octobre 2026) ─────────────────────────────────
 export const echeances: Echeance[] = []
 const periods = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10']
@@ -551,6 +550,11 @@ for (const lease of leases) {
     }
     echeances.push(e)
   }
+}
+// Loyer de septembre payé en retard, arrivé le 4 octobre : comptabilisé et reversé en octobre
+{
+  const e = echeances.find((x) => x.lotId === 'port-7A' && x.period === '2026-09')
+  if (e) e.payments = [{ date: '2026-10-04', amount: r2s(e.rent + e.charges), mode: 'Virement' }]
 }
 // Le paiement du lot héros : exactement 3 500 € + 180 € de charges le 2 octobre
 {

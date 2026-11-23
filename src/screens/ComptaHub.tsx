@@ -75,7 +75,7 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
   }
   const ops = view([['ops', 'Opérations et factures'], ['fil', 'Fil du compte'], ['releves', 'Relevés importés']], 'ops')
   const cpt = view([['comptes', 'Comptes'], ['journal', 'Journal'], ['charges', 'Régularisation des charges'], ['loyers', 'Indexation des loyers']], 'comptes')
-  const clo = view([['documents', 'Documents (PDF)'], ['cloture', 'Clôture du mois'], ['exports', 'Exports et cabinet']], 'documents')
+  const clo = view([['documents', 'Documents (PDF)'], ['cloture', 'Rapprochement du mois'], ['exports', 'Exports et cabinet']], 'documents')
   return (
     <div>
       <div className="mb-5">
@@ -88,7 +88,7 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
             { value: 'comptes' as const, label: 'Journal et comptes' },
             ...(vatOn ? [{ value: 'tva' as const, label: 'TVA' }] : []),
             { value: 'honoraires' as const, label: 'Honoraires' },
-            { value: 'cloture' as const, label: 'Clôture et documents' },
+            { value: 'cloture' as const, label: 'Rapprochement et documents' },
           ]}
         />
       </div>
@@ -321,7 +321,7 @@ function Entries({ ids }: { ids: string[] }) {
         <div className="border-t border-line px-4 py-2">
           {rows.map((e) => (
             <div key={e.id} className="grid grid-cols-[34px_1fr_80px_80px] gap-2 py-1.5 text-[12px]">
-              <span className="rounded bg-frost px-1 text-center font-mono text-[10.5px] text-electric">{e.j}</span>
+              <span title={e.book === 'agence' ? 'Comptabilité de l’agence' : 'Comptabilité de gestion'} className="rounded bg-frost px-1 text-center font-mono text-[10.5px] text-electric">{e.book === 'agence' ? 'AG' : 'GE'}</span>
               <span className="truncate">
                 <span className="font-mono">{e.account}</span> <span className="text-muted">{e.accountName}</span>
               </span>
@@ -329,7 +329,7 @@ function Entries({ ids }: { ids: string[] }) {
               <span className="num text-right">{e.credit ? eur(e.credit, true) : ''}</span>
             </div>
           ))}
-          <div className="pt-1 text-[12px] text-faint">Débit = crédit · écritures reliées à l’opération d’origine · plan de comptes d’exemple</div>
+          <div className="pt-1 text-[12px] text-faint">Débit = crédit · journal unique OD · gestion et agence séparées · plan des comptes validé oralement par le cabinet, à confirmer par écrit</div>
         </div>
       )}
     </div>
@@ -461,6 +461,7 @@ export function OpSheet({ r, onClose, next }: { r: Ref | null; onClose: () => vo
 /** Ce que le rapprochement va changer, en une phrase. */
 const CONSEQUENCE: Record<MatchKind, string> = {
   loyer: 'le loyer sera marqué payé sur le compte du locataire',
+  avance: 'inscrit au compte du lot comme loyer payé d’avance',
   depot: 'le dépôt de garantie sera enregistré comme reçu',
   facture: 'la facture sera marquée payée',
   reversement: 'le virement au propriétaire sera confirmé',
@@ -468,7 +469,7 @@ const CONSEQUENCE: Record<MatchKind, string> = {
   honoraires: 'classé en honoraires transférés à l’agence',
   remboursement: 'classé en remboursement',
   appel_fonds: 'l’appel de fonds sera marqué réglé',
-  attente: 'mis de côté, à affecter plus tard',
+  attente: 'reste en alerte « à identifier », sans écriture, jusqu’à son affectation',
 }
 
 /** Associer un mouvement bancaire : en vocabulaire métier, jamais en comptes. */
@@ -553,10 +554,10 @@ function LineResolver({ line }: { line: BankLine }) {
                     Autre rapprochement
                   </Button>
                   <Button variant="ghost" onClick={() => save({ kind: 'attente' })}>
-                    Compte d’attente
+                    Laisser à identifier
                   </Button>
                 </div>
-                <div className="mt-2 text-[12.5px] text-muted">Compte d’attente : le montant est mis de côté et reste visible jusqu’à son affectation. Rien ne bloque.</div>
+                <div className="mt-2 text-[12.5px] text-muted">À identifier : aucune écriture n’est passée ; la ligne reste en alerte dans le rapprochement jusqu’à ce que l’agence l’affecte. Rien ne bloque.</div>
               </div>
             )
           })()
@@ -611,7 +612,7 @@ function LineResolver({ line }: { line: BankLine }) {
           ))}
         </Select>
       )}
-      {kind === 'attente' && <div className="text-[13px] text-muted">Le montant reste sur un compte d’attente, visible dans les contrôles, jusqu’à son affectation définitive.</div>}
+      {kind === 'attente' && <div className="text-[13px] text-muted">Aucune écriture : la ligne reste en alerte « à identifier » dans le rapprochement, jusqu’à ce que l’agence l’affecte.</div>}
       <label className="flex items-center gap-2 text-[13px]">
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
       </label>
@@ -1061,7 +1062,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
       <div className="min-w-0">
         <section className="card p-6" data-testid="month-checklist">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-[17px] font-bold">Clôture d’{month}</h2>
+            <h2 className="text-[17px] font-bold">Rapprochement d’{month}</h2>
             <span className="text-[13px] text-muted">
               {done} contrôles sur {c.checks.length} validés
             </span>
@@ -1135,14 +1136,15 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
           <div className="mt-4">
             {closed ? (
               <div className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#e4f6ec] text-[15px] font-bold text-[#0f7a4a]">
-                <Lock size={16} /> {monthLabel(PERIOD)} clôturé
+                <Check size={16} strokeWidth={3} /> Rapprochement de {monthLabel(PERIOD)} validé · comptes toujours ouverts
               </div>
             ) : (
-              <Button variant="brand" size="lg" className="w-full" disabled={!c.ready} onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `${monthLabel(PERIOD)} clôturé`, description: 'Écritures verrouillées · export prêt pour le cabinet comptable' }))}>
-                Clôturer {monthLabel(PERIOD)}
-                {left ? ` · ${left} contrôle${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}` : ''}
+              <Button variant="brand" size="lg" className="w-full" onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `Rapprochement de ${monthLabel(PERIOD)} validé`, description: left ? 'Les éléments non lettrés restent ouverts, en alerte, et seront lettrés au relevé suivant · documents prêts pour le cabinet' : 'Tout est lettré · documents prêts pour le cabinet' }))}>
+                Valider le rapprochement de {monthLabel(PERIOD)}
+                {left ? ` · ${left} point${left > 1 ? 's' : ''} resteront ouverts` : ''}
               </Button>
             )}
+            <p className="mt-2 text-[12.5px] text-muted">Pas de mois figé : le relevé lettre la comptabilité ; ce qui n’est pas lettré reste ouvert, en alerte, et apparaît au relevé suivant avec son libellé (« loyer de septembre reçu en octobre »).</p>
           </div>
         </section>
         <button onClick={() => setTech(!tech)} className="mt-4 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
@@ -1182,7 +1184,7 @@ function MonthAside({ go }: { go: (tab?: string) => void }) {
     <aside className="space-y-4" data-testid="month-aside">
       <section className="card p-5">
         <h2 className="text-[15px] font-bold">Documents pour le comptable</h2>
-        <p className="text-[12.5px] text-muted">Ce que votre cabinet demande à chaque clôture.</p>
+        <p className="text-[12.5px] text-muted">Les quatre documents demandés par le cabinet, puis les compléments.</p>
         <div className="mt-2 divide-y divide-[#f1f3f8]">
           {[...items.map((it) => ({ t: it.t, kind: 'PDF', act: it.pdf })), { t: 'Écritures pour l’expert-comptable (FEC)', kind: 'CSV', act: () => go('documents') }].map((d) => (
             <div key={d.t} className="flex items-center gap-3 py-2.5">
@@ -1279,8 +1281,8 @@ function Cloture() {
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
       <div className="card p-7">
-        <h2 className="text-[17px] font-bold">Clôture d’{monthLabel(PERIOD)}</h2>
-        <p className="mt-1 text-[14px] text-muted">La clôture fige le mois pour envoyer les CRG, facturer les honoraires et préparer la TVA. Une correction passera ensuite sur le mois suivant.</p>
+        <h2 className="text-[17px] font-bold">Rapprochement de {monthLabel(PERIOD)}</h2>
+        <p className="mt-1 text-[14px] text-muted">Le mois n’est pas figé : le relevé bancaire lettre la comptabilité. Ce qui n’est pas lettré (loyer non reçu, ligne à identifier) reste ouvert, en alerte, et sera lettré au relevé suivant avec le bon libellé.</p>
         <div className="mt-5 space-y-2">
           {c.checks.map((x) => (
             <div key={x.key} className="flex items-center gap-3 text-[14px]">
@@ -1292,25 +1294,25 @@ function Cloture() {
         <div className="mt-6">
           {closed ? (
             <div className="flex items-center gap-2 rounded-2xl bg-ok-bg px-5 py-4 text-[15px] font-semibold text-ok">
-              <Lock size={17} /> Période clôturée · écritures verrouillées
+              <Check size={17} strokeWidth={3} /> Rapprochement validé · les comptes restent ouverts
             </div>
           ) : (
-            <Button variant="brand" size="lg" icon={<Lock size={16} />} onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `${monthLabel(PERIOD)} clôturé`, description: c.ready ? 'Écritures verrouillées · export prêt pour le cabinet comptable' : 'Écritures verrouillées · les points ouverts sont reportés sur le mois suivant' }))} data-testid="close-month">
-              {c.ready ? 'Clôturer le mois' : 'Clôturer · reporter les points ouverts'}
+            <Button variant="brand" size="lg" icon={<Check size={16} />} onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `Rapprochement de ${monthLabel(PERIOD)} validé`, description: c.ready ? 'Tout est lettré · documents prêts pour le cabinet' : 'Les éléments non lettrés restent ouverts, en alerte, jusqu’au relevé suivant' }))} data-testid="close-month">
+              Valider le rapprochement
             </Button>
           )}
-          {!c.ready && !closed && <p className="mt-3 text-[13px] text-muted">Rien ne bloque : les points non validés ci-dessus restent ouverts et apparaîtront dans « Reporté sur le mois suivant » sur l’accueil.</p>}
+          {!c.ready && !closed && <p className="mt-3 text-[13px] text-muted">Rien ne bloque : les points non lettrés ci-dessus restent ouverts, en alerte, et apparaîtront dans « Reporté sur le mois suivant » sur l’accueil.</p>}
         </div>
       </div>
       <div className="card p-6">
-        <div className="text-[15px] font-bold">Historique des clôtures</div>
-        {s.closures.length === 0 && <div className="mt-2 text-[13px] text-muted">Septembre 2026 · clôturé le 5 octobre (reprise)</div>}
+        <div className="text-[15px] font-bold">Rapprochements validés</div>
+        {s.closures.length === 0 && <div className="mt-2 text-[13px] text-muted">Septembre 2026 · validé le 5 octobre (reprise)</div>}
         {s.closures.map((x) => (
           <div key={x.period} className="mt-3 text-[13px]">
-            <b>{monthLabel(x.period)}</b> · clôturé le {fmtDayMonth(x.at)} par {x.by} · {x.entries} écritures
+            <b>{monthLabel(x.period)}</b> · validé le {fmtDayMonth(x.at)} par {x.by} · {x.entries} écritures
           </div>
         ))}
-        <div className="mt-4 text-[12px] text-faint">{JOURNALS.BQ}, {JOURNALS.AC.toLowerCase()} et autres journaux : verrouillés après clôture, corrections uniquement par écriture d’extourne tracée.</div>
+        <div className="mt-4 text-[12px] text-faint">Un seul journal ({JOURNALS.OD.toLowerCase()}) pour la gestion et l’agence. Pas de mois figé : les comptes restent ouverts et une correction passe par une écriture d’extourne tracée.</div>
       </div>
       <div className="lg:col-span-2">
         <YearEndCard />
@@ -1448,7 +1450,7 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
             { value: 'controles' as const, label: 'Contrôles du mois', count: c.todo },
             { value: 'honoraires' as const, label: 'Honoraires de l’agence' },
             ...(vatOn ? [{ value: 'tva' as const, label: 'TVA' }] : []),
-            { value: 'cloture' as const, label: 'Clôturer le mois' },
+            { value: 'cloture' as const, label: 'Rapprochement du mois' },
             { value: 'documents' as const, label: 'Documents pour le comptable' },
           ]}
         />
@@ -1472,7 +1474,7 @@ function AccountantDocs() {
     <div className="space-y-6" data-testid="accountant-docs">
       <div className="rounded-2xl border border-line bg-white p-6">
         <h2 className="text-[17px] font-bold">Documents pour votre comptable</h2>
-        <p className="mt-1 text-[14px] text-muted">Téléchargez ce que votre cabinet demande à chaque clôture : grand livre et balance par lot, relevés, rapprochement, honoraires, puis le fichier des écritures à importer dans son logiciel.</p>
+        <p className="mt-1 text-[14px] text-muted">Le cabinet demande quatre documents : la balance des lots, le grand livre, l’état de rapprochement bancaire et le relevé du compte de gestion. Viennent ensuite les compléments et le fichier des écritures (journal unique OD) à importer dans son logiciel.</p>
       </div>
       <DocumentsCenter />
       {exportsOn ? <Exports /> : <PlanNote plan="Connecter" text="Fichiers d’écritures prêts à importer (FEC, ACD, Quadra, Sage, Pennylane, Dext)." />}

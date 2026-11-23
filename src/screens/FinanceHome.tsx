@@ -488,14 +488,14 @@ function MonthTimeline({ decide, complete }: { decide: number; complete: number 
     { d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: 'Relevé à importer', s: `relevé arrivé, jusqu’au ${fmtDayMonth(pending.statement.periodEnd)}`, st: 'now' },
     { d: 'Ensuite', t: 'À vérifier', s: 'ce que LocMate n’a pas pu trancher', st: 'todo' },
     { d: 'Vers le 10', t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'après contrôle', st: 'todo' },
-    { d: 'Fin du mois', t: 'Clôture', s: 'CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
+    { d: 'Fin du mois', t: 'Rapprochement', s: 'Lettrage, CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
   ] : [
     { d: `1er ${month}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
     { d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
     { d: cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—', t: `Relevé${cov.ofMonth.length > 1 ? 's' : ''} importé${cov.ofMonth.length > 1 ? 's' : ''}`, s: `prochain le ${fmtDayMonth(cov.nextExpected)}`, st: cov.late ? 'todo' : 'done' },
     { d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: open ? 'À vérifier' : 'À jour', s: open ? `${decide} décision${decide > 1 ? 's' : ''} · ${complete} pièce${complete > 1 ? 's' : ''}` : 'rien en attente', st: open ? 'now' : 'done' },
     { d: 'Vers le 10', t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'après contrôle', st: 'todo' },
-    { d: 'Fin du mois', t: 'Clôture', s: 'CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
+    { d: 'Fin du mois', t: 'Rapprochement', s: 'Lettrage, CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
   ]
   const now = steps.findIndex((x) => x.st === 'now')
   return (

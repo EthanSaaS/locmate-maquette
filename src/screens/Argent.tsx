@@ -254,7 +254,7 @@ const DESTS: { label: string; keys: string; to: Nav }[] = [
   { label: 'Honoraires de l’agence', keys: 'honoraires revenus agence commissions', to: { vue: 'mois', sous: 'honoraires' } },
   { label: 'Contrôles du mois', keys: 'controles anomalies a verifier', to: { vue: 'mois', sous: 'controles' } },
   { label: 'TVA', keys: 'tva taxe declaration collectee deductible', to: { vue: 'mois', sous: 'tva' } },
-  { label: 'Clôturer le mois', keys: 'cloture mois periode', to: { vue: 'mois', sous: 'cloture' } },
+  { label: 'Rapprochement du mois', keys: 'cloture rapprochement lettrage mois periode', to: { vue: 'mois', sous: 'cloture' } },
   { label: 'Documents pour le comptable', keys: 'documents exports fec grand livre balance comptable cabinet', to: { vue: 'mois', sous: 'documents' } },
 ]
 const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')

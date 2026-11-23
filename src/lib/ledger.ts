@@ -1,20 +1,25 @@
 /**
- * Moteur d'écritures en partie double. Chaque événement métier produit des écritures équilibrées,
- * reliées à l'opération d'origine (eventId). L'utilisateur ne saisit jamais de débit/crédit :
- * tout est dérivé des loyers, paiements, factures, relevés et reversements.
- * Plan de comptes d'exemple, à valider avec l'expert-comptable de l'agence.
+ * Moteur d'écritures en partie double, selon le système comptable validé oralement par le cabinet (23/11/2026).
+ * Deux comptabilités séparées : la gestion (fonds des propriétaires et des locataires, un 467 par lot)
+ * et l'agence (honoraires, TVA, avances). Un seul journal : OD. Chaque écriture porte un libellé explicite.
+ * L'utilisateur ne saisit jamais de débit/crédit : tout est dérivé des loyers, paiements, factures, relevés et reversements.
+ * Le logiciel ne se connecte à aucune banque et n'exécute aucun virement.
  */
 import { useMemo } from 'react'
 import { PERIOD, TODAY } from '../data/seed'
 import type { BankLine, SupplierInvoice } from '../data/accounting'
-import { lotStatement, r2 } from './finance'
+import { lotStatement, monthName, r2, totalOf } from './finance'
 import { useStatementInput } from './selectors'
 import { useStore } from '../store/store'
 
+export type Book = 'gestion' | 'agence'
 export interface Entry {
   id: string
   date: string
-  j: 'VT' | 'BQ' | 'OD' | 'HO' | 'AC' | 'AG'
+  /** Un seul journal pour les deux comptabilités (validé par le cabinet) */
+  j: 'OD'
+  /** Comptabilité de gestion (fonds de tiers) ou de l'agence */
+  book: Book
   piece: string
   label: string
   account: string
@@ -29,22 +34,48 @@ export interface Entry {
 }
 type Meta = { lotId?: string; leaseId?: string; ownerId?: string }
 
-export const JOURNALS: Record<Entry['j'], string> = { VT: 'Appels de loyers', BQ: 'Banque mandant', OD: 'Opérations diverses', HO: 'Honoraires', AC: 'Factures fournisseurs', AG: 'Agence (fonds propres)' }
+export const JOURNALS: Record<Entry['j'], string> = { OD: 'Opérations diverses' }
+export const BOOKS: Record<Book, string> = { gestion: 'Comptabilité de gestion', agence: 'Comptabilité de l’agence' }
 
+/** Comptes fixes. Les comptes de tiers sont créés à la volée : 411 + locataire, 467 + lot, 165 + bail, 4111 + client. */
 export const ACCOUNTS = {
-  bank: ['512100', 'Banque · compte mandant'],
-  declared: ['511200', 'Paiements déclarés, à confirmer par relevé'],
-  suspense: ['471000', 'Opérations en attente d’affectation'],
-  vat: ['445710', 'TVA collectée pour le compte des propriétaires'],
-  fees: ['467900', 'Agence · honoraires de gestion dus'],
-  advances: ['467800', 'Agence · avances à rembourser'],
-  deposits: ['165000', 'Dépôts de garantie reçus'],
-  bankFees: ['627000', 'Frais bancaires (charge de l’agence)'],
-  agencyCosts: ['615000', 'Entretien et réparations (agence)'],
-  vatOut: ['445710A', 'TVA collectée sur honoraires (agence)'],
-  vatIn: ['445660', 'TVA déductible sur frais (agence)'],
-  vatDue: ['445510', 'TVA à décaisser (agence)'],
+  // Gestion
+  bank: ['512100', 'Banque de gestion'],
+  declared: ['511200', 'Paiements déclarés, à confirmer par relevé (à valider)'],
+  // Agence
+  agencyBank: ['512', 'Banque de l’agence'],
+  agencyAdvances: ['467', 'Avances faites pour le compte des propriétaires'],
+  feesLocation: ['70601', 'Honoraires de location'],
+  feesGestion: ['70602', 'Honoraires de gestion'],
+  boni: ['70603', 'Boni sur désistement d’un candidat'],
+  penalties: ['708', 'Pénalités de retard'],
+  vatOut: ['44571', 'TVA collectée sur honoraires'],
+  vatIn: ['44566', 'TVA déductible'],
+  vatDue: ['44551', 'TVA à décaisser'],
+  bankFees: ['627', 'Frais bancaires'],
 } as const
+
+/** Plan des comptes affiché (Comptabilité › Plan des comptes et documents du cabinet). */
+export const CHART: { book: Book; account: string; label: string }[] = [
+  { book: 'gestion', account: '512100', label: 'Banque de gestion' },
+  { book: 'gestion', account: '411 + locataire', label: 'Locataire : loyer appelé, paiements reçus' },
+  { book: 'gestion', account: '467 + lot', label: 'Lot : loyers, paiements d’avance, frais, reversements, honoraires virés (un seul compte par lot)' },
+  { book: 'gestion', account: '165 + bail', label: 'Dépôt de garantie gardé par l’agence' },
+  { book: 'agence', account: '512', label: 'Banque de l’agence' },
+  { book: 'agence', account: '4111 + client', label: 'Client (propriétaire ou preneur facturé)' },
+  { book: 'agence', account: '467', label: 'Avances faites pour le compte des propriétaires' },
+  { book: 'agence', account: '70601', label: 'Honoraires de location' },
+  { book: 'agence', account: '70602', label: 'Honoraires de gestion' },
+  { book: 'agence', account: '70603', label: 'Boni sur désistement d’un candidat' },
+  { book: 'agence', account: '708', label: 'Pénalités de retard' },
+  { book: 'agence', account: '44571', label: 'TVA collectée sur honoraires' },
+  { book: 'agence', account: '44566', label: 'TVA déductible' },
+  { book: 'agence', account: '44551', label: 'TVA à décaisser' },
+  { book: 'agence', account: '627', label: 'Frais bancaires' },
+]
+
+/** Code du compte 467 d'un lot (même règle partout). */
+export const lotAccountCode = (lotId?: string) => `467${(lotId ?? 'X').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9)}`
 
 export function useLedger() {
   const input = useStatementInput()
@@ -61,123 +92,172 @@ export function useLedger() {
     let n = 0
     const T = (id?: string) => tenants.find((t) => t.id === id)
     const O = (id?: string) => owners.find((o) => o.id === id)
+    const tName = (id?: string) => (T(id) ? `${T(id)!.firstName} ${T(id)!.lastName}` : 'locataire')
     const acT = (id?: string) => [`411${(T(id)?.lastName ?? 'XXX').slice(0, 6).toUpperCase()}`, `Locataire ${T(id) ? `${T(id)!.firstName} ${T(id)!.lastName}` : ''}`] as const
-    // Compte du lot (467 + lot) : la comptabilité est tenue par bien, le propriétaire n'en est qu'un regroupement
+    // Compte du lot (467 + lot) : la comptabilité est tenue par bien, sans sous-compte ; le propriétaire n'en est qu'un regroupement
     const L = (id?: string) => input.lots.find((l) => l.id === id)
-    const acL = (id?: string) => {
+    const lotLabel = (id?: string) => {
       const lot = L(id)
       const b = buildings.find((x) => x.id === lot?.buildingId)
-      return [`467${(id ?? 'X').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9)}`, lot ? `Lot ${b?.name ?? ''} ${lot.number} · ${O(lot.ownerId)?.name ?? ''}` : 'Lot non affecté'] as const
+      return lot ? `lot ${b?.name ?? ''} ${lot.number}`.replace(/\s+/g, ' ') : 'lot non affecté'
     }
-    const acO = (id?: string) => [`467P${(id ?? 'X').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)}`, `Propriétaire ${O(id)?.name ?? ''} · hors lot`] as const
+    const acL = (id?: string) => {
+      const lot = L(id)
+      return [lotAccountCode(id), lot ? `Lot ${lotLabel(id).slice(4)} · ${O(lot.ownerId)?.name ?? ''}` : 'Lot non affecté'] as const
+    }
+    // Pas de compte propriétaire « hors lot » : une opération d'un propriétaire sans lot désigné va sur son premier lot
+    const firstLot = (ownerId?: string) => input.lots.find((l) => l.ownerId === ownerId)?.id
+    const acC = (ownerId?: string) => [`4111${(ownerId ?? 'X').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)}`, `Client ${O(ownerId)?.name ?? ''}`] as const
+    const acD = (leaseId?: string) => [`165${(leaseId ?? 'X').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)}`, `Dépôt de garantie · bail ${leaseId ?? 'à rattacher'}`] as const
     const metaLot = (lotId?: string): Meta => {
       const lot = L(lotId)
       return { lotId, leaseId: lot?.leaseId ?? undefined, ownerId: lot?.ownerId }
     }
-    // Un virement au propriétaire se répartit entre ses lots, au prorata du net de chacun
-    const splitByLots = (ownerId: string | undefined, amount: number) => {
-      const ls = input.lots.filter((l) => l.ownerId === ownerId).map((l) => ({ l, net: Math.max(0, lotStatement(input, l, PERIOD).net) }))
-      const total = ls.reduce((a, x) => a + x.net, 0)
+    // Un virement au propriétaire (ou des honoraires) se répartit entre ses lots, au prorata de chacun
+    const splitByLots = (ownerId: string | undefined, amount: number, weight: (lotId: string) => number) => {
+      const ls = input.lots.filter((l) => l.ownerId === ownerId).map((l) => ({ id: l.id, w: Math.max(0, weight(l.id)) }))
+      const total = ls.reduce((a, x) => a + x.w, 0)
       if (!ls.length) return [{ lotId: undefined as string | undefined, amount }]
-      if (!total) return [{ lotId: ls[0].l.id as string | undefined, amount }]
+      if (!total) return [{ lotId: ls[0].id as string | undefined, amount }]
       let rest = amount
-      return ls.filter((x) => x.net > 0).map((x, i, arr) => {
-        const part = i === arr.length - 1 ? r2(rest) : r2((amount * x.net) / total)
+      return ls.filter((x) => x.w > 0).map((x, i, arr) => {
+        const part = i === arr.length - 1 ? r2(rest) : r2((amount * x.w) / total)
         rest -= part
-        return { lotId: x.l.id as string | undefined, amount: part }
+        return { lotId: x.id as string | undefined, amount: part }
       })
     }
-    const acF = (name: string) => [`401${name.replace(/[^A-Za-z]/g, '').slice(0, 6).toUpperCase()}`, `Fournisseur ${name}`] as const
-    const push = (eventId: string, date: string, j: Entry['j'], piece: string, label: string, rows: [readonly [string, string], number, number][], meta: Meta = {}) => {
-      rows.forEach(([[account, accountName], debit, credit]) => (debit || credit) && out.push({ id: `en${++n}`, date, j, piece, label, account, accountName, debit: r2(debit), credit: r2(credit), eventId, ...meta }))
+    const push = (book: Book, eventId: string, date: string, piece: string, label: string, rows: [readonly [string, string], number, number][], meta: Meta = {}) => {
+      rows.forEach(([[account, accountName], debit, credit]) => (debit || credit) && out.push({ id: `en${++n}`, date, j: 'OD', book, piece, label, account, accountName, debit: r2(debit), credit: r2(credit), eventId, ...meta }))
     }
+    const periodLabel = (e: { period: string; months?: number }) => ((e.months ?? 1) > 1 ? `${monthName(e.period)} (${e.months} mois)` : monthName(e.period))
 
-    // 1. Appels de loyer : créance sur le locataire, dû au propriétaire
+    // 1. Loyers : appel au 411 du locataire en contrepartie du 467 du lot (TTC : aucune TVA côté gestion)
+    //    Avis du mois, et avis d'un mois précédent encore ouverts ou réglés ce mois-ci (loyer payé en retard)
     input.echeances
-      .filter((e) => e.period === PERIOD)
+      .filter((e) => e.period === PERIOD || (e.period < PERIOD && (e.payments.some((p) => p.date.startsWith(PERIOD)) || e.payments.reduce((a, p) => a + p.amount, 0) < totalOf(e) - 0.01) && e.due >= '2026-09-01'))
       .forEach((e) => {
-        const lot = input.lots.find((l) => l.id === e.lotId)
-        const vat = e.vat ?? 0
         const meta = metaLot(e.lotId)
-        push(`appel-${e.id}`, e.due, 'VT', `AL-${e.id.slice(-12)}`, `Appel de loyer octobre · ${T(e.tenantId)?.lastName ?? ''}`, [
-          [acT(e.tenantId), e.rent + e.charges + vat, 0],
-          [acL(lot?.id), 0, e.rent + e.charges],
-          [ACCOUNTS.vat, 0, vat],
+        const who = tName(e.tenantId)
+        const total = totalOf(e)
+        push('gestion', `appel-${e.id}`, e.due, `AL-${e.id.slice(-12)}`, `Loyer ${periodLabel(e)} · ${who} · ${lotLabel(e.lotId)}`, [
+          [acT(e.tenantId), total, 0],
+          [acL(e.lotId), 0, total],
         ], meta)
-        // 2. Encaissements : confirmés par relevé, ou déclarés en attente
-        e.payments.forEach((p, i) => {
+        // 2. Paiements : à l'heure, en retard (libellé « reçu en … ») ou partiel ; payé d'avance → 467 du lot
+        let cumul = 0
+        ;[...e.payments].sort((a, b) => a.date.localeCompare(b.date)).forEach((p, i) => {
+          cumul += p.amount
           const ev = p.bankLineId ? `ligne-${p.bankLineId}` : `paiement-${e.id}-${i}`
-          if (p.confirmed === false) push(ev, p.date, 'OD', `PD-${e.id.slice(-8)}-${i}`, `Paiement déclaré · ${T(e.tenantId)?.lastName ?? ''}`, [[ACCOUNTS.declared, p.amount, 0], [acT(e.tenantId), 0, p.amount]], meta)
-          else push(ev, p.date, 'BQ', p.bankLineId ? p.bankLineId.toUpperCase() : `BQ-${e.id.slice(-8)}-${i}`, `Encaissement loyer · ${T(e.tenantId)?.lastName ?? ''}`, [[ACCOUNTS.bank, p.amount, 0], [acT(e.tenantId), 0, p.amount]], meta)
+          const piece = p.bankLineId ? p.bankLineId.toUpperCase() : `BQ-${e.id.slice(-8)}-${i}`
+          const pm = p.date.slice(0, 7)
+          if (p.confirmed === false) {
+            push('gestion', ev, p.date, `PD-${e.id.slice(-8)}-${i}`, `Paiement déclaré loyer ${periodLabel(e)} · ${who} (à confirmer par relevé)`, [[ACCOUNTS.declared, p.amount, 0], [acT(e.tenantId), 0, p.amount]], meta)
+            return
+          }
+          if (pm < e.period) {
+            // Payé d'avance : reste au compte du lot jusqu'à l'échéance, puis affecté au loyer appelé
+            push('gestion', ev, p.date, piece, `Loyer ${periodLabel(e)} payé d’avance · ${who}`, [[ACCOUNTS.bank, p.amount, 0], [acL(e.lotId), 0, p.amount]], meta)
+            push('gestion', ev, e.due, `AF-${e.id.slice(-8)}-${i}`, `Affectation du paiement d’avance au loyer ${periodLabel(e)} · ${who}`, [[acL(e.lotId), p.amount, 0], [acT(e.tenantId), 0, p.amount]], meta)
+            return
+          }
+          const label = pm > e.period ? `Loyer ${periodLabel(e)} reçu en ${monthName(pm).split(' ')[0]} · ${who}` : cumul < total - 0.01 ? `Paiement partiel loyer ${periodLabel(e)} · ${who}` : `Paiement loyer ${periodLabel(e)} · ${who}`
+          push('gestion', ev, p.date, piece, label, [[ACCOUNTS.bank, p.amount, 0], [acT(e.tenantId), 0, p.amount]], meta)
         })
       })
 
-    // 3. Honoraires de gestion, lot par lot, selon le mandat du propriétaire
-    input.lots.forEach((l) => {
-      const fees = r2(lotStatement(input, l, PERIOD).commission)
-      if (fees) push(`honoraires-${l.id}`, '2026-10-15', 'HO', `HO-${l.id.toUpperCase()}`, `Honoraires de gestion octobre · lot ${l.number}`, [[acL(l.id), fees, 0], [ACCOUNTS.fees, 0, fees]], metaLot(l.id))
-    })
-
-    // 4. Factures fournisseurs : charge imputée à qui la supporte, dette envers le fournisseur
+    // 3. Factures fournisseurs : rien tant qu'elles ne sont pas payées (pas de 401) ; refacturation au locataire si récupérable
     invoices
-      .filter((i) => i.status !== 'a_verifier')
+      .filter((i) => i.status !== 'a_verifier' && i.payer !== 'agence' && i.funds !== 'proprietaire')
       .forEach((i: SupplierInvoice) => {
-        const lot = input.lots.find((l) => l.id === i.lotId)
-        const meta = lot ? metaLot(lot.id) : { ownerId: i.ownerId }
-        // Payée directement par le propriétaire : aucune somme ne transite par le compte mandant (information seulement)
-        if (i.funds === 'proprietaire') return
-        const credit = i.funds === 'agence' ? ACCOUNTS.advances : acF(i.supplier)
-        // Facture commune répartie : chaque lot supporte sa quote-part
-        if (i.split && i.payer !== 'agence') {
-          i.split.parts.forEach((p) => {
-            const pl = input.lots.find((l) => l.id === p.lotId)
-            push(`facture-${i.id}`, i.date, 'AC', i.number, `${i.category} · ${i.supplier} · quote-part`, [[i.payer === 'recuperable' ? acT(pl?.tenantId ?? undefined) : acL(p.lotId), p.amount, 0], [credit, 0, p.amount]], metaLot(p.lotId))
-          })
-          return
-        }
-        if (i.payer === 'agence') push(`facture-${i.id}`, i.date, 'AG', i.number, `${i.category} · ${i.supplier}`, [[ACCOUNTS.agencyCosts, i.ttc, 0], [acF(i.supplier), 0, i.ttc]], meta)
-        else push(`facture-${i.id}`, i.date, 'AC', i.number, `${i.category} · ${i.supplier}`, [[i.payer === 'recuperable' ? acT(lot?.tenantId ?? undefined) : lot ? acL(lot.id) : acO(i.ownerId), i.ttc, 0], [credit, 0, i.ttc]], meta)
+        const parts = i.split ? i.split.parts.map((p) => ({ lotId: p.lotId as string | undefined, amount: p.amount })) : [{ lotId: i.lotId ?? firstLot(i.ownerId), amount: i.ttc }]
+        parts.forEach((p) => {
+          const meta = metaLot(p.lotId)
+          // Charge récupérable : le lot avance, le locataire doit
+          if (i.payer === 'recuperable') push('gestion', `facture-${i.id}`, i.date, i.number, `Refacturation au locataire · ${i.category} · ${i.supplier} ${i.number}`, [[acT(L(p.lotId)?.tenantId ?? undefined), p.amount, 0], [acL(p.lotId), 0, p.amount]], meta)
+          // Avancée par l'agence depuis sa propre banque : 467 côté agence jusqu'au remboursement
+          if (i.funds === 'agence') push('agence', `facture-${i.id}`, i.date, i.number, `Avance pour le compte du propriétaire · ${i.supplier} ${i.number} · ${lotLabel(p.lotId)}`, [[ACCOUNTS.agencyAdvances, p.amount, 0], [ACCOUNTS.agencyBank, 0, p.amount]], meta)
+        })
       })
 
-    // 5. Mouvements bancaires (hors loyers, déjà passés ci-dessus)
+    // 4. Mouvements du relevé de gestion (hors loyers, déjà passés ci-dessus).
+    //    Une ligne non reconnue ne produit aucune écriture : elle reste en alerte « à identifier » (pas de 471).
     lines.forEach((l: BankLine) => {
       const m = l.match
       if (l.status === 'identifie' && m?.kind === 'loyer') return
+      if (l.status !== 'identifie' || !m || m.kind === 'attente') return
       const a = Math.abs(l.amount)
-      const label = l.label.slice(0, 48)
       const ev = `ligne-${l.id}`
-      if (l.status !== 'identifie' || !m || m.kind === 'attente') {
-        push(ev, l.date, 'BQ', l.id.toUpperCase(), `${label} · à affecter`, l.amount > 0 ? [[ACCOUNTS.bank, a, 0], [ACCOUNTS.suspense, 0, a]] : [[ACCOUNTS.suspense, a, 0], [ACCOUNTS.bank, 0, a]])
-        return
-      }
+      const piece = l.id.toUpperCase()
       const inv = invoices.find((i) => i.id === m.invoiceId)
-      // Reversement : réparti entre les lots du propriétaire
-      if (m.kind === 'reversement') {
-        splitByLots(m.ownerId, a).forEach((x) => push(ev, l.date, 'BQ', l.id.toUpperCase(), label, l.amount > 0 ? [[ACCOUNTS.bank, x.amount, 0], [x.lotId ? acL(x.lotId) : acO(m.ownerId), 0, x.amount]] : [[x.lotId ? acL(x.lotId) : acO(m.ownerId), x.amount, 0], [ACCOUNTS.bank, 0, x.amount]], x.lotId ? metaLot(x.lotId) : { ownerId: m.ownerId }))
+      if (m.kind === 'avance') {
+        const lot = input.lots.find((x) => x.tenantId === m.tenantId)?.id
+        push('gestion', ev, l.date, piece, `Loyer ${m.period ? monthName(m.period) : ''} payé d’avance · ${tName(m.tenantId)}`.replace('  ', ' '), [[ACCOUNTS.bank, a, 0], [acL(lot), 0, a]], metaLot(lot))
         return
       }
-      // Appel de fonds réglé par le propriétaire : crédite le compte du lot concerné
+      if (m.kind === 'reversement') {
+        const period = PERIOD
+        splitByLots(m.ownerId, a, (id) => lotStatement(input, L(id)!, period).net).forEach((x) => {
+          const lot = x.lotId ?? firstLot(m.ownerId)
+          push('gestion', ev, l.date, piece, `Reversement au propriétaire · ${O(m.ownerId)?.name ?? ''} · ${lotLabel(lot)}`, l.amount > 0 ? [[ACCOUNTS.bank, x.amount, 0], [acL(lot), 0, x.amount]] : [[acL(lot), x.amount, 0], [ACCOUNTS.bank, 0, x.amount]], metaLot(lot))
+        })
+        return
+      }
+      if (m.kind === 'honoraires') {
+        // Le solde du 467 met en évidence les honoraires : leur virement vers l'agence crée la facture de gestion
+        const period = m.period ?? PERIOD
+        const byOwner = new Map<string, { ttc: number; ht: number }>()
+        input.lots.forEach((lot) => {
+          const st = lotStatement(input, lot, period)
+          if (!st.commission) return
+          push('gestion', ev, l.date, piece, `Honoraires de gestion ${monthName(period)} · ${lotLabel(lot.id)}`, [[acL(lot.id), st.commission, 0], [ACCOUNTS.bank, 0, st.commission]], metaLot(lot.id))
+          const o = byOwner.get(lot.ownerId) ?? { ttc: 0, ht: 0 }
+          byOwner.set(lot.ownerId, { ttc: o.ttc + st.commission, ht: o.ht + st.commissionHT })
+        })
+        byOwner.forEach((v, ownerId) => {
+          const ref = `HG-${period}-${ownerId.toUpperCase()}`
+          push('agence', ev, l.date, ref, `Honoraires de gestion ${monthName(period)} reçus · ${O(ownerId)?.name ?? ''}`, [[ACCOUNTS.agencyBank, v.ttc, 0], [acC(ownerId), 0, v.ttc]], { ownerId })
+          push('agence', ev, l.date, ref, `Facture ${ref} · honoraires de gestion ${monthName(period)} · ${O(ownerId)?.name ?? ''}`, [[acC(ownerId), v.ttc, 0], [ACCOUNTS.feesGestion, 0, v.ht], [ACCOUNTS.vatOut, 0, v.ttc - v.ht]], { ownerId })
+        })
+        return
+      }
       if (m.kind === 'appel_fonds') {
         const call = fundCalls.find((c) => c.id === m.fundCallId)
-        push(ev, l.date, 'BQ', l.id.toUpperCase(), `${label} · ${call?.ref ?? 'appel de fonds'}`, [[ACCOUNTS.bank, a, 0], [call ? acL(call.lotId) : acO(m.ownerId), 0, a]], call ? metaLot(call.lotId) : { ownerId: m.ownerId })
+        const lot = call?.lotId ?? firstLot(m.ownerId)
+        push('gestion', ev, l.date, piece, `Appel de fonds ${call?.ref ?? ''} réglé par le propriétaire · ${lotLabel(lot)}`, [[ACCOUNTS.bank, a, 0], [acL(lot), 0, a]], metaLot(lot))
         return
       }
-      const counter: readonly [string, string] =
-        m.kind === 'facture' ? acF(inv?.supplier ?? 'Fournisseur') : m.kind === 'frais_bancaires' ? ACCOUNTS.bankFees : m.kind === 'honoraires' ? ACCOUNTS.fees : m.kind === 'depot' ? ACCOUNTS.deposits : ACCOUNTS.suspense
-      push(ev, l.date, 'BQ', l.id.toUpperCase(), label, l.amount > 0 ? [[ACCOUNTS.bank, a, 0], [counter, 0, a]] : [[counter, a, 0], [ACCOUNTS.bank, 0, a]], m.kind === 'facture' && inv?.lotId ? metaLot(inv.lotId) : {})
+      if (m.kind === 'facture') {
+        // Facture payée depuis le compte de gestion : directement au 467 du lot (ou de chaque lot de la répartition)
+        const parts = inv?.split ? inv.split.parts.map((p) => ({ lotId: p.lotId as string | undefined, amount: r2((a * p.amount) / (inv.ttc || a)) })) : [{ lotId: inv?.lotId ?? firstLot(inv?.ownerId), amount: a }]
+        parts.forEach((p) => push('gestion', ev, l.date, piece, `${inv?.category ?? 'Facture'} · ${inv?.supplier ?? ''} ${inv?.number ?? ''} · ${lotLabel(p.lotId)}`, [[acL(p.lotId), p.amount, 0], [ACCOUNTS.bank, 0, p.amount]], metaLot(p.lotId)))
+        return
+      }
+      if (m.kind === 'frais_bancaires') {
+        // À la charge de l'agence ou du propriétaire : point encore ouvert avec le cabinet (627 en attendant)
+        push('gestion', ev, l.date, piece, `Frais bancaires du compte de gestion (imputation à valider)`, l.amount < 0 ? [[ACCOUNTS.bankFees, a, 0], [ACCOUNTS.bank, 0, a]] : [[ACCOUNTS.bank, a, 0], [ACCOUNTS.bankFees, 0, a]])
+        return
+      }
+      if (m.kind === 'depot') {
+        push('gestion', ev, l.date, piece, `Dépôt de garantie reçu${m.tenantId ? ` · ${tName(m.tenantId)}` : ''}${m.note ? ` · ${m.note}` : ''}`, l.amount > 0 ? [[ACCOUNTS.bank, a, 0], [acD(L(input.lots.find((x) => x.tenantId === m.tenantId)?.id)?.leaseId ?? undefined), 0, a]] : [[acD(undefined), a, 0], [ACCOUNTS.bank, 0, a]])
+        return
+      }
+      if (m.kind === 'remboursement' && m.tenantId) {
+        push('gestion', ev, l.date, piece, `Remboursement · ${tName(m.tenantId)}${m.note ? ` · ${m.note}` : ''}`, l.amount > 0 ? [[ACCOUNTS.bank, a, 0], [acT(m.tenantId), 0, a]] : [[acT(m.tenantId), a, 0], [ACCOUNTS.bank, 0, a]])
+      }
+      // Remboursement sans locataire désigné : reste à identifier (alerte), aucune écriture
     })
 
-    // 6. Dépôts de garantie : décompte (retenues imputées au locataire ou au lot) puis restitution
+    // 5. Dépôts de garantie gardés par l'agence : 165 par bail ; retenues au locataire (loyers) ou au lot (travaux), puis restitution
     settlements.forEach((d) => {
       if (d.status === 'brouillon') return
       const meta = metaLot(d.lotId)
-      d.deductions.filter((x) => x.amount > 0).forEach((x, k) => push(`depot-${d.id}`, d.sentAt ?? d.departure, 'OD', `DG-${d.id.slice(-6)}-${k}`, `Retenue sur dépôt · ${x.label}`, [[ACCOUNTS.deposits, x.amount, 0], [x.source === 'loyers' ? acT(d.tenantId) : acL(d.lotId), 0, x.amount]], meta))
+      d.deductions.filter((x) => x.amount > 0).forEach((x, k) => push('gestion', `depot-${d.id}`, d.sentAt ?? d.departure, `DG-${d.id.slice(-6)}-${k}`, `Retenue sur dépôt de garantie · ${x.label} · ${tName(d.tenantId)}`, [[acD(d.leaseId), x.amount, 0], [x.source === 'loyers' ? acT(d.tenantId) : acL(d.lotId), 0, x.amount]], meta))
       const refund = r2(d.held - d.deductions.reduce((a, x) => a + (x.amount || 0), 0))
-      if (d.status === 'restitue' && refund > 0) push(`depot-${d.id}`, d.refundedAt ?? TODAY, 'BQ', `DG-${d.id.slice(-6)}-R`, `Restitution du dépôt de garantie · ${T(d.tenantId)?.lastName ?? ''}`, [[ACCOUNTS.deposits, refund, 0], [ACCOUNTS.bank, 0, refund]], meta)
+      if (d.status === 'restitue' && refund > 0) push('gestion', `depot-${d.id}`, d.refundedAt ?? TODAY, `DG-${d.id.slice(-6)}-R`, `Restitution du dépôt de garantie · ${tName(d.tenantId)}`, [[acD(d.leaseId), refund, 0], [ACCOUNTS.bank, 0, refund]], meta)
     })
 
-    // 7. TVA de l'agence validée : liquidation de la période (collectée − déductible = à décaisser)
-    vatReturns.forEach((v) => push(`tva-${v.period}`, v.validatedAt, 'AG', `TVA-${v.period}`, `TVA de l’agence · ${v.period}`, [[ACCOUNTS.vatOut, v.collected, 0], [ACCOUNTS.vatIn, 0, v.deductible], [ACCOUNTS.vatDue, 0, v.net]]))
+    // 6. TVA de l'agence (sur ses honoraires uniquement) : liquidation de la période
+    vatReturns.forEach((v) => push('agence', `tva-${v.period}`, v.validatedAt, `TVA-${v.period}`, `TVA de l’agence · ${monthName(v.period)}`, [[ACCOUNTS.vatOut, v.collected, 0], [ACCOUNTS.vatIn, 0, v.deductible], [ACCOUNTS.vatDue, 0, v.net]]))
 
     out.sort((a, b) => b.date.localeCompare(a.date))
     const debit = r2(out.reduce((a, e) => a + e.debit, 0))

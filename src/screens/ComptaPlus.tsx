@@ -191,7 +191,7 @@ function Ledger({ ownerId }: { ownerId: string }) {
           )
         })}
       </div>
-      <p className="mt-4 text-[12px] text-faint">Écritures générées à partir des encaissements, honoraires, factures et reversements. Plan de comptes d’exemple.</p>
+      <p className="mt-4 text-[12px] text-faint">Écritures générées à partir des encaissements, honoraires, factures et reversements. Journal unique OD · plan des comptes validé oralement par le cabinet.</p>
     </div>
   )
 }

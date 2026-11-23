@@ -565,7 +565,7 @@ function StatementFrequencyCard() {
       <div className="mt-4 flex flex-wrap gap-2 text-[13px]">
         <span className="rounded-full bg-mist px-3 py-1.5">Relevés couverts jusqu’au <b>{cov.coveredUntil ? fmtDate(cov.coveredUntil) : '—'}</b></span>
         <span className={cn('rounded-full px-3 py-1.5', cov.late ? 'bg-warn-bg text-warn' : 'bg-mist')}>Prochain relevé attendu le <b>{fmtDate(cov.nextExpected)}</b>{cov.late ? ' · en retard' : ''}</span>
-        <span className="rounded-full bg-mist px-3 py-1.5">Clôture : mensuelle, quel que soit le rythme des relevés</span>
+        <span className="rounded-full bg-mist px-3 py-1.5">Rapprochement : à chaque relevé, sans mois figé</span>
       </div>
     </section>
   )

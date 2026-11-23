@@ -53,6 +53,8 @@ export interface LotStatement {
   fees: FeeLine[]
   expenses: Expense[]
   net: number
+  /** Loyers de mois précédents arrivés pendant la période (payés en retard) */
+  late: { period: string; amount: number; date: string }[]
 }
 
 export interface StatementInput {
@@ -67,33 +69,53 @@ export interface StatementInput {
 
 const NO_MANDATE: Mandate = { id: '', ref: '', ownerId: '', signedAt: '', rate: 0, base: 'hc_encaisse', fees: [], exceptions: [], reversementDay: 10, vat: 20 }
 
+const MOIS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+/** « octobre 2026 » pour la période 2026-10 : sert aux libellés comptables. */
+export const monthName = (period: string) => `${MOIS_LONG[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
+
+/**
+ * Mois dans lequel un paiement est comptabilisé et reversé (règle validée par le cabinet) :
+ * le mois où il arrive sur le relevé. Un loyer payé en retard compte dans le mois de son arrivée
+ * (le propriétaire peut recevoir deux loyers le même mois, jamais deux fois le même).
+ * Un loyer payé d'avance reste au compte du lot jusqu'au mois de son échéance.
+ */
+export const receiptMonth = (e: Echeance, p: Echeance['payments'][number]) => (p.date.slice(0, 7) > e.period ? p.date.slice(0, 7) : e.period)
+
+/** Encaissements d'un lot sur une période, quel que soit l'avis réglé, le plus ancien d'abord. */
+export function receiptsOf(echeances: Echeance[], lotId: string, period: string) {
+  return echeances
+    .filter((e) => e.lotId === lotId)
+    .sort((a, b) => a.period.localeCompare(b.period))
+    .flatMap((e) => e.payments.filter((p) => receiptMonth(e, p) === period).map((p) => ({ e, p, late: e.period < period })))
+}
+
 export function lotStatement(s: StatementInput, lot: Lot, period: string): LotStatement {
   // Bien sans propriétaire (fiche minimale) : pas de mandat, donc pas d'honoraires
   const mandate = s.mandates.find((m) => m.ownerId === lot.ownerId) ?? NO_MANDATE
   const e = s.echeances.find((x) => x.lotId === lot.id && x.period === period)
   const called = e ? totalOf(e) : 0
-  const collected = e ? paidOf(e) : 0
-  // Imputation au prorata loyer / charges / TVA (règle paramétrable)
-  const rentPart = e && called ? r2((collected * e.rent) / called) : 0
-  const chargesPart = e && called ? r2((collected * e.charges) / called) : 0
-  const vatPart = r2(collected - rentPart - chargesPart)
-  // Honoraires toujours calculés sur des montants hors TVA du loyer
-  const base = mandate.base === 'hc_encaisse' ? rentPart : mandate.base === 'cc_encaisse' ? r2(rentPart + chargesPart) : e ? e.rent : 0
-  let commission = r2((base * mandate.rate) / 100)
-  let capped = false
-  if (mandate.cap && commission > mandate.cap) {
-    commission = mandate.cap
-    capped = true
+  // Encaissé du mois : les paiements arrivés ce mois-ci, y compris un loyer d'un mois précédent payé en retard
+  const receipts = receiptsOf(s.echeances, lot.id, period)
+  const collected = r2(receipts.reduce((a, x) => a + x.p.amount, 0))
+  // Imputation au prorata du TTC de chaque avis réglé (loyer / charges / TVA)
+  let rentPart = 0
+  let chargesPart = 0
+  for (const { e: x, p } of receipts) {
+    const t = totalOf(x)
+    if (!t) continue
+    rentPart += (p.amount * x.rent) / t
+    chargesPart += (p.amount * x.charges) / t
   }
+  rentPart = r2(rentPart)
+  chargesPart = r2(chargesPart)
+  const vatPart = r2(collected - rentPart - chargesPart)
+  // Honoraires : taux du mandat sur le loyer (hors TVA du loyer) ; pas de plafond, pas de frais de tenue de compte
+  const base = mandate.base === 'hc_encaisse' ? rentPart : mandate.base === 'cc_encaisse' ? r2(rentPart + chargesPart) : e ? e.rent : 0
+  const commission = r2((base * mandate.rate) / 100)
   const commissionHT = r2(commission / (1 + mandate.vat / 100))
   const fees: FeeLine[] = []
-  for (const f of mandate.fees) {
-    if (!e || collected === 0) continue
-    if (f.unit === 'mois_lot') fees.push({ label: f.label, amount: f.amount, detail: `${f.amount} € par lot et par mois` })
-    if (f.unit === 'pct') fees.push({ label: f.label, amount: r2((collected * f.amount) / 100), detail: `${f.amount} % des sommes encaissées` })
-  }
   const exp = s.expenses.filter((x) => x.lotId === lot.id && x.date.startsWith(period) && x.nature === 'proprietaire')
-  const net = r2(rentPart + vatPart - commission - fees.reduce((a, b) => a + b.amount, 0) - exp.reduce((a, b) => a + b.amount, 0))
+  const net = r2(rentPart + vatPart - commission - exp.reduce((a, b) => a + b.amount, 0))
   return {
     lot,
     echeance: e,
@@ -108,10 +130,11 @@ export function lotStatement(s: StatementInput, lot: Lot, period: string): LotSt
     commission,
     commissionHT,
     commissionVAT: r2(commission - commissionHT),
-    capped,
+    capped: false,
     fees,
     expenses: exp,
     net,
+    late: receipts.filter((x) => x.late).map((x) => ({ period: x.e.period, amount: x.p.amount, date: x.p.date })),
   }
 }
 
@@ -162,7 +185,7 @@ export function ownerStatement(s: StatementInput, ownerId: string, period: strin
     adjustmentsTotal,
     depositsHeld,
     net: r2(lineNet + previousBalance + adjustmentsTotal),
-    unpaid: sum((l) => l.called - l.collected),
+    unpaid: sum((l) => (l.echeance ? Math.max(0, dueOf(l.echeance)) : 0)),
   }
 }
 
