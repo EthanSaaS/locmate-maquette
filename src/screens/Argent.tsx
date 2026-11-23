@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowDownLeft, ArrowUpRight, BellRing, BookOpen, ChevronRight, Download, RefreshCw, Search, Send, Upload } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { TenantAccountSheet } from '../ui/TenantAccount'
 import { useMetrics } from '../lib/selectors'
@@ -8,7 +8,7 @@ import { useStore } from '../store/store'
 import { Count, Pills, Seg, cn } from '../ui/kit'
 import { Area } from '../ui/charts'
 import { BankImportDialog } from '../ui/BankImport'
-import { PERIOD } from '../data/seed'
+import { CURRENT_PERIOD, PERIOD, setViewedPeriod } from '../data/seed'
 import { eur, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { useBalances } from './Compta'
 import { FinanceHome } from './FinanceHome'
@@ -21,7 +21,7 @@ import { Reversements } from './Finances'
 import { Moteur } from './Moteur'
 import { Operations, type OpState } from './Operations'
 import { DepositsView, useDepositsToSettle } from '../ui/Deposit'
-import { CarriedOver, MonthPicker, MonthView } from './MonthView'
+import { CarriedOver, MonthPicker, PastMonthNotice } from './MonthView'
 
 /**
  * Finances, pensé pour l'agent gestionnaire : cinq entrées, chacune répond à une question.
@@ -85,7 +85,18 @@ export function financeNav(p: URLSearchParams): Nav {
 }
 const navParams = (n: Nav & { lot?: string }) => (n.vue === 'accueil' ? {} : Object.fromEntries(Object.entries({ vue: n.vue, sous: n.sous, voir: n.voir, filtre: n.filtre, lot: n.lot }).filter(([, x]) => x)) as Record<string, string>)
 
+/**
+ * Finances : le mois affiché se choisit avec le sélecteur (mois en cours, ou un mois passé en consultation).
+ * Toute l'interface est remontée avec les données du mois choisi.
+ */
 export default function Argent() {
+  const [month, setMonth] = useState(CURRENT_PERIOD)
+  setViewedPeriod(month)
+  useEffect(() => () => setViewedPeriod(CURRENT_PERIOD), [])
+  return <ArgentView key={month} month={month} setMonth={setMonth} />
+}
+
+function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) => void }) {
   const [params, setParams] = useSearchParams()
   const cur = financeNav(params)
   const vue = cur.vue
@@ -96,8 +107,6 @@ export default function Argent() {
   const bal = useBalances()
   const lastStatement = useStore((s) => s.lastStatement)
   const [importing, setImporting] = useState(false)
-  // Mois consulté : le mois en cours par défaut ; un mois passé en consultation, le suivant en prévision
-  const [month, setMonth] = useState(PERIOD)
   const callsOpen = fundCalls.filter((c) => c.status === 'a_valider' || c.status === 'envoye').reduce((a, c) => a + c.amount, 0)
   const history = useMemo(() => {
     const base = bal.total - 420000
@@ -177,7 +186,7 @@ export default function Argent() {
       <div className={cn('mb-6 flex flex-wrap items-center justify-between gap-4', vue === 'accueil' ? 'mt-10' : 'mt-5')} data-testid="finance-nav">
         <Pills
           value={vue}
-          onChange={(v) => (setMonth(PERIOD), go({ vue: v }))}
+          onChange={(v) => go({ vue: v })}
           items={[
             { value: 'accueil', label: 'Accueil' },
             { value: 'operations', label: 'Opérations' },
@@ -191,14 +200,9 @@ export default function Argent() {
           <FinanceSearch go={go} />
         </div>
       </div>
-      {month === PERIOD && (vue === 'accueil' || vue === 'operations') && <CarriedOver onOpen={setMonth} />}
+      {month === CURRENT_PERIOD ? (vue === 'accueil' || vue === 'operations') && <CarriedOver onOpen={setMonth} /> : <PastMonthNotice onBack={() => setMonth(CURRENT_PERIOD)} />}
 
-      {month !== PERIOD && (
-        <motion.div key={month} className="min-h-[75vh]" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
-          <MonthView period={month} />
-        </motion.div>
-      )}
-      <motion.div key={vue} className={cn('min-h-[75vh]', month !== PERIOD && 'hidden')} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+      <motion.div key={vue} className="min-h-[75vh]" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
         {vue === 'accueil' && <FinanceHome go={go} />}
         {vue === 'operations' && <div className="lm-keep"><Operations key={cur.filtre ?? 'tout'} initial={(cur.filtre as OpState) ?? 'tout'} voir={cur.voir} go={(voir) => go({ vue: 'operations', voir })} /></div>}
         {vue === 'loyers' && (

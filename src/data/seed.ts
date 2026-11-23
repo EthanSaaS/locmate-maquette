@@ -24,7 +24,16 @@ import type { Correction, OpeningBalance,
 } from './types'
 
 export const TODAY = '2026-10-15'
-export const PERIOD = '2026-10'
+/** Mois en cours de la démonstration. */
+export const CURRENT_PERIOD = '2026-10'
+/**
+ * Mois affiché dans les Finances : le mois en cours, ou un mois passé consulté avec le sélecteur.
+ * Lecture seule pour tout le code ; seul setViewedPeriod le change (les écrans Finances sont remontés à chaque changement).
+ */
+export let PERIOD = CURRENT_PERIOD
+export function setViewedPeriod(p: string) {
+  PERIOD = p
+}
 
 export const AGENCY = {
   name: 'Maison Albane',

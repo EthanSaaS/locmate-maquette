@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CATEGORIES, CATEGORY_DEFAULT_PAYER, INVOICE_STATUS, LINE_STATUS, MATCH_LABEL, FORMAT_LABEL, norm, type BankLine, type Match, type MatchKind, type SupplierInvoice, FUNDS_LABEL, BEARER_LABEL } from '../data/accounting'
 import { PERIOD, TODAY, addDays } from '../data/seed'
-import { dueOf, r2 } from '../lib/finance'
+import { dueOf, r2, monthName } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth, monthLabel } from '../lib/format'
 import { JOURNALS, useLedger } from '../lib/ledger'
 import { useMetrics } from '../lib/selectors'
@@ -433,6 +433,16 @@ export function OpSheet({ r, onClose, next }: { r: Ref | null; onClose: () => vo
     const e = s.echeances.find((x) => x.id === r.echeanceId)!
     const p = e.payments[r.idx]
     const t = s.tenants.find((x) => x.id === e.tenantId)
+    // Paiement d'un mois passé, lu sur un relevé de la reprise : déjà rapproché
+    if (p && p.confirmed !== false)
+      return (
+        <Sheet open onClose={onClose} width={560} title={`+${eur(p.amount, true)}`} subtitle={`Loyer reçu · ${t?.firstName} ${t?.lastName}`}>
+          <div className="space-y-5">
+            <FlowPath steps={[{ label: 'Appel de loyer', state: 'done', sub: fmtDayMonth(e.due) }, { label: 'Lu sur le relevé', state: 'done', sub: `${p.mode} · ${fmtDayMonth(p.date)}` }, { label: 'Lettré', state: 'done', sub: `loyer ${monthName(e.period)}` }, { label: 'Compte du lot', state: 'done' }]} />
+            <div className="rounded-2xl bg-ok-bg px-4 py-3 text-[14px] text-body">Paiement lu sur le relevé de {monthName(p.date.slice(0, 7))} (reprise des données) et lettré avec le loyer de {monthName(e.period)}{p.date.slice(0, 7) > e.period ? ' : reçu en retard, compté et reversé le mois de son arrivée' : ''}.</div>
+          </div>
+        </Sheet>
+      )
     return (
       <Sheet open onClose={onClose} width={560} title={`+${eur(p?.amount ?? 0, true)}`} subtitle={`Paiement déclaré · ${t?.firstName} ${t?.lastName}`}>
         <div className="space-y-5">
@@ -1062,7 +1072,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
       <div className="min-w-0">
         <section className="card p-6" data-testid="month-checklist">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-[17px] font-bold">Rapprochement d’{month}</h2>
+            <h2 className="text-[17px] font-bold">Rapprochement {/^[aeiouyàâéèêh]/i.test(month) ? `d’${month}` : `de ${month}`}</h2>
             <span className="text-[13px] text-muted">
               {done} contrôles sur {c.checks.length} validés
             </span>

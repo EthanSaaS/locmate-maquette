@@ -1740,7 +1740,8 @@ export const useStore = create<State>((set, get) => ({
   },
   newLotId: null,
   updateLease: (id, patch) => set((s) => ({ leases: s.leases.map((l) => (l.id === id ? { ...l, ...patch } : l)), lots: patch.rent ? s.lots.map((x) => (x.leaseId === id ? { ...x, rent: patch.rent! } : x)) : s.lots })),
-  closedPeriods: [],
+  // Reprise : les rapprochements de mai à septembre ont été validés avant l'arrivée de LocMate
+  closedPeriods: ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09'],
   closedYears: [],
   closeYear: (year) => {
     const st = get()

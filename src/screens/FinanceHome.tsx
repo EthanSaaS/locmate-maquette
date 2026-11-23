@@ -23,7 +23,9 @@ import { statementCoverage } from '../lib/statements'
 
 export type FinanceGo = (n: { vue: 'accueil' | 'operations' | 'loyers' | 'proprietaires' | 'mois'; sous?: string; voir?: string; filtre?: string }) => void
 
-const month = monthLabel(PERIOD).split(' ')[0]
+/** Nom du mois affiché, et « d’octobre » / « de septembre ». */
+const monthOf = () => monthLabel(PERIOD).split(' ')[0]
+const dMonth = () => (/^[aeiouyàâéèêëîïôûüh]/i.test(monthOf()) ? `d’${monthOf()}` : `de ${monthOf()}`)
 
 /** Tout ce qui attend une action, calculé à partir des données : rien n'est stocké à part. */
 export function useAttention() {
@@ -483,14 +485,14 @@ function MonthTimeline({ decide, complete }: { decide: number; complete: number 
   const pending = useStore((s) => s.pendingStatement)
   const open = decide + complete
   const steps: { d: string; t: string; s: string; st: 'done' | 'now' | 'todo' }[] = pending ? [
-    { d: `1er ${month}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
+    { d: `1er ${monthOf()}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
     { d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
     { d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: 'Relevé à importer', s: `relevé arrivé, jusqu’au ${fmtDayMonth(pending.statement.periodEnd)}`, st: 'now' },
     { d: 'Ensuite', t: 'À vérifier', s: 'ce que LocMate n’a pas pu trancher', st: 'todo' },
     { d: 'Vers le 10', t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'après contrôle', st: 'todo' },
     { d: 'Fin du mois', t: 'Rapprochement', s: 'Lettrage, CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
   ] : [
-    { d: `1er ${month}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
+    { d: `1er ${monthOf()}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
     { d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
     { d: cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—', t: `Relevé${cov.ofMonth.length > 1 ? 's' : ''} importé${cov.ofMonth.length > 1 ? 's' : ''}`, s: `prochain le ${fmtDayMonth(cov.nextExpected)}`, st: cov.late ? 'todo' : 'done' },
     { d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: open ? 'À vérifier' : 'À jour', s: open ? `${decide} décision${decide > 1 ? 's' : ''} · ${complete} pièce${complete > 1 ? 's' : ''}` : 'rien en attente', st: open ? 'now' : 'done' },
@@ -501,7 +503,7 @@ function MonthTimeline({ decide, complete }: { decide: number; complete: number 
   return (
     <section className="card px-5 pt-4 pb-5" data-testid="month-rail">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">{month} · où en est le mois</span>
+        <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">{monthOf()} · où en est le mois</span>
         <span className="text-[12.5px] text-muted">Rien ne bloque : ce qui reste ouvert passe au mois suivant</span>
       </div>
       <div className="no-scrollbar -mx-1 mt-4 overflow-x-auto px-1">
@@ -570,7 +572,7 @@ function MoneyAndWeek({ go, part }: { go: FinanceGo; part: 'money' | 'week' }) {
   if (part === 'money')
     return (
       <section className="card p-6" data-testid="money-flows">
-        <h3 className="text-[16px] font-bold">Où est passé l’argent d’{month}</h3>
+        <h3 className="text-[16px] font-bold">Où est passé l’argent {dMonth()}</h3>
         <div className="mt-4 space-y-3">
           <Flow label="Reçu des locataires" sub={`loyers et charges · ${pct(m.collectionRate * 100, 0)} de l’appelé`} amount={m.collected} w={100} color="#1f6bff" />
           <Flow label="À reverser · prêt" sub={`${m.readyVirements} propriétaires`} amount={ready} w={(ready / base) * 100} color="#0f7a4a" />
@@ -669,7 +671,7 @@ function ClosedHome({ go }: { go: FinanceGo }) {
             ['Reversements', `${transfers} · ${eur(sent)}`, 'saisis dans la banque'],
             ['CRG', `${crg} relevés de gestion`, 'espace propriétaire'],
             ['Honoraires', `${eur(m.commissions)} HT`, 'facture émise'],
-            ['Écritures', `${closure?.entries ?? 0} verrouillées`, 'export prêt pour le cabinet'],
+            ['Écritures', `${closure?.entries ?? 0} passées`, 'comptes ouverts · export prêt pour le cabinet'],
           ].map(([k, v, sub]) => (
             <div key={k} className="rounded-2xl bg-white px-4 py-3">
               <div className="text-[12px] text-muted">{k}</div>
@@ -698,7 +700,7 @@ function ClosedHome({ go }: { go: FinanceGo }) {
       <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-start">
         <section className="card p-6">
           <div className="flex justify-between">
-            <h3 className="text-[16px] font-bold">Où est passé l’argent d’{month}</h3>
+            <h3 className="text-[16px] font-bold">Où est passé l’argent {dMonth()}</h3>
             <span className="text-[13px] text-muted">chiffres définitifs</span>
           </div>
           <div className="mt-4 space-y-3">
@@ -748,7 +750,7 @@ function ClosedHome({ go }: { go: FinanceGo }) {
               })}
           </section>
           <section className="card p-5">
-            <h3 className="text-[16px] font-bold">Documents d’{month}</h3>
+            <h3 className="text-[16px] font-bold">Documents {dMonth()}</h3>
             {[
               ['Relevés de gestion (CRG)', 'envoyés aux propriétaires', () => go({ vue: 'proprietaires', sous: 'releves' })],
               ['Honoraires du mois', 'facture et détail par mandat', () => go({ vue: 'mois', sous: 'honoraires' })],
