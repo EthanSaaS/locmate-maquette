@@ -233,7 +233,10 @@ export function Echeances() {
   const [sel, setSel] = useState<string[]>([])
   const [limit, setLimit] = useState(15)
   const order = { retard: 0, partiel: 1, a_venir: 2, paye: 3 }
-  const rows = m.cur.filter((e) => f === 'tous' || statusOf(e) === f).sort((a, b) => order[statusOf(a)] - order[statusOf(b)])
+  const bankLines = useStore((s) => s.bankLines)
+  // Règlement différent du bail, identifié par le relevé importé : à décider, mis en tête et en évidence
+  const gapLine = (e: Echeance) => (paymentGap(e)?.kind === 'un_mois' && !e.arrangement ? bankLines.find((l) => l.status === 'identifie' && e.payments.some((p) => p.bankLineId === l.id)) : undefined)
+  const rows = m.cur.filter((e) => f === 'tous' || statusOf(e) === f).sort((a, b) => Number(!!gapLine(b)) - Number(!!gapLine(a)) || order[statusOf(a)] - order[statusOf(b)])
   const count = (s: EcheanceStatus) => m.cur.filter((e) => statusOf(e) === s).length
   const selected = m.cur.filter((e) => sel.includes(e.id))
   const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
@@ -250,7 +253,7 @@ export function Echeances() {
   const sub = (e: (typeof rows)[number]) => {
     const st = statusOf(e)
     const g = paymentGap(e)
-    if (g?.kind === 'un_mois') return `${g.monthsPaid} mois réglé${(g.monthsPaid ?? 0) > 1 ? 's' : ''} sur ${monthsOf(e)} · ${e.arrangement?.kind === 'mensuel_accepte' ? `paiement au mois accepté, ${eur(monthlyOf(e))} le 1er de chaque mois` : e.arrangement?.kind === 'garder' ? 'trimestre maintenu, solde à relancer' : 'règlement différent du bail, à décider'}`
+    if (g?.kind === 'un_mois') return `${g.monthsPaid} mois réglé${(g.monthsPaid ?? 0) > 1 ? 's' : ''} sur ${monthsOf(e)} · ${e.arrangement?.kind === 'mensuel_accepte' ? `paiement au mois accepté, ${eur(monthlyOf(e))} le 1er de chaque mois` : e.arrangement?.kind === 'garder' ? 'trimestre maintenu, solde à relancer' : gapLine(e) ? 'règlement différent du bail, à décider' : 'à confirmer par le prochain relevé'}`
     if (g?.kind === 'trop_percu') return `avance de ${eur(g.extra ?? 0)}, reportée sur l’avis suivant`
     const last = [...e.payments].sort((x, y) => y.date.localeCompare(x.date))[0]
     if (last?.confirmed === false) return `${last.mode.toLowerCase()} déclaré le ${fmtDayMonth(last.date)}`
@@ -295,18 +298,13 @@ export function Echeances() {
           const on = sel.includes(e.id)
           const isDeclared = e.payments.some((p) => p.confirmed === false)
           return (
-            <div key={e.id} onClick={() => toggle(e.id)} className={cn('grid cursor-pointer grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-[14px] last:border-0 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_100px_120px_150px]', on ? 'bg-frost/60' : 'hover:bg-mist')} aria-selected={on} data-testid="loyer-row">
+            <div key={e.id} className={cn(gapLine(e) && 'border-b border-l-4 border-[#f3d9a4] border-l-[#e8a33a] bg-[#fffaf0]')}>
+            <div onClick={() => toggle(e.id)} className={cn('grid cursor-pointer grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-[14px] last:border-0 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_100px_120px_150px]', gapLine(e) ? 'border-b-0' : on ? 'bg-frost/60' : 'hover:bg-mist')} aria-selected={on} data-testid="loyer-row">
               <span className="min-w-0">
                 <span className="block truncate text-[15px] font-semibold">
                   {t.firstName} {t.lastName}
                 </span>
                 <span className="block truncate text-[12.5px] text-muted">{sub(e)}</span>
-                {paymentGap(e)?.kind === 'un_mois' && !e.arrangement && (
-                  <span className="mt-1.5 flex flex-wrap gap-1.5" onClick={(x) => x.stopPropagation()} data-testid="gap-actions">
-                    <button onClick={() => (setArrangement(e.id, 'garder', 'Solde à relancer'), toast({ title: 'Trimestre maintenu', description: `Solde de ${eur(dueOf(e))} à relancer` }))} className="h-7 rounded-full border border-line bg-white px-2.5 text-[12px] font-semibold hover:border-brand">Garder le trimestre</button>
-                    <button onClick={() => (setArrangement(e.id, 'mensuel_accepte', 'Paiement mensuel accepté pour cet avis'), toast({ title: 'Paiement au mois accepté', description: `${eur(monthlyOf(e))} attendus le 1er de chaque mois · pas de relance pour ce trimestre` }))} className="h-7 rounded-full border border-line bg-white px-2.5 text-[12px] font-semibold hover:border-brand">Accepter le paiement au mois</button>
-                  </span>
-                )}
               </span>
               <span className="hidden truncate text-body md:block">
                 {shortName(l.buildingId)} · {l.number}
@@ -317,7 +315,30 @@ export function Echeances() {
               </span>
               <span className="num hidden text-right md:block">{fmtDayMonth(e.due)}</span>
               <span className="num hidden text-right font-bold md:block">{eur(totalOf(e))}</span>
-              <span className="text-right">{isDeclared && s !== 'paye' ? <Status tone="brand">Déclaré</Status> : paymentGap(e)?.kind === 'un_mois' ? <Status tone={e.arrangement?.kind === 'mensuel_accepte' ? 'brand' : 'warn'}>{e.arrangement?.kind === 'mensuel_accepte' ? 'Payé au mois' : `${paymentGap(e)!.monthsPaid} mois sur ${monthsOf(e)}`}</Status> : s === 'paye' && monthsOf(e) > 1 ? <Status tone="ok">{monthsOf(e) === 3 ? 'Trimestre payé' : 'Année payée'}</Status> : <Status tone={echeanceStatusMeta[s].tone}>{echeanceStatusMeta[s].label}</Status>}</span>
+              <span className="text-right">{isDeclared && s !== 'paye' ? <Status tone="brand">Déclaré</Status> : paymentGap(e)?.kind === 'un_mois' ? <Status tone={e.arrangement?.kind === 'mensuel_accepte' ? 'brand' : 'warn'}>{e.arrangement?.kind === 'mensuel_accepte' ? 'Payé au mois' : gapLine(e) ? 'À décider' : `${paymentGap(e)!.monthsPaid} mois sur ${monthsOf(e)}`}</Status> : s === 'paye' && monthsOf(e) > 1 ? <Status tone="ok">{monthsOf(e) === 3 ? 'Trimestre payé' : 'Année payée'}</Status> : <Status tone={echeanceStatusMeta[s].tone}>{echeanceStatusMeta[s].label}</Status>}</span>
+            </div>
+            {gapLine(e) && (() => {
+              const line = gapLine(e)!
+              const g = paymentGap(e)!
+              return (
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-6 pb-4" data-testid="gap-actions">
+                  <div className="min-w-[280px] flex-1">
+                    <div className="text-[14px] font-semibold text-[#9a5a00]">Le relevé du {fmtDayMonth(line.date)} montre un paiement d’un seul mois : le bail est {monthsOf(e) === 3 ? 'trimestriel' : `de ${monthsOf(e)} mois`}</div>
+                    <div className="num text-[12.5px] text-muted">
+                      « {line.label} » · {eur(line.amount)} reçus · {g.monthsPaid} mois sur {monthsOf(e)} · avis {coverOf(e)} de {eur(totalOf(e))} · rien n’est appliqué sans votre choix
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => (setArrangement(e.id, 'garder', 'Solde à relancer'), toast({ title: 'Trimestre maintenu', description: `Solde de ${eur(dueOf(e))} à relancer` }))}>
+                      Garder le trimestre · relancer {eur(dueOf(e))}
+                    </Button>
+                    <Button size="sm" variant="brand" onClick={() => (setArrangement(e.id, 'mensuel_accepte', 'Paiement mensuel accepté pour cet avis'), toast({ title: 'Paiement au mois accepté', description: `${eur(monthlyOf(e))} attendus le 1er de chaque mois · pas de relance pour ce trimestre` }))}>
+                      Accepter le paiement au mois · {eur(monthlyOf(e))}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })()}
             </div>
           )
         })}
