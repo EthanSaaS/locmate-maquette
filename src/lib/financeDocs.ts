@@ -169,6 +169,17 @@ export function tenantStatementHtml(d: { tenant: Tenant; where: string; rows: Ac
   return page('Relevé de compte locataire', `${d.tenant.lastName.toUpperCase()} · ${d.where}`, agency, body, 'Document de démonstration')
 }
 
+// ── Quittance de loyer (échéance réglée en totalité) ──────────────
+export function quittanceHtml(d: { tenant: Tenant; ownerName: string; where: string; period: string; rent: number; charges: number; vat?: number; payments: { date: string; amount: number }[] }, agency: AgencyProfile) {
+  const total = d.rent + d.charges + (d.vat ?? 0)
+  const label = monthLabel(d.period)
+  const body = `<h1>Quittance de loyer · ${esc(label)}</h1><p class="muted">${esc(`${d.tenant.civility} ${d.tenant.firstName} ${d.tenant.lastName}`)} · ${esc(d.where)}</p>
+  <section><table class="money"><tr><td>Bailleur</td><td>${esc(d.ownerName)}, représenté par ${esc(agency.legal)}</td></tr><tr><td>Locataire</td><td>${esc(`${d.tenant.civility} ${d.tenant.firstName} ${d.tenant.lastName}`)}</td></tr><tr><td>Logement</td><td>${esc(d.where)}</td></tr><tr><td>Période</td><td>${esc(label)}</td></tr></table></section>
+  <table class="t"><tr><th>Détail</th><th class="n">Montant</th></tr><tr><td>Loyer</td><td class="n">${eur(d.rent, true)}</td></tr><tr><td>Provisions sur charges</td><td class="n">${eur(d.charges, true)}</td></tr>${d.vat ? `<tr><td>TVA</td><td class="n">${eur(d.vat, true)}</td></tr>` : ''}<tr class="tot"><td>Total réglé</td><td class="n">${eur(total, true)}</td></tr></table>
+  <p>Reçu ${d.payments.map((p) => `${eur(p.amount, true)} le ${esc(fmtDate(p.date))}`).join(', ')}. Le bailleur donne quittance au locataire pour la période ci-dessus, sous réserve de tous ses droits.</p>`
+  return page('Quittance de loyer', `${d.tenant.lastName.toUpperCase()} · ${label}`, agency, body, 'Modèle de démonstration · mentions légales à valider')
+}
+
 // ── Décompte de restitution du dépôt de garantie ──────────────────
 export function depositSettlementHtml(s: DepositSettlement, tenant: Tenant | undefined, where: string, agency: AgencyProfile) {
   const refund = refundOf(s)

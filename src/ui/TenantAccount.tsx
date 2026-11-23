@@ -2,13 +2,17 @@
  * Compte d'un locataire, ouvert depuis la recherche des Finances : ce qui a été appelé, payé, ce qui reste,
  * le rythme du bail, le dépôt gardé et les relances. Même source que Loyers et la comptabilité.
  */
-import { Send } from 'lucide-react'
+import { FileText, Send } from 'lucide-react'
+import { useState } from 'react'
+import { quittanceHtml } from '../lib/financeDocs'
+import { HtmlPrintPreview } from './LeasePrint'
 import { useNavigate } from 'react-router-dom'
 import { TODAY } from '../data/seed'
-import { coverOf, dueOf, monthName, monthsOf, paymentGap, rhythmOf } from '../lib/finance'
+import { coverOf, dueOf, monthName, monthsOf, paidOf, paymentGap, rhythmOf, totalOf } from '../lib/finance'
 import { eur, fmtDayMonth } from '../lib/format'
 import { relanceLevels } from '../lib/status'
 import { tenantAccountRows } from '../lib/tenantAccount'
+import type { Echeance } from '../data/types'
 import { useStore } from '../store/store'
 import { TenantStatementButton } from './AccountDocs'
 import { Button, Sheet, Status, cn } from './kit'
@@ -16,6 +20,7 @@ import { Button, Sheet, Status, cn } from './kit'
 export function TenantAccountSheet({ tenantId, onClose }: { tenantId: string | null; onClose: () => void }) {
   const s = useStore()
   const nav = useNavigate()
+  const [receipt, setReceipt] = useState<string | null>(null)
   if (!tenantId) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
   const t = s.tenants.find((x) => x.id === tenantId)
   if (!t) return null
@@ -56,6 +61,21 @@ export function TenantAccountSheet({ tenantId, onClose }: { tenantId: string | n
             Règlement différent du bail : {gap.monthsPaid} mois réglé sur {monthsOf(last)} pour l’avis {coverOf(last)}. {last.arrangement ? (last.arrangement.kind === 'mensuel_accepte' ? 'Paiement au mois accepté.' : 'Trimestre maintenu, solde à relancer.') : 'À décider dans Loyers du mois.'}
           </div>
         )}
+        <div className="flex flex-wrap gap-2">
+          {open.length > 0 && (
+            <Button size="sm" variant="brand" icon={<Send size={14} />} onClick={remind}>
+              Relancer · {eur(open.reduce((a, e) => a + dueOf(e), 0))}
+            </Button>
+          )}
+          <TenantStatementButton tenantId={t.id} />
+          {lot && (
+            <Button size="sm" onClick={() => (onClose(), nav(`/biens/${lot.id}?tab=paiements`))}>
+              Compte du bien
+            </Button>
+          )}
+          {open.length === 0 && <Status tone="ok">Locataire à jour</Status>}
+        </div>
+        <Receipts ech={ech} onOpen={setReceipt} />
         <div className="overflow-hidden rounded-2xl border border-line">
           <div className="grid grid-cols-[84px_minmax(0,1fr)_100px_100px_110px] gap-3 bg-mist px-4 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-faint uppercase">
             <span>Date</span>
@@ -94,21 +114,31 @@ export function TenantAccountSheet({ tenantId, onClose }: { tenantId: string | n
             <div className="mt-1.5 text-[12px] text-muted">Le prochain virement identifié sur le relevé soldera d’abord le loyer le plus ancien.</div>
           </div>
         )}
-        <div className="flex flex-wrap gap-2">
-          <TenantStatementButton tenantId={t.id} />
-          {open.length > 0 && (
-            <Button size="sm" variant="brand" icon={<Send size={14} />} onClick={remind}>
-              Envoyer un rappel
-            </Button>
-          )}
-          {lot && (
-            <Button size="sm" onClick={() => (onClose(), nav(`/biens/${lot.id}?tab=paiements`))}>
-              Compte du bien
-            </Button>
-          )}
-          {open.length === 0 && <Status tone="ok">Locataire à jour</Status>}
-        </div>
       </div>
+      {(() => {
+        const e = ech.find((x) => x.id === receipt)
+        const owner = s.owners.find((o) => o.id === lot?.ownerId)
+        const where = lot ? `${s.buildings.find((b) => b.id === lot.buildingId)?.name} · ${lot.number}` : ''
+        return <HtmlPrintPreview html={e ? quittanceHtml({ tenant: t, ownerName: owner?.name ?? '', where, period: e.period, rent: e.rent, charges: e.charges, vat: e.vat, payments: e.payments }, s.agency) : ''} name={`quittance-${t.lastName.toLowerCase()}-${e?.period ?? ''}.html`} title="Quittance de loyer" sub={e ? `${t.firstName} ${t.lastName} · ${monthName(e.period)}` : ''} open={!!e} onClose={() => setReceipt(null)} />
+      })()}
     </Sheet>
+  )
+}
+
+/** Quittances : une par échéance réglée en totalité, à ouvrir, imprimer ou enregistrer en PDF. */
+function Receipts({ ech, onOpen }: { ech: Echeance[]; onOpen: (id: string) => void }) {
+  const paid = ech.filter((e) => paidOf(e) >= totalOf(e) - 0.01).sort((a, b) => b.period.localeCompare(a.period))
+  if (!paid.length) return null
+  return (
+    <div data-testid="tenant-receipts">
+      <div className="mb-1.5 text-[13px] font-semibold">Quittances · {paid.length}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {paid.slice(0, 8).map((e) => (
+          <button key={e.id} onClick={() => onOpen(e.id)} className="flex h-8 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[12.5px] font-semibold hover:border-brand">
+            <FileText size={13} className="text-brand" /> {monthName(e.period)}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

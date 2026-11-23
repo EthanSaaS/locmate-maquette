@@ -18,6 +18,7 @@ import { relanceState } from '../lib/relances'
 import { RelanceComposer } from '../ui/RelanceComposer'
 import { statementCoverage } from '../lib/statements'
 import { BankImportDialog } from '../ui/BankImport'
+import { TenantAccountSheet } from '../ui/TenantAccount'
 
 type Vue = 'flux' | 'echeances' | 'impayes'
 
@@ -232,6 +233,8 @@ export function Echeances() {
   const f = 'tous' as 'tous' | EcheanceStatus
   const [sel, setSel] = useState<string[]>([])
   const [limit, setLimit] = useState(15)
+  // Clic sur le nom : la fiche du compte locataire (solde, règlements par mois, quittances, relance)
+  const [account, setAccount] = useState<string | null>(null)
   const order = { retard: 0, partiel: 1, a_venir: 2, paye: 3 }
   const bankLines = useStore((s) => s.bankLines)
   // Règlement différent du bail, identifié par le relevé importé : à décider, mis en tête et en évidence
@@ -301,9 +304,9 @@ export function Echeances() {
             <div key={e.id} className={cn(gapLine(e) && 'border-b border-l-4 border-[#f3d9a4] border-l-[#e8a33a] bg-[#fffaf0]')}>
             <div onClick={() => toggle(e.id)} className={cn('grid cursor-pointer grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 text-[14px] last:border-0 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_150px_100px_120px_150px]', gapLine(e) ? 'border-b-0' : on ? 'bg-frost/60' : 'hover:bg-mist')} aria-selected={on} data-testid="loyer-row">
               <span className="min-w-0">
-                <span className="block truncate text-[15px] font-semibold">
+                <button onClick={(x) => (x.stopPropagation(), setAccount(t.id))} className="block max-w-full truncate text-left text-[15px] font-semibold underline-offset-2 hover:text-brand hover:underline" data-testid="loyer-tenant">
                   {t.firstName} {t.lastName}
-                </span>
+                </button>
                 <span className="block truncate text-[12.5px] text-muted">{sub(e)}</span>
               </span>
               <span className="hidden truncate text-body md:block">
@@ -342,6 +345,7 @@ export function Echeances() {
             </div>
           )
         })}
+        <TenantAccountSheet tenantId={account} onClose={() => setAccount(null)} />
         {covered.map((e) => {
           const t = tenants.find((x) => x.id === e.tenantId)
           const l = lots.find((x) => x.id === e.lotId)

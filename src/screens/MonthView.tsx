@@ -131,7 +131,7 @@ export function CarriedOver({ onOpen }: { onOpen: (p: string) => void }) {
       .forEach((e) =>
         e.payments
           .filter((p) => receiptMonth(e, p) === CURRENT_PERIOD && onStatement(p.bankLineId))
-          .forEach((p, k) => out.push({ key: `${e.id}-${k}`, tenantId: e.tenantId, period: e.period, date: p.date, text: `Rapproché avec le loyer ${ofMonth(e.period)} · comptabilisé et reversé en ${short(CURRENT_PERIOD)}`, amount: p.amount })),
+          .forEach((p, k) => out.push({ key: `${e.id}-${k}`, tenantId: e.tenantId, period: e.period, date: p.date, text: `Imputé au loyer ${ofMonth(e.period)} · mentionné et reversé en ${short(CURRENT_PERIOD)}`, amount: p.amount })),
       )
     return out.sort((a, b) => a.date.localeCompare(b.date))
   }, [echeances, bankLines])
@@ -154,7 +154,7 @@ export function PastMonthNotice({ onBack }: { onBack: () => void }) {
   const rows: CarriedRow[] = c.lateAfter.flatMap((e) =>
     e.payments
       .filter((p) => receiptMonth(e, p) > PERIOD)
-      .map((p, k) => ({ key: `${e.id}-${k}`, tenantId: e.tenantId, period: e.period, date: p.date, text: `Arrivé sur le relevé ${ofMonth(p.date.slice(0, 7))} · comptabilisé et reversé en ${short(p.date.slice(0, 7))}`, amount: p.amount })),
+      .map((p, k) => ({ key: `${e.id}-${k}`, tenantId: e.tenantId, period: e.period, date: p.date, text: `Imputé à ce loyer · arrivé sur le relevé ${ofMonth(p.date.slice(0, 7))}, reversé en ${short(p.date.slice(0, 7))}`, amount: p.amount })),
   )
   return (
     <>
