@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
 import type { Owner } from '../data/types'
-import { dueOf, paidOf, statusOf, totalOf, type OwnerStatement } from '../lib/finance'
+import { dueOf, paidOf, statusOf, totalOf, type OwnerStatement, monthName } from '../lib/finance'
 import { capitalize, eur, fmtDate, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { useMetrics } from '../lib/selectors'
 import { echeanceStatusMeta, revStatusMeta } from '../lib/status'
@@ -256,6 +256,11 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
                 <span className="min-w-0">
                   <span className="block truncate text-[15px] font-semibold">{owner.name}</span>
                   <span className="block truncate text-[12.5px] text-muted">{mask(owner.iban)}</span>
+                  {st.lines.flatMap((l) => l.late).map((x) => (
+                    <span key={`${x.period}-${x.date}`} className="num block truncate text-[12.5px] font-semibold text-[#9a5a00]">
+                      dont loyer de {monthName(x.period).split(' ')[0]} reçu le {fmtDayMonth(x.date)} · {eur(x.amount)}
+                    </span>
+                  ))}
                 </span>
               </span>
               <span className="num hidden text-right text-[14px] md:block">{st.lines.length}</span>
@@ -321,6 +326,12 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
 
           <div className="space-y-3 text-[15px]">
             <L k="Loyers encaissés" v={eur(st.rentCollected, true)} />
+            {st.lines.flatMap((l) => l.late.map((x) => ({ l, x }))).map(({ l, x }) => (
+              <div key={`${l.lot.id}-${x.date}`} className="rounded-xl border-l-4 border-[#e8a33a] bg-[#fffaf0] px-3 py-2 text-[13px]">
+                <b className="text-[#9a5a00]">Dont loyer de {monthName(x.period)} reçu en retard le {fmtDayMonth(x.date)}</b> · {eur(x.amount, true)} TTC
+                <div className="text-muted">Lu sur le relevé, lettré sur l’échéance de {monthName(x.period).split(' ')[0]}, reversé avec ce mois-ci.</div>
+              </div>
+            ))}
             <L k="Honoraires de gestion" v={`− ${eur(st.commission, true)}`} />
             {st.fees + st.expenses > 0 && <L k="Frais et interventions" v={`− ${eur(st.fees + st.expenses, true)}`} />}
             {st.previousBalance !== 0 && <L k="Solde du mois précédent" v={eur(st.previousBalance, true)} />}
