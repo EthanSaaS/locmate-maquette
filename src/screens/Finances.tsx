@@ -304,6 +304,12 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
   const buildings = useStore((s) => s.buildings)
   const mandate = useStore((s) => s.mandates.find((m) => m.ownerId === owner?.id))
   const [openLot, setOpenLot] = useState<string | null>(null)
+  const prev = useStore((s) => s.reversements.find((r) => r.ownerId === owner?.id))
+  const lots = useStore((s) => s.lots)
+  const lotLabel = (id: string) => {
+    const l = lots.find((x) => x.id === id)
+    return l ? `${buildings.find((b) => b.id === l.buildingId)?.name ?? ''} · ${l.number}` : ''
+  }
   return (
     <Sheet open={!!owner} onClose={onClose} width={560} title={owner?.name} subtitle={mandate ? `Mandat ${mandate.ref} · honoraires ${pct(mandate.rate, mandate.rate % 1 ? 1 : 0)} TTC` : ''}>
       {owner && st && mandate && (
@@ -314,12 +320,32 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
             <div className="mt-1 font-mono text-[12px] text-faint">{owner.iban}</div>
           </div>
           {status === 'a_verifier' && (
-            <div className="flex items-start gap-3 rounded-2xl bg-warn-bg p-4 text-[14px] text-warn">
-              <AlertTriangle size={17} className="mt-0.5 shrink-0" />
-              <div className="flex-1">Un solde débiteur de {eur(Math.abs(st.previousBalance), true)} est reporté du mois dernier. Vérifiez-le avant d’envoyer.</div>
-              <Button size="sm" variant="brand" onClick={onValidate}>
-                Approuver
-              </Button>
+            <div className="rounded-2xl bg-warn-bg p-4 text-[14px]" data-testid="previous-balance">
+              <div className="flex items-start gap-3 text-warn">
+                <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+                <div className="flex-1 font-semibold">
+                  {st.previousBalance < 0 ? `Solde débiteur de ${eur(-st.previousBalance, true)} reporté de septembre : il est déduit de ce reversement.` : `Solde créditeur de ${eur(st.previousBalance, true)} reporté de septembre : il est ajouté à ce reversement.`}
+                </div>
+              </div>
+              {(prev?.previousDetail ?? []).map((d) => (
+                <div key={d.label} className="mt-3 ml-7 border-l-2 border-[#e8a33a] pl-3 text-body">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <b className="min-w-0">{d.label}</b>
+                    <span className={cn('num shrink-0 font-semibold', d.amount < 0 ? 'text-crit' : 'text-ok')}>{d.amount < 0 ? '−' : '+'} {eur(Math.abs(d.amount), true)}</span>
+                  </div>
+                  <div className="text-[13px] text-muted">
+                    {fmtDayMonth(d.date)}
+                    {d.lotId ? ` · ${lotLabel(d.lotId)}` : ''} · {d.why}
+                  </div>
+                </div>
+              ))}
+              {!prev?.previousDetail?.length && <div className="mt-2 ml-7 text-[13px] text-muted">Détail non disponible : ouvrez le relevé de gestion de septembre.</div>}
+              <div className="mt-3 ml-7 flex flex-wrap items-center gap-3">
+                <Button size="sm" variant="brand" onClick={onValidate}>
+                  Approuver avec ce report · {eur(st.net, true)}
+                </Button>
+                <span className="text-[12.5px] text-muted">Rien n’est viré par LocMate : vous saisissez ensuite le virement dans votre banque.</span>
+              </div>
             </div>
           )}
           {status === 'bloque' && <div className="rounded-2xl bg-crit-bg p-4 text-[14px] text-crit">IBAN modifié récemment : confirmation du propriétaire requise avant tout virement.</div>}
@@ -334,7 +360,7 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
             ))}
             <L k="Honoraires de gestion" v={`− ${eur(st.commission, true)}`} />
             {st.fees + st.expenses > 0 && <L k="Frais et interventions" v={`− ${eur(st.fees + st.expenses, true)}`} />}
-            {st.previousBalance !== 0 && <L k="Solde du mois précédent" v={eur(st.previousBalance, true)} />}
+            {st.previousBalance !== 0 && <L k={`Solde reporté de septembre${prev?.previousDetail?.length === 1 ? ` · ${prev.previousDetail[0].label.split(' · ')[0]}` : ''}`} v={eur(st.previousBalance, true)} />}
             {st.adjustments.map((a) => (
               <L key={a.label} k={a.label} v={eur(a.amount, true)} />
             ))}

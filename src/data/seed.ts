@@ -667,6 +667,13 @@ export const reversements: Reversement[] = owners.map((o, i) => ({
   period: PERIOD,
   status: revStatus[i],
   previousBalance: i === 4 ? -850 : i === 18 ? 312.4 : 0,
+  // Démo : origine du solde reporté (données fictives)
+  previousDetail:
+    i === 4
+      ? [{ date: '2026-09-22', label: 'Facture F-2026-0388 · Plomberie Démo SARL · recherche de fuite', lotId: lots.find((l) => l.ownerId === o.id)?.id, amount: -850, why: 'payée depuis le compte du lot le 22 sept., après le reversement de septembre : le compte du lot était déjà à zéro' }]
+      : i === 18
+        ? [{ date: '2026-09-28', label: 'Régularisation des charges 2025 versée par le syndic', lotId: lots.find((l) => l.ownerId === o.id)?.id, amount: 312.4, why: 'reçue le 28 sept., après le reversement de septembre : elle revient au propriétaire ce mois-ci' }]
+        : undefined,
   adjustments: i === 4 ? [{ label: 'Avance travaux toiture (régularisation)', amount: -600 }] : i === 9 ? [{ label: 'Remboursement trop-perçu frais septembre', amount: 45 }] : [],
 }))
 

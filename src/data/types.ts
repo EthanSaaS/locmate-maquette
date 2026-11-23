@@ -321,6 +321,8 @@ export interface Reversement {
   transmittedAt?: string
   confirmedAt?: string
   previousBalance: number
+  /** D'où vient le solde reporté du mois précédent : chaque mouvement, sa date, sa pièce et pourquoi il n'a pas été réglé avec le reversement. */
+  previousDetail?: { date: string; label: string; lotId?: string; amount: number; why: string }[]
   adjustments: { label: string; amount: number }[]
 }
 
