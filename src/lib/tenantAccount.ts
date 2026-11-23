@@ -21,7 +21,16 @@ export function tenantAccountRows(echeances: Echeance[], settlement?: DepositSet
   for (const e of echeances) {
     if (today && e.due > today) continue
     raw.push({ date: e.due, label: `Avis d’échéance · ${MONTH(e.period)}`, debit: r2(e.rent + e.charges + (e.vat ?? 0)), credit: 0, note: `loyer ${e.rent} € · charges ${e.charges} €${e.vat ? ` · TVA ${e.vat} €` : ''}` })
-    e.payments.forEach((p) => raw.push({ date: p.date, label: `Règlement · ${p.mode.toLowerCase()}`, debit: 0, credit: p.amount, note: p.confirmed === false ? 'déclaré, en attente du relevé bancaire' : undefined }))
+    // Chaque règlement dit quel mois il solde (lettré sur l'avis le plus ancien encore ouvert)
+    let paid = 0
+    const total = r2(e.rent + e.charges + (e.vat ?? 0))
+    ;[...e.payments].sort((a, b) => a.date.localeCompare(b.date)).forEach((p) => {
+      paid = r2(paid + p.amount)
+      const late = p.date.slice(0, 7) > e.period
+      const early = p.date.slice(0, 7) < e.period
+      const note = p.confirmed === false ? 'déclaré, en attente du relevé bancaire' : [late ? `reçu en retard le ${p.date.slice(8, 10)}/${p.date.slice(5, 7)}` : early ? 'payé d’avance' : '', paid < total - 0.01 ? `partiel · reste ${r2(total - paid)} €` : 'avis soldé', p.mode.toLowerCase()].filter(Boolean).join(' · ')
+      raw.push({ date: p.date, label: `Règlement du loyer ${/^[aeiouyàâéèêh]/i.test(MONTH(e.period)) ? 'd’' : 'de '}${MONTH(e.period)}`, debit: 0, credit: p.amount, note })
+    })
   }
   if (settlement && settlement.status !== 'brouillon') {
     const l = loyersDeducted(settlement)

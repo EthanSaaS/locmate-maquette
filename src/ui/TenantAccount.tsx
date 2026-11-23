@@ -5,7 +5,7 @@
 import { Send } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { TODAY } from '../data/seed'
-import { coverOf, dueOf, monthsOf, paymentGap, rhythmOf } from '../lib/finance'
+import { coverOf, dueOf, monthName, monthsOf, paymentGap, rhythmOf } from '../lib/finance'
 import { eur, fmtDayMonth } from '../lib/format'
 import { relanceLevels } from '../lib/status'
 import { tenantAccountRows } from '../lib/tenantAccount'
@@ -77,6 +77,23 @@ export function TenantAccountSheet({ tenantId, onClose }: { tenantId: string | n
             </div>
           ))}
         </div>
+        {open.length > 0 && (
+          <div data-testid="tenant-open-months">
+            <div className="mb-1.5 text-[13px] font-semibold">Mois encore en retard · {open.length}</div>
+            <div className="divide-y divide-line border-y border-line">
+              {open.map((e) => (
+                <div key={e.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+                  <span>
+                    Loyer {/^[aeiouyàâéèêh]/i.test(monthName(e.period)) ? 'd’' : 'de '}{monthName(e.period)}
+                    {(e.months ?? 1) > 1 ? ` (avis ${coverOf(e)})` : ''} <span className="text-muted">· échéance du {fmtDayMonth(e.due)}{e.payments.length ? ` · déjà réglé ${eur(e.payments.reduce((a, p) => a + p.amount, 0))}` : ''}</span>
+                  </span>
+                  <span className="num font-semibold text-crit">{eur(dueOf(e))}</span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-1.5 text-[12px] text-muted">Le prochain règlement soldera d’abord le mois le plus ancien.</div>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <TenantStatementButton tenantId={t.id} />
           {open.length > 0 && (

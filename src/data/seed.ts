@@ -560,10 +560,13 @@ for (const lease of leases) {
     echeances.push(e)
   }
 }
-// Loyer de septembre payé en retard, arrivé le 4 octobre : comptabilisé et reversé en octobre
+// Trois mois de retard (août, septembre, octobre) : le virement arrivé le 4 octobre solde le plus ancien (août),
+// il est comptabilisé et reversé en octobre ; septembre et octobre restent ouverts
 {
-  const e = echeances.find((x) => x.lotId === 'port-7A' && x.period === '2026-09')
-  if (e) e.payments = [{ date: '2026-10-04', amount: r2s(e.rent + e.charges), mode: 'Virement' }]
+  const aug = echeances.find((x) => x.lotId === 'port-7A' && x.period === '2026-08')
+  const sep = echeances.find((x) => x.lotId === 'port-7A' && x.period === '2026-09')
+  if (aug) aug.payments = [{ date: '2026-10-04', amount: r2s(aug.rent + aug.charges), mode: 'Virement' }]
+  if (sep) (sep.payments = []), (sep.relanceLevel = 1)
 }
 // Le paiement du lot héros : exactement 3 500 € + 180 € de charges le 2 octobre
 {
