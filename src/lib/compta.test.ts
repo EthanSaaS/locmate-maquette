@@ -5,7 +5,7 @@ import { allocate, weightOf } from './allocation'
 import { depositDeadline, proposeDeductions, refundOf, totalDeductions, type DepositSettlement } from './deposits'
 import { tenantAccountRows } from './tenantAccount'
 import { ownerQuarter, ownerYear, quarterOf, yearEnd } from './annual'
-import { lotStatement } from './finance'
+import { allocateOldestFirst, lotStatement } from './finance'
 import type { Lease, Mandate } from '../data/types'
 
 let n = 0
@@ -102,5 +102,12 @@ t('Paiement partiel : au prorata du TTC', () => {
   const ech: Echeance = { id: 'p', leaseId: 'L', lotId: 'a', tenantId: 't', period: '2026-10', due: '2026-10-01', rent: 1000, charges: 100, vat: 220, payments: [{ date: '2026-10-03', amount: 660, mode: 'Virement' }], relanceLevel: 0 }
   const st = lotStatement({ lots: [l], echeances: [ech], expenses: [], mandates: [], leases: [], reversements: [] }, l, '2026-10')
   assert.deepEqual([st.rentPart, st.chargesPart, st.vatPart], [500, 50, 110])
+})
+t('Paiement de loyer : solde d’abord le mois le plus ancien, puis les suivants ; excédent sur le dernier', () => {
+  const e = (period: string, paid = 0): Echeance => ({ id: period, leaseId: 'L', lotId: 'a', tenantId: 't', period, due: `${period}-01`, rent: 1000, charges: 100, payments: paid ? [{ date: `${period}-02`, amount: paid, mode: 'Virement' }] : [], relanceLevel: 0 })
+  const ech = [e('2026-10'), e('2026-08'), e('2026-09', 300)]
+  assert.deepEqual(allocateOldestFirst(ech, 't', 1100), [{ echeanceId: '2026-08', amount: 1100 }])
+  assert.deepEqual(allocateOldestFirst(ech, 't', 2000), [{ echeanceId: '2026-08', amount: 1100 }, { echeanceId: '2026-09', amount: 800 }, { echeanceId: '2026-10', amount: 100 }])
+  assert.deepEqual(allocateOldestFirst(ech, 't', 3200).at(-1), { echeanceId: '2026-10', amount: 1300 })
 })
 console.log(`\n${n} tests réussis`)

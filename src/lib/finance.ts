@@ -89,6 +89,29 @@ export function receiptsOf(echeances: Echeance[], lotId: string, period: string)
     .flatMap((e) => e.payments.filter((p) => receiptMonth(e, p) === period).map((p) => ({ e, p, late: e.period < period })))
 }
 
+/**
+ * Règle validée : un paiement de loyer solde d'abord l'avis le plus ancien encore ouvert du locataire,
+ * puis les suivants ; s'il dépasse tout ce qui est dû, l'excédent reste sur le dernier avis (trop-perçu).
+ * Retourne la part de chaque avis, dans l'ordre.
+ */
+export function allocateOldestFirst(echeances: Echeance[], tenantId: string, amount: number, fallbackId?: string) {
+  const open = echeances.filter((e) => e.tenantId === tenantId && dueOf(e) > 0.01).sort((a, b) => a.due.localeCompare(b.due))
+  const parts: { echeanceId: string; amount: number }[] = []
+  let rest = r2(amount)
+  for (const e of open) {
+    if (rest <= 0.004) break
+    const part = r2(Math.min(rest, dueOf(e)))
+    parts.push({ echeanceId: e.id, amount: part })
+    rest = r2(rest - part)
+  }
+  if (rest > 0.004) {
+    const last = parts.at(-1)
+    if (last) last.amount = r2(last.amount + rest)
+    else if (fallbackId) parts.push({ echeanceId: fallbackId, amount: rest })
+  }
+  return parts
+}
+
 export function lotStatement(s: StatementInput, lot: Lot, period: string): LotStatement {
   // Bien sans propriétaire (fiche minimale) : pas de mandat, donc pas d'honoraires
   const mandate = s.mandates.find((m) => m.ownerId === lot.ownerId) ?? NO_MANDATE

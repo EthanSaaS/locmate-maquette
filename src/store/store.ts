@@ -9,7 +9,7 @@ import { relanceAttachments } from '../lib/relanceDocs'
 import * as acc_ from '../data/accounting'
 import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
-import { lotStatement, ownerStatement } from '../lib/finance'
+import { allocateOldestFirst, lotStatement, ownerStatement } from '../lib/finance'
 import { justify } from '../lib/justify'
 import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim, InsurerFollow } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
@@ -694,8 +694,10 @@ function applyMatch(lineId: string) {
       useStore.setState((s) => ({ echeances: s.echeances.map((x) => (x.id === e!.id ? { ...x, payments: x.payments.map((p) => (p === decl ? { ...p, confirmed: true, bankLineId: l.id } : p)) } : x)), bankLines: s.bankLines.map((x) => (x.id === l.id ? { ...x, match: { ...m, echeanceId: e!.id, tenantId: e!.tenantId, note: 'confirme-declare' } } : x)) }))
       st.addEvent({ date: l.date, lotId: e.lotId, tenantId: e.tenantId, kind: 'paiement', label: `Paiement déclaré confirmé par le relevé — ${l.amount.toLocaleString('fr-FR')} €`, actor: 'LocMate' })
     } else {
-      useStore.setState((s) => ({ bankLines: s.bankLines.map((x) => (x.id === l.id ? { ...x, match: { ...m, echeanceId: e!.id, tenantId: e!.tenantId } } : x)) }))
-      st.recordPayment(e.id, { amount: l.amount, date: l.date, mode: 'Virement', confirmed: true, bankLineId: l.id })
+      // Le paiement solde d'abord le mois le plus ancien encore ouvert du locataire, puis les suivants
+      const parts = allocateOldestFirst(st.echeances, e.tenantId, l.amount, e.id)
+      useStore.setState((s) => ({ bankLines: s.bankLines.map((x) => (x.id === l.id ? { ...x, match: { ...m, echeanceId: parts[0]?.echeanceId ?? e!.id, tenantId: e!.tenantId } } : x)) }))
+      parts.forEach((p) => st.recordPayment(p.echeanceId, { amount: p.amount, date: l.date, mode: 'Virement', confirmed: true, bankLineId: l.id }))
     }
   }
   if (m.kind === 'appel_fonds' && m.fundCallId) {
