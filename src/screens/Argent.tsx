@@ -21,6 +21,7 @@ import { Reversements } from './Finances'
 import { Moteur } from './Moteur'
 import { Operations, type OpState } from './Operations'
 import { DepositsView, useDepositsToSettle } from '../ui/Deposit'
+import { CarriedOver, MonthPicker, MonthView } from './MonthView'
 
 /**
  * Finances, pensé pour l'agent gestionnaire : cinq entrées, chacune répond à une question.
@@ -95,6 +96,8 @@ export default function Argent() {
   const bal = useBalances()
   const lastStatement = useStore((s) => s.lastStatement)
   const [importing, setImporting] = useState(false)
+  // Mois consulté : le mois en cours par défaut ; un mois passé en consultation, le suivant en prévision
+  const [month, setMonth] = useState(PERIOD)
   const callsOpen = fundCalls.filter((c) => c.status === 'a_valider' || c.status === 'envoye').reduce((a, c) => a + c.amount, 0)
   const history = useMemo(() => {
     const base = bal.total - 420000
@@ -174,7 +177,7 @@ export default function Argent() {
       <div className={cn('mb-6 flex flex-wrap items-center justify-between gap-4', vue === 'accueil' ? 'mt-10' : 'mt-5')} data-testid="finance-nav">
         <Pills
           value={vue}
-          onChange={(v) => go({ vue: v })}
+          onChange={(v) => (setMonth(PERIOD), go({ vue: v }))}
           items={[
             { value: 'accueil', label: 'Accueil' },
             { value: 'operations', label: 'Opérations' },
@@ -183,10 +186,19 @@ export default function Argent() {
             { value: 'mois', label: 'Fin de mois' },
           ]}
         />
-        <FinanceSearch go={go} />
+        <div className="flex flex-wrap items-center gap-3">
+          <MonthPicker value={month} onChange={setMonth} />
+          <FinanceSearch go={go} />
+        </div>
       </div>
+      {month === PERIOD && (vue === 'accueil' || vue === 'operations') && <CarriedOver onOpen={setMonth} />}
 
-      <motion.div key={vue} className="min-h-[75vh]" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+      {month !== PERIOD && (
+        <motion.div key={month} className="min-h-[75vh]" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+          <MonthView period={month} />
+        </motion.div>
+      )}
+      <motion.div key={vue} className={cn('min-h-[75vh]', month !== PERIOD && 'hidden')} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
         {vue === 'accueil' && <FinanceHome go={go} />}
         {vue === 'operations' && <div className="lm-keep"><Operations key={cur.filtre ?? 'tout'} initial={(cur.filtre as OpState) ?? 'tout'} voir={cur.voir} go={(voir) => go({ vue: 'operations', voir })} /></div>}
         {vue === 'loyers' && (
