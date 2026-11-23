@@ -15,6 +15,7 @@ import { vatInvoiced } from '../lib/vat'
 import { r2 } from '../lib/finance'
 import { HtmlPrintPreview } from './LeasePrint'
 import { leaseTasks, nextAvis, rulesOf, type LeaseTask, type LeaseTaskKind } from '../lib/leaseTasks'
+import { autoIndices } from '../data/indices'
 import { ctxOf, render as renderTemplate, tenantVars } from '../lib/templates'
 import { useStore } from '../store/store'
 import { Button, Input, Sheet, Status, Textarea, cn } from './kit'
@@ -140,7 +141,10 @@ function Indexations({ tasks }: { tasks: LeaseTask[] }) {
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold">{place(t.lotId)}</span>
               <span className="block text-[13px] text-muted">
-                Révision au {fmtDate(t.date)} · {INDEX_LABEL[rulesOf(l).index]} · loyer actuel {eur(l.rent)}
+                Révision au {fmtDate(t.date)} · {INDEX_LABEL[rulesOf(l).index]} · {(() => {
+                  const c = computeIndexation(l, t.date)
+                  return c?.ok ? <b className="text-ink">{eur(l.rent)} → {eur(c.newRent)} ({pctTxt(c.applied)})</b> : `loyer actuel ${eur(l.rent)} · indices à saisir`
+                })()}
               </span>
             </span>
             {t.late ? <Status tone="crit">À appliquer</Status> : <Status tone="warn">Dans {Math.max(0, Math.round((+new Date(t.date) - +new Date(TODAY)) / 864e5))} j</Status>}
@@ -152,6 +156,16 @@ function Indexations({ tasks }: { tasks: LeaseTask[] }) {
   )
 }
 
+/** Calcul automatique d'une indexation (indices récupérés), pour la liste et le formulaire. */
+function computeIndexation(l: Lease, date: string) {
+  const r = rulesOf(l)
+  // Indice connu à la date de révision (ou aujourd'hui si la révision est à venir)
+  const auto = autoIndices(r.index, r.refPeriod, r.every, date < TODAY ? date : TODAY)
+  const refIndex = r.refValue ?? auto?.ref.value
+  if (!refIndex || !auto) return null
+  return reviseRent({ rent: l.rent, refIndex, newIndex: auto.next.value, method: 'meme_trimestre', floorPct: r.floorPct, capPct: r.capPct })
+}
+
 function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => void; onDone: () => void }) {
   const lease = useStore((s) => s.leases.find((l) => l.id === task.leaseId))!
   const tenant = useStore((s) => s.tenants.find((t) => t.id === lease.tenantId))
@@ -159,8 +173,11 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
   const apply = useStore((s) => s.applyIndexation)
   const toast = useStore((s) => s.toast)
   const r = rulesOf(lease)
-  const [ref, setRef] = useState(r.refValue ? String(r.refValue) : '')
-  const [next, setNext] = useState('')
+  // Calcul automatique : les indices sont récupérés par LocMate, l'agence vérifie et valide
+  const auto = autoIndices(r.index, r.refPeriod, r.every, task.date < TODAY ? task.date : TODAY)
+  const [ref, setRef] = useState(r.refValue ? String(r.refValue) : auto ? String(auto.ref.value) : '')
+  const [next, setNext] = useState(auto ? String(auto.next.value) : '')
+  const [edit, setEdit] = useState(!auto)
   const [confirmDown, setConfirmDown] = useState(false)
   const rev = ref && next ? reviseRent({ rent: lease.rent, refIndex: +ref.replace(',', '.'), newIndex: +next.replace(',', '.'), method: 'meme_trimestre', floorPct: r.floorPct, capPct: r.capPct }) : null
   const ok = rev && rev.ok ? rev : null
@@ -178,6 +195,23 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
         </button>
       )}
       <Head lease={lease} sub={`Bail ${lease.ref} · loyer ${eur(lease.rent)} + ${eur(lease.charges)} de charges · révision au ${fmtDate(task.date)}`} />
+      {auto && (
+        <div className="rounded-2xl border border-line px-4 py-3 text-[13.5px]" data-testid="index-auto">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <b>Calcul automatique</b>
+            <button onClick={() => setEdit(!edit)} className="text-[12.5px] font-semibold text-brand">
+              {edit ? 'Masquer les indices' : 'Corriger un indice'}
+            </button>
+          </div>
+          <div className="num mt-1 text-body">
+            {INDEX_LABEL[r.index]} : indice de référence {r.refValue ? `${String(r.refValue).replace('.', ',')} (inscrit au bail)` : `${auto.ref.period} = ${String(auto.ref.value).replace('.', ',')}`} · nouvel indice {auto.next.period} = {String(auto.next.value).replace('.', ',')}, publié le {fmtDate(auto.next.published)}
+          </div>
+          <div className="text-[12px] text-muted">
+            {auto.fromBail ? 'Trimestre de référence inscrit au bail.' : 'Bail repris sans trimestre de référence : dernier indice publié à la date de révision, trimestre à confirmer sur le bail.'} Valeurs de démonstration ; dans le MVP, récupérées automatiquement à leur publication officielle.
+          </div>
+        </div>
+      )}
+      {edit && (
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold text-body">Indice de référence{r.refPeriod ? ` (${r.refPeriod})` : ''}</span>
@@ -188,11 +222,12 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
           <Input value={next} onChange={(e) => (setNext(e.target.value), setLetter(null))} placeholder="Publié par l’INSEE" aria-label="Nouvel indice" />
         </label>
       </div>
-      <p className="-mt-2 text-[12px] text-muted">
+      )}
+      {edit && <p className="-mt-2 text-[12px] text-muted">
         Valeurs publiées par l’INSEE : LocMate n’en invente aucune. {INDEX_LABEL[r.index]} · tous les {r.every} mois{r.floorPct !== undefined ? ` · plancher ${r.floorPct} %` : ''}
         {r.capPct !== undefined ? ` · plafond ${r.capPct} %` : ''}
         {!lease.terms && ' · bail repris : vérifiez l’indice prévu au contrat'}
-      </p>
+      </p>}
       {ok && (
         <div className="rounded-2xl bg-[linear-gradient(120deg,#eef4ff,#e3ecff)] px-4 py-3 text-[14px]" data-testid="index-result">
           <div className="text-[20px] font-extrabold tracking-[-0.02em] text-ink">
@@ -208,6 +243,39 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
               <input type="checkbox" checked={confirmDown} onChange={(e) => setConfirmDown(e.target.checked)} className="mt-0.5 accent-[#1f6bff]" /> L’indice baisse et le bail ne prévoit pas de plancher : je confirme la baisse du loyer.
             </label>
           )}
+        </div>
+      )}
+      {ok && (
+        <div data-testid="index-next-avis">
+          <div className="mb-1.5 text-[13px] font-semibold">Prochains avis d’échéance, à partir du {fmtDate(task.date)}</div>
+          <table className="w-full border-y border-line text-[13.5px]">
+            <tbody>
+              <tr className="border-b border-line">
+                <td className="py-2">Ancien loyer</td>
+                <td className="num py-2 text-right">{eur(lease.rent, true)}</td>
+              </tr>
+              <tr className="border-b border-line">
+                <td className="py-2">
+                  Indexation {INDEX_LABEL[r.index]} {pctTxt(ok.applied)}
+                  {ok.floorApplied ? ' (plancher du bail)' : ok.capApplied ? ' (plafond du bail)' : ''}
+                </td>
+                <td className="num py-2 text-right">{ok.newRent - lease.rent >= 0 ? '+' : '−'} {eur(Math.abs(ok.newRent - lease.rent), true)}</td>
+              </tr>
+              <tr className="border-b border-line font-semibold">
+                <td className="py-2">Nouveau loyer</td>
+                <td className="num py-2 text-right">{eur(ok.newRent, true)}</td>
+              </tr>
+              <tr className="border-b border-line">
+                <td className="py-2 text-muted">Provisions sur charges (inchangées)</td>
+                <td className="num py-2 text-right text-muted">{eur(lease.charges, true)}</td>
+              </tr>
+              <tr className="font-bold">
+                <td className="py-2">Total mensuel appelé</td>
+                <td className="num py-2 text-right">{eur(ok.newRent + lease.charges, true)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="mt-1 text-[12px] text-muted">Le premier avis après la révision reprend ce détail (ancien loyer, indices, nouveau loyer) ; les suivants appellent le nouveau loyer.</div>
         </div>
       )}
       {ok && (
@@ -227,7 +295,7 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
         }}
         data-testid="apply-index"
       >
-        Valider et envoyer au locataire
+        Vérifié · valider le nouveau loyer et envoyer au locataire
       </Button>
     </div>
   )
