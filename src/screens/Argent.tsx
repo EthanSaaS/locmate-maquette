@@ -267,8 +267,8 @@ const DESTS: { label: string; keys: string; to: Nav }[] = [
   { label: 'Obligations légales (vacance, Journal de Monaco)', keys: 'obligations habitat vacance journal monaco declaration', to: { vue: 'loyers', sous: 'echeances' } },
   { label: 'Reversements aux propriétaires', keys: 'reversements virements proprietaires', to: { vue: 'proprietaires', sous: 'reversements' } },
   { label: 'Relevés de gestion des propriétaires', keys: 'releves comptes rendus gestion proprietaires crg', to: { vue: 'proprietaires', sous: 'releves' } },
-  { label: 'Honoraires de l’agence', keys: 'honoraires revenus agence commissions', to: { vue: 'mois', sous: 'honoraires' } },
-  { label: 'TVA', keys: 'tva taxe declaration collectee deductible', to: { vue: 'mois', sous: 'tva' } },
+  { label: 'Honoraires et TVA de l’agence', keys: 'honoraires revenus agence commissions virement', to: { vue: 'mois', sous: 'honoraires' } },
+  { label: 'TVA de l’agence', keys: 'tva taxe declaration collectee deductible honoraires', to: { vue: 'mois', sous: 'honoraires' } },
   { label: 'Rapprochement du mois', keys: 'cloture rapprochement lettrage mois periode controles anomalies a verifier', to: { vue: 'mois', sous: 'controles' } },
   { label: 'Documents pour le comptable', keys: 'documents exports fec grand livre balance comptable cabinet', to: { vue: 'mois', sous: 'documents' } },
 ]

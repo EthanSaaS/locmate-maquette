@@ -14,10 +14,19 @@ import { VatOverview, csvDownload } from '../ui/Vat'
  * La validation passe l'écriture de liquidation et valide le contrôle TVA de la révision.
  */
 export function VatCenter() {
+  return (
+    <div className="space-y-5">
+      <VatAgency />
+      <VatOwners />
+    </div>
+  )
+}
+
+/** TVA de l'agence (sur ses honoraires uniquement) : vérifier → valider → déclarer. */
+export function VatAgency() {
   const v = useVatReturn()
   const s = useStore()
   const [open, setOpen] = useState<'collectee' | 'deductible' | null>(null)
-  const [detail, setDetail] = useState(false)
   const step = !v.current || v.changed ? (v.issues.length ? 0 : 1) : v.current.status === 'validee' ? 2 : 3
   const exportAgency = () =>
     csvDownload(`tva-agence-${PERIOD}.csv`, [
@@ -37,7 +46,7 @@ export function VatCenter() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <Steps step={step} />
-        <span className="text-[13px] text-muted">Deux redevables distincts, jamais additionnés : l’agence pour ses honoraires, chaque propriétaire pour ses loyers taxables.</span>
+        <span className="text-[13px] text-muted">La TVA de l’agence porte uniquement sur ses honoraires.</span>
       </div>
 
       {v.issues.length > 0 && (!v.current || v.changed) && (
@@ -94,7 +103,7 @@ export function VatCenter() {
                     {v.agency.collectedSources.map((x) => (
                       <Line key={x.label} k={x.label} sub={`base ${eur(x.base, true)} HT`} v={eur(x.vat, true)} />
                     ))}
-                    <div className="mt-2 text-[12px] text-faint">Mêmes montants que l’onglet Revenus de l’agence · honoraires de gestion selon le taux de chaque mandat.</div>
+                    <div className="mt-2 text-[12px] text-faint">Mêmes montants que les honoraires ci-dessus · honoraires de gestion selon le taux de chaque mandat.</div>
                   </>
                 ) : (
                   <>
@@ -127,7 +136,17 @@ export function VatCenter() {
         </div>
       </section>
 
-      {/* Propriétaires */}
+    </div>
+  )
+}
+
+/** TVA des propriétaires (locaux taxables) : récapitulatifs préparés par LocMate, déclarés par chaque propriétaire. */
+export function VatOwners() {
+  const v = useVatReturn()
+  const s = useStore()
+  const [detail, setDetail] = useState(false)
+  return (
+    <div className="space-y-5">
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5 pb-4">
           <div>
