@@ -12,6 +12,9 @@ import { Bars } from '../ui/charts'
 import { Avatar, Button, Dialog, Pills, Sheet, Status, Symbol, cn } from '../ui/kit'
 import { useAgencyRevenue } from './Agence'
 import { VatOwners, exportAgencyVat } from './VatCenter'
+import { feesRecapHtml } from '../lib/financeDocs'
+import { useLotAccounts } from '../lib/lotAccounts'
+import { HtmlPrintPreview } from '../ui/LeasePrint'
 
 /**
  * Revenus de l'agence : ce que l'agence gagne, ce qu'il lui reste, et ce qu'elle doit faire ce mois-ci.
@@ -41,9 +44,22 @@ export function AgencyIncome() {
   ]
   const max = Math.max(r.totalHT, 1)
   const [feesOpen, setFeesOpen] = useState(false)
+  const [pdf, setPdf] = useState(false)
+  const lotAccts = useLotAccounts().all
   const transfer = () => (s.transmitFees(PERIOD, remaining), s.toast({ title: 'Transfert noté', description: `${eur(remaining, true)} · facture HON-2026-10 · confirmé au prochain relevé importé` }))
   const feesDone = !pending && remaining <= 0.01
   const steps: { done: boolean; title: string; sub: string; action?: ReactNode }[] = [
+    {
+      // Le document du mois : même PDF que « Récapitulatif des honoraires de gestion » des documents comptables
+      done: false,
+      title: 'Honoraires de gestion du mois',
+      sub: `Facture HON-2026-10 · ${eur(r.gestionTTC, true)} TTC · HT, TVA et TTC par lot`,
+      action: (
+        <Button size="sm" icon={<FileText size={14} />} onClick={() => setPdf(true)} data-testid="fees-pdf">
+          PDF
+        </Button>
+      ),
+    },
     {
       // Montant du virement = total de la facture d'honoraires de gestion (détail par propriétaire dans le volet)
       done: feesDone,
@@ -119,7 +135,7 @@ export function AgencyIncome() {
         ))}
       </div>
 
-      <GestionFeesSheet open={feesOpen} onClose={() => setFeesOpen(false)} onInvoice={() => setInvoice(true)} remaining={remaining} pending={!!pending} done={feesDone} onTransfer={() => (transfer(), setFeesOpen(false))} />
+      <GestionFeesSheet open={feesOpen} onClose={() => setFeesOpen(false)} onInvoice={() => setPdf(true)} remaining={remaining} pending={!!pending} done={feesDone} onTransfer={() => (transfer(), setFeesOpen(false))} />
 
       <div>
         <Pills
@@ -155,6 +171,7 @@ export function AgencyIncome() {
         </div>
       )}
       <InvoiceDialog open={invoice} onClose={() => setInvoice(false)} />
+      <HtmlPrintPreview html={pdf ? feesRecapHtml(lotAccts, s.agency) : ''} name={`honoraires-${PERIOD}.html`} title={`Honoraires de gestion · ${monthLabel(PERIOD)}`} sub="Facture HON-2026-10 · HT, TVA et TTC par lot" open={pdf} onClose={() => setPdf(false)} />
     </div>
   )
 }
