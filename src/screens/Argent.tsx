@@ -301,7 +301,7 @@ function FinanceSearch({ go }: { go: (n: Nav) => void }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => e.key === 'Enter' && (people[0] ? pickPerson(people[0]) : hits[0] && pick(hits[0]))}
-        placeholder="Locataire, bien, TVA, relances…"
+        placeholder="Locataire, bien, relances…"
         className="h-10 w-full rounded-full border border-line bg-white pr-4 pl-9 text-[13.5px] outline-none focus:border-brand"
       />
       <AnimatePresence>
