@@ -35,8 +35,8 @@ export function AgencyIncome() {
   const vatTotal = r2(vat.agency.collected)
   const sources = [
     { k: 'gestion' as Tab, label: 'Gestion locative', sub: `${m.statements.length} mandats · taux de chaque mandat`, v: r.gestionHT, c: 'bg-gradient-to-r from-electric to-brand' },
-    { k: 'location' as Tab, label: 'Mises en location', sub: `${r.newLeases.length} nouveaux baux · ${r.scale.locationRate} % du loyer annuel`, v: r.locationHT, c: 'bg-sky' },
-    { k: 'location' as Tab, label: 'Rédaction et états des lieux', sub: `${eur(r.scale.forfait)} HT par bail`, v: r.forfaitsHT, c: 'bg-ice' },
+    // Tout ce que l'agence facture autour d'un bail : honoraires de location, rédaction, états des lieux, timbres…
+    { k: 'location' as Tab, label: 'Location et frais de bail', sub: `${r.newLeases.length} ${r.newLeases.length > 1 ? 'baux' : 'bail'} · honoraires, rédaction, états des lieux, timbres`, v: r2(r.locationHT + r.forfaitsHT), c: 'bg-sky' },
     { k: 'travaux' as Tab, label: 'Suivi de travaux', sub: `${r.works.length} chantier${r.works.length > 1 ? 's' : ''} · ${r.scale.worksRate} % au-delà de ${eur(r.scale.worksThreshold)}`, v: r.worksHT, c: 'bg-[#f5a524]' },
   ]
   const steps: { done: boolean; wait?: boolean; title: string; sub: string; action?: ReactNode }[] = [
@@ -56,7 +56,7 @@ export function AgencyIncome() {
         </Button>
       ),
     },
-    { done: false, title: 'Factures de mise en location', sub: `${r.newLeases.length * 2} factures (locataires et bailleurs) · ${eur(r.locationHT + r.forfaitsHT, true)} HT`, action: <Button size="sm" onClick={() => s.toast({ title: 'Factures préparées', description: `${r.newLeases.length * 2} factures d’honoraires de location · simulation` })}>Préparer</Button> },
+    { done: false, title: 'Factures de location et frais de bail', sub: `${r.newLeases.length * 2} factures (locataires et bailleurs) · ${eur(r.locationHT + r.forfaitsHT, true)} HT`, action: <Button size="sm" onClick={() => s.toast({ title: 'Factures préparées', description: `${r.newLeases.length * 2} factures de location et frais de bail · simulation` })}>Préparer</Button> },
     {
       done: !!vat.current && !vat.changed,
       title: 'TVA de l’agence',
@@ -105,7 +105,7 @@ export function AgencyIncome() {
       </div>
 
       {/* D'où viennent les revenus */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-3">
         {sources.map((p) => (
           <button key={p.label} onClick={() => setTab(p.k)} className={cn('card p-5 text-left transition hover:shadow-[var(--shadow-lift)]', tab === p.k && p.k !== 'gestion' && 'ring-1 ring-brand')}>
             <div className="flex items-center gap-2 text-[13px] text-muted">
@@ -123,7 +123,7 @@ export function AgencyIncome() {
           onChange={setTab}
           items={[
             { value: 'gestion', label: 'Par mandat' },
-            { value: 'location', label: 'Mises en location', count: r.newLeases.length || undefined },
+            { value: 'location', label: 'Location et frais de bail', count: r.newLeases.length || undefined },
             { value: 'travaux', label: 'Suivi de travaux' },
             { value: 'equipe', label: 'Collaborateurs' },
             { value: 'bareme', label: 'Barème' },
@@ -214,9 +214,9 @@ function Leases({ r }: { r: Rev }) {
         <span className="text-right">Honoraires HT</span>
         <span className="text-right">Part locataire</span>
         <span className="text-right">Part bailleur</span>
-        <span className="text-right">Forfait</span>
+        <span className="text-right">Frais de bail</span>
       </div>
-      {r.newLeases.length === 0 && <div className="px-6 py-5 text-[14px] text-muted">Aucune mise en location ce mois-ci.</div>}
+      {r.newLeases.length === 0 && <div className="px-6 py-5 text-[14px] text-muted">Aucun nouveau bail ce mois-ci.</div>}
       {r.newLeases.map((x) => (
         <div key={x.l.id} className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-3 last:border-0 md:grid-cols-[1.5fr_1fr_0.8fr_0.8fr_0.8fr]">
           <span>

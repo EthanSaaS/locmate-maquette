@@ -29,8 +29,8 @@ export function useVatReturn() {
     const otherVat = r2((otherHT * AGENCY_VAT_RATE) / 100)
     const collectedSources = [
       { label: 'Honoraires de gestion (mandats)', base: rev.gestionHT, vat: gestionVat },
-      { label: 'Mises en location', base: rev.locationHT, vat: r2((rev.locationHT * AGENCY_VAT_RATE) / 100) },
-      { label: 'Rédaction des baux et états des lieux', base: rev.forfaitsHT, vat: r2((rev.forfaitsHT * AGENCY_VAT_RATE) / 100) },
+      { label: 'Honoraires de location', base: rev.locationHT, vat: r2((rev.locationHT * AGENCY_VAT_RATE) / 100) },
+      { label: 'Frais de bail (rédaction, états des lieux)', base: rev.forfaitsHT, vat: r2((rev.forfaitsHT * AGENCY_VAT_RATE) / 100) },
       { label: 'Suivi de travaux', base: rev.worksHT, vat: r2((rev.worksHT * AGENCY_VAT_RATE) / 100) },
     ].filter((x) => x.base > 0)
     const deductibleInvoices = invoices.filter((i) => i.payer === 'agence' && i.status !== 'a_verifier' && inPeriod(i.date))
