@@ -1040,7 +1040,7 @@ export function useControls() {
       { key: 'impayees', label: 'Factures sans règlement vérifiées', status: overdue.length ? 'a_verifier' : 'valide', auto: !overdue.length, manual: overdue.length > 0, detail: overdue.length ? `${overdue.length} échue(s) : à payer ou à expliquer` : 'Aucune facture échue', fix: 'echues' },
       { key: 'proprietaires', label: 'Soldes propriétaires justifiés', status: ownersToCheck.length ? 'a_verifier' : 'valide', auto: !ownersToCheck.length, manual: ownersToCheck.length > 0, detail: ownersToCheck.length ? `${ownersToCheck.length} compte(s) débiteur(s) ou bloqué(s)` : `${m.statements.length} comptes cohérents` },
       { key: 'locataires', label: 'Comptes locataires contrôlés', status: declared.length ? 'a_verifier' : 'valide', auto: !declared.length, manual: declared.length > 0, detail: declared.length ? `${declared.length} paiement(s) déclaré(s) non confirmé(s) par relevé` : 'Paiements confirmés par les relevés', fix: 'declares' },
-      { key: 'tva', label: 'TVA contrôlée et validée', status: vatChanged ? 'a_verifier' : 'a_faire', manual: false, detail: vatChanged ? `Montant modifié depuis la validation (nouveaux encaissements) : ${eur(vatRet.agency.net, true)} à revalider` : vat ? `TVA nette de l’agence ${eur(vat.net, true)} · ${vat.status === 'declaree' ? 'déclarée' : 'validée'} le ${fmtDayMonth(vat.declaredAt ?? vat.validatedAt)}` : 'À valider dans Honoraires et TVA (collectée − déductible = nette)', fix: 'tva' },
+      { key: 'tva', label: 'TVA contrôlée et validée', status: vatChanged ? 'a_verifier' : 'a_faire', manual: false, detail: vatChanged ? `Montant modifié depuis la validation (nouveaux encaissements) : ${eur(vatRet.agency.net, true)} à revalider` : vat ? `TVA nette de l’agence ${eur(vat.net, true)} · ${vat.status === 'declaree' ? 'déclarée' : 'validée'} le ${fmtDayMonth(vat.declaredAt ?? vat.validatedAt)}` : 'À valider dans Honoraires de gestion › Ce que l’agence a gagné (collectée − déductible = nette)', fix: 'tva' },
       { key: 'inhabituel', label: 'Opérations inhabituelles examinées', status: unusual.length ? 'a_verifier' : 'valide', auto: !unusual.length, manual: unusual.length > 0, detail: unusual.length ? `${unusual.length} mouvement(s) supérieur(s) à 10 000 € hors loyers et reversements` : 'Aucune opération inhabituelle' },
       { key: 'journal', label: 'Écritures équilibrées', status: ledger.balanced ? 'valide' : 'bloquant', auto: ledger.balanced, detail: `${ledger.entries.length} écritures · débit ${eur(ledger.debit, true)} = crédit ${eur(ledger.credit, true)}` },
     ]
@@ -1412,7 +1412,7 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
   const [open, setOpen] = useState<Ref | null>(null)
   const c = useControls()
   // « Rapprochement du mois » et « Contrôles du mois » ne font qu'un : l'ancien lien « cloture » ouvre le même onglet
-  // TVA de l'agence = TVA sur ses honoraires : validée et déclarée dans « Honoraires et TVA »
+  // TVA de l'agence = TVA sur ses honoraires : validée et déclarée dans « Honoraires de gestion »
   const t: MonthTab = tab === 'cloture' ? 'controles' : tab === 'tva' ? 'honoraires' : tab
   return (
     <div>
@@ -1422,7 +1422,7 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
           onChange={go}
           items={[
             { value: 'controles' as const, label: 'Rapprochement du mois', count: c.todo },
-            { value: 'honoraires' as const, label: 'Honoraires et TVA' },
+            { value: 'honoraires' as const, label: 'Honoraires de gestion' },
             { value: 'documents' as const, label: 'Documents pour le comptable' },
           ]}
         />
