@@ -268,9 +268,8 @@ const DESTS: { label: string; keys: string; to: Nav }[] = [
   { label: 'Reversements aux propriétaires', keys: 'reversements virements proprietaires', to: { vue: 'proprietaires', sous: 'reversements' } },
   { label: 'Relevés de gestion des propriétaires', keys: 'releves comptes rendus gestion proprietaires crg', to: { vue: 'proprietaires', sous: 'releves' } },
   { label: 'Honoraires de l’agence', keys: 'honoraires revenus agence commissions', to: { vue: 'mois', sous: 'honoraires' } },
-  { label: 'Contrôles du mois', keys: 'controles anomalies a verifier', to: { vue: 'mois', sous: 'controles' } },
   { label: 'TVA', keys: 'tva taxe declaration collectee deductible', to: { vue: 'mois', sous: 'tva' } },
-  { label: 'Rapprochement du mois', keys: 'cloture rapprochement lettrage mois periode', to: { vue: 'mois', sous: 'cloture' } },
+  { label: 'Rapprochement du mois', keys: 'cloture rapprochement lettrage mois periode controles anomalies a verifier', to: { vue: 'mois', sous: 'controles' } },
   { label: 'Documents pour le comptable', keys: 'documents exports fec grand livre balance comptable cabinet', to: { vue: 'mois', sous: 'documents' } },
 ]
 const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')

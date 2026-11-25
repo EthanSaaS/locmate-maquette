@@ -45,7 +45,7 @@ interface Op {
 
 export type ComptaTab = 'controles' | 'operations' | 'comptes' | 'tva' | 'honoraires' | 'cloture'
 /** Anciennes sous-vues → onglet et vue (liens des contrôles) */
-const SUB_TO: Record<string, [ComptaTab, string?]> = { comptes: ['comptes', 'comptes'], journal: ['comptes', 'journal'], charges: ['comptes', 'charges'], loyers: ['comptes', 'loyers'], releves: ['operations', 'releves'], tva: ['tva'], cloture: ['cloture', 'cloture'], exports: ['cloture', 'exports'], documents: ['cloture', 'documents'] }
+const SUB_TO: Record<string, [ComptaTab, string?]> = { comptes: ['comptes', 'comptes'], journal: ['comptes', 'journal'], charges: ['comptes', 'charges'], loyers: ['comptes', 'loyers'], releves: ['operations', 'releves'], tva: ['tva'], cloture: ['controles'], exports: ['cloture', 'exports'], documents: ['cloture', 'documents'] }
 
 /**
  * Comptabilité : un seul niveau d'onglets, chacun répond à une question.
@@ -75,7 +75,7 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
   }
   const ops = view([['ops', 'Opérations et factures'], ['fil', 'Fil du compte'], ['releves', 'Relevés importés']], 'ops')
   const cpt = view([['comptes', 'Comptes'], ['journal', 'Journal'], ['charges', 'Régularisation des charges'], ['loyers', 'Indexation des loyers']], 'comptes')
-  const clo = view([['documents', 'Documents (PDF)'], ['cloture', 'Rapprochement du mois'], ['exports', 'Exports et cabinet']], 'documents')
+  const clo = view([['documents', 'Documents (PDF)'], ['exports', 'Exports et cabinet']], 'documents')
   return (
     <div>
       <div className="mb-5">
@@ -83,12 +83,12 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
           value={t}
           onChange={(x) => go(x)}
           items={[
-            { value: 'controles' as const, label: 'À contrôler', count: c.todo },
+            { value: 'controles' as const, label: 'Rapprochement du mois', count: c.todo },
             { value: 'operations' as const, label: 'Opérations et banque' },
             { value: 'comptes' as const, label: 'Journal et comptes' },
             ...(vatOn ? [{ value: 'tva' as const, label: 'TVA' }] : []),
             { value: 'honoraires' as const, label: 'Honoraires' },
-            { value: 'cloture' as const, label: 'Rapprochement et documents' },
+            { value: 'cloture' as const, label: 'Documents et exports' },
           ]}
         />
       </div>
@@ -117,7 +117,6 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
           <>
             {clo.bar}
             {clo.cur === 'documents' && <DocumentsCenter />}
-            {clo.cur === 'cloture' && <Cloture />}
             {clo.cur === 'exports' && !exportsOn && <PlanNote plan="Connecter" text="Exports FEC, ACD, Quadra, Sage, Pennylane et Dext, et espace sécurisé où votre cabinet comptable récupère écritures, relevés et pièces sans vous les demander." />}
             {clo.cur === 'exports' && exportsOn && (
               <>
@@ -1155,6 +1154,15 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
               </Button>
             )}
             <p className="mt-2 text-[12.5px] text-muted">Pas de mois figé : le relevé lettre la comptabilité ; ce qui n’est pas lettré reste ouvert, en alerte, et apparaît au relevé suivant avec son libellé (« loyer de septembre reçu en octobre »).</p>
+            <div className="mt-4 border-t border-line pt-3 text-[12.5px] text-muted" data-testid="closures-history">
+              <span className="font-semibold text-ink">Rapprochements validés</span>
+              {s.closures.length === 0 && <span> · septembre 2026, validé le 5 octobre (reprise)</span>}
+              {s.closures.map((x) => (
+                <span key={x.period}>
+                  {' '}· {monthLabel(x.period)}, validé le {fmtDayMonth(x.at)} par {x.by} ({x.entries} écritures)
+                </span>
+              ))}
+            </div>
           </div>
         </section>
         <button onClick={() => setTech(!tech)} className="mt-4 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
@@ -1284,53 +1292,6 @@ export function Releves() {
   )
 }
 
-function Cloture() {
-  const s = useStore()
-  const c = useControls()
-  const closed = s.closedPeriods.includes(PERIOD)
-  return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-      <div className="card p-7">
-        <h2 className="text-[17px] font-bold">Rapprochement de {monthLabel(PERIOD)}</h2>
-        <p className="mt-1 text-[14px] text-muted">Le mois n’est pas figé : le relevé bancaire lettre la comptabilité. Ce qui n’est pas lettré (loyer non reçu, ligne à identifier) reste ouvert, en alerte, et sera lettré au relevé suivant avec le bon libellé.</p>
-        <div className="mt-5 space-y-2">
-          {c.checks.map((x) => (
-            <div key={x.key} className="flex items-center gap-3 text-[14px]">
-              <span className={cn('flex h-5 w-5 items-center justify-center rounded-full', x.status === 'valide' ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>{x.status === 'valide' ? <Check size={11} strokeWidth={3} /> : '!'}</span>
-              <span className={x.status === 'valide' ? 'text-body' : 'font-semibold'}>{x.label}</span>
-            </div>
-          ))}
-        </div>
-        <div className="mt-6">
-          {closed ? (
-            <div className="flex items-center gap-2 rounded-2xl bg-ok-bg px-5 py-4 text-[15px] font-semibold text-ok">
-              <Check size={17} strokeWidth={3} /> Rapprochement validé · les comptes restent ouverts
-            </div>
-          ) : (
-            <Button variant="brand" size="lg" icon={<Check size={16} />} onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `Rapprochement de ${monthLabel(PERIOD)} validé`, description: c.ready ? 'Tout est lettré · documents prêts pour le cabinet' : 'Les éléments non lettrés restent ouverts, en alerte, jusqu’au relevé suivant' }))} data-testid="close-month">
-              Valider le rapprochement
-            </Button>
-          )}
-          {!c.ready && !closed && <p className="mt-3 text-[13px] text-muted">Rien ne bloque : les points non lettrés ci-dessus restent ouverts, en alerte, et apparaîtront dans « Reporté sur le mois suivant » sur l’accueil.</p>}
-        </div>
-      </div>
-      <div className="card p-6">
-        <div className="text-[15px] font-bold">Rapprochements validés</div>
-        {s.closures.length === 0 && <div className="mt-2 text-[13px] text-muted">Septembre 2026 · validé le 5 octobre (reprise)</div>}
-        {s.closures.map((x) => (
-          <div key={x.period} className="mt-3 text-[13px]">
-            <b>{monthLabel(x.period)}</b> · validé le {fmtDayMonth(x.at)} par {x.by} · {x.entries} écritures
-          </div>
-        ))}
-        <div className="mt-4 text-[12px] text-faint">Un seul journal ({JOURNALS.OD.toLowerCase()}) pour la gestion et l’agence. Pas de mois figé : les comptes restent ouverts et une correction passe par une écriture d’extourne tracée.</div>
-      </div>
-      <div className="lg:col-span-2">
-        <YearEndCard />
-      </div>
-    </div>
-  )
-}
-
 // ── Cabinet comptable : accès sécurisé, formats, questions ───────
 function CabinetSection() {
   const s = useStore()
@@ -1449,7 +1410,8 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
   const [open, setOpen] = useState<Ref | null>(null)
   const c = useControls()
   const vatOn = useStore((s) => s.features.tva)
-  const t: MonthTab = tab === 'tva' && !vatOn ? 'controles' : tab
+  // « Rapprochement du mois » et « Contrôles du mois » ne font qu'un : l'ancien lien « cloture » ouvre le même onglet
+  const t: MonthTab = (tab === 'tva' && !vatOn) || tab === 'cloture' ? 'controles' : tab
   return (
     <div>
       <div className="mb-5">
@@ -1457,10 +1419,9 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
           value={t}
           onChange={go}
           items={[
-            { value: 'controles' as const, label: 'Contrôles du mois', count: c.todo },
+            { value: 'controles' as const, label: 'Rapprochement du mois', count: c.todo },
             { value: 'honoraires' as const, label: 'Honoraires de l’agence' },
             ...(vatOn ? [{ value: 'tva' as const, label: 'TVA' }] : []),
-            { value: 'cloture' as const, label: 'Rapprochement du mois' },
             { value: 'documents' as const, label: 'Documents pour le comptable' },
           ]}
         />
@@ -1469,7 +1430,6 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
         {t === 'controles' && <Controles onOpen={setOpen} goComptes={(x = 'cloture') => go(x === 'tva' ? 'tva' : x === 'documents' || x === 'exports' ? 'documents' : 'cloture')} />}
         {t === 'honoraires' && <AgencyIncome />}
         {t === 'tva' && <VatCenter />}
-        {t === 'cloture' && <Cloture />}
         {t === 'documents' && <AccountantDocs />}
       </motion.div>
       <OpSheet r={open} onClose={() => setOpen(null)} />
