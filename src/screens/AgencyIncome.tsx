@@ -9,9 +9,9 @@ import { useMetrics } from '../lib/selectors'
 import { useVatReturn } from '../lib/vatReturn'
 import { useStore } from '../store/store'
 import { Bars } from '../ui/charts'
-import { Avatar, Button, Dialog, Pills, Status, Symbol, cn } from '../ui/kit'
+import { Avatar, Button, Dialog, Pills, Sheet, Status, Symbol, cn } from '../ui/kit'
 import { useAgencyRevenue } from './Agence'
-import { VatAgency, VatOwners } from './VatCenter'
+import { VatOwners, exportAgencyVat } from './VatCenter'
 
 /**
  * Revenus de l'agence : ce que l'agence gagne, ce qu'il lui reste, et ce qu'elle doit faire ce mois-ci.
@@ -40,16 +40,37 @@ export function AgencyIncome() {
     { k: 'travaux' as Tab, label: 'Suivi de travaux', sub: `${r.works.length} chantier${r.works.length > 1 ? 's' : ''} · ${r.scale.worksRate} % au-delà de ${eur(r.scale.worksThreshold)}`, v: r.worksHT, c: 'bg-[#f5a524]' },
   ]
   const max = Math.max(r.totalHT, 1)
+  const [feesOpen, setFeesOpen] = useState(false)
+  const transfer = () => (s.transmitFees(PERIOD, remaining), s.toast({ title: 'Transfert noté', description: `${eur(remaining, true)} · facture HON-2026-10 · confirmé au prochain relevé importé` }))
+  const feesDone = !pending && remaining <= 0.01
+  const steps: { done: boolean; title: string; sub: string; action?: ReactNode }[] = [
+    {
+      // Montant du virement = total de la facture d'honoraires de gestion (détail par propriétaire dans le volet)
+      done: feesDone,
+      title: 'Virer les honoraires de gestion',
+      sub: pending
+        ? `${eur(pending.amount, true)} saisis le ${fmtDayMonth(pending.at)} · confirmation au prochain relevé`
+        : feesDone
+          ? `Confirmé par le relevé du ${fmtDayMonth(confirmed[confirmed.length - 1]?.confirmedAt ?? PERIOD)}`
+          : `Facture HON-2026-10 · ${eur(remaining, true)} TTC · ${m.statements.filter((x) => x.st.commission + x.st.fees > 0.004).length} propriétaires`,
+      action: (
+        <span className="flex items-center gap-3">
+          <button onClick={() => setFeesOpen(true)} className="text-[13px] font-semibold text-brand" data-testid="fees-detail">
+            Détail
+          </button>
+          {!pending && !feesDone && (
+            <Button size="sm" variant="brand" onClick={transfer} data-testid="fees-transfer">
+              J’ai fait le virement
+            </Button>
+          )}
+        </span>
+      ),
+    },
+    { done: false, title: 'Factures de location et frais de bail', sub: `${r.newLeases.length * 2} factures (locataires et bailleurs) · ${eur(r.locationHT + r.forfaitsHT, true)} HT`, action: <Button size="sm" onClick={() => s.toast({ title: 'Factures préparées', description: `${r.newLeases.length * 2} factures de location et frais de bail · simulation` })}>Préparer</Button> },
+  ]
   return (
     <div className="space-y-5">
-      {/* 1. Honoraires de gestion du mois : la liste par propriétaire = la facture = le virement à faire */}
-      <GestionFees onInvoice={() => setInvoice(true)} transfers={{ pending, confirmed, remaining }} onTransfer={() => (s.transmitFees(PERIOD, remaining), s.toast({ title: 'Transfert noté', description: 'Il sera confirmé automatiquement au prochain relevé importé' }))} />
-
-      {/* 2. TVA de l'agence : uniquement sur ses honoraires, validée et déclarée ici */}
-      <VatAgency />
-
-      {/* 3. Ce que l'agence a gagné */}
-      <div className="grid items-start gap-5 pt-2 lg:grid-cols-[1.15fr_1fr]">
+      <div className="grid items-start gap-5 lg:grid-cols-[1.15fr_1fr]">
         <div className="luminous rounded-[28px] border border-white p-6 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]">
           <div className="text-[13px] text-muted">Ce que l’agence a gagné · {monthLabel(PERIOD)}</div>
           <div className="num mt-2 text-[36px] leading-none font-extrabold tracking-[-0.04em]">{eur(r.totalHT, true)}</div>
@@ -63,19 +84,42 @@ export function AgencyIncome() {
             <Bar label="Ce qu’il reste à l’agence" v={r.margin} max={max} tone="ok" strong />
           </div>
           <div className="mt-4 text-[12px] text-[#6b7487]">Avant charges de structure (loyer, salaires fixes…), non suivies dans LocMate.</div>
+          {/* TVA de l'agence (uniquement sur ses honoraires) : validée et déclarée ici */}
+          <VatQuick />
         </div>
-        <div className="grid gap-3">
-          {sources.map((p) => (
-            <button key={p.label} onClick={() => p.k !== 'gestion' && setTab(p.k)} className={cn('card p-5 text-left transition', p.k !== 'gestion' && 'hover:shadow-[var(--shadow-lift)]', tab === p.k && p.k !== 'gestion' && 'ring-1 ring-brand')}>
-              <div className="flex items-center gap-2 text-[13px] text-muted">
-                <span className={cn('h-2 w-2 rounded-full', p.c)} /> {p.label}
+
+        <div className="card p-6">
+          <div className="text-[17px] font-bold">À faire ce mois-ci</div>
+          <div className="mt-2 divide-y divide-[#f1f3f8]">
+            {steps.map((x) => (
+              <div key={x.title} className="flex items-center gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className={cn('text-[14px] font-semibold', x.done && 'text-[#0f7a4a]')}>
+                    {x.title}
+                    {x.done ? ' · fait' : ''}
+                  </div>
+                  <div className="text-[12.5px] text-muted">{x.sub}</div>
+                </div>
+                {x.action}
               </div>
-              <div className="num mt-1 text-[22px] font-extrabold tracking-[-0.025em]">{eur(p.v, true)}</div>
-              <div className="truncate text-[12.5px] text-muted">{p.sub}</div>
-            </button>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        {sources.map((p) => (
+          <button key={p.label} onClick={() => (p.k === 'gestion' ? setFeesOpen(true) : setTab(p.k))} className={cn('card p-5 text-left transition hover:shadow-[var(--shadow-lift)]', tab === p.k && p.k !== 'gestion' && 'ring-1 ring-brand')}>
+            <div className="flex items-center gap-2 text-[13px] text-muted">
+              <span className={cn('h-2 w-2 rounded-full', p.c)} /> {p.label}
+            </div>
+            <div className="num mt-1 text-[22px] font-extrabold tracking-[-0.025em]">{eur(p.v, true)}</div>
+            <div className="truncate text-[12.5px] text-muted">{p.sub}</div>
+          </button>
+        ))}
+      </div>
+
+      <GestionFeesSheet open={feesOpen} onClose={() => setFeesOpen(false)} onInvoice={() => setInvoice(true)} remaining={remaining} pending={!!pending} done={feesDone} onTransfer={() => (transfer(), setFeesOpen(false))} />
 
       <div>
         <Pills
@@ -132,116 +176,154 @@ function Bar({ label, v, max, tone, strong }: { label: string; v: number; max: n
   )
 }
 
-type FeeTransfers = { pending?: { amount: number; at: string }; confirmed: { amount: number; confirmedAt?: string }[]; remaining: number }
-
 /**
- * Honoraires de gestion du mois : une ligne par propriétaire (c'est le détail de la facture HON),
- * puis le virement compte de gestion → compte de l'agence, saisi par l'agence et confirmé par le relevé.
- * Un loyer d'un mois précédent reçu ce mois-ci porte ses honoraires ce mois-ci (mentionné sous le propriétaire).
+ * Volet « Honoraires de gestion » : une ligne par propriétaire = le détail de la facture HON du mois.
+ * Son total est exactement le montant du virement compte de gestion → compte de l'agence.
+ * Un loyer d'un mois précédent reçu ce mois-ci (identifié par le relevé) est mentionné sous le propriétaire.
  */
-function GestionFees({ onInvoice, onTransfer, transfers }: { onInvoice: () => void; onTransfer: () => void; transfers: FeeTransfers }) {
+function GestionFeesSheet({ open, onClose, onInvoice, onTransfer, remaining, pending, done }: { open: boolean; onClose: () => void; onInvoice: () => void; onTransfer: () => void; remaining: number; pending: boolean; done: boolean }) {
   const m = useMetrics()
   const r = useAgencyRevenue()
   const mandates = useStore((s) => s.mandates)
   const bankLines = useStore((s) => s.bankLines)
   const echeances = useStore((s) => s.echeances)
-  const rows = useMemo(() => m.statements.filter((x) => x.st.commission + x.st.fees > 0.004).map((x) => ({ ...x, md: mandates.find((d) => d.ownerId === x.owner.id)! })).sort((a, b) => b.st.commission + b.st.fees - (a.st.commission + a.st.fees)), [m.statements, mandates])
-  // Loyers d'un mois précédent identifiés sur le relevé importé, par propriétaire
-  const lateOf = (ownerId: string) =>
-    m.statements
-      .find((x) => x.owner.id === ownerId)!
-      .st.lines.flatMap((l) => l.late.map((x) => ({ ...x, lotId: l.lot.id })))
-      .filter((x) => echeances.some((e) => e.lotId === x.lotId && e.period === x.period && e.payments.some((p) => p.date === x.date && p.bankLineId && bankLines.some((b) => b.id === p.bankLineId && b.status === 'identifie'))))
-  const ht = r.gestionHT
-  const ttc = r.gestionTTC
-  const { pending, confirmed, remaining } = transfers
-  const done = !pending && remaining <= 0.01
+  const rows = useMemo(
+    () =>
+      m.statements
+        .filter((x) => x.st.commission + x.st.fees > 0.004)
+        .map((x) => {
+          const md = mandates.find((d) => d.ownerId === x.owner.id)!
+          const late = x.st.lines
+            .flatMap((l) => l.late.map((y) => ({ ...y, lotId: l.lot.id })))
+            .filter((y) => echeances.some((e) => e.lotId === y.lotId && e.period === y.period && e.payments.some((p) => p.date === y.date && p.bankLineId && bankLines.some((b) => b.id === p.bankLineId && b.status === 'identifie'))))
+          return { ...x, md, ttc: r2(x.st.commission + x.st.fees), late }
+        })
+        .sort((a, b) => b.ttc - a.ttc),
+    [m.statements, mandates, bankLines, echeances],
+  )
   const short = (p: string) => monthLabel(p).split(' ')[0].toLowerCase()
   return (
-    <section className="card overflow-hidden" data-testid="gestion-fees">
-      <div className="flex flex-wrap items-start justify-between gap-4 px-6 pt-5 pb-4">
-        <div>
-          <h2 className="text-[17px] font-bold">Honoraires de gestion · {monthLabel(PERIOD)}</h2>
-          <div className="mt-0.5 text-[13px] text-muted">Facture HON-2026-10 · taux de chaque mandat sur les loyers encaissés ce mois-ci · prélevés sur le compte de gestion</div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" icon={<FileText size={14} />} onClick={onInvoice}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      width={640}
+      title={`Honoraires de gestion · ${monthLabel(PERIOD)}`}
+      subtitle={`Facture HON-2026-10 · ${eur(r.gestionTTC, true)} TTC (${eur(r.gestionHT, true)} HT + ${eur(r2(r.gestionTTC - r.gestionHT), true)} TVA)`}
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <Button icon={<FileText size={15} />} onClick={onInvoice}>
             Facture
           </Button>
           {done ? (
-            <Status tone="ok">Virement confirmé par le relevé du {fmtDayMonth(confirmed[confirmed.length - 1]?.confirmedAt ?? PERIOD)}</Status>
+            <Status tone="ok">Virement confirmé par le relevé</Status>
           ) : pending ? (
-            <Status tone="brand">{eur(pending.amount, true)} saisis le {fmtDayMonth(pending.at)} · confirmation au prochain relevé</Status>
+            <Status tone="brand">Virement saisi · confirmation au prochain relevé</Status>
           ) : (
-            <Button size="sm" variant="brand" onClick={onTransfer} data-testid="fees-transfer">
+            <Button variant="brand" onClick={onTransfer}>
               J’ai fait le virement · {eur(remaining, true)}
             </Button>
           )}
         </div>
-      </div>
-      <div className="hidden grid-cols-[1.8fr_1fr_0.5fr_0.8fr_0.7fr_0.8fr] gap-4 border-y border-line bg-mist/60 px-6 py-2.5 text-[12px] font-semibold text-muted md:grid">
-        <span>Propriétaire · mandat</span>
-        <span className="text-right">Loyers encaissés</span>
-        <span className="text-right">Taux</span>
-        <span className="text-right">HT</span>
-        <span className="text-right">TVA</span>
-        <span className="text-right">TTC</span>
-      </div>
-      {rows.map(({ owner, st, md }) => {
-        const tt = r2(st.commission + st.fees)
-        const h = r2(tt / (1 + md.vat / 100))
-        const late = lateOf(owner.id)
-        return (
-          <div key={owner.id} className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-line px-6 py-3 md:grid-cols-[1.8fr_1fr_0.5fr_0.8fr_0.7fr_0.8fr]">
+      }
+    >
+      <div className="-mx-6 text-[13.5px]" data-testid="gestion-fees">
+        <div className="grid grid-cols-[1.8fr_1fr_0.5fr_0.9fr] gap-4 border-b border-line px-6 py-2 text-[12px] font-semibold text-muted">
+          <span>Propriétaire · mandat</span>
+          <span className="text-right">Loyers encaissés</span>
+          <span className="text-right">Taux</span>
+          <span className="text-right">TTC</span>
+        </div>
+        {rows.map((x) => (
+          <div key={x.owner.id} className="grid grid-cols-[1.8fr_1fr_0.5fr_0.9fr] items-center gap-4 border-b border-line px-6 py-2.5">
             <span className="min-w-0">
-              <span className="block truncate text-[14px] font-semibold">{owner.name}</span>
+              <span className="block truncate font-semibold">{x.owner.name}</span>
               <span className="block truncate text-[12px] text-muted">
-                {md.ref} · {baseLabels[md.base].toLowerCase()}
+                {x.md.ref} · {baseLabels[x.md.base].toLowerCase()}
               </span>
-              {late.map((x) => (
-                <span key={`${x.lotId}-${x.period}-${x.date}`} className="block text-[12px] font-semibold text-[#9a5a00]" data-testid="fees-late">
-                  dont loyer {/^[aeiouyàâéèêh]/i.test(short(x.period)) ? `d’${short(x.period)}` : `de ${short(x.period)}`} reçu le {fmtDayMonth(x.date)} ({eur(x.amount)})
+              {x.late.map((y) => (
+                <span key={y.date + y.period} className="block text-[12px] font-semibold text-[#9a5a00]" data-testid="fees-late">
+                  dont loyer {/^[aeiouyàâéèêh]/i.test(short(y.period)) ? `d’${short(y.period)}` : `de ${short(y.period)}`} reçu le {fmtDayMonth(y.date)}
                 </span>
               ))}
             </span>
-            <span className="num hidden text-right text-[14px] text-muted md:block">{eur(md.base === 'cc_encaisse' ? st.collected : st.rentCollected)}</span>
-            <span className="num hidden text-right text-[14px] md:block">{pct(md.rate, md.rate % 1 ? 1 : 0)}</span>
-            <span className="num hidden text-right text-[14px] text-muted md:block">{eur(h, true)}</span>
-            <span className="num hidden text-right text-[14px] text-muted md:block">{eur(r2(tt - h), true)}</span>
-            <span className="num text-right text-[14px] font-semibold">{eur(tt, true)}</span>
+            <span className="num text-right text-muted">{eur(x.md.base === 'cc_encaisse' ? x.st.collected : x.st.rentCollected)}</span>
+            <span className="num text-right">{pct(x.md.rate, x.md.rate % 1 ? 1 : 0)}</span>
+            <span className="num text-right font-semibold">{eur(x.ttc, true)}</span>
           </div>
-        )
-      })}
-      <div className="grid grid-cols-[1fr_auto] items-center gap-4 bg-mist/60 px-6 py-3 text-[14px] font-bold md:grid-cols-[1.8fr_1fr_0.5fr_0.8fr_0.7fr_0.8fr]">
-        <span>
-          Total · {rows.length} propriétaire{rows.length > 1 ? 's' : ''}
-        </span>
-        <span className="hidden md:block" />
-        <span className="hidden md:block" />
-        <span className="num hidden text-right md:block">{eur(ht, true)}</span>
-        <span className="num hidden text-right md:block">{eur(r2(ttc - ht), true)}</span>
-        <span className="num text-right">{eur(ttc, true)}</span>
+        ))}
+        <div className="grid grid-cols-[1.8fr_1fr_0.5fr_0.9fr] items-center gap-4 bg-mist/60 px-6 py-3 font-bold">
+          <span>Total de la facture = montant du virement</span>
+          <span />
+          <span />
+          <span className="num text-right">{eur(r.gestionTTC, true)}</span>
+        </div>
       </div>
-      <div className="px-6 py-3 text-[12px] text-faint">Le virement se fait depuis votre banque : LocMate n’exécute aucun virement. Il est confirmé au prochain relevé importé, et la facture est alors passée en comptabilité agence.</div>
-    </section>
+    </Sheet>
+  )
+}
+
+/** TVA de l'agence dans l'encadré « Ce que l'agence a gagné » : collectée − déductible = nette, valider, déclarer, exporter. */
+function VatQuick() {
+  const v = useVatReturn()
+  const s = useStore()
+  const [open, setOpen] = useState(false)
+  const status = v.current && !v.changed ? (v.current.status === 'declaree' ? `Déclarée le ${fmtDayMonth(v.current.declaredAt!)}` : `Validée le ${fmtDayMonth(v.current.validatedAt)}`) : v.changed ? 'Montant modifié depuis la validation' : 'À valider'
+  return (
+    <div className="mt-5 border-t border-white/80 pt-4" data-testid="vat-quick">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-[14px] font-bold">TVA de l’agence à déclarer · {eur(v.agency.net, true)}</div>
+          <div className="num text-[12.5px] text-muted">
+            Collectée {eur(v.agency.collected, true)} − déductible {eur(v.agency.deductible, true)} ·{' '}
+            <span className={cn('font-semibold', v.current && !v.changed ? 'text-ok' : 'text-warn')}>{status}</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => setOpen(!open)} className="text-[13px] font-semibold text-brand">
+            {open ? 'Masquer' : 'Détail'}
+          </button>
+          <Button size="sm" onClick={() => exportAgencyVat(v)}>
+            Export
+          </Button>
+          {(!v.current || v.changed) && (
+            <Button size="sm" variant="brand" onClick={() => (s.validateVat({ period: PERIOD, collected: v.agency.collected, deductible: v.agency.deductible, net: v.agency.net }), s.toast({ title: 'TVA de l’agence validée', description: 'Écriture de liquidation passée · contrôle TVA du rapprochement validé' }))} data-testid="vat-validate">
+              Valider
+            </Button>
+          )}
+          {v.current && !v.changed && v.current.status === 'validee' && (
+            <Button size="sm" variant="brand" onClick={() => (s.declareVat(PERIOD), s.toast({ title: 'Marquée comme déclarée', description: 'Déclaration et paiement faits auprès de l’administration, hors LocMate' }))}>
+              Marquer comme déclarée
+            </Button>
+          )}
+        </div>
+      </div>
+      {open && (
+        <div className="mt-3 text-[13px]">
+          {v.agency.collectedSources.map((x) => (
+            <div key={x.label} className="flex justify-between border-b border-white/80 py-1.5">
+              <span>{x.label}</span>
+              <span className="num">{eur(x.vat, true)}</span>
+            </div>
+          ))}
+          {v.agency.deductibleInvoices.map((i) => (
+            <div key={i.id} className="flex justify-between border-b border-white/80 py-1.5 text-muted">
+              <span>
+                Déductible · {i.supplier} {i.number}
+              </span>
+              <span className="num">− {eur(i.vat, true)}</span>
+            </div>
+          ))}
+          {!v.agency.deductibleInvoices.length && <div className="py-1.5 text-muted">Aucune facture payée par l’agence ce mois-ci : pas de TVA déductible.</div>}
+        </div>
+      )}
+    </div>
   )
 }
 
 type Rev = ReturnType<typeof useAgencyRevenue>
 function Leases({ r }: { r: Rev }) {
-  const toast = useStore((s) => s.toast)
   return (
     <div className="card overflow-hidden">
-      {r.newLeases.length > 0 && (
-        <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-3">
-          <span className="text-[13px] text-muted">
-            {r.newLeases.length * 2} factures à préparer (locataires et bailleurs) · {eur(r.locationHT + r.forfaitsHT, true)} HT
-          </span>
-          <Button size="sm" onClick={() => toast({ title: 'Factures préparées', description: `${r.newLeases.length * 2} factures de location et frais de bail · simulation` })}>
-            Préparer les factures
-          </Button>
-        </div>
-      )}
       <div className="hidden grid-cols-[1.5fr_1fr_0.8fr_0.8fr_0.8fr] gap-4 border-b border-line px-6 py-3 text-[13px] font-semibold text-faint md:grid">
         <span>Bien · locataire</span>
         <span className="text-right">Honoraires HT</span>

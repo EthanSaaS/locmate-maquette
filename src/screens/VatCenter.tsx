@@ -13,6 +13,23 @@ import { VatOverview, csvDownload } from '../ui/Vat'
  * Collectée − déductible = nette. Vérifier → valider → déclarer.
  * La validation passe l'écriture de liquidation et valide le contrôle TVA de la révision.
  */
+/** Export CSV de la TVA de l'agence pour le comptable. */
+export function exportAgencyVat(v: ReturnType<typeof useVatReturn>) {
+  csvDownload(`tva-agence-${PERIOD}.csv`, [
+    ['Période', monthLabel(PERIOD)],
+    [],
+    ['TVA collectée', 'Base HT', 'TVA'],
+    ...v.agency.collectedSources.map((x) => [x.label, x.base.toFixed(2), x.vat.toFixed(2)]),
+    [],
+    ['TVA déductible', 'Fournisseur', 'N° facture', 'HT', 'TVA'],
+    ...v.agency.deductibleInvoices.map((i) => [i.category, i.supplier, i.number, i.ht.toFixed(2), i.vat.toFixed(2)]),
+    [],
+    ['Collectée', v.agency.collected.toFixed(2)],
+    ['Déductible', v.agency.deductible.toFixed(2)],
+    ['Nette à payer', v.agency.net.toFixed(2)],
+  ])
+}
+
 export function VatCenter() {
   return (
     <div className="space-y-5">
@@ -28,20 +45,7 @@ export function VatAgency() {
   const s = useStore()
   const [open, setOpen] = useState<'collectee' | 'deductible' | null>(null)
   const step = !v.current || v.changed ? (v.issues.length ? 0 : 1) : v.current.status === 'validee' ? 2 : 3
-  const exportAgency = () =>
-    csvDownload(`tva-agence-${PERIOD}.csv`, [
-      ['Période', monthLabel(PERIOD)],
-      [],
-      ['TVA collectée', 'Base HT', 'TVA'],
-      ...v.agency.collectedSources.map((x) => [x.label, x.base.toFixed(2), x.vat.toFixed(2)]),
-      [],
-      ['TVA déductible', 'Fournisseur', 'N° facture', 'HT', 'TVA'],
-      ...v.agency.deductibleInvoices.map((i) => [i.category, i.supplier, i.number, i.ht.toFixed(2), i.vat.toFixed(2)]),
-      [],
-      ['Collectée', v.agency.collected.toFixed(2)],
-      ['Déductible', v.agency.deductible.toFixed(2)],
-      ['Nette à payer', v.agency.net.toFixed(2)],
-    ])
+  const exportAgency = () => exportAgencyVat(v)
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
