@@ -10,6 +10,7 @@ import Interventions from './screens/Interventions'
 import Messages from './screens/Messages'
 import Rapports from './screens/Rapports'
 import { Owner, Owners } from './screens/Owners'
+import { TenantPage, Tenants } from './screens/Tenants'
 import BailFlow from './screens/BailFlow'
 import ParcoursLocatif from './screens/ParcoursLocatif'
 import Portal from './screens/Portal'
@@ -116,6 +117,8 @@ export default function App() {
           <Route path="encaissements" element={<Navigate to="/argent" replace />} />
           <Route path="proprietaires" element={<Guard perm="argent"><Owners /></Guard>} />
           <Route path="proprietaires/:id" element={<Guard perm="argent"><Owner /></Guard>} />
+          <Route path="locataires" element={<Tenants />} />
+          <Route path="locataires/:id" element={<TenantPage />} />
           <Route path="comptabilite" element={<Navigate to="/argent?vue=compta" replace />} />
           <Route path="relocation" element={<Navigate to="/" replace />} />
           <Route path="planning" element={<Planning />} />

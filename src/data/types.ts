@@ -270,6 +270,10 @@ export type DocKind =
   | 'Fiche de visite'
   | 'Document du bien'
   | 'Photos'
+  | 'RIB'
+  | 'Justificatif de domicile'
+  | 'Justificatif de revenus'
+  | 'Autre document'
 
 export interface Doc {
   id: string

@@ -570,6 +570,8 @@ interface State extends Data {
   setReversementStatus: (ownerIds: string[], status: Reversement['status']) => void
   updateLot: (id: string, patch: Partial<Lot>) => void
   updateOwner: (id: string, patch: Partial<Owner>) => void
+  /** Coordonnées du locataire modifiées depuis sa fiche. */
+  updateTenant: (id: string, patch: Partial<Tenant>) => void
   addLot: (l: Omit<Lot, 'id' | 'seed'>) => string
   addBuilding: (b: Omit<Building, 'id' | 'hue'>) => string
   updateLease: (id: string, patch: Partial<Lease>) => void
@@ -1723,6 +1725,7 @@ export const useStore = create<State>((set, get) => ({
 
   updateLot: (id, patch) => set((s) => ({ lots: s.lots.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
   updateOwner: (id, patch) => set((s) => ({ owners: s.owners.map((o) => (o.id === id ? { ...o, ...patch } : o)) })),
+  updateTenant: (id, patch) => set((s) => ({ tenants: s.tenants.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
 
   addLot: (l) => {
     const id = `new-${++uid}`

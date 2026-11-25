@@ -1,4 +1,4 @@
-import { LogOut, Scale, Users } from 'lucide-react'
+import { LogOut, Scale, Users, UsersRound } from 'lucide-react'
 import { Command } from 'cmdk'
 import { AnimatePresence, motion } from 'motion/react'
 import { Smartphone, Upload, ArrowRight, BarChart3, Bell, BookOpen, Building2, Check, FileSignature, Home, KeyRound, Landmark, Menu as MenuIcon, MessageSquare, Plus, Search, Settings, User, UserPlus, Wallet, Wrench, X, Inbox } from 'lucide-react'
@@ -295,6 +295,7 @@ export function Shell() {
       </header>
       <main id="panel" className="h-full overflow-y-auto">
         <motion.div key={loc.pathname} className="h-full" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
+                <MenuItem icon={<UsersRound size={16} />} onClick={() => (close(), nav('/locataires'))}>Locataires</MenuItem>
           <Outlet />
         </motion.div>
       </main>
