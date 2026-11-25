@@ -139,7 +139,7 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-5 pt-[104px] pb-20 md:px-10">
       {/* Solde : le tableau de bord complet sur l'accueil, une barre compacte sur les autres onglets */}
-      {vue !== 'accueil' && <FinanceBar total={bal.total} gap={bal.gap} last={lastStatement.date} go={go} badges={{ relancer: m.lateTenants.length, reverser: m.readyVirements, appels: callsToValidate }} />}
+      {vue !== 'accueil' && <FinanceBar total={bal.total} gap={bal.gap} waiting={bal.waiting} last={lastStatement.date} go={go} badges={{ relancer: m.lateTenants.length, reverser: m.readyVirements, appels: callsToValidate }} />}
       <div className={cn('lm-keep', vue !== 'accueil' && 'hidden')}>
       <section className="luminous relative overflow-hidden rounded-[32px] border border-white p-8 shadow-[0_30px_80px_-40px_rgba(10,79,224,0.45)] md:p-10" data-testid="finance-hero">
         <div className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-end">
@@ -156,7 +156,7 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
               <button onClick={() => setImporting(true)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-semibold text-brand shadow-sm hover:bg-frost">
                 <Upload size={13} /> Importer un relevé
               </button>
-              <span className={cn('text-[13px]', Math.abs(bal.gap) < 0.01 ? 'text-muted' : 'font-semibold text-warn')}>{Math.abs(bal.gap) < 0.01 ? 'Solde justifié en comptabilité, écart 0,00 €' : `Écart de justification : ${eur(bal.gap, true)}`}</span>
+              <span className={cn('text-[13px]', Math.abs(bal.gap) < 0.01 ? 'text-muted' : 'font-semibold text-warn')}>{bal.pending ? `Justification ${bal.waiting}` : Math.abs(bal.gap) < 0.01 ? 'Solde justifié en comptabilité, écart 0,00 €' : `Écart de justification : ${eur(bal.gap, true)}`}</span>
             </div>
             <div className="mt-8 flex flex-wrap gap-5">
               <Quick icon={<BellRing size={19} />} label="Relancer" onClick={() => go({ vue: 'loyers', sous: 'impayes' })} badge={m.lateTenants.length} />
@@ -330,7 +330,7 @@ function FinanceSearch({ go }: { go: (n: Nav) => void }) {
 
 
 /** Barre compacte du compte mandant (onglets autres que l'accueil) : solde, justification, raccourcis. */
-function FinanceBar({ total, gap, last, go, badges }: { total: number; gap: number; last: string; go: (n: Nav) => void; badges: { relancer: number; reverser: number; appels: number } }) {
+function FinanceBar({ total, gap, waiting, last, go, badges }: { total: number; gap: number; waiting?: string; last: string; go: (n: Nav) => void; badges: { relancer: number; reverser: number; appels: number } }) {
   const items: [ReactNode, string, Nav, number][] = [
     [<BellRing size={15} />, 'Relancer', { vue: 'loyers', sous: 'impayes' }, badges.relancer],
     [<RefreshCw size={15} />, 'Reverser', { vue: 'proprietaires', sous: 'reversements' }, badges.reverser],
@@ -346,7 +346,7 @@ function FinanceBar({ total, gap, last, go, badges }: { total: number; gap: numb
         </span>
         <span className="flex flex-wrap items-baseline gap-2.5">
           <span className="num text-[24px] font-bold tracking-[-0.035em]">{eur(total, true)}</span>
-          <span className={cn('text-[12.5px] font-semibold', Math.abs(gap) < 0.01 ? 'text-ok' : 'text-warn')}>{Math.abs(gap) < 0.01 ? 'Solde justifié · écart 0,00 €' : `Écart ${eur(gap, true)}`}</span>
+          <span className={cn('text-[12.5px] font-semibold', waiting ? 'text-muted' : Math.abs(gap) < 0.01 ? 'text-ok' : 'text-warn')}>{waiting ? `Justification ${waiting}` : Math.abs(gap) < 0.01 ? 'Solde justifié · écart 0,00 €' : `Écart ${eur(gap, true)}`}</span>
         </span>
       </button>
       <div className="ml-auto flex flex-wrap gap-1.5">

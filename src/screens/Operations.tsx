@@ -176,7 +176,7 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
             <span className="h-1.5 w-36 overflow-hidden rounded-full bg-mist">
               <span className="block h-full rounded-full bg-brand" style={{ width: `${lines.length ? (okLines / lines.length) * 100 : 0}%` }} />
             </span>
-            <span className={cn('text-[13px] font-semibold', Math.abs(bal.gap) < 0.01 ? 'text-ok' : 'text-warn')}>{Math.abs(bal.gap) < 0.01 ? 'Solde banque = solde comptable · écart 0,00 €' : `Écart de justification ${eur(bal.gap, true)}`}</span>
+            <span className={cn('text-[13px] font-semibold', Math.abs(bal.gap) < 0.01 ? 'text-ok' : 'text-warn')}>{bal.pending ? `Justification ${bal.waiting}` : Math.abs(bal.gap) < 0.01 ? 'Solde banque = solde comptable · écart 0,00 €' : `Écart de justification ${eur(bal.gap, true)}`}</span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -5,7 +5,7 @@
 import type { BankLine, BankStatement, SupplierInvoice } from '../data/accounting'
 import { PERIOD } from '../data/seed'
 import type { Echeance, Lease, Owner, Reversement } from '../data/types'
-import { ownerStatement, r2, type StatementInput } from './finance'
+import { monthName, ownerStatement, r2, type StatementInput } from './finance'
 
 export interface JustifyInput {
   input: StatementInput
@@ -46,5 +46,9 @@ export function justify(d: JustifyInput) {
     { k: 'Autres mouvements identifiés', v: other, sub: 'Dépôts reçus, loyers payés d’avance, honoraires virés, frais bancaires, remboursements' },
     { k: 'Paiements déclarés, pas encore sur relevé', v: -declared, sub: 'Comptés chez le locataire, pas encore en banque' },
   ]
-  return { owners, deposits, fees, charges, transit, toPay, suspense, declared, expected, bank, gap: r2(bank - expected), last, lines: lines.filter((l) => Math.abs(l.v) > 0.004), nDeposits: activeLeases.length }
+  // Le mois en cours n'est justifiable qu'une fois son relevé importé : avant, aucun écart n'est calculé
+  const pending = !last || last.periodEnd < `${PERIOD}-01`
+  const month = monthName(PERIOD).split(' ')[0]
+  const waiting = pending ? `en attente du relevé ${/^[aeiouyàâéèêh]/i.test(month) ? `d’${month}` : `de ${month}`}` : ''
+  return { pending, waiting, owners, deposits, fees, charges, transit, toPay, suspense, declared, expected, bank, gap: pending ? 0 : r2(bank - expected), last, lines: lines.filter((l) => Math.abs(l.v) > 0.004), nDeposits: activeLeases.length }
 }

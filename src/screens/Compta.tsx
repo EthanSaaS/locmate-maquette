@@ -57,13 +57,13 @@ export function useBalances() {
 export function Tresorerie() {
   const b = useBalances()
   const m = useMetrics()
-  const ok = Math.abs(b.gap) < 0.01
+  const ok = !b.pending && Math.abs(b.gap) < 0.01
   return (
     <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
       <div className="card p-7">
         <div className="flex items-center justify-between">
           <h2 className="text-[17px] font-bold">Justification du compte mandant</h2>
-          <Status tone={ok ? 'ok' : 'warn'}>{ok ? 'Justifié' : 'Écart à expliquer'}</Status>
+          <Status tone={ok ? 'ok' : 'warn'}>{b.pending ? 'En attente du relevé' : ok ? 'Justifié' : 'Écart à expliquer'}</Status>
         </div>
         <div className="mt-6 space-y-4">
           {b.lines.map((l) => (
@@ -83,7 +83,7 @@ export function Tresorerie() {
         <div className={cn('mt-6 flex items-center gap-3 rounded-2xl px-5 py-4', ok ? 'bg-ok-bg text-ok' : 'bg-warn-bg text-warn')}>
           <Scale size={19} />
           <div className="text-[14px]">
-            <b className="font-semibold">Relevé du {b.last ? fmtDate(b.last.periodEnd) : '—'} : {eur(b.bank, true)}</b> · écart {eur(b.gap, true)}
+            <b className="font-semibold">Relevé du {b.last ? fmtDate(b.last.periodEnd) : '—'} : {eur(b.bank, true)}</b> · {b.pending ? `justification ${b.waiting}` : `écart ${eur(b.gap, true)}`}
             <div className="text-[13px] opacity-80">Recalculé à chaque import de relevé, facture ou paiement</div>
           </div>
         </div>

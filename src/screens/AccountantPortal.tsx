@@ -81,7 +81,7 @@ export default function AccountantPortal({ token }: { token: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Chip ok={closed} label={closed ? `Rapprochement ${period} validé` : `Rapprochement ${period} en cours`} />
-          <Chip ok={Math.abs(bal.gap) < 0.01} label={Math.abs(bal.gap) < 0.01 ? 'Compte mandant justifié' : `Écart ${eur(bal.gap, true)}`} />
+          <Chip ok={!bal.pending && Math.abs(bal.gap) < 0.01} label={bal.pending ? `Justification ${bal.waiting}` : Math.abs(bal.gap) < 0.01 ? 'Compte mandant justifié' : `Écart ${eur(bal.gap, true)}`} />
           <Chip ok={ledger.balanced} label={ledger.balanced ? 'Écritures équilibrées' : 'Déséquilibre'} />
         </div>
       </div>
