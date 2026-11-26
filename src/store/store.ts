@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { DEFAULT_CALENDAR, type MonthCalendar } from '../data/calendar'
 import * as seed from '../data/seed'
 import * as extra from '../data/extra'
 import { DEMO_AGENCY_LOGO } from '../data/brand'
@@ -212,6 +213,8 @@ const fresh = () => {
     closures: [] as Closure[],
     carriedSeen: [] as string[],
     feeTransfers: [] as FeeTransfer[],
+    monthCalendar: { ...DEFAULT_CALENDAR } as MonthCalendar,
+    calendarDone: {} as Record<string, { at: string; by: string }>,
     accountants: [{ token: 'cab-demo-7f3k', cabinet: 'Cabinet Comptable Démo Monaco', name: 'Sophie Marchetti', email: 'contact@cabinet-demo.mc', software: 'acd', createdAt: '2026-09-01', createdBy: 'Camille Rinaldi', status: 'actif', lastAccess: '2026-10-05', downloads: [{ date: '2026-10-05', label: 'Pack septembre 2026 (ACD)' }] }] as AccountantAccess[],
     accountantQuestions: [{ id: 'aq1', text: 'Pouvez-vous me transmettre la facture du diagnostic humidité (Expertise Bâtiment Démo) ? Elle n’apparaît pas dans les pièces.', ref: 'Expertise Bâtiment Démo', date: '2026-10-06', by: 'Sophie Marchetti', status: 'ouverte' }] as AccountantQuestion[],
     vatReturns: [] as VatReturn[],
@@ -438,6 +441,12 @@ interface State extends Data {
   carriedSeen: string[]
   seeCarried: (keys: string[]) => void
   /** Lit un relevé déposé (lecture simulée dans la maquette) et prépare l'aperçu, sans rien enregistrer. */
+  /** Calendrier du mois de l'agence (avis, reversements, rapprochements), réglé à l'installation et dans les paramètres. */
+  monthCalendar: MonthCalendar
+  setMonthCalendar: (patch: Partial<MonthCalendar>) => void
+  /** Étapes du calendrier marquées faites à la main (avis envoyés, rapprochement bancaire) : clé « kind-période ». */
+  calendarDone: Record<string, { at: string; by: string }>
+  markCalendarDone: (key: string) => void
   previewStatement: (accountId: string, format: StatementFormat, file: string) => StatementPreview
   /** Enregistre le relevé confirmé et lance le rapprochement. */
   commitStatement: (p: StatementPreview) => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number }
@@ -1793,6 +1802,8 @@ export const useStore = create<State>((set, get) => ({
   fillTemplate: (id, vars) => renderTemplate(get().messageTemplates.find((t) => t.id === id)?.text ?? '', vars),
   seeCarried: (keys) => set((s) => ({ carriedSeen: [...new Set([...s.carriedSeen, ...keys])] })),
   reopenPeriod: (p) => set((s) => ({ closedPeriods: s.closedPeriods.filter((x) => x !== p), closures: s.closures.filter((c) => c.period !== p) })),
+  setMonthCalendar: (patch) => set((s) => ({ monthCalendar: { ...s.monthCalendar, ...patch } })),
+  markCalendarDone: (key) => set((s) => ({ calendarDone: { ...s.calendarDone, [key]: { at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Agence' } } })),
   setArrangement: (id, kind, note) =>
     set((s) => ({ echeances: s.echeances.map((e) => (e.id === id ? { ...e, arrangement: { kind, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', note } } : e)) })),
   closePeriod: (p, entries) => set((s) => ({ closedPeriods: [...s.closedPeriods, p], closures: [...s.closures, { period: p, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', entries: entries ?? 0 }] })),

@@ -20,6 +20,7 @@ import { Button, Status, cn } from '../ui/kit'
 import { OpSheet, type Ref } from './ComptaHub'
 import { relanceState } from '../lib/relances'
 import { statementCoverage } from '../lib/statements'
+import { useMonthCalendar, type CalEvent } from '../lib/monthCalendar'
 
 export type FinanceGo = (n: { vue: 'accueil' | 'operations' | 'loyers' | 'proprietaires' | 'mois'; sous?: string; voir?: string; filtre?: string }) => void
 
@@ -484,21 +485,30 @@ function MonthTimeline({ decide, complete }: { decide: number; complete: number 
   const rel = relances.filter((r) => r.date.startsWith(PERIOD)).length
   const pending = useStore((s) => s.pendingStatement)
   const open = decide + complete
-  const steps: { d: string; t: string; s: string; st: 'done' | 'now' | 'todo' }[] = pending ? [
-    { d: `1er ${monthOf()}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
-    { d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
-    { d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: 'Relevé à importer', s: `relevé arrivé, jusqu’au ${fmtDayMonth(pending.statement.periodEnd)}`, st: 'now' },
-    { d: 'Ensuite', t: 'À vérifier', s: 'ce que LocMate n’a pas pu trancher', st: 'todo' },
-    { d: 'Vers le 10', t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'après contrôle', st: 'todo' },
-    { d: 'Fin du mois', t: 'Rapprochement', s: 'Lettrage, CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
-  ] : [
-    { d: `1er ${monthOf()}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
-    { d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
-    { d: cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—', t: `Relevé${cov.ofMonth.length > 1 ? 's' : ''} importé${cov.ofMonth.length > 1 ? 's' : ''}`, s: `prochain le ${fmtDayMonth(cov.nextExpected)}`, st: cov.late ? 'todo' : 'done' },
-    { d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: open ? 'À vérifier' : 'À jour', s: open ? `${decide} décision${decide > 1 ? 's' : ''} · ${complete} pièce${complete > 1 ? 's' : ''}` : 'rien en attente', st: open ? 'now' : 'done' },
-    { d: 'Vers le 10', t: 'Reversements', s: m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'après contrôle', st: 'todo' },
-    { d: 'Fin du mois', t: 'Rapprochement', s: 'Lettrage, CRG, honoraires, TVA', st: closed ? 'done' : 'todo' },
+  // Calendrier de l'agence (Paramètres › Calendrier du mois) : reversements, avis, rapprochements à leur date
+  const calendar = useMonthCalendar()
+  type St = 'done' | 'now' | 'todo' | 'late'
+  type Step = { iso: string; d: string; t: string; s: string; st: St }
+  const prevAvis = calendar.cal.avisDay
+  const head: Step[] = [
+    { iso: `${PERIOD}-00`, d: `Le ${fmtDayMonth(`${addMonths(`${PERIOD}-01`, -1).slice(0, 7)}-${String(Math.min(prevAvis, 28)).padStart(2, '0')}`)}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
+    { iso: `${PERIOD}-06`, d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
+    ...(pending
+      ? [
+          { iso: TODAY, d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: 'Relevé à importer', s: `relevé arrivé, jusqu’au ${fmtDayMonth(pending.statement.periodEnd)}`, st: 'now' as St },
+          { iso: `${TODAY}~`, d: 'Ensuite', t: 'À vérifier', s: 'ce que LocMate n’a pas pu trancher', st: 'todo' as St },
+        ]
+      : [
+          { iso: cov.ofMonth[cov.ofMonth.length - 1]?.periodEnd ?? `${PERIOD}-07`, d: cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—', t: `Relevé${cov.ofMonth.length > 1 ? 's' : ''} importé${cov.ofMonth.length > 1 ? 's' : ''}`, s: `prochain le ${fmtDayMonth(cov.nextExpected)}`, st: (cov.late ? 'todo' : 'done') as St },
+          { iso: TODAY, d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: open ? 'À vérifier' : 'À jour', s: open ? `${decide} décision${decide > 1 ? 's' : ''} · ${complete} pièce${complete > 1 ? 's' : ''}` : 'rien en attente', st: (open ? 'now' : 'done') as St },
+        ]),
   ]
+  const sub = (e: CalEvent) =>
+    e.kind === 'reversement' ? (m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'faits') : e.kind === 'avis' ? (e.state === 'fait' ? 'envoyés' : 'à envoyer aux locataires') : e.kind === 'tiers' ? (closed ? 'validé' : 'loyers reçus, reversements, alertes') : e.state === 'fait' ? 'relevé = comptabilité' : 'relevé = comptabilité, écart justifié'
+  const fromCal: Step[] = calendar.events
+    .filter((e) => e.period >= PERIOD || e.state !== 'fait')
+    .map((e) => ({ iso: e.date, d: e.date === TODAY ? `${fmtDayMonth(e.date)} · aujourd’hui` : `Le ${fmtDayMonth(e.date)}`, t: e.label, s: e.state === 'retard' ? `en retard · ${sub(e)}` : sub(e), st: e.state === 'fait' ? 'done' : e.state === 'aujourdhui' ? 'now' : e.state === 'retard' ? 'late' : 'todo' }))
+  const steps: Step[] = [...head, ...fromCal].sort((a, b) => a.iso.localeCompare(b.iso))
   const now = steps.findIndex((x) => x.st === 'now')
   return (
     <section className="card px-5 pt-4 pb-5" data-testid="month-rail">
@@ -507,13 +517,14 @@ function MonthTimeline({ decide, complete }: { decide: number; complete: number 
         <span className="text-[12.5px] text-muted">Rien ne bloque : ce qui reste ouvert passe au mois suivant</span>
       </div>
       <div className="no-scrollbar -mx-1 mt-4 overflow-x-auto px-1">
-        <ol className="grid min-w-[760px] grid-cols-6">
+        <ol className="grid min-w-[760px]" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
           {steps.map((x, i) => (
             <li key={x.t} className="relative pr-3">
               {i < steps.length - 1 && <span className={cn('absolute top-[11px] right-0 left-6 h-0.5', x.st === 'done' ? 'bg-ok/50' : 'bg-line')} aria-hidden />}
-              <span className={cn('relative flex h-6 w-6 items-center justify-center rounded-full', x.st === 'done' ? 'bg-ok text-white' : x.st === 'now' ? 'bg-brand text-white ring-4 ring-brand/15' : 'bg-white ring-2 ring-line ring-inset')}>{x.st === 'done' ? <Check size={12} strokeWidth={3} /> : x.st === 'now' ? <span className="h-2 w-2 rounded-full bg-white" /> : null}</span>
+              {x.st === 'late' && <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-crit text-[12px] font-bold text-white">!</span>}
+              {x.st !== 'late' && <span className={cn('relative flex h-6 w-6 items-center justify-center rounded-full', x.st === 'done' ? 'bg-ok text-white' : x.st === 'now' ? 'bg-brand text-white ring-4 ring-brand/15' : 'bg-white ring-2 ring-line ring-inset')}>{x.st === 'done' ? <Check size={12} strokeWidth={3} /> : x.st === 'now' ? <span className="h-2 w-2 rounded-full bg-white" /> : null}</span>}
               <div className="mt-2.5 text-[11.5px] font-semibold text-faint">{x.d}</div>
-              <div className={cn('text-[14px] font-bold', x.st === 'now' && 'text-brand')}>{x.t}</div>
+              <div className={cn('text-[14px] font-bold', x.st === 'now' && 'text-brand', x.st === 'late' && 'text-crit')}>{x.t}</div>
               <div className="text-[12.5px] leading-snug text-muted">{x.s}</div>
               {i === now && <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-brand px-2 text-[10.5px] font-bold text-white">Vous êtes ici</span>}
             </li>

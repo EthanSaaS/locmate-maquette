@@ -7,6 +7,8 @@ import { can, type FeatureKey, FEATURES, INCLUDED_LOTS, perLot, PLAN_ORDER, PLAN
 import { useMe, usePerm, useStore } from '../store/store'
 import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, cn } from '../ui/kit'
 import { RelanceSettings } from '../ui/RelanceSettings'
+import { CalendarFields } from '../ui/CalendarFields'
+import { useMonthCalendar, type CalState } from '../lib/monthCalendar'
 import { fmtDate } from '../lib/format'
 import { FREQUENCY_LABEL, statementCoverage, type StatementFrequency } from '../lib/statements'
 import { DEFAULT_TEMPLATES, VARIABLES, ctxOf, ownerVars, render, tenantVars, type MessageTemplate, type TemplateId } from '../lib/templates'
@@ -18,6 +20,7 @@ import { CIM_2025, DEFAULT_PARAMS, PARAM_LABELS, type ContractParams } from '../
 
 const TABS = [
   { value: 'agence', label: 'Agence et offre' },
+  { value: 'calendrier', label: 'Calendrier du mois' },
   { value: 'equipe', label: 'Équipe' },
   { value: 'relances', label: 'Relances et automatisations' },
   { value: 'fiche', label: 'Fiche du bien' },
@@ -49,6 +52,7 @@ export default function Settings() {
           <Trials />
         </>
       )}
+      {tab === 'calendrier' && <MonthCalendarCard />}
       {tab === 'equipe' && <Team />}
       {tab === 'relances' && (
         <>
@@ -568,6 +572,43 @@ function StatementFrequencyCard() {
         <span className="rounded-full bg-mist px-3 py-1.5">Rapprochement : à chaque relevé, sans mois figé</span>
       </div>
     </section>
+  )
+}
+
+/**
+ * Calendrier du mois : les jours fixés par l'agence. Ils pilotent le suivi du mois (Finances) et les alertes
+ * de la carte LocMate : le jour J, puis « en retard » tant que ce n'est pas fait.
+ */
+function MonthCalendarCard() {
+  const cal = useStore((s) => s.monthCalendar)
+  const setCal = useStore((s) => s.setMonthCalendar)
+  const toast = useStore((s) => s.toast)
+  const { events } = useMonthCalendar()
+  const STATE: Record<CalState, [string, string]> = { fait: ['Fait', 'text-ok'], aujourdhui: ['Aujourd’hui', 'text-brand font-semibold'], retard: ['En retard', 'text-crit font-semibold'], a_venir: ['À venir', 'text-muted'] }
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <section className="card p-6" data-testid="month-calendar">
+        <h2 className="text-[17px] font-bold">Calendrier du mois</h2>
+        <p className="mt-1 max-w-[620px] text-[13.5px] text-muted">Les jours où votre agence envoie les avis, reverse aux propriétaires et fait ses rapprochements. LocMate les affiche dans le suivi du mois et vous alerte le jour venu, puis tant que ce n’est pas fait.</p>
+        <div className="mt-5">
+          <CalendarFields value={cal} onChange={(p) => (setCal(p), toast({ title: 'Calendrier enregistré', description: 'Suivi du mois et alertes mis à jour' }))} />
+        </div>
+      </section>
+      <aside className="card p-5">
+        <h2 className="text-[15px] font-bold">Ce mois-ci</h2>
+        <div className="mt-2 divide-y divide-line text-[13.5px]">
+          {events.map((e) => (
+            <div key={e.key} className="flex items-baseline justify-between gap-3 py-2">
+              <span className="min-w-0">
+                <span className="block truncate">{e.label}</span>
+                <span className="block text-[12px] text-muted">le {fmtDate(e.date)}</span>
+              </span>
+              <span className={cn('shrink-0 text-[12.5px]', STATE[e.state][1])}>{STATE[e.state][0]}</span>
+            </div>
+          ))}
+        </div>
+      </aside>
+    </div>
   )
 }
 
