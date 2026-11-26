@@ -63,15 +63,15 @@ type CarriedRow = { key: string; tenantId: string; period: string; date: string;
  * Loyers d'un mois précédent identifiés sur le relevé : une ligne de résumé, le détail se déplie.
  * Reste lisible même s'il y en a beaucoup ; chaque nom ouvre le compte du locataire.
  */
-function CarriedTable({ title, rows, right, onTenant }: { title: ReactNode; rows: CarriedRow[]; right?: ReactNode; onTenant: (id: string) => void }) {
+function CarriedTable({ title, rows, right, onTenant, bare }: { title: ReactNode; rows: CarriedRow[]; right?: ReactNode; onTenant: (id: string) => void; bare?: boolean }) {
   const [open, setOpen] = useState(false)
   const name = useTenantName()
   const sum = rows.reduce((a, r) => a + r.amount, 0)
   return (
-    <div className="mb-4 border-y border-line text-[13px]" data-testid="carried-over">
+    <div className={cn('text-[13px]', !bare && 'mb-4 border-y border-line')} data-testid="carried-over">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 py-2.5">
         {title}
-        {rows.length > 0 && (
+        {rows.length > 0 && !bare && (
           <span className="num text-body">
             <b>{rows.length}</b> virement{rows.length > 1 ? 's' : ''} · {eur(sum)}
           </span>
@@ -117,13 +117,12 @@ function CarriedTable({ title, rows, right, onTenant }: { title: ReactNode; rows
   )
 }
 
-/** Mois en cours : virements du relevé qui correspondent à un loyer d'un mois précédent (rapprochés, comptabilisés et reversés ce mois-ci). */
-export function CarriedOver({ onOpen }: { onOpen: (p: string) => void }) {
+/** Loyers d'un mois précédent arrivés sur le relevé de ce mois-ci (seulement ce que le relevé importé a identifié). */
+export function useCarriedRows() {
   const echeances = useStore((s) => s.echeances)
   const bankLines = useStore((s) => s.bankLines)
-  const [tenant, setTenant] = useState<string | null>(null)
-  const rows = useMemo(() => {
-    // Seulement ce que le relevé bancaire importé a identifié
+  const seen = useStore((s) => s.carriedSeen)
+  return useMemo(() => {
     const onStatement = (id?: string) => !!id && bankLines.some((l) => l.id === id && l.status === 'identifie')
     const out: CarriedRow[] = []
     echeances
@@ -133,13 +132,46 @@ export function CarriedOver({ onOpen }: { onOpen: (p: string) => void }) {
           .filter((p) => receiptMonth(e, p) === CURRENT_PERIOD && onStatement(p.bankLineId))
           .forEach((p, k) => out.push({ key: `${e.id}-${k}`, tenantId: e.tenantId, period: e.period, date: p.date, text: `Imputé au loyer ${ofMonth(e.period)} · mentionné et reversé en ${short(CURRENT_PERIOD)}`, amount: p.amount })),
       )
-    return out.sort((a, b) => a.date.localeCompare(b.date))
-  }, [echeances, bankLines])
+    const rows = out.sort((a, b) => a.date.localeCompare(b.date))
+    return { rows, unseen: rows.filter((r) => !seen.includes(r.key)) }
+  }, [echeances, bankLines, seen])
+}
+
+/**
+ * Loyers › Loyers du mois : alerte des loyers d'un mois précédent reçus ce mois-ci (rapprochés, comptabilisés et reversés ce mois-ci).
+ * Compte dans le badge de l'onglet Loyers jusqu'à ce que l'agence la prenne en compte.
+ */
+export function CarriedOver({ onOpen }: { onOpen: (p: string) => void }) {
+  const { rows, unseen } = useCarriedRows()
+  const see = useStore((s) => s.seeCarried)
+  const toast = useStore((s) => s.toast)
+  const [tenant, setTenant] = useState<string | null>(null)
   if (!rows.length) return null
   const prev = addMonths(`${CURRENT_PERIOD}-01`, -1).slice(0, 7)
+  const sum = unseen.reduce((a, r) => a + r.amount, 0)
   return (
     <>
-      <CarriedTable title={<span className="font-semibold">Reçus ce mois-ci pour un mois précédent</span>} rows={rows} onTenant={setTenant} right={<button onClick={() => onOpen(prev)} className="font-semibold text-brand">Voir {short(prev)} →</button>} />
+      {unseen.length > 0 ? (
+        <div className="mb-4 rounded-xl border border-[#f3d9a6] bg-[#fff8ea] px-4 text-[13px]" data-testid="carried-alert">
+          <CarriedTable
+            title={
+              <span className="font-semibold text-[#8a5300]">
+                {unseen.length} loyer{unseen.length > 1 ? 's' : ''} d’un mois précédent reçu{unseen.length > 1 ? 's' : ''} ce mois-ci · {eur(sum)}
+              </span>
+            }
+            rows={unseen}
+            bare
+            onTenant={setTenant}
+            right={
+              <button onClick={() => (see(unseen.map((r) => r.key)), toast({ title: 'Pris en compte', description: 'Imputés à leur mois, mentionnés et reversés ce mois-ci' }))} className="font-semibold text-brand" data-testid="carried-seen">
+                Pris en compte
+              </button>
+            }
+          />
+        </div>
+      ) : (
+        <CarriedTable title={<span className="font-semibold">Reçus ce mois-ci pour un mois précédent</span>} rows={rows} onTenant={setTenant} right={<button onClick={() => onOpen(prev)} className="font-semibold text-brand">Voir {short(prev)} →</button>} />
+      )}
       <TenantAccountSheet tenantId={tenant} onClose={() => setTenant(null)} />
     </>
   )

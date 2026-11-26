@@ -210,6 +210,7 @@ const fresh = () => {
     matchRules: [] as MatchRule[],
     reviewValidations: [] as ReviewValidation[],
     closures: [] as Closure[],
+    carriedSeen: [] as string[],
     feeTransfers: [] as FeeTransfer[],
     accountants: [{ token: 'cab-demo-7f3k', cabinet: 'Cabinet Comptable Démo Monaco', name: 'Sophie Marchetti', email: 'contact@cabinet-demo.mc', software: 'acd', createdAt: '2026-09-01', createdBy: 'Camille Rinaldi', status: 'actif', lastAccess: '2026-10-05', downloads: [{ date: '2026-10-05', label: 'Pack septembre 2026 (ACD)' }] }] as AccountantAccess[],
     accountantQuestions: [{ id: 'aq1', text: 'Pouvez-vous me transmettre la facture du diagnostic humidité (Expertise Bâtiment Démo) ? Elle n’apparaît pas dans les pièces.', ref: 'Expertise Bâtiment Démo', date: '2026-10-06', by: 'Sophie Marchetti', status: 'ouverte' }] as AccountantQuestion[],
@@ -433,6 +434,9 @@ interface State extends Data {
   matchRules: MatchRule[]
   reviewValidations: ReviewValidation[]
   closures: Closure[]
+  /** Loyers d'un mois précédent reçus ce mois-ci, déjà pris en compte par l'agence (alerte de l'onglet Loyers). */
+  carriedSeen: string[]
+  seeCarried: (keys: string[]) => void
   /** Lit un relevé déposé (lecture simulée dans la maquette) et prépare l'aperçu, sans rien enregistrer. */
   previewStatement: (accountId: string, format: StatementFormat, file: string) => StatementPreview
   /** Enregistre le relevé confirmé et lance le rapprochement. */
@@ -1787,6 +1791,7 @@ export const useStore = create<State>((set, get) => ({
   setTemplate: (id, text) => set((s) => ({ messageTemplates: s.messageTemplates.map((t) => (t.id === id ? { ...t, text } : t)) })),
   resetTemplate: (id) => set((s) => ({ messageTemplates: s.messageTemplates.map((t) => (t.id === id ? { ...t, text: DEFAULT_TEMPLATES.find((d) => d.id === id)!.text } : t)) })),
   fillTemplate: (id, vars) => renderTemplate(get().messageTemplates.find((t) => t.id === id)?.text ?? '', vars),
+  seeCarried: (keys) => set((s) => ({ carriedSeen: [...new Set([...s.carriedSeen, ...keys])] })),
   reopenPeriod: (p) => set((s) => ({ closedPeriods: s.closedPeriods.filter((x) => x !== p), closures: s.closures.filter((c) => c.period !== p) })),
   setArrangement: (id, kind, note) =>
     set((s) => ({ echeances: s.echeances.map((e) => (e.id === id ? { ...e, arrangement: { kind, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', note } } : e)) })),

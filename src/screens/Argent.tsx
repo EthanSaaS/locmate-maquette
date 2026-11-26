@@ -21,7 +21,7 @@ import { Reversements } from './Finances'
 import { Moteur } from './Moteur'
 import { Operations, type OpState } from './Operations'
 import { DepositsView, useDepositsToSettle } from '../ui/Deposit'
-import { CarriedOver, MonthPicker, PastMonthNotice } from './MonthView'
+import { CarriedOver, MonthPicker, PastMonthNotice, useCarriedRows } from './MonthView'
 
 /**
  * Finances, pensé pour l'agent gestionnaire : cinq entrées, chacune répond à une question.
@@ -104,6 +104,8 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
   const m = useMetrics()
   const fundCalls = useStore((s) => s.fundCalls)
   const callsToValidate = fundCalls.filter((c) => c.status === 'a_valider').length
+  // Loyers d'un mois précédent reçus ce mois-ci : alerte de l'onglet Loyers, jusqu'à ce qu'elle soit prise en compte
+  const carried = useCarriedRows()
   const depositsTodo = useDepositsToSettle().length
   const bal = useBalances()
   const lastStatement = useStore((s) => s.lastStatement)
@@ -191,7 +193,7 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
           items={[
             { value: 'accueil', label: 'Accueil' },
             { value: 'operations', label: 'Opérations' },
-            { value: 'loyers', label: 'Loyers', count: m.lateTenants.length + callsToValidate + depositsTodo },
+            { value: 'loyers', label: 'Loyers', count: m.lateTenants.length + callsToValidate + depositsTodo + carried.unseen.length },
             { value: 'proprietaires', label: 'Propriétaires', count: m.readyVirements },
             { value: 'mois', label: 'Fin de mois' },
           ]}
@@ -201,7 +203,7 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
           <FinanceSearch go={go} />
         </div>
       </div>
-      {month === CURRENT_PERIOD ? (vue === 'accueil' || vue === 'operations') && <CarriedOver onOpen={setMonth} /> : <PastMonthNotice onBack={() => setMonth(CURRENT_PERIOD)} />}
+      {month !== CURRENT_PERIOD && <PastMonthNotice onBack={() => setMonth(CURRENT_PERIOD)} />}
 
       <motion.div key={vue} className="min-h-[75vh]" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
         {vue === 'accueil' && <FinanceHome go={go} />}
@@ -213,7 +215,7 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
                 value={cur.sous === 'impayes' || cur.sous === 'appels' || cur.sous === 'charges' || cur.sous === 'depots' ? cur.sous : 'echeances'}
                 onChange={(x) => go({ vue: 'loyers', sous: x })}
                 items={[
-                  { value: 'echeances', label: 'Loyers du mois' },
+                  { value: 'echeances', label: 'Loyers du mois', count: carried.unseen.length },
                   { value: 'impayes', label: 'Retards et relances', count: m.lateTenants.length },
                   { value: 'appels', label: 'Appels de fonds', count: callsToValidate },
                   { value: 'depots', label: 'Dépôts de garantie', count: depositsTodo },
@@ -221,6 +223,7 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
                 ]}
               />
             </div>
+            {(cur.sous ?? 'echeances') === 'echeances' && month === CURRENT_PERIOD && <CarriedOver onOpen={setMonth} />}
             {cur.sous === 'impayes' ? <Impayes /> : cur.sous === 'appels' ? <FundCallsView /> : cur.sous === 'charges' ? <Regularisation /> : cur.sous === 'depots' ? <DepositsView /> : <Echeances />}
             {(cur.sous ?? 'echeances') === 'echeances' && <div className="mt-8"><ObligationsPanel /></div>}
           </>
