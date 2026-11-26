@@ -114,7 +114,7 @@ export default function AccountantPortal({ token }: { token: string }) {
         <Card icon={<FileSpreadsheet size={16} />} title="Écritures" right={`${ledger.entries.length} écritures`}>
           <div className="flex flex-wrap gap-1.5">
             <span className="rounded-full bg-mist px-2.5 py-1 text-[12px]">
-              Journal unique <b className="font-mono">OD</b> {JOURNALS.OD}
+              Journaux <b className="font-mono">BQ</b> {JOURNALS.BQ} · <b className="font-mono">OD</b> {JOURNALS.OD} · <b className="font-mono">VT</b> {JOURNALS.VT}
             </span>
             {byBook.map((x) => (
               <span key={x.b} className="rounded-full bg-mist px-2.5 py-1 text-[12px]">
@@ -222,7 +222,7 @@ export default function AccountantPortal({ token }: { token: string }) {
               </div>
             ))}
           </div>
-          <div className="mt-3 text-[12px] text-faint">Un seul journal (OD) · libellé explicite sur chaque écriture · TVA uniquement côté agence, sur les honoraires · pas de 419, 401 ni 471 en gestion.</div>
+          <div className="mt-3 text-[12px] text-faint">Gestion : journaux BQ et OD · agence : AC, VT, BQ, OD, CA · libellé explicite sur chaque écriture · TVA uniquement côté agence, sur les honoraires · pas de 411, 419, 401 ni 471 en gestion.</div>
         </Card>
       </div>
 

@@ -102,7 +102,7 @@ export function Tresorerie() {
           </div>
           <div className="mt-1.5 text-[13px] text-muted">Fonds détenus pour compte de tiers : {Math.round((b.bank / 3_500_000) * 100)} % du plafond garanti (montant d’exemple)</div>
         </div>
-        <div className="card p-6 text-[13px] leading-relaxed text-muted">Deux comptabilités séparées (gestion : un 467 par lot ; agence : honoraires et TVA), un seul journal OD. Système validé oralement par le cabinet, version écrite en cours de validation.</div>
+        <div className="card p-6 text-[13px] leading-relaxed text-muted">Deux comptabilités séparées (gestion : un 467 par lot ; agence : honoraires et TVA), journaux BQ et OD en gestion, AC, VT, BQ, OD et CA en agence. Système revu avec le cabinet le 26/11/2026.</div>
       </div>
     </div>
   )

@@ -38,6 +38,7 @@ const OLD_COMPTA: Record<string, Nav> = {
   flux: { vue: 'operations' },
   releves: { vue: 'operations' },
   controles: { vue: 'mois', sous: 'controles' },
+  banque: { vue: 'mois', sous: 'banque' },
   honoraires: { vue: 'mois', sous: 'honoraires' },
   tva: { vue: 'mois', sous: 'tva' },
   cloture: { vue: 'mois', sous: 'cloture' },

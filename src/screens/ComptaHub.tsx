@@ -328,7 +328,7 @@ function Entries({ ids }: { ids: string[] }) {
               <span className="num text-right">{e.credit ? eur(e.credit, true) : ''}</span>
             </div>
           ))}
-          <div className="pt-1 text-[12px] text-faint">Débit = crédit · journal unique OD · gestion et agence séparées · plan des comptes validé oralement par le cabinet, à confirmer par écrit</div>
+          <div className="pt-1 text-[12px] text-faint">Débit = crédit · journaux BQ et OD en gestion · gestion et agence séparées · plan des comptes revu avec le cabinet le 26/11/2026</div>
         </div>
       )}
     </div>
@@ -1006,6 +1006,13 @@ export function useControls() {
     const declared = ops.filter((o) => o.ref.type === 'declared')
     const transit = s.reversements.filter((r) => r.status === 'en_cours')
     const ownersToCheck = m.statements.filter((x) => x.st.net < 0 || x.rev.status === 'bloque' || x.rev.status === 'rejete')
+    // Comptes de tiers : ce que les locataires devaient, ce que l'agence doit reverser (revue du 26/11/2026)
+    const owedNow = s.echeances.filter((e) => e.period === PERIOD && e.due <= TODAY && dueOf(e) > 0.01)
+    const owedBefore = s.echeances.filter((e) => e.period < PERIOD && e.due <= TODAY && dueOf(e) > 0.01)
+    const owedSum = (es: typeof owedNow) => r2(es.reduce((a, e) => a + dueOf(e), 0))
+    const toTransmit = m.statements.filter((x) => x.st.net > 0.01 && x.rev.status !== 'vire' && x.rev.status !== 'en_cours')
+    const fee = s.feeTransfers.find((f) => f.period === PERIOD && f.status !== 'annule' as string)
+    const callsOpen = s.fundCalls.filter((c) => c.status === 'envoye')
     const unusual = lines.filter((l) => Math.abs(l.amount) >= 10000 && (l.status !== 'identifie' || (l.match?.kind !== 'loyer' && l.match?.kind !== 'reversement')))
     const stmts = [...s.bankStatements].filter((x) => x.accountId === 'ba-mandant').sort((a, b) => a.periodStart.localeCompare(b.periodStart))
     const gaps = stmts.slice(1).filter((x, i) => x.periodStart > addDays(stmts[i].periodEnd, 1))
@@ -1031,36 +1038,46 @@ export function useControls() {
     const val = (k: string) => s.reviewValidations.find((v) => v.key === k && v.period === PERIOD)
     const vat = s.vatReturns.find((r) => r.period === PERIOD)
     const vatChanged = vatRet.changed
-    const checks: { key: string; label: string; status: CheckStatus; detail: string; auto?: boolean; manual?: boolean; fix?: string }[] = [
+    type Check = { key: string; label: string; status: CheckStatus; detail: string; auto?: boolean; manual?: boolean; fix?: string; go?: { label: string; to: string } }
+    // Rapprochement du mois = contrôle des comptes de tiers (pas un rapprochement bancaire) : rien ne bloque, ce qui manque reste en alerte
+    const checks: Check[] = [
       { key: 'releves', label: 'Relevés bancaires de la période importés', status: gaps.length ? 'bloquant' : covered ? 'valide' : 'a_faire', auto: !gaps.length && covered, detail: gaps.length ? `Période manquante après le ${fmtDayMonth(gaps[0].periodStart)}` : !covered ? `Aucun relevé ${monthLabel(PERIOD).replace(/^(\S+).*/, (_, m) => (/^[aeiouyàâéèêh]/i.test(m) ? `d’${m}` : `de ${m}`))} importé · couverture jusqu’au ${last ? fmtDayMonth(last.periodEnd) : '—'}` : `${((n) => `${n} relevé${n > 1 ? 's' : ''}`)(stmts.filter((x) => x.periodEnd >= `${PERIOD}-01`).length)} · couverture jusqu’au ${last ? fmtDayMonth(last.periodEnd) : '—'}` },
-      { key: 'mouvements', label: 'Tous les mouvements bancaires identifiés', status: unidentified.length ? 'bloquant' : toCheck.length ? 'a_verifier' : 'valide', auto: !unidentified.length && !toCheck.length, detail: unidentified.length || toCheck.length ? `${unidentified.length} non identifié(s), ${toCheck.length} à vérifier` : `${lines.length} mouvements, tous associés`, fix: 'mouvements' },
-      { key: 'solde', label: 'Solde bancaire rapproché', status: Math.abs(gap) > 0.01 ? 'bloquant' : 'valide', auto: Math.abs(gap) <= 0.01, detail: `Relevé ${eur(last?.closing ?? 0, true)} · comptabilité ${eur(book, true)} · écart ${eur(gap, true)}${transit.length ? ` · ${transit.length} virement(s) transmis non encore débités` : ''}` },
-      { key: 'mandant', label: 'Compte mandant justifié', status: bal.pending ? 'a_faire' : Math.abs(bal.gap) > 0.01 ? 'a_verifier' : 'valide', auto: !bal.pending && Math.abs(bal.gap) <= 0.01, manual: !bal.pending && Math.abs(bal.gap) > 0.01, detail: bal.pending ? `Justification ${bal.waiting} · solde du dernier relevé ${eur(bal.bank, true)}` : `Fonds détenus pour compte de tiers ${eur(bal.expected, true)} · relevé ${eur(bal.bank, true)} · écart ${eur(bal.gap, true)}` },
-      { key: 'factures', label: 'Factures comptabilisées', status: invCheck.length ? 'a_verifier' : 'valide', auto: !invCheck.length, detail: invCheck.length ? `${invCheck.length} à compléter ou vérifier` : `${s.invoices.length} factures` , fix: 'factures' },
-      { key: 'impayees', label: 'Factures sans règlement vérifiées', status: overdue.length ? 'a_verifier' : 'valide', auto: !overdue.length, manual: overdue.length > 0, detail: overdue.length ? `${overdue.length} échue(s) : à payer ou à expliquer` : 'Aucune facture échue', fix: 'echues' },
-      { key: 'proprietaires', label: 'Soldes propriétaires justifiés', status: ownersToCheck.length ? 'a_verifier' : 'valide', auto: !ownersToCheck.length, manual: ownersToCheck.length > 0, detail: ownersToCheck.length ? `${ownersToCheck.length} compte(s) débiteur(s) ou bloqué(s)` : `${m.statements.length} comptes cohérents` },
-      { key: 'locataires', label: 'Comptes locataires contrôlés', status: declared.length ? 'a_verifier' : 'valide', auto: !declared.length, manual: declared.length > 0, detail: declared.length ? `${declared.length} paiement(s) déclaré(s) non confirmé(s) par relevé` : 'Paiements confirmés par les relevés', fix: 'declares' },
-      { key: 'tva', label: 'TVA contrôlée et validée', status: vatChanged ? 'a_verifier' : 'a_faire', manual: false, detail: vatChanged ? `Montant modifié depuis la validation (nouveaux encaissements) : ${eur(vatRet.agency.net, true)} à revalider` : vat ? `TVA nette de l’agence ${eur(vat.net, true)} · ${vat.status === 'declaree' ? 'déclarée' : 'validée'} le ${fmtDayMonth(vat.declaredAt ?? vat.validatedAt)}` : 'À valider dans Honoraires de gestion › Ce que l’agence a gagné (collectée − déductible = nette)', fix: 'tva' },
+      { key: 'loyers', label: 'Loyers du mois reçus', status: owedNow.length ? 'a_verifier' : 'valide', auto: !owedNow.length, manual: owedNow.length > 0, detail: owedNow.length ? `${owedNow.length} loyer${owedNow.length > 1 ? 's' : ''} non reçu${owedNow.length > 1 ? 's' : ''} ou partiel${owedNow.length > 1 ? 's' : ''} · ${eur(owedSum(owedNow), true)} · restent en alerte` : 'Tous les loyers échus du mois sont arrivés', go: owedNow.length ? { label: 'Relancer les locataires', to: '/argent?vue=loyers&sous=impayes' } : undefined },
+      { key: 'retards', label: 'Loyers des mois précédents suivis', status: owedBefore.length ? 'a_verifier' : 'valide', auto: !owedBefore.length, manual: owedBefore.length > 0, detail: owedBefore.length ? `${owedBefore.length} échéance${owedBefore.length > 1 ? 's' : ''} encore due${owedBefore.length > 1 ? 's' : ''} · ${eur(owedSum(owedBefore), true)} · relance suivante à envoyer` : 'Aucun loyer ancien en attente', go: owedBefore.length ? { label: 'Voir les impayés', to: '/argent?vue=loyers&sous=impayes' } : undefined },
+      { key: 'mouvements', label: 'Mouvements du relevé identifiés', status: unidentified.length ? 'bloquant' : toCheck.length ? 'a_verifier' : 'valide', auto: !unidentified.length && !toCheck.length, detail: unidentified.length || toCheck.length ? `${unidentified.length} non identifié(s), ${toCheck.length} à vérifier` : `${lines.length} mouvements, tous associés`, fix: 'mouvements' },
+      { key: 'reversements', label: 'Reversements aux propriétaires', status: toTransmit.length || ownersToCheck.length ? 'a_verifier' : 'valide', auto: !toTransmit.length && !ownersToCheck.length, manual: toTransmit.length + ownersToCheck.length > 0, detail: toTransmit.length || ownersToCheck.length ? `${toTransmit.length} à transmettre${ownersToCheck.length ? ` · ${ownersToCheck.length} compte(s) débiteur(s) ou bloqué(s)` : ''}${transit.length ? ` · ${transit.length} transmis, débit attendu` : ''}` : `Tous les reversements sont faits${transit.length ? ` · ${transit.length} transmis, débit attendu` : ''}`, go: toTransmit.length ? { label: 'Ouvrir les reversements', to: '/argent?vue=proprietaires&sous=reversements' } : undefined },
+      { key: 'honoraires', label: 'Honoraires de gestion du mois', status: fee?.status === 'confirme' ? 'valide' : fee ? 'a_verifier' : 'a_faire', auto: fee?.status === 'confirme', manual: !!fee && fee.status !== 'confirme', detail: fee?.status === 'confirme' ? `Facture = virement · ${eur(fee.amount, true)} vus sur le relevé` : fee ? `Virement de ${eur(fee.amount, true)} transmis · débit attendu au prochain relevé` : 'Facture et virement du mois à faire', fix: 'honoraires' },
+      { key: 'factures', label: 'Factures saisies suivies', status: invCheck.length || overdue.length || noFile.length ? 'a_verifier' : 'valide', auto: !invCheck.length && !overdue.length && !noFile.length, manual: invCheck.length + overdue.length + noFile.length > 0, detail: invCheck.length || overdue.length || noFile.length ? [overdue.length && `${overdue.length} échue(s) non payée(s)`, invCheck.length && `${invCheck.length} à vérifier`, noFile.length && `${noFile.length} sans justificatif`].filter(Boolean).join(' · ') : `${s.invoices.length} factures, aucune en retard`, fix: overdue.length ? 'echues' : 'factures' },
+      { key: 'saisies', label: 'Opérations saisies à la main', status: declared.length || callsOpen.length ? 'a_verifier' : 'valide', auto: !declared.length && !callsOpen.length, manual: declared.length + callsOpen.length > 0, detail: declared.length || callsOpen.length ? [declared.length && `${declared.length} paiement(s) déclaré(s) pas encore sur un relevé`, callsOpen.length && `${callsOpen.length} appel(s) de fonds envoyé(s) non réglé(s)`].filter(Boolean).join(' · ') : 'Tout est confirmé par les relevés', fix: 'declares' },
       { key: 'inhabituel', label: 'Opérations inhabituelles examinées', status: unusual.length ? 'a_verifier' : 'valide', auto: !unusual.length, manual: unusual.length > 0, detail: unusual.length ? `${unusual.length} mouvement(s) supérieur(s) à 10 000 € hors loyers et reversements` : 'Aucune opération inhabituelle' },
+      { key: 'tva', label: 'TVA contrôlée et validée', status: vatChanged ? 'a_verifier' : 'a_faire', manual: false, detail: vatChanged ? `Montant modifié depuis la validation (nouveaux encaissements) : ${eur(vatRet.agency.net, true)} à revalider` : vat ? `TVA nette de l’agence ${eur(vat.net, true)} · ${vat.status === 'declaree' ? 'déclarée' : 'validée'} le ${fmtDayMonth(vat.declaredAt ?? vat.validatedAt)}` : 'À valider dans Honoraires de gestion › Ce que l’agence a gagné (collectée − déductible = nette)', fix: 'tva' },
       { key: 'journal', label: 'Écritures équilibrées', status: ledger.balanced ? 'valide' : 'bloquant', auto: ledger.balanced, detail: `${ledger.entries.length} écritures · débit ${eur(ledger.debit, true)} = crédit ${eur(ledger.credit, true)}` },
     ]
-    const resolved = checks.map((c) => {
-      const v = val(c.key)
-      if (v && c.status !== 'bloquant' && !(c.key === 'tva' && vatChanged)) return { ...c, status: 'valide' as CheckStatus, validation: v }
-      return { ...c, validation: undefined }
-    })
+    // Rapprochement bancaire (onglet Banque) : solde du relevé = solde comptable, compte de gestion justifié
+    const bankChecks: Check[] = [
+      { key: 'solde', label: 'Solde bancaire rapproché', status: Math.abs(gap) > 0.01 ? 'bloquant' : 'valide', auto: Math.abs(gap) <= 0.01, detail: `Relevé ${eur(last?.closing ?? 0, true)} · comptabilité ${eur(book, true)} · écart ${eur(gap, true)}${transit.length ? ` · ${transit.length} virement(s) transmis non encore débités` : ''}` },
+      { key: 'mandant', label: 'Compte mandant justifié', status: bal.pending ? 'a_faire' : Math.abs(bal.gap) > 0.01 ? 'a_verifier' : 'valide', auto: !bal.pending && Math.abs(bal.gap) <= 0.01, manual: !bal.pending && Math.abs(bal.gap) > 0.01, detail: bal.pending ? `Justification ${bal.waiting} · solde du dernier relevé ${eur(bal.bank, true)}` : `Fonds détenus pour compte de tiers ${eur(bal.expected, true)} · relevé ${eur(bal.bank, true)} · écart ${eur(bal.gap, true)}` },
+    ]
+    const resolve = (list: Check[]) =>
+      list.map((c) => {
+        const v = val(c.key)
+        if (v && c.status !== 'bloquant' && !(c.key === 'tva' && vatChanged)) return { ...c, status: 'valide' as CheckStatus, validation: v }
+        return { ...c, validation: undefined }
+      })
+    // Rien ne bloque le rapprochement du mois : ce qui n'est pas réglé reste en alerte
+    const resolved = resolve(checks.map((c) => (c.status === 'bloquant' && c.key !== 'journal' ? { ...c, status: 'a_verifier' as CheckStatus } : c)))
     const ready = resolved.every((c) => c.status === 'valide')
-    return { actions, checks: resolved, ready, todo: actions.reduce((a, x) => a + (x.key === 'declares' ? 0 : x.n), 0), gap, book, last, transit, entries: ledger.entries.length }
-  }, [s.bankLines, s.invoices, s.bankStatements, s.reversements, s.reviewValidations, s.vatReturns, s.accountantQuestions, m, ledger, ops, bal, vatRet])
+    return { actions, checks: resolved, bankChecks: resolve(bankChecks), ready, todo: actions.reduce((a, x) => a + (x.key === 'declares' ? 0 : x.n), 0), gap, book, last, transit, entries: ledger.entries.length }
+  }, [s.bankLines, s.invoices, s.bankStatements, s.reversements, s.reviewValidations, s.vatReturns, s.accountantQuestions, s.echeances, s.feeTransfers, s.fundCalls, m, ledger, ops, bal, vatRet])
 }
 
 function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes: (tab?: string) => void }) {
   const c = useControls()
   const s = useStore()
+  const nav = useNavigate()
   const [focus, setFocus] = useState<string | null>(null)
   const [noteFor, setNoteFor] = useState<string | null>(null)
   const [note, setNote] = useState('')
-  const [tech, setTech] = useState(false)
   const opsMap = useOps()
   const label = (r: Ref) => opsMap.find((o) => JSON.stringify(o.ref) === JSON.stringify(r))
   const done = c.checks.filter((x) => x.status === 'valide').length
@@ -1123,6 +1140,16 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
                               Ouvrir la TVA
                             </button>
                           )}
+                          {x.fix === 'honoraires' && (
+                            <button onClick={() => goComptes('honoraires')} className="text-brand">
+                              Ouvrir les honoraires de gestion
+                            </button>
+                          )}
+                          {x.go && (
+                            <button onClick={() => nav(x.go!.to)} className="text-brand">
+                              {x.go.label}
+                            </button>
+                          )}
                           {x.status !== 'bloquant' && (x.manual || x.status === 'a_faire') && (
                             <button onClick={() => (setNoteFor(x.key), setNote(''))} className="text-brand">
                               Valider ce contrôle
@@ -1155,7 +1182,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
                 {left ? ` · ${left} point${left > 1 ? 's' : ''} resteront ouverts` : ''}
               </Button>
             )}
-            <p className="mt-2 text-[12.5px] text-muted">Pas de mois figé : le relevé lettre la comptabilité ; ce qui n’est pas lettré reste ouvert, en alerte, et apparaît au relevé suivant avec son libellé (« loyer de septembre reçu en octobre »).</p>
+            <p className="mt-2 text-[12.5px] text-muted">Ce n’est pas un rapprochement bancaire : on vérifie que tout ce que les locataires devaient est arrivé et que tout ce qui est dû aux propriétaires est reversé. Rien n’est figé : ce qui manque reste en alerte le mois suivant, avec ses relances. Le rapprochement bancaire se fait dans l’onglet « Rapprochement bancaire ».</p>
             <div className="mt-4 border-t border-line pt-3 text-[12.5px] text-muted" data-testid="closures-history">
               <span className="font-semibold text-ink">Rapprochements validés</span>
               {s.closures.length === 0 && <span> · septembre 2026, validé le 5 octobre (reprise)</span>}
@@ -1167,32 +1194,99 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
             </div>
           </div>
         </section>
-        <button onClick={() => setTech(!tech)} className="mt-4 flex items-center gap-1.5 text-[13px] font-semibold text-brand">
-          <Scale size={14} /> {tech ? 'Masquer' : 'Afficher'} les détails techniques (rapprochement, justification du compte mandant)
-        </button>
-        {tech && (
-          <div className="mt-3 space-y-4">
-            <div className="card p-6">
-              <div className="text-[15px] font-bold">État de rapprochement</div>
-              <div className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
-                <div className="rounded-xl bg-[#f6f8fc] p-3">
-                  <div className="text-muted">Solde du dernier relevé</div>
-                  <div className="num text-[17px] font-bold">{eur(c.last?.closing ?? 0, true)}</div>
-                  <div className="text-[12px] text-faint">au {c.last ? fmtDayMonth(c.last.periodEnd) : '—'}</div>
-                </div>
-                <div className="rounded-xl bg-[#f6f8fc] p-3">
-                  <div className="text-muted">Solde comptable (512100)</div>
-                  <div className="num text-[17px] font-bold">{eur(c.book, true)}</div>
-                  <div className="text-[12px] text-faint">écart {eur(c.gap, true)}</div>
-                </div>
-              </div>
-              {c.transit.length > 0 && <div className="mt-3 text-[13px] text-muted">En transit : {c.transit.length} virement(s) transmis à la banque, pas encore débités ({eur(c.transit.reduce((a, r) => a + (r.amountSent ?? 0), 0), true)}).</div>}
-            </div>
-            <Tresorerie />
-          </div>
-        )}
       </div>
       <MonthAside go={goComptes} />
+    </div>
+  )
+}
+
+/**
+ * Rapprochement bancaire (revue du 26/11/2026) : obligatoire chaque fin de mois, distinct du rapprochement du mois.
+ * Solde du relevé = solde comptable, écart justifié ligne par ligne ; puis justification du compte de gestion.
+ * Première version : compte de gestion. Le compte de l'agence est à venir (portée à décider).
+ */
+function BankRec() {
+  const c = useControls()
+  const s = useStore()
+  const ops = useOps()
+  const [acc, setAcc] = useState<'gestion' | 'agence'>('gestion')
+  const unidentified = s.bankLines.filter((l) => l.status === 'non_identifie' || l.status === 'a_verifier')
+  const declared = ops.filter((o) => o.ref.type === 'declared')
+  const pending = !c.last || c.last.periodEnd < `${PERIOD}-01`
+  const month = monthLabel(PERIOD)
+  const rows: { k: string; sub: string; v: number; sign: '+' | '−' }[] = [
+    ...c.transit.map((r) => ({ k: `Reversement transmis · ${s.owners.find((o) => o.id === r.ownerId)?.name ?? ''}`, sub: 'virement transmis, pas encore débité sur le relevé', v: r.amountSent ?? 0, sign: '−' as const })),
+    ...declared.map((o) => ({ k: o.title, sub: 'paiement déclaré, pas encore sur le relevé', v: Math.abs(o.amount), sign: '+' as const })),
+    ...unidentified.map((l) => ({ k: l.label, sub: `au relevé du ${fmtDayMonth(l.date)} · à identifier`, v: l.amount, sign: (l.amount >= 0 ? '+' : '−') as '+' | '−' })),
+  ]
+  return (
+    <div className="space-y-5" data-testid="bank-rec">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Seg
+          value={acc}
+          onChange={setAcc}
+          items={[
+            { value: 'gestion' as const, label: 'Compte de gestion' },
+            { value: 'agence' as const, label: 'Compte de l’agence' },
+          ]}
+        />
+        <span className="text-[13px] text-muted">Obligatoire chaque fin de mois · LocMate ne se connecte à aucune banque : les relevés sont importés</span>
+      </div>
+      {acc === 'agence' ? (
+        <section className="card p-6 text-[14px] text-muted" data-testid="bank-rec-agence">
+          <div className="text-[15px] font-bold text-ink">Compte de l’agence · à venir</div>
+          <p className="mt-1">Même principe que le compte de gestion : import du relevé de l’agence, solde du relevé comparé au solde du 512, écart justifié. La portée reste à décider : LocMate ne tient qu’une partie de la comptabilité de l’agence (honoraires, TVA, avances).</p>
+        </section>
+      ) : (
+        <>
+          <section className="card p-6">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-[17px] font-bold">État de rapprochement · {month}</h2>
+              <Status tone={pending ? 'neutral' : Math.abs(c.gap) < 0.01 ? 'ok' : 'warn'}>{pending ? `En attente du relevé ${/^[aeiouyàâéèêh]/i.test(month) ? 'd’' : 'de '}${month.split(' ')[0]}` : Math.abs(c.gap) < 0.01 ? 'Rapproché' : 'Écart à justifier'}</Status>
+            </div>
+            <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3">
+              {[
+                ['Solde du relevé', c.last?.closing ?? 0, c.last ? `au ${fmtDayMonth(c.last.periodEnd)}` : 'aucun relevé'],
+                ['Solde comptable (512100)', c.book, 'même date'],
+                ['Écart', pending ? 0 : c.gap, pending ? 'calculé à l’import du relevé' : Math.abs(c.gap) < 0.01 ? 'aucun' : 'à justifier'],
+              ].map(([k, v, d]) => (
+                <div key={k as string} className="bg-white px-4 py-3">
+                  <div className="text-[12.5px] text-muted">{k}</div>
+                  <div className="num text-[18px] font-bold">{eur(v as number, true)}</div>
+                  <div className="text-[12px] text-faint">{d}</div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 text-[13px] font-semibold text-ink">Opérations en cours</div>
+            <div className="mt-1 divide-y divide-[#f1f3f8] text-[13.5px]">
+              {rows.length === 0 && <div className="py-2.5 text-muted">Aucune opération en cours.</div>}
+              {rows.slice(0, 12).map((r, i) => (
+                <div key={i} className="flex items-center gap-3 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{r.k}</span>
+                    <span className="block text-[12px] text-muted">{r.sub}</span>
+                  </span>
+                  <span className="num font-semibold">
+                    {r.sign} {eur(Math.abs(r.v), true)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 divide-y divide-[#f1f3f8] border-t border-line">
+              {c.bankChecks.map((x) => (
+                <div key={x.key} className="flex items-center gap-3 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-semibold">{x.label}</span>
+                    <span className="block truncate text-[12.5px] text-muted">{x.detail}</span>
+                  </span>
+                  <Status tone={CHECK[x.status].tone}>{CHECK[x.status].label}</Status>
+                </div>
+              ))}
+            </div>
+          </section>
+          <Tresorerie />
+        </>
+      )}
     </div>
   )
 }
@@ -1407,7 +1501,7 @@ function PlanNote({ plan, text }: { plan: string; text: string }) {
 }
 
 // ── Fin de mois (Finances) : contrôles, honoraires, TVA, clôture, documents pour le comptable ──
-export type MonthTab = 'controles' | 'honoraires' | 'tva' | 'cloture' | 'documents'
+export type MonthTab = 'controles' | 'banque' | 'honoraires' | 'tva' | 'cloture' | 'documents'
 export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void }) {
   const [open, setOpen] = useState<Ref | null>(null)
   const c = useControls()
@@ -1422,13 +1516,15 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
           onChange={go}
           items={[
             { value: 'controles' as const, label: 'Rapprochement du mois', count: c.todo },
+            { value: 'banque' as const, label: 'Rapprochement bancaire' },
             { value: 'honoraires' as const, label: 'Honoraires de gestion' },
             { value: 'documents' as const, label: 'Documents pour le comptable' },
           ]}
         />
       </div>
       <motion.div key={t} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-        {t === 'controles' && <Controles onOpen={setOpen} goComptes={(x = 'cloture') => go(x === 'tva' ? 'tva' : x === 'documents' || x === 'exports' ? 'documents' : 'cloture')} />}
+        {t === 'controles' && <Controles onOpen={setOpen} goComptes={(x = 'cloture') => go(x === 'tva' ? 'tva' : x === 'honoraires' ? 'honoraires' : x === 'documents' || x === 'exports' ? 'documents' : 'cloture')} />}
+        {t === 'banque' && <BankRec />}
         {t === 'honoraires' && <AgencyIncome />}
         {t === 'documents' && <AccountantDocs />}
       </motion.div>
@@ -1444,7 +1540,7 @@ function AccountantDocs() {
     <div className="space-y-6" data-testid="accountant-docs">
       <div className="rounded-2xl border border-line bg-white p-6">
         <h2 className="text-[17px] font-bold">Documents pour votre comptable</h2>
-        <p className="mt-1 text-[14px] text-muted">Le cabinet demande quatre documents : la balance des lots, le grand livre, l’état de rapprochement bancaire et le relevé du compte de gestion. Viennent ensuite les compléments et le fichier des écritures (journal unique OD) à importer dans son logiciel.</p>
+        <p className="mt-1 text-[14px] text-muted">Le cabinet demande quatre documents : la balance des lots, le grand livre, l’état de rapprochement bancaire et le relevé du compte de gestion. Viennent ensuite les compléments et le fichier des écritures (avec leur code journal) à importer dans son logiciel.</p>
       </div>
       <DocumentsCenter />
       {exportsOn ? <Exports /> : <PlanNote plan="Connecter" text="Fichiers d’écritures prêts à importer (FEC, ACD, Quadra, Sage, Pennylane, Dext)." />}

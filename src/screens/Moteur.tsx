@@ -427,7 +427,7 @@ function Openings() {
   const owners = useStore((s) => s.owners)
   const tenants = useStore((s) => s.tenants)
   const name = (o: (typeof openings)[number]) => (o.account === 'proprietaire' ? owners.find((x) => x.id === o.personId)?.name : (() => { const t = tenants.find((x) => x.id === o.personId); return t ? `${t.firstName} ${t.lastName}` : o.personId })())
-  const acc = { proprietaire: '467 · Propriétaire', locataire: '411 · Locataire', depot: '165 · Dépôt de garantie' }
+  const acc = { proprietaire: '467 · Propriétaire', locataire: 'Échéances ouvertes · locataire', depot: '165 · Dépôt de garantie' }
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">

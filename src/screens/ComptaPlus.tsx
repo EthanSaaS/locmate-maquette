@@ -107,7 +107,7 @@ export function Comptes() {
                   {t.firstName} {t.lastName}
                 </span>
                 <span className="block font-mono text-[12px] text-faint">
-                  411 {t.lastName.toUpperCase()} · {buildings.find((b) => b.id === lot?.buildingId)?.name} {lot?.number}
+                  Suivi locataire (échéances, hors écritures) · {buildings.find((b) => b.id === lot?.buildingId)?.name} {lot?.number}
                   {lease ? ` · bail ${lease.ref}` : ''}
                 </span>
               </span>
@@ -191,7 +191,7 @@ function Ledger({ ownerId }: { ownerId: string }) {
           )
         })}
       </div>
-      <p className="mt-4 text-[12px] text-faint">Écritures générées à partir des encaissements, honoraires, factures et reversements. Journal unique OD · plan des comptes validé oralement par le cabinet.</p>
+      <p className="mt-4 text-[12px] text-faint">Écritures générées à partir des encaissements, honoraires, factures et reversements. Journaux BQ et OD en gestion · plan des comptes revu avec le cabinet le 26/11/2026.</p>
     </div>
   )
 }

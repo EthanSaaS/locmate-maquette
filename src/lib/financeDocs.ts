@@ -65,7 +65,7 @@ export function grandLivreLotsHtml(accounts: LotAccount[], agency: AgencyProfile
       return `<div class="lot"><h3>${esc(lotTitle(a))} <span class="muted" style="font-weight:400">· ${esc(a.owner?.name ?? '')}${a.lease ? ` · bail ${esc(a.lease.ref)}` : ' · vacant'}</span></h3><table class="t"><tr><th>Date</th><th>Jnl</th><th>Pièce</th><th>Compte</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th></tr>${es.map((e) => `<tr><td>${esc(fmtDate(e.date))}</td><td>${esc(e.j)}</td><td>${esc(e.piece)}</td><td>${esc(e.account)}</td><td>${esc(e.label)}</td><td class="n">${n2(e.debit)}</td><td class="n">${n2(e.credit)}</td></tr>`).join('')}<tr class="tot"><td colspan="5">Total du lot · solde du compte 467 : ${n2(a.ledgerBalance)}</td><td class="n">${n2(d)}</td><td class="n">${n2(c)}</td></tr></table></div>`
     })
     .join('')
-  const body = `<div class="title"><div class="k">Grand livre · ${esc(monthNow())}</div><h1>Grand livre détaillé par lot</h1><div class="r">Comptabilité de gestion · un seul journal : ${Object.entries(JOURNALS).map(([k, v]) => `${k} ${v}`).join(' · ')} · un compte 467 par lot</div></div>${parts}`
+  const body = `<div class="title"><div class="k">Grand livre · ${esc(monthNow())}</div><h1>Grand livre détaillé par lot</h1><div class="r">Comptabilité de gestion · journaux BQ (banque) et OD · un seul compte 467 par lot, uniquement les mouvements d’argent réels</div></div>${parts}`
   return page('Grand livre par lot', monthNow(), agency, body)
 }
 
