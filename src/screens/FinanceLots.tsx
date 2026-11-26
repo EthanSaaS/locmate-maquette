@@ -326,14 +326,11 @@ export function useAccountantDocs() {
     s.toast({ title: 'Balance des lots exportée', description: 'CSV' })
   }
   const items: { icon: ReactNode; t: string; d: string; who: string; pdf: () => void; csv?: () => void }[] = [
-    // Les quatre documents demandés par le cabinet, puis les compléments
-    { icon: <Table2 size={18} />, t: 'Balance des lots', d: 'Solde de chaque compte 467 de lot : encaissé, honoraires, charges, reversé, disponible et dépôt', who: 'Cabinet · document 1 sur 4', pdf: () => open('Balance des comptes de lots', monthLabel(PERIOD), balanceLotsHtml(accts, s.agency), `balance-lots-${PERIOD}.html`), csv: csvBalance },
-    { icon: <BookOpen size={18} />, t: 'Grand livre', d: 'Toutes les écritures du 467 de chaque lot (journaux BQ et OD), avec leurs libellés et le solde de chaque compte', who: 'Cabinet · document 2 sur 4', pdf: () => open('Grand livre par lot', monthLabel(PERIOD), gl(), `grand-livre-par-lot-${PERIOD}.html`), csv: csvLedger },
-    { icon: <Landmark size={18} />, t: 'État de rapprochement bancaire', d: 'Solde du relevé, solde attendu, écart et lignes non lettrées en alerte', who: 'Cabinet · document 3 sur 4', pdf: () => open('État de rapprochement', monthLabel(PERIOD), reconciliationHtml(bal, s.bankLines, s.agency), `rapprochement-${PERIOD}.html`) },
-    { icon: <Landmark size={18} />, t: 'Relevé du compte bancaire de gestion', d: 'Lignes du dernier relevé importé, avec leur lettrage', who: 'Cabinet · document 4 sur 4', pdf: () => { const st = [...s.bankStatements].filter((x) => x.accountId === 'ba-mandant').sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]; if (st) open('Relevé du compte de gestion', `${st.periodStart} → ${st.periodEnd}`, bankStatementHtml(st, s.bankLines, s.agency), `releve-gestion-${st.periodEnd}.html`) } },
+    // Les trois documents demandés par le cabinet, puis les compléments
+    { icon: <Table2 size={18} />, t: 'Balance des lots', d: 'Solde de chaque compte 467 de lot : encaissé, honoraires, charges, reversé, disponible et dépôt', who: 'Cabinet · document 1 sur 3', pdf: () => open('Balance des comptes de lots', monthLabel(PERIOD), balanceLotsHtml(accts, s.agency), `balance-lots-${PERIOD}.html`), csv: csvBalance },
+    { icon: <BookOpen size={18} />, t: 'Grand livre', d: 'Toutes les écritures du 467 de chaque lot (journaux BQ et OD), avec leurs libellés et le solde de chaque compte', who: 'Cabinet · document 2 sur 3', pdf: () => open('Grand livre par lot', monthLabel(PERIOD), gl(), `grand-livre-par-lot-${PERIOD}.html`), csv: csvLedger },
+    { icon: <Landmark size={18} />, t: 'État de rapprochement bancaire', d: 'Solde du relevé, solde attendu, écart et lignes non lettrées en alerte', who: 'Cabinet · document 3 sur 3', pdf: () => open('État de rapprochement', monthLabel(PERIOD), reconciliationHtml(bal, s.bankLines, s.agency), `rapprochement-${PERIOD}.html`) },
     { icon: <Receipt size={18} />, t: 'Récapitulatif des honoraires de gestion', d: 'HT, TVA et TTC par lot, selon chaque mandat', who: 'Comptable', pdf: () => open('Honoraires de gestion', monthLabel(PERIOD), feesRecapHtml(accts, s.agency), `honoraires-${PERIOD}.html`) },
-    { icon: <Send size={18} />, t: 'Appels de fonds du mois', d: 'Récapitulatif et lettre par propriétaire, détaillée par lot', who: 'Agence · propriétaires', pdf: () => open('Appels de fonds', monthLabel(PERIOD), fundCallsHtml(s.fundCalls, accts, s.owners, s.invoices, s.agency), `appels-de-fonds-${PERIOD}.html`) },
-    { icon: <ShieldCheck size={18} />, t: 'Dossier de contrôle (CAC)', d: 'Concordance, justification du compte mandant, soldes des lots, dépôts, encaissements, factures, appels, attestation', who: 'Commissaire aux comptes', pdf: () => open('Dossier de contrôle (CAC)', monthLabel(PERIOD), cacDossierHtml({ accounts: accts, j: bal, lines: s.bankLines, invoices: s.invoices, calls: s.fundCalls, entries: ledger.entries, balanced: ledger.balanced, checks }, s.agency), `dossier-cac-${PERIOD}.html`) },
   ]
   const preview = <HtmlPrintPreview html={doc?.html ?? ''} name={doc?.name ?? 'document.html'} title={doc?.title ?? ''} sub={doc?.sub ?? ''} open={!!doc} onClose={() => setDoc(null)} />
   return { items, checks, preview, open, owner, setOwner, ownerAccts, s }
@@ -397,7 +394,7 @@ export function DocumentsCenter() {
           </span>
         </div>
       </div>
-      <p className="mt-4 text-[12px] text-faint">Les exports aux formats des logiciels comptables (FEC, ACD, Quadra, Sage, Pennylane, Dext) sont dans « Exports et cabinet ». Présentations à valider avec l’expert-comptable et le commissaire aux comptes de l’agence.</p>
+      <p className="mt-4 text-[12px] text-faint">Présentations à valider avec l’expert-comptable de l’agence.</p>
     </div>
   )
 }

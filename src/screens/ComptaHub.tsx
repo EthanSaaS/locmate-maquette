@@ -1294,13 +1294,14 @@ function BankRec() {
 /** À droite des contrôles : les documents du comptable (les 7 existants) et l'exercice en cours. */
 function MonthAside({ go }: { go: (tab?: string) => void }) {
   const { items, preview } = useAccountantDocs()
+  const exportsOn = usePlanHas('accountant_portal')
   return (
     <aside className="space-y-4" data-testid="month-aside">
       <section className="card p-5">
         <h2 className="text-[15px] font-bold">Documents pour le comptable</h2>
-        <p className="text-[12.5px] text-muted">Les quatre documents demandés par le cabinet, puis les compléments.</p>
+        <p className="text-[12.5px] text-muted">Les trois documents demandés par le cabinet, puis le récapitulatif des honoraires.</p>
         <div className="mt-2 divide-y divide-[#f1f3f8]">
-          {[...items.map((it) => ({ t: it.t, kind: 'PDF', act: it.pdf })), { t: 'Écritures pour l’expert-comptable (FEC)', kind: 'CSV', act: () => go('documents') }].map((d) => (
+          {[...items.map((it) => ({ t: it.t, kind: 'PDF', act: it.pdf })), ...(exportsOn ? [{ t: 'Écritures pour l’expert-comptable (FEC)', kind: 'CSV', act: () => go('documents') }] : [])].map((d) => (
             <div key={d.t} className="flex items-center gap-3 py-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#eef4ff] text-[9px] font-bold text-brand">{d.kind}</span>
               <span className="min-w-0 flex-1 truncate text-[13.5px]">{d.t}</span>
@@ -1540,10 +1541,10 @@ function AccountantDocs() {
     <div className="space-y-6" data-testid="accountant-docs">
       <div className="rounded-2xl border border-line bg-white p-6">
         <h2 className="text-[17px] font-bold">Documents pour votre comptable</h2>
-        <p className="mt-1 text-[14px] text-muted">Le cabinet demande quatre documents : la balance des lots, le grand livre, l’état de rapprochement bancaire et le relevé du compte de gestion. Viennent ensuite les compléments et le fichier des écritures (avec leur code journal) à importer dans son logiciel.</p>
+        <p className="mt-1 text-[14px] text-muted">Le cabinet demande trois documents : la balance des lots, le grand livre et l’état de rapprochement bancaire. Vient ensuite le récapitulatif des honoraires de gestion.</p>
       </div>
       <DocumentsCenter />
-      {exportsOn ? <Exports /> : <PlanNote plan="Connecter" text="Fichiers d’écritures prêts à importer (FEC, ACD, Quadra, Sage, Pennylane, Dext)." />}
+      {exportsOn && <Exports />}
     </div>
   )
 }
