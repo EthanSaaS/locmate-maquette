@@ -181,8 +181,12 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
   const [confirmDown, setConfirmDown] = useState(false)
   const rev = ref && next ? reviseRent({ rent: lease.rent, refIndex: +ref.replace(',', '.'), newIndex: +next.replace(',', '.'), method: 'meme_trimestre', floorPct: r.floorPct, capPct: r.capPct }) : null
   const ok = rev && rev.ok ? rev : null
+  // Le dépôt de garantie est indexé comme le loyer : même variation, complément à appeler (ou trop-perçu)
+  const oldDeposit = lease.deposit
+  const newDeposit = ok && lease.rent ? r2((oldDeposit * ok.newRent) / lease.rent) : oldDeposit
+  const depositDiff = r2(newDeposit - oldDeposit)
   const letterAuto = ok
-    ? `${greet(tenant)}\n\nConformément à la clause d’indexation de votre bail (${INDEX_LABEL[r.index]}), votre loyer est révisé au ${fmtDate(task.date, 'long')}.\nIndice de référence : ${ref.replace('.', ',')}${r.refPeriod ? ` (${r.refPeriod})` : ''} · nouvel indice : ${next.replace('.', ',')} · variation appliquée : ${pctTxt(ok.applied)}${ok.floorApplied ? ` (plancher de ${r.floorPct} % prévu au bail)` : ''}.\nLoyer mensuel : ${eur(lease.rent, true)} → ${eur(ok.newRent, true)} à compter du ${fmtDate(task.date, 'long')}. Les charges sont inchangées.\n\nVos prochains avis d’échéance tiendront compte de ce montant.\n\nBien cordialement,\n${agency.name}`
+    ? `${greet(tenant)}\n\nConformément à la clause d’indexation de votre bail (${INDEX_LABEL[r.index]}), votre loyer est révisé au ${fmtDate(task.date, 'long')}.\nIndice de référence : ${ref.replace('.', ',')}${r.refPeriod ? ` (${r.refPeriod})` : ''} · nouvel indice : ${next.replace('.', ',')} · variation appliquée : ${pctTxt(ok.applied)}${ok.floorApplied ? ` (plancher de ${r.floorPct} % prévu au bail)` : ''}.\nLoyer mensuel : ${eur(lease.rent, true)} → ${eur(ok.newRent, true)} à compter du ${fmtDate(task.date, 'long')}. Les charges sont inchangées.\n${oldDeposit ? `Dépôt de garantie indexé de la même façon : ${eur(oldDeposit, true)} → ${eur(newDeposit, true)}${depositDiff > 0 ? `, soit un complément de ${eur(depositDiff, true)} appelé avec votre prochain avis d’échéance` : depositDiff < 0 ? `, soit ${eur(-depositDiff, true)} qui vous seront remboursés` : ''}.\n` : ''}\nVos prochains avis d’échéance tiendront compte de ce montant.\n\nBien cordialement,\n${agency.name}`
     : ''
   const [letter, setLetter] = useState<string | null>(null)
   const text = letter ?? letterAuto
@@ -273,6 +277,20 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
                 <td className="py-2">Total mensuel appelé</td>
                 <td className="num py-2 text-right">{eur(ok.newRent + lease.charges, true)}</td>
               </tr>
+              {oldDeposit > 0 && (
+                <>
+                  <tr className="border-t border-line" data-testid="index-deposit">
+                    <td className="py-2">Dépôt de garantie indexé {pctTxt(ok.applied)}</td>
+                    <td className="num py-2 text-right">
+                      {eur(oldDeposit, true)} → {eur(newDeposit, true)}
+                    </td>
+                  </tr>
+                  <tr className="font-semibold">
+                    <td className="py-2">{depositDiff >= 0 ? 'Complément de dépôt à appeler (une fois, avec le prochain avis)' : 'Trop-perçu de dépôt à rembourser au locataire'}</td>
+                    <td className="num py-2 text-right">{eur(Math.abs(depositDiff), true)}</td>
+                  </tr>
+                </>
+              )}
             </tbody>
           </table>
           <div className="mt-1 text-[12px] text-muted">Le premier avis après la révision reprend ce détail (ancien loyer, indices, nouveau loyer) ; les suivants appellent le nouveau loyer.</div>
@@ -289,8 +307,8 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
         size="lg"
         disabled={!canSend}
         onClick={() => {
-          apply({ key: task.key, leaseId: lease.id, date: task.date, oldRent: lease.rent, newRent: ok!.newRent, refValue: +ref.replace(',', '.'), indexValue: +next.replace(',', '.'), letter: text })
-          toast({ title: 'Indexation appliquée', description: `Nouveau loyer ${eur(ok!.newRent, true)} · courrier envoyé via l’app` })
+          apply({ key: task.key, leaseId: lease.id, date: task.date, oldRent: lease.rent, newRent: ok!.newRent, refValue: +ref.replace(',', '.'), indexValue: +next.replace(',', '.'), letter: text, oldDeposit, newDeposit })
+          toast({ title: 'Indexation appliquée', description: `Nouveau loyer ${eur(ok!.newRent, true)}${depositDiff ? ` · dépôt ${eur(newDeposit, true)}` : ''} · courrier envoyé via l’app` })
           onDone()
         }}
         data-testid="apply-index"
@@ -335,8 +353,11 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
         const li = l.lastIndexation
         const revision = li && li.date <= line.periodEnd && li.date >= addMonths(line.periodStart, -months) ? { ...li, index: INDEX_LABEL[r.index], refPeriod: r.refPeriod || undefined } : undefined
         const vat = lot?.vat ? vatInvoiced(line.rent, line.charges, lot.vat, lots) : 0
-        const total = r2(line.total + vat)
+        // Complément de dépôt de garantie après indexation : appelé une fois, avec l'avis suivant
+        const depositCall = (l.terms?.depositHistory ?? []).filter((d) => d.status === 'a_appeler' && d.label === 'Indexation du dépôt de garantie').reduce((a, d) => a + d.toCall, 0)
+        const total = r2(line.total + vat + depositCall)
         const issues: string[] = []
+        if (depositCall > 0) issues.push(`Complément de dépôt de garantie inclus : ${eur(depositCall, true)} (indexation)`)
         if (blocker) issues.push(`Indexation du ${fmtDate(blocker.date)} à appliquer avant l’envoi`)
         if (line.prorata) issues.push(`Prorata : période de ${line.parts.reduce((a, p) => a + p.days, 0)} jours sur ${line.periodDays}`)
         if (!line.prorata && line.parts.length === 1) {
@@ -350,7 +371,7 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
         const doc: AvisDoc = { ref: l.ref, tenant: ten, where: place(l.lotId), address: b?.address ?? '', periodFrom: line.parts[0].from, periodTo: line.parts[line.parts.length - 1].to, due: line.parts[0].from, parts: line.parts, periodDays: line.periodDays, prorata: line.prorata, rent: line.rent, charges: line.charges, vat, vatRate: vat ? lot?.vat?.rate : undefined, total, iban: agency.mandantIban, revision }
         // Texte : modèle « Avis d’échéance » de l'agence, variables remplies pour ce locataire ; la révision éventuelle est ajoutée
         const vars = { ...tenantVars(ctx, l.tenantId, { amount: total }), echeances: `la période du ${fmtDate(doc.periodFrom, 'long')} au ${fmtDate(doc.periodTo, 'long')}` }
-        const text = `${renderTemplate(avisTpl, vars)}${revision ? `\n\nVotre loyer est révisé à compter du ${fmtDate(revision.date, 'long')} : ${eur(revision.oldRent, true)} → ${eur(revision.newRent, true)} (détail dans l’avis).` : ''}`
+        const text = `${renderTemplate(avisTpl, vars)}${revision ? `\n\nVotre loyer est révisé à compter du ${fmtDate(revision.date, 'long')} : ${eur(revision.oldRent, true)} → ${eur(revision.newRent, true)} (détail dans l’avis).` : ''}${depositCall > 0 ? `\n\nCet avis comprend aussi le complément de votre dépôt de garantie, indexé comme le loyer : ${eur(depositCall, true)}.` : ''}`
         return { t, l, line, ten, doc, text, file, total, issues, check, revision }
       }),
     [tasks, leases, tenants, lots, buildings, pending, agency, avisTpl], // eslint-disable-line react-hooks/exhaustive-deps

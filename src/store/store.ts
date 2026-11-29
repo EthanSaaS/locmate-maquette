@@ -480,7 +480,7 @@ interface State extends Data {
   /** Envoi des avis d'échéance au locataire via l'app (messagerie), puis tâche traitée. */
   sendAvis: (items: { key: string; tenantId: string; lotId: string; text: string; amount: number; file?: string }[]) => void
   /** Indexation validée : nouveau loyer, historique du bail, courrier au locataire via l'app. */
-  applyIndexation: (p: { key: string; leaseId: string; date: string; oldRent: number; newRent: number; refValue: number; indexValue: number; letter: string }) => void
+  applyIndexation: (p: { key: string; leaseId: string; date: string; oldRent: number; newRent: number; refValue: number; indexValue: number; letter: string; oldDeposit?: number; newDeposit?: number }) => void
   accountants: AccountantAccess[]
   accountantQuestions: AccountantQuestion[]
   inviteAccountant: (a: { cabinet: string; name: string; email: string; software: string }) => string
@@ -1174,15 +1174,20 @@ export const useStore = create<State>((set, get) => ({
               ...x.terms,
               indexation: { ...x.terms.indexation, refValue: p.indexValue, history: [...x.terms.indexation.history, { date: p.date, status: 'appliquee' as const, oldRent: p.oldRent, newRent: p.newRent, indexValue: p.indexValue, by }] },
               audit: [...x.terms.audit, { at: new Date().toISOString(), by, action: 'Indexation appliquée et envoyée au locataire', field: 'loyer', before: String(p.oldRent), after: String(p.newRent) }],
+              // Dépôt de garantie indexé comme le loyer : complément à appeler (ou trop-perçu), tracé
+              depositHistory:
+                p.newDeposit !== undefined && p.oldDeposit !== undefined && Math.abs(p.newDeposit - p.oldDeposit) > 0.005
+                  ? [...x.terms.depositHistory, { date: p.date, label: 'Indexation du dépôt de garantie', target: p.newDeposit, held: p.oldDeposit, toCall: Math.round((p.newDeposit - p.oldDeposit) * 100) / 100, status: p.newDeposit > p.oldDeposit ? ('a_appeler' as const) : ('ajustement_du' as const), reason: `Même variation que le loyer (${p.oldRent} → ${p.newRent})`, by }]
+                  : x.terms.depositHistory,
             }
           : undefined
-        return { ...x, rent: p.newRent, terms, lastIndexation: { date: p.date, oldRent: p.oldRent, newRent: p.newRent, refValue: p.refValue, indexValue: p.indexValue } }
+        return { ...x, rent: p.newRent, ...(p.newDeposit !== undefined && { deposit: p.newDeposit }), terms, lastIndexation: { date: p.date, oldRent: p.oldRent, newRent: p.newRent, refValue: p.refValue, indexValue: p.indexValue } }
       }),
       lots: s.lots.map((x) => (x.id === l.lotId ? { ...x, rent: p.newRent } : x)),
     }))
     get().postMessage(l.tenantId, 'locataire', { from: 'agence', type: 'info', text: p.letter, date: seed.TODAY, at: 'À l’instant', meta: { amount: p.newRent, doc: 'Révision annuelle du loyer' } })
     get().markLeaseTask(p.key, `Indexation appliquée : ${p.oldRent} → ${p.newRent}`)
-    get().addEvent({ date: seed.TODAY, lotId: l.lotId, tenantId: l.tenantId, kind: 'bail', label: `Loyer indexé au ${p.date} : ${p.oldRent} € → ${p.newRent} € (courrier envoyé via l’app)`, actor: by })
+    get().addEvent({ date: seed.TODAY, lotId: l.lotId, tenantId: l.tenantId, kind: 'bail', label: `Loyer indexé au ${p.date} : ${p.oldRent} € → ${p.newRent} €${p.newDeposit !== undefined && p.oldDeposit !== undefined && p.newDeposit !== p.oldDeposit ? ` · dépôt de garantie ${p.oldDeposit} € → ${p.newDeposit} €` : ''} (courrier envoyé via l’app)`, actor: by })
   },
   transmitFees: (period, amount) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
