@@ -519,13 +519,13 @@ function MonthTimeline({ decide, complete }: { decide: number; complete: number 
       <div className="no-scrollbar -mx-1 mt-4 overflow-x-auto px-1">
         <ol className="grid min-w-[760px]" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
           {steps.map((x, i) => (
-            <li key={x.t} className="relative pr-3">
+            <li key={x.t} className="relative pr-3" title={x.s || undefined}>
               {i < steps.length - 1 && <span className={cn('absolute top-[11px] right-0 left-6 h-0.5', x.st === 'done' ? 'bg-ok/50' : 'bg-line')} aria-hidden />}
               {x.st === 'late' && <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-crit text-[12px] font-bold text-white">!</span>}
               {x.st !== 'late' && <span className={cn('relative flex h-6 w-6 items-center justify-center rounded-full', x.st === 'done' ? 'bg-ok text-white' : x.st === 'now' ? 'bg-brand text-white ring-4 ring-brand/15' : 'bg-white ring-2 ring-line ring-inset')}>{x.st === 'done' ? <Check size={12} strokeWidth={3} /> : x.st === 'now' ? <span className="h-2 w-2 rounded-full bg-white" /> : null}</span>}
               <div className="mt-2.5 text-[11.5px] font-semibold text-faint">{x.d}</div>
               <div className={cn('text-[14px] font-bold', x.st === 'now' && 'text-brand', x.st === 'late' && 'text-crit')}>{x.t}</div>
-              <div className="text-[12.5px] leading-snug text-muted">{x.s}</div>
+              {/* Frise courte : date et titre ; le détail de l'étape s'affiche au survol */}
               {i === now && <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-brand px-2 text-[10.5px] font-bold text-white">Vous êtes ici</span>}
             </li>
           ))}
