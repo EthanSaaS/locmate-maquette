@@ -325,6 +325,9 @@ export interface TransferOrder {
   period: string
   rows: { ownerId: string; name: string; iban: string; amount: number }[]
   total: number
+  /** Généré (document prêt à signer et à remettre à la banque), puis transmis à la banque : seuls les virements du dernier ordre se transmettent. */
+  status: 'genere' | 'transmis'
+  transmittedAt?: string
 }
 
 export interface Reversement {

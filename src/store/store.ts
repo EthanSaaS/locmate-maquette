@@ -192,7 +192,7 @@ const fresh = () => {
   })
   const seededOrder = base.reversements.filter((r) => r.orderId === 'OV-2026-10-13-1')
   const orders: TransferOrder[] = seededOrder.length
-    ? [{ id: 'OV-2026-10-13-1', number: 'OV-2026-10-13-1', date: '2026-10-13', period: seed.PERIOD, rows: seededOrder.map((r) => { const o = base.owners.find((x) => x.id === r.ownerId)!; return { ownerId: o.id, name: o.name, iban: o.iban, amount: r.amountSent ?? 0 } }), total: r2(seededOrder.reduce((a, r) => a + (r.amountSent ?? 0), 0)) }]
+    ? [{ id: 'OV-2026-10-13-1', number: 'OV-2026-10-13-1', date: '2026-10-13', period: seed.PERIOD, status: 'transmis' as const, transmittedAt: '2026-10-13', rows: seededOrder.map((r) => { const o = base.owners.find((x) => x.id === r.ownerId)!; return { ownerId: o.id, name: o.name, iban: o.iban, amount: r.amountSent ?? 0 } }), total: r2(seededOrder.reduce((a, r) => a + (r.amountSent ?? 0), 0)) }]
     : []
   // Appels de fonds de démonstration : une avance de l'agence à valider, une autre envoyée (réglée par le prochain relevé),
   // et un lot vacant sans fonds pour régler sa facture
@@ -489,7 +489,17 @@ interface State extends Data {
   updateInvoice: (id: string, patch: Partial<SupplierInvoice>, log?: string) => void
   approveReversements: (ownerIds: string[]) => void
   /** L'agence a saisi le virement dans sa banque : en attente de confirmation par le prochain relevé. */
-  /** Transmet les reversements à la banque et crée le document d'ordre de virements de cet envoi (retourne son numéro). */
+  /*
+   * RÈGLE (produit réel) — virements aux propriétaires : on génère d'abord le document « Ordre de virements » (reversements
+   * approuvés, pas encore dans un ordre), l'agence le fait signer et le remet à la banque, PUIS elle clique sur « Transmis à la
+   * banque », qui ne concerne que les virements de ce dernier ordre. Un seul ordre à transmettre à la fois (le dernier généré) ;
+   * un ordre non transmis peut être annulé. L'agence peut faire plusieurs ordres, sur plusieurs jours, selon les loyers encaissés.
+   * Chaque virement transmis est confirmé par le relevé bancaire suivant. La facture d'honoraires du propriétaire se crée à la transmission.
+   */
+  generateTransferOrder: (ownerIds: string[]) => string | undefined
+  transmitTransferOrder: (orderId: string) => void
+  cancelTransferOrder: (orderId: string) => void
+  /** Génère puis transmet en une fois (application mobile de l'agence). */
   transmitReversements: (ownerIds: string[]) => string | undefined
   transferOrders: TransferOrder[]
   /** Relevés de gestion générés (clé « propriétaire-période » → date) : l'agence a vérifié, joint ses factures puis cliqué sur Générer. */
@@ -1172,28 +1182,58 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ invoices: s.invoices.map((x) => (x.id === id ? { ...x, ...patch, history: log ? [...x.history, { date: seed.TODAY, by, label: log }] : x.history } : x)) }))
   },
   approveReversements: (ownerIds) => set((s) => ({ reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'pret', approvedAt: seed.TODAY } : r)) })),
-  transmitReversements: (ownerIds) => {
+  generateTransferOrder: (ownerIds) => {
     const st = get()
+    if (st.transferOrders.some((o) => o.status === 'genere')) return undefined
     const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
-    const targets = ownerIds.filter((id) => st.reversements.some((r) => r.ownerId === id))
+    const targets = ownerIds.filter((id) => st.reversements.some((r) => r.ownerId === id && r.status === 'pret' && !r.orderId))
     if (!targets.length) return undefined
-    const sameDay = st.transferOrders.filter((o) => o.date === seed.TODAY).length
-    const number = `OV-${seed.TODAY}-${sameDay + 1}`
-    const docs: Doc[] = []
+    const number = `OV-${seed.TODAY}-${st.transferOrders.filter((o) => o.date === seed.TODAY).length + 1}`
     const rows = targets.map((id) => {
       const o = st.owners.find((x) => x.id === id)!
-      const os = ownerStatement(input, id, seed.PERIOD)
-      if (!st.reversements.find((x) => x.ownerId === id)?.feeInvoiceAt) docs.push(...reversementDocs(id, o.name, os.commission + os.fees, seed.TODAY, feeInvoiceNumber(seed.PERIOD, st.owners, id)))
-      return { ownerId: id, name: o.name, iban: o.iban, amount: os.net }
+      return { ownerId: id, name: o.name, iban: o.iban, amount: ownerStatement(input, id, seed.PERIOD).net }
     })
-    const order: TransferOrder = { id: number, number, date: seed.TODAY, period: seed.PERIOD, rows, total: r2(rows.reduce((a, r) => a + r.amount, 0)) }
+    const order: TransferOrder = { id: number, number, date: seed.TODAY, period: seed.PERIOD, rows, total: r2(rows.reduce((a, r) => a + r.amount, 0)), status: 'genere' }
     const orderDoc: Doc = { id: `doc-${number}`, name: `Ordre de virements ${number} · ${rows.length} virement${rows.length > 1 ? 's' : ''} · ${order.total.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €`, kind: 'Autre document', date: seed.TODAY, size: '84 Ko', status: 'genere' }
     set((s) => ({
-      reversements: s.reversements.map((r) => (targets.includes(r.ownerId) ? { ...r, status: 'en_cours' as const, transmittedAt: seed.TODAY, amountSent: rows.find((x) => x.ownerId === r.ownerId)!.amount, feeInvoiceAt: r.feeInvoiceAt ?? seed.TODAY, orderId: number } : r)),
-      documents: [orderDoc, ...docs, ...s.documents],
+      reversements: s.reversements.map((r) => (targets.includes(r.ownerId) ? { ...r, orderId: number, amountSent: rows.find((x) => x.ownerId === r.ownerId)!.amount } : r)),
+      documents: [orderDoc, ...s.documents],
       transferOrders: [...s.transferOrders, order],
     }))
     return number
+  },
+  transmitTransferOrder: (orderId) => {
+    const st = get()
+    const order = st.transferOrders[st.transferOrders.length - 1]
+    if (!order || order.id !== orderId || order.status !== 'genere') return
+    const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
+    const docs: Doc[] = []
+    order.rows.forEach((row) => {
+      const o = st.owners.find((x) => x.id === row.ownerId)!
+      const os = ownerStatement(input, row.ownerId, seed.PERIOD)
+      if (!st.reversements.find((x) => x.ownerId === row.ownerId)?.feeInvoiceAt) docs.push(...reversementDocs(row.ownerId, o.name, os.commission + os.fees, seed.TODAY, feeInvoiceNumber(seed.PERIOD, st.owners, row.ownerId)))
+    })
+    const ids = order.rows.map((r) => r.ownerId)
+    set((s) => ({
+      reversements: s.reversements.map((r) => (ids.includes(r.ownerId) && r.orderId === orderId ? { ...r, status: 'en_cours' as const, transmittedAt: seed.TODAY, feeInvoiceAt: r.feeInvoiceAt ?? seed.TODAY } : r)),
+      documents: [...docs, ...s.documents],
+      transferOrders: s.transferOrders.map((o) => (o.id === orderId ? { ...o, status: 'transmis' as const, transmittedAt: seed.TODAY } : o)),
+    }))
+  },
+  cancelTransferOrder: (orderId) =>
+    set((s) => {
+      const order = s.transferOrders.find((o) => o.id === orderId)
+      if (!order || order.status !== 'genere') return {}
+      return {
+        transferOrders: s.transferOrders.filter((o) => o.id !== orderId),
+        documents: s.documents.filter((d) => d.id !== `doc-${orderId}`),
+        reversements: s.reversements.map((r) => (r.orderId === orderId ? { ...r, orderId: undefined, amountSent: undefined } : r)),
+      }
+    }),
+  transmitReversements: (ownerIds) => {
+    const n = get().generateTransferOrder(ownerIds)
+    if (n) get().transmitTransferOrder(n)
+    return n
   },
   generateStatements: (ownerIds, period) =>
     set((s) => {
@@ -1209,7 +1249,7 @@ export const useStore = create<State>((set, get) => ({
    * plusieurs factures (documents « Facture » du propriétaire, hors facture d'honoraires `hon-…`). Au produit réel, les factures
    * dont la dépense est déduite du net du mois sont proposées d'office ; l'agence en ajoute ou en retire avant de générer.
    * Une fois le relevé généré : les factures sont annexées au PDF (une page par facture, à la suite du relevé) et rangées dans
-   * le sous-dossier du propriétaire du .zip. La maquette garde le lien facture ↔ relevé, mais ne les joint pas encore au PDF.
+   * le sous-dossier du propriétaire du .zip. La maquette garde le lien facture ↔ relevé et liste les annexes dans le PDF.
    */
   attachToStatement: (key, docId) => set((s) => ({ statementAttachments: { ...s.statementAttachments, [key]: [...new Set([...(s.statementAttachments[key] ?? []), docId])] } })),
   detachFromStatement: (key, docId) => set((s) => ({ statementAttachments: { ...s.statementAttachments, [key]: (s.statementAttachments[key] ?? []).filter((d) => d !== docId) } })),

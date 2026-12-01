@@ -11,7 +11,11 @@ import { revStatusMeta } from '../lib/status'
 import { Pills } from '../ui/kit'
 import { Button, Dialog, Field, Input, Select, Status, Textarea, cn } from '../ui/kit'
 import { OwnerMonthButton, OwnerQuarterButton, OwnerYearButton } from '../ui/AccountDocs'
-import { closedQuarter } from '../lib/annual'
+import { closedQuarter, ownerMonthDetail } from '../lib/annual'
+import { ownerMonthStatementHtml, ownerStatementHtml, withStatementAnnexes } from '../lib/financeDocs'
+import { useLotAccounts } from '../lib/lotAccounts'
+import { DownloadDeclined, downloadPdfZip } from '../lib/avisPdf'
+import { HtmlPrintPreview } from '../ui/LeasePrint'
 
 const PERIODS = ['2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05']
 
@@ -37,6 +41,10 @@ export function Moteur() {
   const attachToStatement = useStore((s) => s.attachToStatement)
   const detachFromStatement = useStore((s) => s.detachFromStatement)
   const [attachOpen, setAttachOpen] = useState(false)
+  const [pdfOpen, setPdfOpen] = useState(false)
+  const lotAcc = useLotAccounts()
+  const agency = useStore((s) => s.agency)
+  const leaseDone = useStore((s) => s.leaseTasksDone)
   const [ownerId, setOwnerId] = useState('o1')
   const [period, setPeriod] = useState(PERIOD)
   const [newCorr, setNewCorr] = useState(false)
@@ -45,6 +53,14 @@ export function Moteur() {
   const mandate = input.mandates.find((m) => m.ownerId === ownerId)!
   const st = useMemo(() => ownerStatement(input, ownerId, period), [input, ownerId, period])
   const lines = st.lines.filter((l) => l.echeance || l.expenses.length)
+  // PDF du relevé de gestion : le mois en cours complet, un mois passé recalculé ; les factures jointes en annexe
+  const statementHtml = useMemo(() => {
+    if (!pdfOpen) return ''
+    const accts = lotAcc.byOwner(ownerId)
+    const base = period === PERIOD ? ownerStatementHtml(owner, accts, agency, leaseDone) : ownerMonthStatementHtml(owner, accts, ownerMonthDetail(input, ownerId, period, tenants), period, agency, leaseDone)
+    const names = (attachments[`${ownerId}-${period}`] ?? []).map((id) => documents.find((d) => d.id === id)?.name).filter((n): n is string => !!n)
+    return withStatementAnnexes(base, names)
+  }, [pdfOpen, lotAcc, ownerId, period, owner, agency, leaseDone, input, tenants, attachments, documents])
   const opening = openings.find((o) => o.account === 'proprietaire' && o.personId === ownerId)
   const ownerCorr = corrections.filter((c) => c.ownerId === ownerId).sort((a, b) => a.id.localeCompare(b.id, 'fr', { numeric: true }))
   const recup = input.expenses.filter((x) => x.ownerId === ownerId && x.nature === 'recuperable' && x.date.startsWith(period))
@@ -117,6 +133,7 @@ export function Moteur() {
 
   return (
     <div className="space-y-5">
+      <HtmlPrintPreview html={statementHtml} name={`releve-de-gestion-${owner.name.replace(/\s+/g, '-').toLowerCase()}-${period}.html`} title={`Relevé de gestion · ${owner.name}`} sub={monthLabel(period)} open={pdfOpen} onClose={() => setPdfOpen(false)} />
       <Dialog open={attachOpen} onClose={() => setAttachOpen(false)} width={520}>
         <h2 className="text-[20px] font-bold tracking-[-0.02em]">Joindre une facture au relevé</h2>
         <p className="mt-1.5 text-[14px] text-muted">{owner.name} · {monthLabel(period)}. Les factures du dossier de ce propriétaire.</p>
@@ -218,15 +235,22 @@ export function Moteur() {
                   const readyOne = !!rev && (rev.status === 'en_cours' || rev.status === 'vire')
                   if (!generated[key])
                     return (
-                      <Button size="sm" variant="brand" disabled={!readyOne} onClick={() => (generateStatements([ownerId], period), toast({ title: 'Relevé généré', description: `${owner.name} · ${ed('à envoyer depuis l’espace propriétaire', 'à télécharger en PDF')}` }))} data-testid="statement-generate">
+                      <Button size="sm" variant="brand" disabled={!readyOne} onClick={() => (generateStatements([ownerId], period), setPdfOpen(true), toast({ title: 'Relevé généré', description: `${owner.name} · ${ed('PDF prêt, à envoyer depuis l’espace propriétaire', 'PDF prêt à télécharger')}` }))} data-testid="statement-generate">
                         Générer ce relevé
                       </Button>
                     )
                   return ed(
+                    <>
+                    <Button size="sm" icon={<FileText size={14} />} onClick={() => setPdfOpen(true)} data-testid="statement-pdf">
+                      Relevé généré · PDF
+                    </Button>
                     <Button size="sm" variant="brand" onClick={() => (quarterly ? notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé du ${qt.label} est disponible`, body: 'Loyers, honoraires, charges et travaux, bien par bien', tab: 'finances' }) : notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: quarterly ? `Relevé du ${qt.label} envoyé` : 'Relevé envoyé', description: `${owner.name} · dans son espace propriétaire` }))}>
                       {quarterly ? 'Envoyer le relevé du trimestre' : 'Envoyer au propriétaire'}
+                    </Button>
+                    </>,
+                    <Button size="sm" variant="brand" icon={<FileText size={14} />} onClick={() => setPdfOpen(true)} data-testid="statement-pdf">
+                      Relevé généré · télécharger le PDF
                     </Button>,
-                    <span className="inline-flex h-8 items-center rounded-xl bg-ok-bg px-3 text-[13px] font-semibold text-ok">Relevé généré · à télécharger</span>,
                   )
                 })()}
               </div>
@@ -625,11 +649,33 @@ export function GenerateReadyButton() {
   const generated = useStore((s) => s.statementsGenerated)
   const generate = useStore((s) => s.generateStatements)
   const toast = useStore((s) => s.toast)
+  const lotAcc = useLotAccounts()
+  const agency = useStore((s) => s.agency)
+  const leaseDone = useStore((s) => s.leaseTasksDone)
+  const attachments = useStore((s) => s.statementAttachments)
+  const documents = useStore((s) => s.documents)
+  const [busy, setBusy] = useState<{ done: number; total: number } | null>(null)
   const ready = m.statements.filter((x) => (x.rev.status === 'en_cours' || x.rev.status === 'vire') && !generated[`${x.owner.id}-${PERIOD}`])
   if (!ready.length) return null
+  const run = async () => {
+    // Générer : les relevés prêts sont marqués générés, puis un PDF par propriétaire (factures jointes en annexe) dans un dossier .zip
+    const files = ready.map((x) => ({
+      name: `Relevé de gestion · ${x.owner.name} · ${monthLabel(PERIOD)}.pdf`,
+      html: withStatementAnnexes(ownerStatementHtml(x.owner, lotAcc.byOwner(x.owner.id), agency, leaseDone), (attachments[`${x.owner.id}-${PERIOD}`] ?? []).map((id) => documents.find((d) => d.id === id)?.name).filter((n): n is string => !!n)),
+    }))
+    generate(ready.map((x) => x.owner.id), PERIOD)
+    setBusy({ done: 0, total: files.length })
+    try {
+      await downloadPdfZip(files, `Relevés de gestion ${monthLabel(PERIOD)}`, (d, total) => setBusy({ done: d, total }))
+      toast({ title: `${files.length} relevé${files.length > 1 ? 's' : ''} généré${files.length > 1 ? 's' : ''}`, description: 'Un PDF par propriétaire, dans un dossier .zip' })
+    } catch (e) {
+      if (!(e instanceof DownloadDeclined)) toast({ title: `${files.length} relevés générés`, description: 'Le .zip n’a pas pu être préparé : ouvrez chaque relevé pour le télécharger' })
+    }
+    setBusy(null)
+  }
   return (
-    <Button variant="brand" onClick={() => (generate(ready.map((x) => x.owner.id), PERIOD), toast({ title: `${ready.length} relevé${ready.length > 1 ? 's' : ''} généré${ready.length > 1 ? 's' : ''}`, description: ed('prêts à envoyer depuis l’espace propriétaire', 'prêts à télécharger en PDF') }))} data-testid="statements-generate-all">
-      Générer les {ready.length} relevés prêts
+    <Button variant="brand" disabled={!!busy} onClick={run} data-testid="statements-generate-all">
+      {busy ? `${busy.done} / ${busy.total}…` : `Générer les ${ready.length} relevés prêts`}
     </Button>
   )
 }

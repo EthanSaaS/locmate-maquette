@@ -165,6 +165,13 @@ export function feesInvoiceHtml(rows: { owner: string; mandate: string; lots: nu
   return page(`${recap ? 'Récapitulatif' : 'Facture'} n° ${p.number}`, '', agency, body, 'document de démonstration · mentions à valider', DOC_CSS, p.issued).replace(/<div class="ref">([^<]*)<br><br>/, '<div class="ref">$1<br>').replace('Édité le', recap ? 'Édité le' : 'Émise le')
 }
 
+/** Pièces jointes d'un relevé de gestion : les factures jointes sont listées en annexe, à la suite du relevé. */
+export function withStatementAnnexes(html: string, names: string[]) {
+  if (!names.length) return html
+  const sec = `<section style="margin:18px auto 0;max-width:720px;padding-top:10px;border-top:1px solid #dfe5ee;font-size:9.5pt;color:#1c2433"><b>Pièces jointes · ${names.length} facture${names.length > 1 ? 's' : ''}</b><ol style="margin:6px 0 0;padding-left:18px">${names.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></section>`
+  return html.includes('</body>') ? html.replace('</body>', `${sec}</body>`) : html + sec
+}
+
 // ── Ordre de virements pour la banque ──
 /**
  * Document à faire signer par un responsable de l'agence puis à envoyer à la banque pour les virements aux propriétaires.
