@@ -317,6 +317,16 @@ export interface Relance {
   auto?: boolean
 }
 
+/** Document pour la banque : un par envoi, l'agence peut en faire plusieurs sur plusieurs jours. */
+export interface TransferOrder {
+  id: string
+  number: string
+  date: string
+  period: string
+  rows: { ownerId: string; name: string; iban: string; amount: number }[]
+  total: number
+}
+
 export interface Reversement {
   ownerId: string
   period: string
@@ -326,9 +336,10 @@ export interface Reversement {
   approvedAt?: string
   transmittedAt?: string
   confirmedAt?: string
-  /** Créés automatiquement au reversement de ce propriétaire (pas à une date commune à tous) : son relevé de gestion et sa facture d'honoraires. */
-  statementAt?: string
+  /** Créée automatiquement au reversement de ce propriétaire (pas à une date commune à tous). */
   feeInvoiceAt?: string
+  /** Ordre de virements (document pour la banque) qui contient ce reversement. */
+  orderId?: string
   previousBalance: number
   /** D'où vient le solde reporté du mois précédent : chaque mouvement, sa date, sa pièce et pourquoi il n'a pas été réglé avec le reversement. */
   previousDetail?: { date: string; label: string; lotId?: string; amount: number; why: string }[]

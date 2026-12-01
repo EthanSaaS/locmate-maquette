@@ -163,6 +163,21 @@ export function feesInvoiceHtml(rows: { owner: string; mandate: string; lots: nu
   return page(`Facture n° ${p.number}`, '', agency, body, 'document de démonstration · mentions à valider', DOC_CSS, p.issued).replace(/<div class="ref">([^<]*)<br><br>/, '<div class="ref">$1<br>').replace('Édité le', 'Émise le')
 }
 
+// ── Ordre de virements pour la banque ──
+/**
+ * Document à faire signer par un responsable de l'agence puis à envoyer à la banque pour les virements aux propriétaires.
+ * Un document par envoi : l'agence peut en envoyer plusieurs, sur plusieurs jours, au fil des loyers encaissés.
+ */
+export function transferOrderHtml(rows: { name: string; iban: string; amount: number }[], agency: AgencyProfile, p: { number: string; date: string; period: string }) {
+  const T = rows.reduce((a, r) => a + r.amount, 0)
+  const top = `<div class="top" style="grid-template-columns:1fr"><div><div class="k">Ordre n° ${esc(p.number)}</div><h1>Ordre de virements · compte mandant</h1><div class="r">Reversements aux propriétaires · loyers de ${esc(monthLabel(p.period))} encaissés au ${esc(dayLong(p.date))}</div></div></div>`
+  const hero = `<div class="hero"><div><div class="lab">Montant total à virer</div><div class="big">${eur(T, true)}</div><div class="sm">${rows.length} virement${rows.length > 1 ? 's' : ''} depuis le compte mandant de l’agence.</div></div><table class="money" style="margin:0"><tr><td>Date de l’ordre</td><td>${esc(dayLong(p.date))}</td></tr><tr><td>Nombre de virements</td><td>${rows.length}</td></tr></table></div>`
+  const tb = `<table class="t c"><tr><th>Bénéficiaire</th><th>IBAN</th><th>Libellé</th><th class="n">Montant</th></tr>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="muted">${esc(r.iban)}</td><td class="muted">Reversement ${esc(monthLabel(p.period))}</td><td class="n">${eur(r.amount, true)}</td></tr>`).join('')}<tr class="tot"><td colspan="3">Total · ${rows.length} virement${rows.length > 1 ? 's' : ''}</td><td class="n">${eur(T, true)}</td></tr></table>`
+  const sign = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:22px"><div style="border:1px solid #dfe5ee;border-radius:8px;padding:12px 14px;min-height:84px;font-size:9pt;color:#5b6578">Bon pour exécution · nom, qualité et signature du responsable</div><div style="border:1px solid #dfe5ee;border-radius:8px;padding:12px 14px;min-height:84px;font-size:9pt;color:#5b6578">Cachet de l’agence et date</div></div>`
+  const ment = `<p class="ment">${esc([agency.legal, agency.address, agency.rci, agency.carte].filter(Boolean).join(' · '))} · LocMate n’exécute aucun virement : ce document sert à l’ordre donné à la banque.</p>`
+  return page(`Ordre de virements n° ${p.number}`, '', agency, `${top}${hero}<h2 class="s">Les virements</h2>${tb}${sign}${ment}`, 'document de démonstration · à valider avec la banque', DOC_CSS, p.date)
+}
+
 // ── 6. État de rapprochement bancaire ──
 export interface JustifyLike {
   bank: number

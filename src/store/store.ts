@@ -14,7 +14,7 @@ import { allocateOldestFirst, lotStatement, ownerStatement, monthName, r2 } from
 import { justify } from '../lib/justify'
 import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim, InsurerFollow } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
-import type { Quartier } from '../data/types'
+import type { Quartier, TransferOrder } from '../data/types'
 import * as th from '../data/threads'
 import type { Thread, ThreadMsg, RelanceRule } from '../data/threads'
 import * as rem from '../data/reminders'
@@ -167,13 +167,11 @@ const freshBase = () => ({
 })
 
 /**
- * Rien ne se fait à la même date pour tous : au reversement d'un propriétaire, son relevé de gestion et sa facture
- * d'honoraires se créent (charges déjà déduites du net). Ils ne dépendent ni d'une date commune ni des autres propriétaires.
+ * Rien ne se fait à la même date pour tous : au reversement d'un propriétaire, sa facture d'honoraires se crée (ses honoraires
+ * sont alors connus). Les relevés de gestion se font en bloc au début du mois suivant, pour les propriétaires déjà reversés.
  */
 function reversementDocs(ownerId: string, ownerName: string, fees: number, date: string): Doc[] {
-  const month = monthName(seed.PERIOD)
   return [
-    { id: `crg-${seed.PERIOD}-${ownerId}`, name: `Relevé de gestion ${month} — ${ownerName}`, kind: 'Compte-rendu de gestion', ownerId, date, size: '312 Ko', status: 'genere' },
     { id: `hon-${seed.PERIOD}-${ownerId}`, name: `Facture d’honoraires HON-${seed.PERIOD} — ${ownerName} · ${r2(fees).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € TTC`, kind: 'Facture', ownerId, date, size: '96 Ko', status: 'genere' },
   ]
 }
@@ -184,7 +182,7 @@ const fresh = () => {
   const acc = seedAccounting({ echeances: base.echeances, tenants: base.tenants, expenses: base.expenses, owners: base.owners, reversements: base.reversements, input })
   base.reversements.forEach((r) => {
     if (r.status === 'en_cours') {
-      Object.assign(r, { amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net, approvedAt: '2026-10-12', transmittedAt: '2026-10-13', statementAt: '2026-10-13', feeInvoiceAt: '2026-10-13' })
+      Object.assign(r, { amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net, approvedAt: '2026-10-12', transmittedAt: '2026-10-13', feeInvoiceAt: '2026-10-13', orderId: 'OV-2026-10-13-1' })
       const o = base.owners.find((x) => x.id === r.ownerId)
       if (o) {
         const st = ownerStatement(input, r.ownerId, seed.PERIOD)
@@ -192,6 +190,10 @@ const fresh = () => {
       }
     }
   })
+  const seededOrder = base.reversements.filter((r) => r.orderId === 'OV-2026-10-13-1')
+  const orders: TransferOrder[] = seededOrder.length
+    ? [{ id: 'OV-2026-10-13-1', number: 'OV-2026-10-13-1', date: '2026-10-13', period: seed.PERIOD, rows: seededOrder.map((r) => { const o = base.owners.find((x) => x.id === r.ownerId)!; return { ownerId: o.id, name: o.name, iban: o.iban, amount: r.amountSent ?? 0 } }), total: r2(seededOrder.reduce((a, r) => a + (r.amountSent ?? 0), 0)) }]
+    : []
   // Appels de fonds de démonstration : une avance de l'agence à valider, une autre envoyée (réglée par le prochain relevé),
   // et un lot vacant sans fonds pour régler sa facture
   const fundCalls: FundCall[] = []
@@ -236,6 +238,7 @@ const fresh = () => {
     monthCalendar: { ...DEFAULT_CALENDAR, avisDay: 20 } as MonthCalendar,
     calendarDone: {} as Record<string, { at: string; by: string }>,
     feeTransfers: [] as FeeTransfer[],
+    transferOrders: orders,
     accountants: [{ token: 'cab-demo-7f3k', cabinet: 'Cabinet Comptable Démo Monaco', name: 'Sophie Marchetti', email: 'contact@cabinet-demo.mc', software: 'acd', createdAt: '2026-09-01', createdBy: 'Camille Rinaldi', status: 'actif', lastAccess: '2026-10-05', downloads: [{ date: '2026-10-05', label: 'Pack septembre 2026 (ACD)' }] }] as AccountantAccess[],
     accountantQuestions: [{ id: 'aq1', text: 'Pouvez-vous me transmettre la facture du diagnostic humidité (Expertise Bâtiment Démo) ? Elle n’apparaît pas dans les pièces.', ref: 'Expertise Bâtiment Démo', date: '2026-10-06', by: 'Sophie Marchetti', status: 'ouverte' }] as AccountantQuestion[],
     vatReturns: [] as VatReturn[],
@@ -483,7 +486,9 @@ interface State extends Data {
   updateInvoice: (id: string, patch: Partial<SupplierInvoice>, log?: string) => void
   approveReversements: (ownerIds: string[]) => void
   /** L'agence a saisi le virement dans sa banque : en attente de confirmation par le prochain relevé. */
-  transmitReversements: (ownerIds: string[]) => void
+  /** Transmet les reversements à la banque et crée le document d'ordre de virements de cet envoi (retourne son numéro). */
+  transmitReversements: (ownerIds: string[]) => string | undefined
+  transferOrders: TransferOrder[]
   validateCheck: (key: string, period: string, note?: string) => void
   /** Barème de l'agence (honoraires de location, forfaits, travaux, commissions) : une seule source pour revenus et TVA. */
   agencyScale: { locationRate: number; tenantShare: number; forfait: number; worksRate: number; worksThreshold: number; negotiatorRate: number; technicalRate: number }
@@ -1157,18 +1162,25 @@ export const useStore = create<State>((set, get) => ({
   transmitReversements: (ownerIds) => {
     const st = get()
     const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
+    const targets = ownerIds.filter((id) => st.reversements.some((r) => r.ownerId === id))
+    if (!targets.length) return undefined
+    const sameDay = st.transferOrders.filter((o) => o.date === seed.TODAY).length
+    const number = `OV-${seed.TODAY}-${sameDay + 1}`
     const docs: Doc[] = []
-    ownerIds.forEach((id) => {
-      const r = st.reversements.find((x) => x.ownerId === id)
-      const o = st.owners.find((x) => x.id === id)
-      if (!r || !o || r.statementAt) return
+    const rows = targets.map((id) => {
+      const o = st.owners.find((x) => x.id === id)!
       const os = ownerStatement(input, id, seed.PERIOD)
-      docs.push(...reversementDocs(id, o.name, os.commission + os.fees, seed.TODAY))
+      if (!st.reversements.find((x) => x.ownerId === id)?.feeInvoiceAt) docs.push(...reversementDocs(id, o.name, os.commission + os.fees, seed.TODAY))
+      return { ownerId: id, name: o.name, iban: o.iban, amount: os.net }
     })
+    const order: TransferOrder = { id: number, number, date: seed.TODAY, period: seed.PERIOD, rows, total: r2(rows.reduce((a, r) => a + r.amount, 0)) }
+    const orderDoc: Doc = { id: `doc-${number}`, name: `Ordre de virements ${number} · ${rows.length} virement${rows.length > 1 ? 's' : ''} · ${order.total.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €`, kind: 'Autre document', date: seed.TODAY, size: '84 Ko', status: 'genere' }
     set((s) => ({
-      reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'en_cours' as const, transmittedAt: seed.TODAY, amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net, statementAt: r.statementAt ?? seed.TODAY, feeInvoiceAt: r.feeInvoiceAt ?? seed.TODAY } : r)),
-      documents: [...docs, ...s.documents],
+      reversements: s.reversements.map((r) => (targets.includes(r.ownerId) ? { ...r, status: 'en_cours' as const, transmittedAt: seed.TODAY, amountSent: rows.find((x) => x.ownerId === r.ownerId)!.amount, feeInvoiceAt: r.feeInvoiceAt ?? seed.TODAY, orderId: number } : r)),
+      documents: [orderDoc, ...docs, ...s.documents],
+      transferOrders: [...s.transferOrders, order],
     }))
+    return number
   },
   inviteAccountant: (a) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'

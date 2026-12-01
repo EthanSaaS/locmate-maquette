@@ -1,6 +1,6 @@
 import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, Send } from 'lucide-react'
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, FileText, Send } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PERIOD, TODAY } from '../data/seed'
@@ -8,7 +8,9 @@ import type { Owner } from '../data/types'
 import { dueOf, paidOf, statusOf, totalOf, type OwnerStatement, monthName } from '../lib/finance'
 import { capitalize, eur, fmtDate, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { useMetrics } from '../lib/selectors'
+import { transferOrderHtml } from '../lib/financeDocs'
 import { echeanceStatusMeta, revStatusMeta } from '../lib/status'
+import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { useStore } from '../store/store'
 import { Avatar, Bar, Button, Count, Dialog, Input, Pills, Sheet, Spinner, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
@@ -276,16 +278,17 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
                 </span>
                 <span className="min-w-0">
                   <span className={cn('block truncate text-[13px]', bad ? 'text-[#b42318]' : 'text-body')}>{STEP_LABEL[rev.status]}</span>
-                  {rev.statementAt && <span className="block truncate text-[12px] text-muted">Relevé de gestion et facture d’honoraires créés le {fmtDayMonth(rev.statementAt)}</span>}
+                  {rev.feeInvoiceAt && <span className="block truncate text-[12px] text-muted">{rev.orderId ? `Ordre ${rev.orderId} · ` : ''}facture d’honoraires créée le {fmtDayMonth(rev.feeInvoiceAt)}</span>}
                 </span>
               </span>
             </div>
           )
         })}
       </div>
+      <TransferOrders />
       <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-[#6b7487]">
         <span>Étapes : calculé · approuvé · transmis à la banque · confirmé par relevé</span>
-        <span>Chaque propriétaire est reversé quand ses loyers sont reçus : son relevé de gestion et sa facture d’honoraires se créent à ce moment-là.</span>
+        <span>Chaque propriétaire est reversé quand ses loyers sont reçus ; sa facture d’honoraires se crée à ce moment-là. Les relevés de gestion se font au début du mois suivant.</span>
         <span>LocMate n’exécute aucun virement.</span>
       </div>
 
@@ -300,8 +303,37 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
           toast({ title: 'Reversement approuvé', description: 'Prêt à être saisi dans votre banque' })
         }}
       />
-      <BatchDialog open={batch} onClose={() => setBatch(false)} rows={ready.map((x) => ({ id: x.owner.id, name: x.owner.name, iban: x.owner.iban, amount: x.st.net }))} total={total} onDone={() => transmit(ready.map((x) => x.owner.id))} />
+      <BatchDialog open={batch} onClose={() => setBatch(false)} rows={ready.map((x) => ({ id: x.owner.id, name: x.owner.name, iban: x.owner.iban, amount: x.st.net }))} total={total} onDone={() => transmit(ready.map((x) => x.owner.id))} period={PERIOD} />
     </>
+  )
+}
+
+/** Les ordres de virements déjà envoyés à la banque : un par envoi, plusieurs possibles sur plusieurs jours. */
+function TransferOrders() {
+  const orders = useStore((s) => s.transferOrders)
+  const agency = useStore((s) => s.agency)
+  const [open, setOpen] = useState<string | null>(null)
+  const cur = orders.find((o) => o.id === open)
+  if (!orders.length) return null
+  return (
+    <div className="mt-5" data-testid="transfer-orders">
+      <h3 className="text-[14px] font-bold">Ordres de virements envoyés à la banque</h3>
+      <div className="card mt-2 divide-y divide-line overflow-hidden text-[13.5px]">
+        {[...orders].reverse().map((o) => (
+          <div key={o.id} className="flex items-center gap-4 px-5 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{o.number}</span>
+              <span className="block text-[12.5px] text-muted">le {fmtDayMonth(o.date)} · {o.rows.length} virement{o.rows.length > 1 ? 's' : ''}</span>
+            </span>
+            <span className="num font-semibold">{eur(o.total, true)}</span>
+            <Button size="sm" icon={<FileText size={14} />} onClick={() => setOpen(o.id)}>
+              PDF
+            </Button>
+          </div>
+        ))}
+      </div>
+      {cur && <HtmlPrintPreview html={transferOrderHtml(cur.rows, agency, { number: cur.number, date: cur.date, period: cur.period })} name={`ordre-virements-${cur.number}.html`} title={`Ordre de virements ${cur.number}`} sub={`${cur.rows.length} virement${cur.rows.length > 1 ? 's' : ''} · ${eur(cur.total, true)}`} open onClose={() => setOpen(null)} />}
+    </div>
   )
 }
 
@@ -434,7 +466,12 @@ function L({ k, v, small }: { k: string; v: string; small?: boolean }) {
   )
 }
 
-function BatchDialog({ open, onClose, rows, total, onDone }: { open: boolean; onClose: () => void; rows: { id: string; name: string; iban: string; amount: number }[]; total: number; onDone: () => void }) {
+function BatchDialog({ open, onClose, rows, total, onDone, period }: { open: boolean; onClose: () => void; rows: { id: string; name: string; iban: string; amount: number }[]; total: number; onDone: () => string | undefined; period: string }) {
+  const agency = useStore((s) => s.agency)
+  const orders = useStore((s) => s.transferOrders)
+  const [orderId, setOrderId] = useState<string | undefined>()
+  const [pdf, setPdf] = useState(false)
+  const order = orders.find((o) => o.id === orderId)
   const toast = useStore((s) => s.toast)
   const [phase, setPhase] = useState<'review' | 'done'>('review')
   const [n, setN] = useState(0)
@@ -474,7 +511,7 @@ function BatchDialog({ open, onClose, rows, total, onDone }: { open: boolean; on
             <Button variant="ghost" onClick={copy}>
               Copier la liste
             </Button>
-            <Button variant="brand" icon={<Check size={16} />} onClick={() => (setN(rows.length), onDone(), setPhase('done'))}>
+            <Button variant="brand" icon={<Check size={16} />} onClick={() => (setN(rows.length), setOrderId(onDone()), setPhase('done'))}>
               J’ai saisi ces virements dans ma banque
             </Button>
           </div>
@@ -491,9 +528,19 @@ function BatchDialog({ open, onClose, rows, total, onDone }: { open: boolean; on
               <Circle size={18} className="text-faint" /> Confirmation automatique quand les débits apparaîtront sur votre prochain relevé importé
             </div>
           </motion.div>
+          <div className="mt-4 rounded-2xl border border-line p-4 text-[13.5px]">
+            <div className="font-semibold">Document pour la banque</div>
+            <p className="mt-1 text-muted">Ordre de virements à faire signer par un responsable, puis à envoyer à la banque. Vous pourrez en envoyer d’autres un autre jour, à mesure que les loyers sont encaissés : chaque envoi a son propre document.</p>
+            <div className="mt-3">
+              <Button size="sm" variant="brand" icon={<FileText size={14} />} onClick={() => setPdf(true)} data-testid="order-pdf">
+                Ordre de virements{order ? ` ${order.number}` : ''} · PDF
+              </Button>
+            </div>
+          </div>
           <div className="mt-6 flex justify-end">
             <Button onClick={onClose}>Fermer</Button>
           </div>
+          {order && <HtmlPrintPreview html={pdf ? transferOrderHtml(order.rows, agency, { number: order.number, date: order.date, period }) : ''} name={`ordre-virements-${order.number}.html`} title={`Ordre de virements ${order.number}`} sub={`${order.rows.length} virement${order.rows.length > 1 ? 's' : ''} · ${eur(order.total, true)}`} open={pdf} onClose={() => setPdf(false)} />}
         </>
       )}
     </Dialog>
