@@ -256,7 +256,7 @@ export default function MapHome() {
     .map((x) => (x.id === 'group-avis' && avisAlert?.state === 'retard' ? { ...x, tone: 'crit' as const, sub: `${x.sub} · prévus le ${fmtDayMonth(avisAlert.date)}` } : x))
   const calAlerts = calendar.alerts.filter((e) => !(e.kind === 'avis' && todo.some((x) => x.id === 'group-avis')))
   const revInCal = calAlerts.some((e) => e.kind === 'reversement')
-  const nPrepared = prepared.length + (callsToValidate ? 1 : 0) + (m.readyVirements && !revInCal ? 1 : 0) + calAlerts.length
+  const nPrepared = prepared.length + (callsToValidate ? 1 : 0) + (m.readyVirements && !revInCal ? 1 : 0) + (m.toValidateReversements ? 1 : 0) + calAlerts.length
   // Les incidents, loyers en retard et échéances sont déjà dans les listes « À traiter » : la carte ne les répète pas
   const nYours = 0
   const groups = (
@@ -496,6 +496,7 @@ export default function MapHome() {
                     )}
                   </div>
                 ))}
+              {mateOpen && m.toValidateReversements > 0 && preparedRow('rev-calc', <Banknote size={15} />, `Reversements calculés · ${m.toValidateReversements}`, `loyers encaissés · à valider · ${eur(m.toValidateAmount)}`, () => nav('/argent?vue=proprietaires&sous=reversements'))}
               {mateOpen && m.readyVirements > 0 && !revInCal && preparedRow('rev', <Banknote size={15} />, `Reversements prêts · ${m.readyVirements}`, 'à saisir dans votre banque', () => nav('/argent?vue=proprietaires&sous=reversements'))}
             </div>
           </motion.aside>

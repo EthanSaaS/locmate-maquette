@@ -644,6 +644,7 @@ function MoneyAndWeek({ go, part }: { go: FinanceGo; part: 'money' | 'week' }) {
     ...(calls.length ? [{ c: '#f79009', t: `${calls.length} appel${calls.length > 1 ? 's' : ''} de fonds à valider`, s: 'avant les travaux', v: eur(calls.reduce((a, x) => a + x.amount, 0)), to: () => go({ vue: 'loyers', sous: 'appels' }) }] : []),
     ...(deposits.length ? [{ c: '#1f6bff', t: `${deposits.length} dépôt${deposits.length > 1 ? 's' : ''} de garantie à rendre`, s: 'après un départ', v: '', to: () => go({ vue: 'loyers', sous: 'depots' }) }] : []),
     ...(m.releveReady ? [{ c: '#1f6bff', t: `${m.releveReady} relevé${m.releveReady > 1 ? 's' : ''} de gestion prêt${m.releveReady > 1 ? 's' : ''} à envoyer`, s: 'propriétaires déjà reversés · pièces à joindre', v: '', to: () => go({ vue: 'proprietaires', sous: 'releves' }) }] : []),
+    ...(m.toValidateReversements ? [{ c: '#1f6bff', t: `${m.toValidateReversements} reversement${m.toValidateReversements > 1 ? 's' : ''} calculé${m.toValidateReversements > 1 ? 's' : ''}`, s: 'loyers encaissés · à valider', v: eur(m.toValidateAmount), to: () => go({ vue: 'proprietaires', sous: 'reversements' }) }] : []),
     ...(m.readyVirements ? [{ c: '#1f6bff', t: `${m.readyVirements} reversements prêts`, s: 'à saisir dans votre banque', v: eur(ready), to: () => go({ vue: 'proprietaires', sous: 'reversements' }) }] : []),
   ]
   if (part === 'money')

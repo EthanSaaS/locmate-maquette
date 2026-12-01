@@ -205,7 +205,8 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
   const row = m.statements.find((s) => s.owner.id === open)
   const order = { a_verifier: 0, bloque: 1, rejete: 2, pret: 3, en_cours: 4, vire: 5, annule: 6 }
   const list = [...m.statements].sort((a, b) => order[a.rev.status] - order[b.rev.status] || b.st.net - a.st.net)
-  const toCheck = m.statements.filter((s) => s.rev.status === 'a_verifier')
+  // Seuls les propriétaires dont le loyer a été encaissé par l'agence (net positif) se valident ; les autres attendent le loyer
+  const toCheck = m.statements.filter((s) => s.rev.status === 'a_verifier' && s.st.net > 0.004)
   const picked = toCheck.filter((x) => !off.includes(x.owner.id))
   const pickedTotal = picked.reduce((a, x) => a + x.st.net, 0)
   const step = (st: string) => ({ a_verifier: 0, bloque: 0, rejete: 0, pret: 1, en_cours: 2, vire: 3, annule: -1 })[st] ?? 0
@@ -245,7 +246,7 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
           <span>Étape</span>
         </div>
         {list.map(({ owner, st, rev }) => {
-          const can = rev.status === 'a_verifier'
+          const can = rev.status === 'a_verifier' && st.net > 0.004
           const on = can && !off.includes(owner.id)
           const k = step(rev.status)
           const bad = rev.status === 'bloque' || rev.status === 'rejete'
@@ -277,7 +278,7 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
                   ))}
                 </span>
                 <span className="min-w-0">
-                  <span className={cn('block truncate text-[13px]', bad ? 'text-[#b42318]' : 'text-body')}>{STEP_LABEL[rev.status]}</span>
+                  <span className={cn('block truncate text-[13px]', bad ? 'text-[#b42318]' : 'text-body')}>{rev.status === 'a_verifier' && st.net <= 0.004 ? 'Loyer non encaissé' : STEP_LABEL[rev.status]}</span>
                   {rev.feeInvoiceAt && <span className="block truncate text-[12px] text-muted">{rev.orderId ? `Ordre ${rev.orderId} · ` : ''}facture d’honoraires créée le {fmtDayMonth(rev.feeInvoiceAt)}</span>}
                 </span>
               </span>

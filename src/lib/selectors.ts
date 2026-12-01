@@ -35,6 +35,10 @@ export function useMetrics() {
     const toReverse = r2(statements.filter((s) => s.rev.status !== 'vire' && s.rev.status !== 'en_cours').reduce((a, s) => a + Math.max(0, s.st.net), 0))
     const readyVirements = statements.filter((s) => s.rev.status === 'pret').length
     // Reversements encore à faire : chaque propriétaire est reversé quand ses loyers sont arrivés, pas tous à la même date
+    // Reversements calculés par LocMate : le loyer a été encaissé par l'agence (net positif) et le propriétaire reste à valider
+    const toValidateRows = statements.filter((s) => s.st.net > 0.004 && s.rev.status === 'a_verifier')
+    const toValidateReversements = toValidateRows.length
+    const toValidateAmount = r2(toValidateRows.reduce((a, s) => a + s.st.net, 0))
     const pendingReversements = statements.filter((s) => s.st.net > 0.004 && !['en_cours', 'vire', 'annule'].includes(s.rev.status)).length
     // Relevés de gestion : au début du mois suivant, prêts pour les propriétaires déjà reversés ; pour les autres, le loyer n'est pas encaissé
     const lastDay = new Date(Number(PERIOD.slice(0, 4)), Number(PERIOD.slice(5, 7)), 0).getDate()
@@ -61,6 +65,8 @@ export function useMetrics() {
       toReverse,
       readyVirements,
       pendingReversements,
+      toValidateReversements,
+      toValidateAmount,
       releveReady,
       statements,
       ending,
