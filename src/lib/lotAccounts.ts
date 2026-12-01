@@ -8,7 +8,7 @@ import type { FundCall, SupplierInvoice } from '../data/accounting'
 import { PERIOD } from '../data/seed'
 import type { Building, Echeance, Lease, Lot, Owner, Tenant } from '../data/types'
 import { useStore } from '../store/store'
-import { dueOf, lotStatement, monthName, r2, receiptsOf, totalOf } from './finance'
+import { coveredName, dueOf, lotStatement, monthName, r2, receiptsOf, totalOf } from './finance'
 import { lotAccountCode, useLedger, type Entry } from './ledger'
 import { useStatementInput } from './selectors'
 
@@ -44,6 +44,8 @@ export interface LotAccount {
   calls: FundCall[]
   invoices: SupplierInvoice[]
   deposit: number
+  /** Provisions sur charges encaissées et conservées par l'agence (charges de copropriété), hors reversement */
+  chargesKept: number
   /** Disponible pour le lot : encaissé − honoraires − charges − reversé + appels réglés */
   available: number
   /** Solde comptable du compte 467 du lot (grand livre) */
@@ -94,7 +96,7 @@ export function useLotAccounts() {
       const moves: LotMove[] = []
       // Encaissements du mois : loyers arrivés ce mois-ci, y compris un loyer d'un mois précédent payé en retard
       const who = tenant ? `${tenant.firstName} ${tenant.lastName}` : 'locataire'
-      receiptsOf(input.echeances, lot.id, PERIOD).forEach(({ e: x, p, late }) => moves.push({ date: p.date, label: late ? `Loyer ${monthName(x.period)} reçu en ${monthName(PERIOD).split(' ')[0]} · ${who}` : `Loyer ${monthName(x.period)} encaissé · ${who}${p.confirmed === false ? ' (déclaré, à confirmer par relevé)' : ''}`, kind: 'loyer', amount: p.amount }))
+      receiptsOf(input.echeances, lot.id, PERIOD).forEach(({ e: x, p, late }) => moves.push({ date: p.date, label: late ? `Loyer ${coveredName(x.period, x.months)} reçu en ${monthName(PERIOD).split(' ')[0]} · ${who}` : `Loyer ${coveredName(x.period, x.months)} encaissé · ${who}${p.confirmed === false ? ' (déclaré, à confirmer par relevé)' : ''}`, kind: 'loyer', amount: p.amount }))
       // Loyer d'un mois à venir payé d'avance : au compte du lot, avec ce libellé
       bankLines.filter((l) => l.status === 'identifie' && l.match?.kind === 'avance' && l.match.tenantId === lot.tenantId).forEach((l) => moves.push({ date: l.date, label: `Loyer ${l.match?.period ? monthName(l.match.period) : ''} payé d’avance · ${who}`, kind: 'loyer', amount: l.amount, detail: 'Reste au compte du lot jusqu’à son échéance' }))
       if (fees) moves.push({ date: '2026-10-15', label: `Honoraires de gestion · ${String(s.rate).replace('.', ',')} % · virés à l’agence avec leur facture`, kind: 'honoraires', amount: -fees })
@@ -122,6 +124,7 @@ export function useLotAccounts() {
         toCall,
         calls,
         invoices: invs,
+        chargesKept: s.chargesPart,
         deposit: lease && (lease.status === 'actif' || lease.status === 'preavis') ? lease.deposit : 0,
         available,
         ledgerBalance,

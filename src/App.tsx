@@ -24,6 +24,7 @@ import Signup from './screens/Signup'
 import Landing from './screens/Landing'
 import EtatDesLieux from './screens/EtatDesLieux'
 import Onboarding from './screens/Onboarding'
+import Installation from './screens/Installation'
 import AgencyMobile from './screens/AgencyMobile'
 import { Guard } from './ui/Guard'
 import Immeuble from './screens/Immeuble'
@@ -37,6 +38,11 @@ import AccountantPortal from './screens/AccountantPortal'
 import Pilotage from './screens/Pilotage'
 import Planning from './screens/Planning'
 import { DemoGuide } from './ui/DemoGuide'
+import { MVP, PRESENTER_PATH } from './lib/edition'
+import { PresenterRemote, PresenterWindow, StartChooser, getRole, saveRole, type DemoRole } from './ui/Presenter'
+import { useState } from 'react'
+import { useDemoDay } from './lib/demoDay'
+import { ProtoBanqueModeles, ProtoNouveauBien, ProtoParcoursLocatif } from './proto'
 
 export default function App() {
   const loc = useLocation()
@@ -44,6 +50,14 @@ export default function App() {
   const authView = useStore((s) => s.authView)
   const migrated = useStore((s) => s.migrated)
   const onboarded = useStore((s) => s.onboarded)
+  const [role, setRole] = useState<DemoRole | null>(() => (MVP ? getRole() : 'ecran'))
+  const pick = (r: DemoRole | null) => (saveRole(r), setRole(r))
+  // Jour de la démo : les écrans sont remontés pour relire la date du jour
+  const day = useDemoDay((s) => s.day)
+  // Édition MVP : fenêtre présentateur, ouverte à côté de l'onglet partagé
+  if (MVP && loc.pathname === PRESENTER_PATH) return <PresenterWindow />
+  if (MVP && !role) return <StartChooser onPick={pick} />
+  if (MVP && role === 'presentateur') return <PresenterWindow onSwitch={() => pick(null)} />
   // Portail artisan : lien sécurisé, sans compte ni connexion à LocMate
   if (loc.pathname.startsWith('/assurance/'))
     return (
@@ -73,10 +87,11 @@ export default function App() {
         <Toaster />
       </div>
     )
-  if (!migrated && loc.pathname !== '/reprise')
+  if (!migrated && (MVP || loc.pathname !== '/reprise'))
     return (
       <div className="h-full overflow-y-auto">
-        <Reprise />
+        <Installation gate />
+        {MVP && <PresenterRemote />}
         <Toaster />
       </div>
     )
@@ -89,12 +104,14 @@ export default function App() {
     )
   return (
     <>
-      <Routes>
+      <Routes key={day}>
         <Route path="/bail" element={<Full><Guard feature="lease_generation" bare><BailFlow /></Guard></Full>} />
-        <Route path="/parcours-locatif" element={<Full><Guard feature="lease_generation" bare><ParcoursLocatif /></Guard></Full>} />
-        <Route path="/import" element={<Full><Import /></Full>} />
-        <Route path="/reprise" element={<Full><Reprise /></Full>} />
-        <Route path="/nouveau-bien" element={<Full><NewProperty /></Full>} />
+        <Route path="/parcours-locatif" element={<Full><ProtoParcoursLocatif /></Full>} />
+        <Route path="/banque-de-modeles" element={<Full><ProtoBanqueModeles /></Full>} />
+        <Route path="/import" element={MVP ? <Navigate to="/" replace /> : <Full><Import /></Full>} />
+        <Route path="/reprise" element={MVP ? <Navigate to="/" replace /> : <Full><Reprise /></Full>} />
+        <Route path="/installation" element={<Full><Installation /></Full>} />
+        <Route path="/nouveau-bien" element={<Full><ProtoNouveauBien /></Full>} />
         <Route path="/espace/:id" element={<Full><Guard feature="owner_portal" bare><div className="lm-keep contents"><Portal /></div></Guard></Full>} />
         <Route path="/app-locataire" element={<Full><Guard feature="tenant_portal" bare><div className="lm-keep contents"><TenantApp /></div></Guard></Full>} />
         <Route path="/app-locataire/:id" element={<Full><Guard feature="tenant_portal" bare><div className="lm-keep contents"><TenantApp /></div></Guard></Full>} />
@@ -107,7 +124,7 @@ export default function App() {
         <Route element={<Shell />}>
           <Route index element={<div className="lm-keep contents"><MapHome /></div>} />
           <Route path="argent" element={<Guard perm="argent"><Argent /></Guard>} />
-          <Route path="rapports" element={<Guard perm="argent"><Rapports /></Guard>} />
+          <Route path="rapports" element={MVP ? <Navigate to="/" replace /> : <Guard perm="argent"><Rapports /></Guard>} />
           <Route path="biens" element={<Biens />} />
           <Route path="biens/:id" element={<Bien />} />
           <Route path="immeubles/:id" element={<Immeuble />} />
@@ -121,7 +138,7 @@ export default function App() {
           <Route path="locataires/:id" element={<TenantPage />} />
           <Route path="comptabilite" element={<Navigate to="/argent?vue=compta" replace />} />
           <Route path="relocation" element={<Navigate to="/" replace />} />
-          <Route path="planning" element={<Planning />} />
+          <Route path="planning" element={MVP ? <Navigate to="/" replace /> : <Planning />} />
           <Route path="interventions" element={<Guard feature="incident_management"><Interventions /></Guard>} />
           <Route path="conformite" element={<Navigate to="/" replace />} />
           <Route path="messages" element={<Guard feature="messaging"><Messages /></Guard>} />
@@ -131,7 +148,7 @@ export default function App() {
       </Routes>
       <Palette />
       <TenantSheet />
-      <DemoGuide />
+      {MVP ? <PresenterRemote /> : <DemoGuide />}
       <Toaster />
     </>
   )

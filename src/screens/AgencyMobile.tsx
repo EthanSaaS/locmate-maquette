@@ -49,7 +49,7 @@ export default function AgencyMobile() {
             <ArrowLeft size={16} /> Retour à la version ordinateur
           </button>
           <div className="flex items-center gap-2.5">
-            <Symbol size={40} />
+            <Symbol size={40} beside />
             <Wordmark className="text-[24px]" />
           </div>
           <h1 className="mt-8 text-[44px] leading-[1.05] font-bold tracking-[-0.035em]">L’agence dans la poche.</h1>

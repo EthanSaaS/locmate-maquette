@@ -190,7 +190,7 @@ function Wrap({ children, back, agency }: { children: ReactNode; back?: ReactNod
             <ShieldCheck size={18} className="text-[#7c3aed]" /> Espace assureur · {agency}
           </span>
           <span className="flex items-center gap-1.5 text-[12px] text-muted">
-            via <Symbol size={18} glow={false} /> <Wordmark className="text-[13px]" />
+            via <Symbol size={18} glow={false} beside /> <Wordmark className="text-[13px]" />
           </span>
         </div>
         {children}

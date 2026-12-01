@@ -177,6 +177,8 @@ export interface Lease {
   noticeDate?: string
   /** Dernière indexation appliquée : reprise sur le premier avis d'échéance qui suit (ancien loyer, indices, nouveau loyer). */
   lastIndexation?: { date: string; oldRent: number; newRent: number; refValue: number; indexValue: number }
+  /** Dépôt de garantie indexé avec le loyer : complément appelé une fois avec l'avis suivant (négatif : trop-perçu à rembourser). */
+  depositTopUp?: { date: string; oldDeposit: number; newDeposit: number; amount: number; status: 'a_appeler' | 'appele' | 'a_rembourser' }
   /** Paramétrage métier du bail (parcours « Nouveau bail ») : règles, échéancier, alertes, audit. */
   terms?: import('../domain/lease').LeaseTerms
   /** Contrat généré depuis un modèle versionné (secteur libre : CIM-2025) : données saisies conservées pour réimprimer ou renouveler. */
@@ -324,6 +326,9 @@ export interface Reversement {
   approvedAt?: string
   transmittedAt?: string
   confirmedAt?: string
+  /** Créés automatiquement au reversement de ce propriétaire (pas à une date commune à tous) : son relevé de gestion et sa facture d'honoraires. */
+  statementAt?: string
+  feeInvoiceAt?: string
   previousBalance: number
   /** D'où vient le solde reporté du mois précédent : chaque mouvement, sa date, sa pièce et pourquoi il n'a pas été réglé avec le reversement. */
   previousDetail?: { date: string; label: string; lotId?: string; amount: number; why: string }[]

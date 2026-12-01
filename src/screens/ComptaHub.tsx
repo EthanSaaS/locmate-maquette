@@ -1,3 +1,4 @@
+import { MVP } from '../lib/edition'
 import { motion } from 'motion/react'
 import { AlertTriangle, ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, Clock, FileText, Landmark, Lock, Paperclip, Receipt, Scale, Search, ShieldCheck, Upload, UploadCloud } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -15,9 +16,10 @@ import { useLotAccounts } from '../lib/lotAccounts'
 import { DocumentsCenter, useAccountantDocs } from './FinanceLots'
 import { AgencyIncome } from './AgencyIncome'
 import { BankImportDialog } from '../ui/BankImport'
-import { Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn, Seg } from '../ui/kit'
+import { Mate, Button, Dialog, Input, Pills, Select, Sheet, Spinner, Status, cn, Seg } from '../ui/kit'
 import { VatCenter } from './VatCenter'
 import { YearEndCard } from '../ui/AccountDocs'
+import { useMoney } from './FinanceHome'
 import { allocate, SPLIT_LABEL, type SplitMethod } from '../lib/allocation'
 import { useVatReturn } from '../lib/vatReturn'
 import { Exports, Journal, Tresorerie, useBalances } from './Compta'
@@ -117,7 +119,7 @@ export function ComptaHub({ tab, voir, go, bankFeed }: { tab: ComptaTab; voir?: 
           <>
             {clo.bar}
             {clo.cur === 'documents' && <DocumentsCenter />}
-            {clo.cur === 'exports' && !exportsOn && <PlanNote plan="Connecter" text="Exports FEC, ACD, Quadra, Sage, Pennylane et Dext, et espace sécurisé où votre cabinet comptable récupère écritures, relevés et pièces sans vous les demander." />}
+            {clo.cur === 'exports' && !exportsOn && !MVP && <PlanNote plan="Connecter" text="Exports FEC, ACD, Quadra, Sage, Pennylane et Dext, et espace sécurisé où votre cabinet comptable récupère écritures, relevés et pièces sans vous les demander." />}
             {clo.cur === 'exports' && exportsOn && (
               <>
                 <CabinetSection />
@@ -535,7 +537,7 @@ function LineResolver({ line }: { line: BankLine }) {
             const several = opts.length > 1
             return (
               <div data-testid="line-proposals">
-                <div className="text-[17px] font-bold">{line.amount > 0 ? 'À quoi correspond ce virement ?' : 'À quoi correspond ce paiement ?'}</div>
+                <div className="flex items-center gap-3 text-[17px] font-bold"><Mate width={50} mood={several ? 'surpris' : 'clin'} />{line.amount > 0 ? 'À quoi correspond ce virement ?' : 'À quoi correspond ce paiement ?'}</div>
                 <div className="mt-0.5 text-[14px] text-warn">{several ? `LocMate propose ${opts.length} possibilités · choisissez la bonne` : 'Proposition de LocMate · vérifiez puis confirmez'}</div>
                 <div className="mt-3 space-y-2" data-testid="line-options">
                   {opts.map((o, k) => (
@@ -821,7 +823,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
       )}
       {step === 'read' && (
         <div className="mt-6 flex items-center gap-3 rounded-2xl bg-mist p-6 text-[14px] text-muted">
-          <Spinner className="text-brand" /> Lecture de la facture : fournisseur, numéro, montants, TVA…
+          <Mate width={54} mood="regarde" /> Lecture de la facture : fournisseur, numéro, montants, TVA…
         </div>
       )}
       {step === 'form' && (
@@ -1083,6 +1085,7 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
   const done = c.checks.filter((x) => x.status === 'valide').length
   const left = c.checks.length - done
   const closed = s.closedPeriods.includes(PERIOD)
+  const closure = s.closures.find((x) => x.period === PERIOD)
   const month = monthLabel(PERIOD).split(' ')[0]
   const refsOf = (key: string) => c.actions.find((a) => a.key === key)?.refs ?? []
   return (
@@ -1090,7 +1093,10 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
       <div className="min-w-0">
         <section className="card p-6" data-testid="month-checklist">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-[17px] font-bold">Rapprochement {/^[aeiouyàâéèêh]/i.test(month) ? `d’${month}` : `de ${month}`}</h2>
+            <h2 className="flex flex-wrap items-center gap-2.5 text-[17px] font-bold">
+              Rapprochement {/^[aeiouyàâéèêh]/i.test(month) ? `d’${month}` : `de ${month}`}
+              {closed && <Status tone="ok">Validé{closure ? ` le ${fmtDayMonth(closure.at)}` : ''}</Status>}
+            </h2>
             <span className="text-[13px] text-muted">
               {done} contrôles sur {c.checks.length} validés
             </span>
@@ -1173,8 +1179,14 @@ function Controles({ onOpen, goComptes }: { onOpen: (r: Ref) => void; goComptes:
           </div>
           <div className="mt-4">
             {closed ? (
-              <div className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#e4f6ec] text-[15px] font-bold text-[#0f7a4a]">
-                <Check size={16} strokeWidth={3} /> Rapprochement de {monthLabel(PERIOD)} validé · comptes toujours ouverts
+              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[13px] text-muted" data-testid="month-validated">
+                <Status tone="ok">Validé</Status>
+                <span>
+                  {closure ? `le ${fmtDayMonth(closure.at)} par ${closure.by} · ${closure.entries} écritures · ` : ''}comptes toujours ouverts
+                </span>
+                <button onClick={() => (s.reopenPeriod(PERIOD), s.toast({ title: 'Rapprochement rouvert', description: 'Il se valide à nouveau quand vous le souhaitez' }))} className="ml-auto text-[12.5px] font-semibold text-muted hover:text-ink">
+                  Rouvrir
+                </button>
               </div>
             ) : (
               <Button variant="brand" size="lg" className="w-full" onClick={() => (s.closePeriod(PERIOD, c.entries), s.toast({ title: `Rapprochement de ${monthLabel(PERIOD)} validé`, description: left ? 'Les éléments non lettrés restent ouverts, en alerte, et seront lettrés au relevé suivant · documents prêts pour le cabinet' : 'Tout est lettré · documents prêts pour le cabinet' }))}>
@@ -1219,27 +1231,33 @@ function BankRec() {
     ...declared.map((o) => ({ k: o.title, sub: 'paiement déclaré, pas encore sur le relevé', v: Math.abs(o.amount), sign: '+' as const })),
     ...unidentified.map((l) => ({ k: l.label, sub: `au relevé du ${fmtDayMonth(l.date)} · à identifier`, v: l.amount, sign: (l.amount >= 0 ? '+' : '−') as '+' | '−' })),
   ]
+  const accNote = 'Obligatoire chaque fin de mois · LocMate ne se connecte à aucune banque : les relevés sont importés'
+  const accSeg = (
+    <Seg
+      value={acc}
+      onChange={setAcc}
+      items={[
+        { value: 'gestion' as const, label: 'Compte de gestion' },
+        { value: 'agence' as const, label: 'Compte de l’agence' },
+      ]}
+    />
+  )
   return (
     <div className="space-y-5" data-testid="bank-rec">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Seg
-          value={acc}
-          onChange={setAcc}
-          items={[
-            { value: 'gestion' as const, label: 'Compte de gestion' },
-            { value: 'agence' as const, label: 'Compte de l’agence' },
-          ]}
-        />
-        <span className="text-[13px] text-muted">Obligatoire chaque fin de mois · LocMate ne se connecte à aucune banque : les relevés sont importés</span>
-      </div>
       {acc === 'agence' ? (
         <section className="card p-6 text-[14px] text-muted" data-testid="bank-rec-agence">
+          <div className="mb-5">{accSeg}</div>
           <div className="text-[15px] font-bold text-ink">Compte de l’agence · à venir</div>
           <p className="mt-1">Même principe que le compte de gestion : import du relevé de l’agence, solde du relevé comparé au solde du 512, écart justifié. La portée reste à décider : LocMate ne tient qu’une partie de la comptabilité de l’agence (honoraires, TVA, avances).</p>
         </section>
       ) : (
         <>
           <section className="card p-6">
+            {/* Le choix du compte est dans l'encadré de l'état de rapprochement */}
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              {accSeg}
+              <span className="text-[12.5px] text-muted">{accNote}</span>
+            </div>
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-[17px] font-bold">État de rapprochement · {month}</h2>
               <Status tone={pending ? 'neutral' : Math.abs(c.gap) < 0.01 ? 'ok' : 'warn'}>{pending ? `En attente du relevé ${/^[aeiouyàâéèêh]/i.test(month) ? 'd’' : 'de '}${month.split(' ')[0]}` : Math.abs(c.gap) < 0.01 ? 'Rapproché' : 'Écart à justifier'}</Status>
@@ -1283,9 +1301,70 @@ function BankRec() {
                 </div>
               ))}
             </div>
+            <Concordance pending={pending} />
           </section>
           <Tresorerie />
         </>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Concordance du rapprochement bancaire (29/11/2026) : ce que la comptabilité du mois montre (encaissé, reversé,
+ * honoraires, factures) face aux relevés de gestion des propriétaires. Un trimestre encaissé apparaît le mois de son
+ * encaissement. Rien ne bloque : la validation coche l'étape dans la frise du mois.
+ */
+function Concordance({ pending }: { pending: boolean }) {
+  const s = useStore()
+  const { m, sent, paidBills } = useMoney()
+  const key = `bank-${PERIOD}`
+  const doneBy = s.calendarDone[key]
+  const month = monthLabel(PERIOD).split(' ')[0]
+  const de = /^[aeiouyàâéèêh]/i.test(month) ? `d’${month}` : `de ${month}`
+  const crg = m.statements.reduce((a, x) => ({ collected: a.collected + x.st.collected, net: a.net + (x.rev.status === 'vire' || x.rev.status === 'en_cours' ? (x.rev.amountSent ?? Math.max(0, x.st.net)) : 0), commission: a.commission + x.st.commission, expenses: a.expenses + x.st.expenses }), { collected: 0, net: 0, commission: 0, expenses: 0 })
+  const rows: [string, number, number][] = [
+    ['Loyers encaissés', m.collected, crg.collected],
+    ['Reversé aux propriétaires', sent, crg.net],
+    ['Honoraires de gestion', m.commissions, crg.commission],
+    ['Factures payées pour les propriétaires', paidBills, crg.expenses],
+  ]
+  return (
+    <div className="mt-5 border-t border-line pt-4" data-testid="bank-concordance">
+      <div className="text-[15px] font-bold">Concordance avec les relevés de gestion {de}</div>
+      <div className="text-[12.5px] text-muted">Ce que la comptabilité du mois montre, face à ce que les propriétaires lisent dans leur relevé de gestion.</div>
+      <table className="mt-3 w-full text-[13.5px]">
+        <thead>
+          <tr className="text-[12px] text-muted">
+            <th className="pb-2 text-left font-semibold" />
+            <th className="w-[190px] pb-2 text-right font-semibold">Comptabilité du mois</th>
+            <th className="w-[190px] pb-2 text-right font-semibold">Relevés de gestion</th>
+            <th className="w-[120px] pb-2" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([k, a, b]) => (
+            <tr key={k} className="border-t border-line">
+              <td className="py-2.5 font-semibold">{k}</td>
+              <td className="num py-2.5 text-right">{eur(r2(a), true)}</td>
+              <td className="num py-2.5 text-right">{eur(r2(b), true)}</td>
+              <td className="py-2.5 text-right">{Math.abs(a - b) < 1 ? <Status tone="ok">Concorde</Status> : <Status tone="warn">Écart {eur(r2(a - b), true)}</Status>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {doneBy ? (
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-muted" data-testid="bank-validated">
+          <Status tone="ok">Validé</Status>
+          <span>le {fmtDayMonth(doneBy.at)} par {doneBy.by}</span>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <Button variant="brand" size="lg" onClick={() => (s.markCalendarDone(key), s.toast({ title: `Rapprochement bancaire ${de} validé`, description: 'Coché dans la frise du mois' }))} data-testid="bank-validate">
+            Valider le rapprochement bancaire {de}
+          </Button>
+          <p className="mt-2 text-[12.5px] text-muted">{pending ? `Le relevé ${de} n’est pas encore complet : validez une fois le relevé de fin de mois importé, les loyers encaissés lettrés et les reversements débités.` : 'Relevé de fin de mois importé : vérifiez les écarts ci-dessus avant de valider.'}</p>
+        </div>
       )}
     </div>
   )
@@ -1509,6 +1588,16 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
   // « Rapprochement du mois » et « Contrôles du mois » ne font qu'un : l'ancien lien « cloture » ouvre le même onglet
   // TVA de l'agence = TVA sur ses honoraires : validée et déclarée dans « Honoraires de gestion »
   const t: MonthTab = tab === 'cloture' ? 'controles' : tab === 'tva' ? 'honoraires' : tab
+  const closed = useStore((x) => x.closedPeriods.includes(PERIOD))
+  const bankDone = useStore((x) => !!x.calendarDone[`bank-${PERIOD}`])
+  const ok = (label: string) => (
+    <span className="inline-flex items-center gap-1.5">
+      {label}
+      <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ok text-white" aria-label="validé">
+        <Check size={11} strokeWidth={3.5} />
+      </span>
+    </span>
+  )
   return (
     <div>
       <div className="mb-5">
@@ -1516,8 +1605,8 @@ export function MonthEnd({ tab, go }: { tab: MonthTab; go: (t: MonthTab) => void
           value={t}
           onChange={go}
           items={[
-            { value: 'controles' as const, label: 'Rapprochement du mois', count: c.todo },
-            { value: 'banque' as const, label: 'Rapprochement bancaire' },
+            { value: 'controles' as const, label: closed ? ok('Rapprochement du mois') : 'Rapprochement du mois', count: closed ? undefined : c.todo },
+            { value: 'banque' as const, label: bankDone ? ok('Rapprochement bancaire') : 'Rapprochement bancaire' },
             { value: 'honoraires' as const, label: 'Honoraires de gestion' },
             { value: 'documents' as const, label: 'Documents pour le comptable' },
           ]}

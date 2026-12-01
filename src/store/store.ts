@@ -10,7 +10,7 @@ import { relanceAttachments } from '../lib/relanceDocs'
 import * as acc_ from '../data/accounting'
 import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
-import { allocateOldestFirst, lotStatement, ownerStatement } from '../lib/finance'
+import { allocateOldestFirst, lotStatement, ownerStatement, monthName, r2 } from '../lib/finance'
 import { justify } from '../lib/justify'
 import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim, InsurerFollow } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
@@ -36,6 +36,7 @@ import type { Edl } from '../data/edl'
 import { DEMO_MODE, check, planHas, type FeatureKey, type PlanId } from '../lib/access'
 import { initialProspects, initialVisits, type Visit, type GrowthDoc, type Interaction, type Prospect, type Simulation, type Origin } from '../data/growth'
 import { responsibleFor, type Absence } from '../lib/team'
+import { MVP } from '../lib/edition'
 import type {
   Doc,
   Echeance,
@@ -165,12 +166,31 @@ const freshBase = () => ({
   openingBalances: structuredClone(seed.openingBalances) as OpeningBalance[],
 })
 
+/**
+ * Rien ne se fait à la même date pour tous : au reversement d'un propriétaire, son relevé de gestion et sa facture
+ * d'honoraires se créent (charges déjà déduites du net). Ils ne dépendent ni d'une date commune ni des autres propriétaires.
+ */
+function reversementDocs(ownerId: string, ownerName: string, fees: number, date: string): Doc[] {
+  const month = monthName(seed.PERIOD)
+  return [
+    { id: `crg-${seed.PERIOD}-${ownerId}`, name: `Relevé de gestion ${month} — ${ownerName}`, kind: 'Compte-rendu de gestion', ownerId, date, size: '312 Ko', status: 'genere' },
+    { id: `hon-${seed.PERIOD}-${ownerId}`, name: `Facture d’honoraires HON-${seed.PERIOD} — ${ownerName} · ${r2(fees).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € TTC`, kind: 'Facture', ownerId, date, size: '96 Ko', status: 'genere' },
+  ]
+}
+
 const fresh = () => {
   const base = freshBase()
   const input = { lots: base.lots, echeances: base.echeances, expenses: base.expenses, mandates: base.mandates, leases: base.leases, reversements: base.reversements, corrections: base.corrections }
   const acc = seedAccounting({ echeances: base.echeances, tenants: base.tenants, expenses: base.expenses, owners: base.owners, reversements: base.reversements, input })
   base.reversements.forEach((r) => {
-    if (r.status === 'en_cours') Object.assign(r, { amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net, approvedAt: '2026-10-12', transmittedAt: '2026-10-13' })
+    if (r.status === 'en_cours') {
+      Object.assign(r, { amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net, approvedAt: '2026-10-12', transmittedAt: '2026-10-13', statementAt: '2026-10-13', feeInvoiceAt: '2026-10-13' })
+      const o = base.owners.find((x) => x.id === r.ownerId)
+      if (o) {
+        const st = ownerStatement(input, r.ownerId, seed.PERIOD)
+        base.documents.unshift(...reversementDocs(o.id, o.name, st.commission + st.fees, '2026-10-13'))
+      }
+    }
   })
   // Appels de fonds de démonstration : une avance de l'agence à valider, une autre envoyée (réglée par le prochain relevé),
   // et un lot vacant sans fonds pour régler sa facture
@@ -212,9 +232,10 @@ const fresh = () => {
     reviewValidations: [] as ReviewValidation[],
     closures: [] as Closure[],
     carriedSeen: [] as string[],
-    feeTransfers: [] as FeeTransfer[],
-    monthCalendar: { ...DEFAULT_CALENDAR } as MonthCalendar,
+    // Démo (15 octobre) : avis le 20, donc la semaine d'alerte des révisions de loyer est en cours
+    monthCalendar: { ...DEFAULT_CALENDAR, avisDay: 20 } as MonthCalendar,
     calendarDone: {} as Record<string, { at: string; by: string }>,
+    feeTransfers: [] as FeeTransfer[],
     accountants: [{ token: 'cab-demo-7f3k', cabinet: 'Cabinet Comptable Démo Monaco', name: 'Sophie Marchetti', email: 'contact@cabinet-demo.mc', software: 'acd', createdAt: '2026-09-01', createdBy: 'Camille Rinaldi', status: 'actif', lastAccess: '2026-10-05', downloads: [{ date: '2026-10-05', label: 'Pack septembre 2026 (ACD)' }] }] as AccountantAccess[],
     accountantQuestions: [{ id: 'aq1', text: 'Pouvez-vous me transmettre la facture du diagnostic humidité (Expertise Bâtiment Démo) ? Elle n’apparaît pas dans les pièces.', ref: 'Expertise Bâtiment Démo', date: '2026-10-06', by: 'Sophie Marchetti', status: 'ouverte' }] as AccountantQuestion[],
     vatReturns: [] as VatReturn[],
@@ -440,13 +461,13 @@ interface State extends Data {
   /** Loyers d'un mois précédent reçus ce mois-ci, déjà pris en compte par l'agence (alerte de l'onglet Loyers). */
   carriedSeen: string[]
   seeCarried: (keys: string[]) => void
-  /** Lit un relevé déposé (lecture simulée dans la maquette) et prépare l'aperçu, sans rien enregistrer. */
   /** Calendrier du mois de l'agence (avis, reversements, rapprochements), réglé à l'installation et dans les paramètres. */
   monthCalendar: MonthCalendar
   setMonthCalendar: (patch: Partial<MonthCalendar>) => void
   /** Étapes du calendrier marquées faites à la main (avis envoyés, rapprochement bancaire) : clé « kind-période ». */
   calendarDone: Record<string, { at: string; by: string }>
   markCalendarDone: (key: string) => void
+  /** Lit un relevé déposé (lecture simulée dans la maquette) et prépare l'aperçu, sans rien enregistrer. */
   previewStatement: (accountId: string, format: StatementFormat, file: string) => StatementPreview
   /** Enregistre le relevé confirmé et lance le rapprochement. */
   commitStatement: (p: StatementPreview) => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number }
@@ -481,6 +502,16 @@ interface State extends Data {
   sendAvis: (items: { key: string; tenantId: string; lotId: string; text: string; amount: number; file?: string }[]) => void
   /** Indexation validée : nouveau loyer, historique du bail, courrier au locataire via l'app. */
   applyIndexation: (p: { key: string; leaseId: string; date: string; oldRent: number; newRent: number; refValue: number; indexValue: number; letter: string; oldDeposit?: number; newDeposit?: number }) => void
+  /** Avis du mois (proposition C) : révisions validées dans le panneau des avis, annulables tant que les avis ne sont pas partis. */
+  revisionsValidated: Record<string, { leaseId: string; date: string; oldRent: number; newRent: number; applied: number; refValue: number; indexValue: number; byHand: boolean; at: string; before: { lease: Lease; lotRent: number } }>
+  /** Révision vérifiée puis validée : le nouveau loyer (et le dépôt) s'appliquent au bail, sans courrier : elle figure sur l'avis d'échéance. */
+  validateRevision: (p: { key: string; leaseId: string; date: string; oldRent: number; newRent: number; applied: number; refValue: number; indexValue: number; byHand: boolean; oldDeposit?: number; newDeposit?: number }) => void
+  cancelRevision: (key: string) => void
+  /** Avis d'échéance téléchargés (clé de tâche → date). */
+  avisDownloaded: Record<string, string>
+  markAvisDownloaded: (keys: string[]) => void
+  /** Tous les avis du mois téléchargés : tâches traitées, complément de dépôt appelé avec l'avis. */
+  finishAvis: (items: { key: string; lotId: string }[]) => void
   accountants: AccountantAccess[]
   accountantQuestions: AccountantQuestion[]
   inviteAccountant: (a: { cabinet: string; name: string; email: string; software: string }) => string
@@ -965,7 +996,7 @@ export const useStore = create<State>((set, get) => ({
       vatLog: [{ id: `vl${++uid}`, date: seed.TODAY, actor: me, lotId, label, reason }, ...s.vatLog],
     }))
   },
-  loggedIn: false,
+  loggedIn: MVP,
   login: () => set({ loggedIn: true }),
   logout: () => set({ loggedIn: false, authView: 'login' }),
   authView: 'login',
@@ -973,7 +1004,7 @@ export const useStore = create<State>((set, get) => ({
   offer: { plan: 'automatiser', lots: 80 },
   setOffer: (o) => set((s) => ({ offer: { ...s.offer, ...o } })),
   onboarded: true,
-  migrated: false,
+  migrated: MVP,
   archivedTickets: [],
   archiveTicket: (id, archived) => set((s) => ({ archivedTickets: archived ? [...new Set([...s.archivedTickets, id])] : s.archivedTickets.filter((x) => x !== id) })),
   completeMigration: () => set({ migrated: true }),
@@ -1126,7 +1157,18 @@ export const useStore = create<State>((set, get) => ({
   transmitReversements: (ownerIds) => {
     const st = get()
     const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
-    set((s) => ({ reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'en_cours', transmittedAt: seed.TODAY, amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net } : r)) }))
+    const docs: Doc[] = []
+    ownerIds.forEach((id) => {
+      const r = st.reversements.find((x) => x.ownerId === id)
+      const o = st.owners.find((x) => x.id === id)
+      if (!r || !o || r.statementAt) return
+      const os = ownerStatement(input, id, seed.PERIOD)
+      docs.push(...reversementDocs(id, o.name, os.commission + os.fees, seed.TODAY))
+    })
+    set((s) => ({
+      reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'en_cours' as const, transmittedAt: seed.TODAY, amountSent: ownerStatement(input, r.ownerId, seed.PERIOD).net, statementAt: r.statementAt ?? seed.TODAY, feeInvoiceAt: r.feeInvoiceAt ?? seed.TODAY } : r)),
+      documents: [...docs, ...s.documents],
+    }))
   },
   inviteAccountant: (a) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
@@ -1154,6 +1196,15 @@ export const useStore = create<State>((set, get) => ({
   avisLeadDays: 20,
   setAvisLeadDays: (n) => set({ avisLeadDays: Math.max(1, Math.min(60, n)) }),
   sendAvis: (items) => {
+    // Le complément de dépôt indexé part avec cet avis : il n'est plus appelé ensuite
+    const lotIds = new Set(items.map((it) => it.lotId))
+    set((s) => ({
+      leases: s.leases.map((l) =>
+        lotIds.has(l.lotId) && l.depositTopUp?.status === 'a_appeler'
+          ? { ...l, depositTopUp: { ...l.depositTopUp, status: 'appele' as const }, terms: l.terms ? { ...l.terms, depositHistory: l.terms.depositHistory.map((d) => (d.status === 'a_appeler' && d.label === 'Indexation du dépôt de garantie' ? { ...d, status: 'recu' as const } : d)) } : l.terms }
+          : l,
+      ),
+    }))
     for (const it of items) {
       // L'avis part en document PDF dans l'application du locataire, avec un court message d'accompagnement
       get().postMessage(it.tenantId, 'locataire', { from: 'agence', type: 'document', text: it.text, date: seed.TODAY, at: 'À l’instant', meta: { amount: it.amount, doc: it.file ?? 'Avis d’échéance.pdf' } })
@@ -1173,7 +1224,7 @@ export const useStore = create<State>((set, get) => ({
           ? {
               ...x.terms,
               indexation: { ...x.terms.indexation, refValue: p.indexValue, history: [...x.terms.indexation.history, { date: p.date, status: 'appliquee' as const, oldRent: p.oldRent, newRent: p.newRent, indexValue: p.indexValue, by }] },
-              audit: [...x.terms.audit, { at: new Date().toISOString(), by, action: 'Indexation appliquée et envoyée au locataire', field: 'loyer', before: String(p.oldRent), after: String(p.newRent) }],
+              audit: [...x.terms.audit, { at: new Date().toISOString(), by, action: p.letter ? 'Indexation appliquée et envoyée au locataire' : 'Révision validée · figure sur l’avis d’échéance', field: 'loyer', before: String(p.oldRent), after: String(p.newRent) }],
               // Dépôt de garantie indexé comme le loyer : complément à appeler (ou trop-perçu), tracé
               depositHistory:
                 p.newDeposit !== undefined && p.oldDeposit !== undefined && Math.abs(p.newDeposit - p.oldDeposit) > 0.005
@@ -1181,13 +1232,48 @@ export const useStore = create<State>((set, get) => ({
                   : x.terms.depositHistory,
             }
           : undefined
-        return { ...x, rent: p.newRent, ...(p.newDeposit !== undefined && { deposit: p.newDeposit }), terms, lastIndexation: { date: p.date, oldRent: p.oldRent, newRent: p.newRent, refValue: p.refValue, indexValue: p.indexValue } }
+        // Tous les baux, y compris ceux repris sans conditions détaillées, gardent le complément de dépôt à appeler
+        const topUp = p.newDeposit !== undefined && p.oldDeposit !== undefined && Math.abs(p.newDeposit - p.oldDeposit) > 0.005 ? { date: p.date, oldDeposit: p.oldDeposit, newDeposit: p.newDeposit, amount: Math.round((p.newDeposit - p.oldDeposit) * 100) / 100, status: (p.newDeposit > p.oldDeposit ? 'a_appeler' : 'a_rembourser') as 'a_appeler' | 'a_rembourser' } : x.depositTopUp
+        return { ...x, rent: p.newRent, ...(p.newDeposit !== undefined && { deposit: p.newDeposit }), depositTopUp: topUp, terms, lastIndexation: { date: p.date, oldRent: p.oldRent, newRent: p.newRent, refValue: p.refValue, indexValue: p.indexValue } }
       }),
       lots: s.lots.map((x) => (x.id === l.lotId ? { ...x, rent: p.newRent } : x)),
     }))
-    get().postMessage(l.tenantId, 'locataire', { from: 'agence', type: 'info', text: p.letter, date: seed.TODAY, at: 'À l’instant', meta: { amount: p.newRent, doc: 'Révision annuelle du loyer' } })
+    // Sans courrier (proposition C) : la révision figure sur le prochain avis d'échéance
+    if (p.letter) get().postMessage(l.tenantId, 'locataire', { from: 'agence', type: 'info', text: p.letter, date: seed.TODAY, at: 'À l’instant', meta: { amount: p.newRent, doc: 'Révision annuelle du loyer' } })
     get().markLeaseTask(p.key, `Indexation appliquée : ${p.oldRent} → ${p.newRent}`)
-    get().addEvent({ date: seed.TODAY, lotId: l.lotId, tenantId: l.tenantId, kind: 'bail', label: `Loyer indexé au ${p.date} : ${p.oldRent} € → ${p.newRent} €${p.newDeposit !== undefined && p.oldDeposit !== undefined && p.newDeposit !== p.oldDeposit ? ` · dépôt de garantie ${p.oldDeposit} € → ${p.newDeposit} €` : ''} (courrier envoyé via l’app)`, actor: by })
+    get().addEvent({ date: seed.TODAY, lotId: l.lotId, tenantId: l.tenantId, kind: 'bail', label: `Loyer indexé au ${p.date} : ${p.oldRent} € → ${p.newRent} €${p.newDeposit !== undefined && p.oldDeposit !== undefined && p.newDeposit !== p.oldDeposit ? ` · dépôt de garantie ${p.oldDeposit} € → ${p.newDeposit} €` : ''}${p.letter ? ' (courrier envoyé via l’app)' : ' (révision validée, figure sur l’avis d’échéance)'}`, actor: by })
+  },
+  revisionsValidated: {},
+  validateRevision: (p) => {
+    const st = get()
+    const lease = st.leases.find((x) => x.id === p.leaseId)!
+    const lotRent = st.lots.find((x) => x.id === lease.lotId)?.rent ?? lease.rent
+    get().applyIndexation({ key: p.key, leaseId: p.leaseId, date: p.date, oldRent: p.oldRent, newRent: p.newRent, refValue: p.refValue, indexValue: p.indexValue, letter: '', oldDeposit: p.oldDeposit, newDeposit: p.newDeposit })
+    set((s) => ({ revisionsValidated: { ...s.revisionsValidated, [p.key]: { leaseId: p.leaseId, date: p.date, oldRent: p.oldRent, newRent: p.newRent, applied: p.applied, refValue: p.refValue, indexValue: p.indexValue, byHand: p.byHand, at: seed.TODAY, before: { lease, lotRent } } } }))
+  },
+  cancelRevision: (key) => {
+    const v = get().revisionsValidated[key]
+    if (!v) return
+    set((s) => {
+      const { [key]: _v, ...rest } = s.revisionsValidated
+      const { [key]: _d, ...done } = s.leaseTasksDone
+      return { revisionsValidated: rest, leaseTasksDone: done, leases: s.leases.map((x) => (x.id === v.leaseId ? v.before.lease : x)), lots: s.lots.map((x) => (x.id === v.before.lease.lotId ? { ...x, rent: v.before.lotRent } : x)) }
+    })
+  },
+  avisDownloaded: {},
+  markAvisDownloaded: (keys) => set((s) => ({ avisDownloaded: { ...s.avisDownloaded, ...Object.fromEntries(keys.map((k) => [k, seed.TODAY])) } })),
+  finishAvis: (items) => {
+    if (!items.length) return
+    const lotIds = new Set(items.map((it) => it.lotId))
+    set((s) => ({
+      leases: s.leases.map((l) =>
+        lotIds.has(l.lotId) && l.depositTopUp?.status === 'a_appeler'
+          ? { ...l, depositTopUp: { ...l.depositTopUp, status: 'appele' as const }, terms: l.terms ? { ...l.terms, depositHistory: l.terms.depositHistory.map((d) => (d.status === 'a_appeler' && d.label === 'Indexation du dépôt de garantie' ? { ...d, status: 'recu' as const } : d)) } : l.terms }
+          : l,
+      ),
+    }))
+    for (const it of items) get().markLeaseTask(it.key, 'Avis téléchargé')
+    get().addEvent({ date: seed.TODAY, lotId: items[0].lotId, kind: 'bail', label: `${items.length} avis d’échéance téléchargés (un PDF par avis)`, actor: get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi' })
   },
   transmitFees: (period, amount) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
@@ -1806,9 +1892,9 @@ export const useStore = create<State>((set, get) => ({
   resetTemplate: (id) => set((s) => ({ messageTemplates: s.messageTemplates.map((t) => (t.id === id ? { ...t, text: DEFAULT_TEMPLATES.find((d) => d.id === id)!.text } : t)) })),
   fillTemplate: (id, vars) => renderTemplate(get().messageTemplates.find((t) => t.id === id)?.text ?? '', vars),
   seeCarried: (keys) => set((s) => ({ carriedSeen: [...new Set([...s.carriedSeen, ...keys])] })),
-  reopenPeriod: (p) => set((s) => ({ closedPeriods: s.closedPeriods.filter((x) => x !== p), closures: s.closures.filter((c) => c.period !== p) })),
   setMonthCalendar: (patch) => set((s) => ({ monthCalendar: { ...s.monthCalendar, ...patch } })),
   markCalendarDone: (key) => set((s) => ({ calendarDone: { ...s.calendarDone, [key]: { at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Agence' } } })),
+  reopenPeriod: (p) => set((s) => ({ closedPeriods: s.closedPeriods.filter((x) => x !== p), closures: s.closures.filter((c) => c.period !== p) })),
   setArrangement: (id, kind, note) =>
     set((s) => ({ echeances: s.echeances.map((e) => (e.id === id ? { ...e, arrangement: { kind, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', note } } : e)) })),
   closePeriod: (p, entries) => set((s) => ({ closedPeriods: [...s.closedPeriods, p], closures: [...s.closures, { period: p, at: seed.TODAY, by: s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi', entries: entries ?? 0 }] })),

@@ -4,7 +4,7 @@
  */
 import { FileText, Send } from 'lucide-react'
 import { useState } from 'react'
-import { quittanceHtml } from '../lib/financeDocs'
+import { docContext, quittanceHtml } from '../lib/financeDocs'
 import { HtmlPrintPreview } from './LeasePrint'
 import { useNavigate } from 'react-router-dom'
 import { TODAY } from '../data/seed'
@@ -119,7 +119,7 @@ export function TenantAccountSheet({ tenantId, onClose }: { tenantId: string | n
         const e = ech.find((x) => x.id === receipt)
         const owner = s.owners.find((o) => o.id === lot?.ownerId)
         const where = lot ? `${s.buildings.find((b) => b.id === lot.buildingId)?.name} · ${lot.number}` : ''
-        return <HtmlPrintPreview html={e ? quittanceHtml({ tenant: t, ownerName: owner?.name ?? '', where, period: e.period, rent: e.rent, charges: e.charges, vat: e.vat, payments: e.payments }, s.agency) : ''} name={`quittance-${t.lastName.toLowerCase()}-${e?.period ?? ''}.html`} title="Quittance de loyer" sub={e ? `${t.firstName} ${t.lastName} · ${monthName(e.period)}` : ''} open={!!e} onClose={() => setReceipt(null)} />
+        return <HtmlPrintPreview html={e ? quittanceHtml({ tenant: t, ownerName: owner?.name ?? '', where, period: e.period, rent: e.rent, charges: e.charges, vat: e.vat, payments: e.payments, ...quittanceCtx(s, e) }, s.agency) : ''} name={`quittance-${t.lastName.toLowerCase()}-${e?.period ?? ''}.html`} title="Quittance de loyer" sub={e ? `${t.firstName} ${t.lastName} · ${monthName(e.period)}` : ''} open={!!e} onClose={() => setReceipt(null)} />
       })()}
     </Sheet>
   )
@@ -141,4 +141,12 @@ function Receipts({ ech, onOpen }: { ech: Echeance[]; onOpen: (id: string) => vo
       </div>
     </div>
   )
+}
+
+/** Logement et bail sur la quittance ; le nombre de mois vient de l'échéance (loyer payé au trimestre). */
+function quittanceCtx(s: ReturnType<typeof useStore.getState>, e: Echeance) {
+  const l = s.leases.find((x) => x.id === e.leaseId)
+  if (!l) return {}
+  const c = docContext({ echeances: s.echeances, owners: s.owners, lots: s.lots, buildings: s.buildings }, l)
+  return { lease: { ...c.lease, months: e.months ?? 1 }, lot: c.lot }
 }

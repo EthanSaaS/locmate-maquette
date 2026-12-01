@@ -2,13 +2,14 @@
  * Documents de compte, ouverts là où on en a besoin (fiche locataire, application du locataire, relevés de gestion,
  * espace propriétaire, clôture) : relevé de compte du locataire, récapitulatif annuel du propriétaire, à-nouveaux.
  */
+import { ed } from '../lib/edition'
 import { CalendarCheck, FileText, Lock, Send } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { PERIOD, TODAY } from '../data/seed'
-import { ownerQuarter, ownerYear, quarterOf, yearEnd } from '../lib/annual'
+import { closedQuarter, ownerMonthDetail, ownerPeriodDetail, quarterOf, yearEnd } from '../lib/annual'
 import { refundOf, STATUS_LABEL } from '../lib/deposits'
-import { ownerQuarterHtml, ownerYearHtml, tenantStatementHtml, yearEndHtml } from '../lib/financeDocs'
-import { eur } from '../lib/format'
+import { ownerMonthStatementHtml, ownerPeriodStatementHtml, ownerStatementHtml, tenantStatementHtml, yearEndHtml } from '../lib/financeDocs'
+import { eur, monthLabel } from '../lib/format'
 import { useLotAccounts, lotName } from '../lib/lotAccounts'
 import { useStatementInput } from '../lib/selectors'
 import { tenantAccountRows } from '../lib/tenantAccount'
@@ -68,7 +69,7 @@ export function TenantStatementButton({ tenantId, children, size = 'sm', send = 
         onClose={() => setOpen(false)}
         extra={
           send ? (
-            <Button size="sm" icon={<Send size={14} />} onClick={() => (postMessage(tenantId, 'locataire', { from: 'agence', type: 'info', text: `Votre relevé de compte au ${new Date(`${TODAY}T12:00:00`).toLocaleDateString('fr-FR')} : ${acc.balance > 0.009 ? `${acc.balance.toLocaleString('fr-FR')} € restent à régler` : 'votre compte est à jour'}. Il est aussi dans « Mon compte ».`, date: TODAY, at: 'À l’instant', meta: { amount: Math.max(0, acc.balance), doc: 'Relevé de compte' } }), toast({ title: 'Relevé envoyé au locataire', description: 'Dans son application · messagerie' }), setOpen(false))}>
+            <Button size="sm" icon={<Send size={14} />} onClick={() => (postMessage(tenantId, 'locataire', { from: 'agence', type: 'info', text: `Votre relevé de compte au ${new Date(`${TODAY}T12:00:00`).toLocaleDateString('fr-FR')} : ${acc.balance > 0.009 ? `${acc.balance.toLocaleString('fr-FR')} € restent à régler` : 'votre compte est à jour'}.${ed(' Il est aussi dans « Mon compte ».', '')}`, date: TODAY, at: 'À l’instant', meta: { amount: Math.max(0, acc.balance), doc: 'Relevé de compte' } }), toast({ title: 'Relevé envoyé au locataire', description: ed('Dans son application · messagerie', 'Par e-mail') }), setOpen(false))}>
               Envoyer au locataire
             </Button>
           ) : undefined
@@ -78,15 +79,52 @@ export function TenantStatementButton({ tenantId, children, size = 'sm', send = 
   )
 }
 
-/** Récapitulatif annuel d'un propriétaire (agence et espace propriétaire). */
+/** Relevé de gestion mensuel d'un propriétaire, pour le mois choisi (même présentation que le trimestriel et l'annuel). */
+export function OwnerMonthButton({ ownerId, period = PERIOD, children, className }: { ownerId: string; period?: string; children?: ReactNode; className?: string }) {
+  const input = useStatementInput()
+  const owner = useStore((s) => s.owners.find((o) => o.id === ownerId))
+  const agency = useStore((s) => s.agency)
+  const done = useStore((s) => s.leaseTasksDone)
+  const tenants = useStore((s) => s.tenants)
+  const accts = useLotAccounts().byOwner(ownerId)
+  const [open, setOpen] = useState(false)
+  const html = useMemo(() => {
+    if (!open || !owner) return ''
+    // Mois en cours : le relevé complet (factures, appels de fonds, reversement) ; mois passé : recalculé à l'identique
+    return period === PERIOD ? ownerStatementHtml(owner, accts, agency, done) : ownerMonthStatementHtml(owner, accts, ownerMonthDetail(input, ownerId, period, tenants), period, agency, done)
+  }, [open, owner, period, accts, agency, done, input, ownerId, tenants])
+  if (!owner) return null
+  const label = monthLabel(period)
+  return (
+    <>
+      {children ? (
+        <button onClick={() => setOpen(true)} className={className} data-testid="owner-month">
+          {children}
+        </button>
+      ) : (
+        <Button size="sm" icon={<FileText size={14} />} onClick={() => setOpen(true)} data-testid="owner-month">
+          Relevé {/^[aeiouyéèh]/i.test(label) ? 'd’' : 'de '}{label}
+        </Button>
+      )}
+      <HtmlPrintPreview html={html} name={`releve-gestion-${period}-${owner.name.replace(/[^\p{L}\d]+/gu, '-').toLowerCase()}.html`} title={`Relevé de gestion · ${label}`} sub={owner.name} open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
+/** Relevé de gestion annuel d'un propriétaire (agence et espace propriétaire) : même présentation que le relevé du mois. */
 export function OwnerYearButton({ ownerId, children, className }: { ownerId: string; children?: ReactNode; className?: string }) {
   const input = useStatementInput()
   const owner = useStore((s) => s.owners.find((o) => o.id === ownerId))
-  const buildings = useStore((s) => s.buildings)
-  const settlements = useStore((s) => s.depositSettlements)
   const agency = useStore((s) => s.agency)
+  const done = useStore((s) => s.leaseTasksDone)
+  const accts = useLotAccounts().byOwner(ownerId)
   const [open, setOpen] = useState(false)
-  const y = useMemo(() => (open ? ownerYear(input, ownerId, YEAR, settlements) : null), [open, input, ownerId, settlements])
+  const html = useMemo(() => {
+    if (!open || !owner) return ''
+    const months = [...new Set(input.echeances.map((e) => e.period).filter((p) => p.startsWith(YEAR) && p <= PERIOD))].sort()
+    const detail = ownerPeriodDetail(input, ownerId, months)
+    return ownerPeriodStatementHtml(owner, accts, detail, { kind: 'annee', label: `année ${YEAR}`, months, complete: PERIOD >= `${YEAR}-12` && TODAY > `${YEAR}-12-31` }, agency, done)
+  }, [open, owner, input, ownerId, accts, agency, done])
   if (!owner) return null
   return (
     <>
@@ -96,10 +134,10 @@ export function OwnerYearButton({ ownerId, children, className }: { ownerId: str
         </button>
       ) : (
         <Button size="sm" icon={<CalendarCheck size={14} />} onClick={() => setOpen(true)} data-testid="owner-year">
-          Récapitulatif annuel {YEAR}
+          Relevé annuel {YEAR}
         </Button>
       )}
-      <HtmlPrintPreview html={y ? ownerYearHtml(owner, y, (l) => `${buildings.find((b) => b.id === l.lot.buildingId)?.name} · ${l.lot.number}`, agency) : ''} name={`recapitulatif-${YEAR}-${ownerId}.html`} title={`Récapitulatif annuel ${YEAR}`} sub={owner.name} open={open} onClose={() => setOpen(false)} />
+      <HtmlPrintPreview html={html} name={`releve-gestion-${YEAR}-${owner.name.replace(/[^\p{L}\d]+/gu, '-').toLowerCase()}.html`} title={`Relevé de gestion · année ${YEAR}`} sub={owner.name} open={open} onClose={() => setOpen(false)} />
     </>
   )
 }
@@ -115,13 +153,20 @@ export const LAST_QUARTER_MONTH = (() => {
 export function OwnerQuarterButton({ ownerId, period = LAST_QUARTER_MONTH, children, className }: { ownerId: string; period?: string; children?: ReactNode; className?: string }) {
   const input = useStatementInput()
   const owner = useStore((s) => s.owners.find((o) => o.id === ownerId))
-  const buildings = useStore((s) => s.buildings)
-  const settlements = useStore((s) => s.depositSettlements)
   const agency = useStore((s) => s.agency)
+  const done = useStore((s) => s.leaseTasksDone)
+  const accts = useLotAccounts().byOwner(ownerId)
   const [open, setOpen] = useState(false)
-  const q = useMemo(() => (open ? ownerQuarter(input, ownerId, period, settlements, PERIOD) : null), [open, input, ownerId, period, settlements])
+  // Le relevé trimestriel est établi à la fin du trimestre : toujours un trimestre terminé, avec ses 3 mois
+  const qt = closedQuarter(period, PERIOD)
+  const html = useMemo(() => {
+    if (!open || !owner) return ''
+    const known = new Set(input.echeances.map((e) => e.period))
+    const months = qt.months.filter((p) => p <= PERIOD && known.has(p))
+    const detail = ownerPeriodDetail(input, ownerId, months)
+    return ownerPeriodStatementHtml(owner, accts, detail, { kind: 'trimestre', label: qt.label, months, complete: months.length === 3 && qt.months[2] < PERIOD }, agency, done)
+  }, [open, owner, input, ownerId, accts, agency, done, qt.key])
   if (!owner) return null
-  const label = quarterOf(period).label
   return (
     <>
       {children ? (
@@ -130,10 +175,10 @@ export function OwnerQuarterButton({ ownerId, period = LAST_QUARTER_MONTH, child
         </button>
       ) : (
         <Button size="sm" icon={<CalendarCheck size={14} />} onClick={() => setOpen(true)} data-testid="owner-quarter">
-          Relevé du {label}
+          Relevé du {qt.label}
         </Button>
       )}
-      <HtmlPrintPreview html={q ? ownerQuarterHtml(owner, q, (l) => `${buildings.find((b) => b.id === l.lot.buildingId)?.name} · ${l.lot.number}`, agency) : ''} name={`releve-${quarterOf(period).key}-${ownerId}.html`} title={`Relevé de gestion · ${label}`} sub={owner.name} open={open} onClose={() => setOpen(false)} />
+      <HtmlPrintPreview html={html} name={`releve-gestion-${qt.key}-${owner.name.replace(/[^\p{L}\d]+/gu, '-').toLowerCase()}.html`} title={`Relevé de gestion · ${qt.label}`} sub={owner.name} open={open} onClose={() => setOpen(false)} />
     </>
   )
 }

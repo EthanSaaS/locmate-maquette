@@ -11,7 +11,7 @@ import { usePlanHas, useStore } from '../store/store'
 import { Avatar, Symbol, Wordmark, cn } from '../ui/kit'
 import { OwnerVatSummary } from '../ui/Vat'
 import { useLotAccounts } from '../lib/lotAccounts'
-import { lotStatementHtml, ownerMultiHtml } from '../lib/financeDocs'
+import { ownerStatementHtml } from '../lib/financeDocs'
 import { OwnerQuarterButton, OwnerYearButton, LAST_QUARTER_MONTH } from '../ui/AccountDocs'
 import { quarterOf } from '../lib/annual'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
@@ -33,7 +33,7 @@ export default function Portal() {
           <button onClick={() => nav(-1)} className="mb-12 flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
             <ArrowLeft size={16} /> Retour
           </button>
-          <div className="flex items-center gap-3"><Symbol size={48} /><Wordmark className="text-[30px]" /></div>
+          <div className="flex items-center gap-3"><Symbol size={48} beside /><Wordmark className="text-[30px]" /></div>
           <h1 className="mt-8 text-[44px] leading-[1.05] font-bold tracking-[-0.035em]">L’espace propriétaire.</h1>
           <p className="mt-4 text-[17px] leading-relaxed text-muted">Vos propriétaires voient leurs loyers, leurs virements et leurs documents. Clair, à jour, sur leur téléphone.</p>
           <div className="mt-8 space-y-3 text-[15px] text-body">
@@ -73,7 +73,7 @@ export function OwnerPhone({ ownerId, go }: { ownerId: string; go?: { tab?: stri
     <div className="relative flex h-full min-h-[100dvh] flex-col md:min-h-0">
       <div className="flex shrink-0 items-center justify-between px-6 pt-5 pb-2 md:pt-12">
         <span className="flex items-center gap-2">
-          <Symbol size={26} />
+          <Symbol size={26} beside />
           <Wordmark className="text-[16px]" />
         </span>
         <span className="flex items-center gap-2">
@@ -351,6 +351,7 @@ function ByProperty({ ownerId }: { ownerId: string }) {
   const accts = useLotAccounts().byOwner(ownerId)
   const owner = useStore((s) => s.owners.find((o) => o.id === ownerId))
   const agency = useStore((s) => s.agency)
+  const done = useStore((s) => s.leaseTasksDone)
   const [lot, setLot] = useState<string>('tous')
   const [pdf, setPdf] = useState(false)
   if (!accts.length || !owner) return null
@@ -361,7 +362,7 @@ function ByProperty({ ownerId }: { ownerId: string }) {
   const calls = list.flatMap((a) => a.calls.filter((c) => c.status === 'envoye').map((c) => ({ c, where: `${a.building?.name} ${a.lot.number}` })))
   return (
     <div className="mb-6" data-testid="owner-by-property">
-      <HtmlPrintPreview html={pdf ? (one ? lotStatementHtml(one, agency) : ownerMultiHtml(owner, accts, agency)) : ''} name={`releve-${one ? one.lot.id : ownerId}-${PERIOD}.html`} title={one ? `Relevé · ${one.building?.name} ${one.lot.number}` : `Relevé de gestion · ${owner.name}`} sub={`${monthLabel(PERIOD)} · ${one ? 'un bien' : `${accts.length} biens`}`} open={pdf} onClose={() => setPdf(false)} />
+      <HtmlPrintPreview html={pdf ? ownerStatementHtml(owner, one ? [one] : accts, agency, done) : ''} name={`releve-${one ? one.lot.id : ownerId}-${PERIOD}.html`} title={one ? `Relevé · ${one.building?.name} ${one.lot.number}` : `Relevé de gestion · ${owner.name}`} sub={`${monthLabel(PERIOD)} · ${one ? 'un bien' : `${accts.length} biens`}`} open={pdf} onClose={() => setPdf(false)} />
       <div className="mb-2 text-[15px] font-bold">{capitalize(monthLabel(PERIOD))} · bien par bien</div>
       {accts.length > 1 && (
         <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1" data-testid="owner-lot-filter">
@@ -468,7 +469,7 @@ function DocTab({ ownerId }: { ownerId: string }) {
   return (
     <div className="pt-4">
       <div className="mb-4 text-[24px] font-bold tracking-[-0.025em]">Documents</div>
-      {quarterly && (
+      {(
         <OwnerQuarterButton ownerId={ownerId} className="mb-2.5 flex w-full items-center gap-3.5 rounded-[20px] border border-line bg-white px-5 py-4 text-left">
           <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-[#eef4ff] text-[10px] font-bold text-brand">PDF</span>
           <span className="min-w-0 flex-1">
@@ -481,8 +482,8 @@ function DocTab({ ownerId }: { ownerId: string }) {
       <OwnerYearButton ownerId={ownerId} className="mb-2.5 flex w-full items-center gap-3.5 rounded-[20px] bg-navy px-5 py-4 text-left text-white">
         <span className="flex h-10 w-9 items-center justify-center rounded-lg bg-white/15 text-[10px] font-bold">PDF</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold">Récapitulatif annuel {PERIOD.slice(0, 4)}</span>
-          <span className="block text-[12.5px] text-white/60">Loyers, honoraires, charges et travaux, bien par bien</span>
+          <span className="block text-[14px] font-semibold">Relevé annuel {PERIOD.slice(0, 4)}</span>
+          <span className="block text-[12.5px] text-white/60">Votre relevé de gestion de l’année, bien par bien</span>
         </span>
         <Download size={17} className="text-white/60" />
       </OwnerYearButton>

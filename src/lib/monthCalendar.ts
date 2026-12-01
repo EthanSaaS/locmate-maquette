@@ -10,14 +10,17 @@ import { useStore } from '../store/store'
 import { monthName } from './finance'
 import { useMetrics } from './selectors'
 
-export { DEFAULT_CALENDAR, type MonthCalendar } from '../data/calendar'
+export { DEFAULT_CALENDAR, calState, fullCalendar, type CalState, type MonthCalendar } from '../data/calendar'
+import { calState, fullCalendar, type CalState, type MonthCalendar } from '../data/calendar'
 
 export type CalKind = 'avis' | 'reversement' | 'tiers' | 'bank'
-export type CalState = 'fait' | 'aujourdhui' | 'retard' | 'a_venir'
 export interface CalEvent {
   key: string
   kind: CalKind
+  /** Dernier jour de l'étape : au-delà, elle est en retard. */
   date: string
+  /** Premier jour de la fenêtre (avis, reversements) ; absent pour une date unique. */
+  from?: string
   label: string
   /** Mois concerné (avis : mois appelé ; rapprochements : mois rapproché). */
   period: string
@@ -35,11 +38,20 @@ export const ofMonth = (p: string) => (/^[aeiouyàâéèêh]/i.test(short(p)) ? 
 /** Date d'un rapprochement du mois p selon le réglage (0 = fin du mois p, N = le N du mois suivant). */
 const closingDate = (p: string, day: number) => (day === 0 ? dayIn(p, 31) : dayIn(shift(p, 1), day))
 
+/** Jour d'envoi des avis du mois suivant (calendrier de l'agence) et début de l'alerte des révisions de loyer, 7 jours avant. */
+export const REVISION_ALERT_DAYS = 7
+export function avisDates(cal: MonthCalendar, period = PERIOD) {
+  const send = dayIn(period, cal.avisDay)
+  const d = new Date(`${send}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - REVISION_ALERT_DAYS)
+  return { send, revisionsFrom: d.toISOString().slice(0, 10), nextPeriod: `${shift(period, 1)}-01` }
+}
+
 export const dayLabel = (day: number, closing?: boolean) => (closing ? (day === 0 ? 'le dernier jour du mois' : `le ${day === 1 ? '1er' : day} du mois suivant`) : `le ${day === 1 ? '1er' : day} du mois`)
 
 /** Les dates du mois en cours (et le rapprochement du mois précédent s'il tombe ce mois-ci), avec leur état. */
 export function useMonthCalendar() {
-  const cal = useStore((s) => s.monthCalendar)
+  const cal = fullCalendar(useStore((s) => s.monthCalendar))
   const done = useStore((s) => s.calendarDone)
   const closed = useStore((s) => s.closedPeriods)
   const m = useMetrics()
@@ -51,16 +63,15 @@ export function useMonthCalendar() {
       if (done[`${kind}-${p}`]) return true
       if (kind === 'tiers') return closed.includes(p) || p < PERIOD
       if (kind === 'bank') return p < PERIOD
-      if (kind === 'reversement') return m.readyVirements === 0
+      if (kind === 'reversement') return m.pendingReversements === 0
       return false
     }
-    const make = (kind: CalKind, date: string, p: string, label: string, to: string): CalEvent => {
-      const f = isDone(kind, p)
-      return { key: `${kind}-${p}`, kind, date, period: p, label, to, state: f ? 'fait' : date === TODAY ? 'aujourdhui' : date < TODAY ? 'retard' : 'a_venir' }
-    }
+    const make = (kind: CalKind, date: string, p: string, label: string, to: string, from?: string): CalEvent => ({
+      key: `${kind}-${p}`, kind, date, from, period: p, label, to, state: calState(isDone(kind, p), date, TODAY, from),
+    })
     const events: CalEvent[] = [
-      make('reversement', dayIn(PERIOD, cal.reversementDay), PERIOD, 'Reversements aux propriétaires', '/argent?vue=proprietaires&sous=reversements'),
-      make('avis', dayIn(PERIOD, cal.avisDay), next, `Avis d’échéance ${ofMonth(next)}`, '/argent?vue=loyers&sous=echeances'),
+      make('reversement', dayIn(PERIOD, cal.reversementDay), PERIOD, 'Reversements aux propriétaires', '/argent?vue=proprietaires&sous=reversements', dayIn(PERIOD, cal.reversementFrom)),
+      make('avis', dayIn(PERIOD, cal.avisTo), next, `Avis d’échéance ${ofMonth(next)}`, '/argent?vue=loyers&sous=echeances', dayIn(PERIOD, cal.avisDay)),
       make('tiers', closingDate(PERIOD, cal.tiersDay), PERIOD, `Rapprochement ${ofMonth(PERIOD)}`, '/argent?vue=mois&sous=controles'),
       make('bank', closingDate(PERIOD, cal.bankDay), PERIOD, `Rapprochement bancaire ${ofMonth(PERIOD)}`, '/argent?vue=mois&sous=banque'),
     ]
@@ -71,5 +82,5 @@ export function useMonthCalendar() {
     // Alertes : le jour J, puis en retard tant que ce n'est pas fait
     const alerts = events.filter((e) => e.state === 'aujourdhui' || e.state === 'retard')
     return { cal, events, alerts }
-  }, [cal, done, closed, m.readyVirements])
+  }, [cal.avisDay, cal.avisTo, cal.reversementFrom, cal.reversementDay, cal.tiersDay, cal.bankDay, done, closed, m.pendingReversements])
 }

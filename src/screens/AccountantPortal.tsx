@@ -276,7 +276,7 @@ function Wrap({ children, back, agency }: { children: ReactNode; back?: ReactNod
         <div className="mb-5 flex items-center justify-between">
           <span className="text-[14px] font-bold">Espace expert-comptable · {agency}</span>
           <span className="flex items-center gap-1.5 text-[12px] text-muted">
-            via <Symbol size={18} glow={false} /> <Wordmark className="text-[13px]" />
+            via <Symbol size={18} glow={false} beside /> <Wordmark className="text-[13px]" />
           </span>
         </div>
         {children}

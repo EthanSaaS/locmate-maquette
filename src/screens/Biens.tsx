@@ -6,7 +6,7 @@ import type { LotStatus } from '../data/types'
 import { eur } from '../lib/format'
 import { lotStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
-import { Button, Seg, Status, cn } from '../ui/kit'
+import { Mate, Button, Seg, Status, cn } from '../ui/kit'
 import { Page, PageHead } from '../ui/Shell'
 import { evaluateSheet, type Sector } from '../domain/sheet'
 import { DRAFT_STEP_LABEL, draftName, useDrafts } from '../domain/onboarding'
@@ -168,7 +168,7 @@ export default function Biens() {
             Afficher plus · {rows.length - limit} restants
           </button>
         )}
-        {rows.length === 0 && drafts.length === 0 && <div className="py-16 text-center text-[15px] text-muted">Aucun bien ne correspond.</div>}
+        {rows.length === 0 && drafts.length === 0 && <div className="flex flex-col items-center gap-3 py-14 text-center text-[15px] text-muted"><Mate width={96} mood="surpris" />Aucun bien ne correspond.</div>}
       </div>
     </Page>
   )

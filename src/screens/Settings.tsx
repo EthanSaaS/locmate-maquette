@@ -1,3 +1,4 @@
+import { MVP } from '../lib/edition'
 import { motion } from 'motion/react'
 import { ArrowRight, Check, CreditCard, Minus, RotateCcw, UserPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -5,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PERM_LABELS, ROLES, type Perm, type Role } from '../data/team'
 import { can, type FeatureKey, FEATURES, INCLUDED_LOTS, perLot, PLAN_ORDER, PLANS, priceFor, PRICING } from '../lib/access'
 import { useMe, usePerm, useStore } from '../store/store'
-import { Avatar, Button, Dialog, Field, Input, Pills, Select, Status, cn } from '../ui/kit'
+import { Avatar, Button, Dialog, Field, Input, Mate, Pills, Select, Status, cn } from '../ui/kit'
 import { RelanceSettings } from '../ui/RelanceSettings'
 import { CalendarFields } from '../ui/CalendarFields'
 import { useMonthCalendar, type CalState } from '../lib/monthCalendar'
@@ -13,13 +14,14 @@ import { fmtDate } from '../lib/format'
 import { FREQUENCY_LABEL, statementCoverage, type StatementFrequency } from '../lib/statements'
 import { DEFAULT_TEMPLATES, VARIABLES, ctxOf, ownerVars, render, tenantVars, type MessageTemplate, type TemplateId } from '../lib/templates'
 import { Page, PageHead } from '../ui/Shell'
+import { resetMvpDemo } from '../ui/Presenter'
 import { REGIME_LABEL, USAGE_LABEL, VAT_RULES, VAT_SOURCE } from '../lib/vat'
 import { SectorSettings } from '../ui/SectorSettings'
 import { CHAMBER_PLACEHOLDER, DEMO_AGENCY_LOGO, LOGO_SPEC } from '../data/brand'
 import { CIM_2025, DEFAULT_PARAMS, PARAM_LABELS, type ContractParams } from '../contracts/libre'
 
 const TABS = [
-  { value: 'agence', label: 'Agence et offre' },
+  { value: 'agence', label: MVP ? 'Agence' : 'Agence et offre' },
   { value: 'calendrier', label: 'Calendrier du mois' },
   { value: 'equipe', label: 'Équipe' },
   { value: 'relances', label: 'Relances et automatisations' },
@@ -48,7 +50,7 @@ export default function Settings() {
         <>
           <AgencyCard />
           <BrandSettings />
-          <PlanMatrix />
+          {!MVP && <PlanMatrix />}
           <Trials />
         </>
       )}
@@ -87,6 +89,7 @@ export default function Settings() {
       )}
       {tab === 'donnees' && (
         <>
+          {!MVP && (
           <button onClick={() => nav('/import')} className="luminous card-hover flex w-full items-center justify-between gap-4 rounded-[28px] border border-line p-7 text-left">
             <span>
               <span className="block text-[17px] font-bold tracking-[-0.01em]">Importer vos données depuis LOCKimmo</span>
@@ -96,10 +99,11 @@ export default function Settings() {
               <ArrowRight size={18} />
             </span>
           </button>
-          <h2 className="mt-12 mb-4 text-[17px] font-bold">Démonstration</h2>
+          )}
+          <h2 className={cn('mb-4 text-[17px] font-bold', !MVP && 'mt-12')}>Démonstration</h2>
           <div className="card flex flex-wrap items-center justify-between gap-4 p-6">
             <div className="text-[15px] text-muted">Remettre toutes les données fictives dans leur état de départ.</div>
-            <Button icon={<RotateCcw size={16} />} onClick={() => (reset(), toast({ title: 'Démo réinitialisée' }))}>
+            <Button icon={<RotateCcw size={16} />} onClick={() => (MVP ? resetMvpDemo() : reset(), toast({ title: 'Démo réinitialisée' }))}>
               Réinitialiser
             </Button>
           </div>
@@ -110,7 +114,7 @@ export default function Settings() {
 }
 
 /** Vérifie un logo importé contre le format LocMate, puis le renvoie en data URL. */
-async function readLogo(file: File): Promise<{ ok: true; src: string } | { ok: false; error: string }> {
+export async function readLogo(file: File): Promise<{ ok: true; src: string } | { ok: false; error: string }> {
   if (!(LOGO_SPEC.accept.split(',') as string[]).includes(file.type)) return { ok: false, error: 'Format refusé : PNG ou SVG uniquement.' }
   if (file.size > LOGO_SPEC.maxKo * 1024) return { ok: false, error: `Fichier trop lourd : ${LOGO_SPEC.maxKo / 1024} Mo maximum.` }
   const src = await new Promise<string>((r) => {
@@ -219,7 +223,7 @@ function AgencyCard() {
   const lots = useStore((s) => s.agency.lots ?? s.lots.length)
   const plan = PLANS[a.plan]
   return (
-    <div className="mb-8 grid items-start gap-5 md:grid-cols-[1.4fr_1fr]">
+    <div className={cn('mb-8 grid items-start gap-5', !MVP && 'md:grid-cols-[1.4fr_1fr]')}>
       <div className="card p-5">
         <div className="text-[17px] font-bold">{a.name}</div>
         <dl className="mt-2 divide-y divide-[#eef1f6] text-[14px]">
@@ -239,7 +243,7 @@ function AgencyCard() {
           ))}
         </dl>
       </div>
-      <div className="rounded-[28px] border border-white bg-[linear-gradient(120deg,#ffffff_0%,#f3f7ff_45%,#e3ecff_100%)] p-5 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]">
+      {!MVP && <div className="rounded-[28px] border border-white bg-[linear-gradient(120deg,#ffffff_0%,#f3f7ff_45%,#e3ecff_100%)] p-5 shadow-[0_20px_50px_-30px_rgba(10,79,224,0.35)]">
         <div className="text-[13px] font-semibold text-brand">Abonnement</div>
         <div className="mt-1 text-[22px] font-extrabold tracking-[-0.02em]">Offre {plan.label}</div>
         <div className="num mt-1 text-[14px] text-muted">
@@ -249,7 +253,7 @@ function AgencyCard() {
           <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (INCLUDED_LOTS / Math.max(lots, 1)) * 100)}%` }} />
         </div>
         <div className="mt-2 text-[12px] text-[#6b7487]">Tarif : {PRICING[a.plan].base} € pour {INCLUDED_LOTS} lots, puis {PRICING[a.plan].extra.toFixed(2).replace('.', ',')} € par lot supplémentaire · facturation non gérée dans la maquette</div>
-      </div>
+      </div>}
     </div>
   )
 }
@@ -452,10 +456,10 @@ function AutomationLog() {
   if (!can) return null
   return (
     <div className="mb-2">
-      <h2 className="mb-1 text-[17px] font-bold">Historique des automatisations</h2>
+      <div className="mb-1 flex items-center gap-3"><Mate width={56} mood="clin" /><h2 className="text-[17px] font-bold">Ce que LocMate a fait pour vous</h2></div>
       <p className="mb-4 text-[14px] text-muted">Ce que LocMate a fait seul. Aucun e-mail ni SMS n’est envoyé tant qu’un service d’envoi n’est pas configuré : ces envois sont marqués « Simulation ».</p>
       <div className="card divide-y divide-line">
-        {log.slice(0, 6).map((e) => (
+        {log.filter((e) => !MVP || !/incident/i.test(e.label)).slice(0, 6).map((e) => (
           <div key={e.id} className="flex items-center gap-4 px-6 py-3.5 text-[14px]">
             <span className="w-20 shrink-0 text-[13px] text-faint">{e.date.slice(8)}/{e.date.slice(5, 7)}</span>
             <span className="min-w-0 flex-1">{e.label}</span>
@@ -601,7 +605,7 @@ function MonthCalendarCard() {
             <div key={e.key} className="flex items-baseline justify-between gap-3 py-2">
               <span className="min-w-0">
                 <span className="block truncate">{e.label}</span>
-                <span className="block text-[12px] text-muted">le {fmtDate(e.date)}</span>
+                <span className="block text-[12px] text-muted">{e.from && e.from < e.date ? `du ${Number(e.from.slice(8, 10)) === 1 ? '1er' : Number(e.from.slice(8, 10))} au ${fmtDate(e.date)}` : `le ${fmtDate(e.date)}`}</span>
               </span>
               <span className={cn('shrink-0 text-[12.5px]', STATE[e.state][1])}>{STATE[e.state][0]}</span>
             </div>

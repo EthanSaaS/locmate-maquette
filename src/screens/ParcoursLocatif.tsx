@@ -5,6 +5,7 @@
  * L'état est enregistré à chaque modification : « Revenir plus tard » ramène à la Carte, et l'on reprend au même endroit
  * depuis la Carte ou la fiche du bien. « Clôturer le parcours » active le bail : le lot passe « Loué ».
  */
+import { MVP } from '../lib/edition'
 import { AlertTriangle, Check, Plus, Sparkles, UploadCloud, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -21,7 +22,7 @@ import { HABITATION, SHEET_KIND_LABEL } from '../domain/sheet'
 import { eur, fmtDate } from '../lib/format'
 import { lotStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
-import { Button, Input, Status, Symbol, Wordmark, cn } from '../ui/kit'
+import { Mate, Button, Input, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { useSheet } from '../ui/PropertySheet'
 import { LeaseGate } from './BailFlow'
 import BailLibre, { partyToPreneur } from './BailLibre'
@@ -242,7 +243,7 @@ function Parcours({ lotId }: { lotId: string }) {
       <div className="luminous flex min-h-full flex-col" data-testid={sentPage ? 'eng-sent' : 'eng-review'}>
         <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
           <div className="flex items-center gap-2.5">
-            <Symbol size={32} />
+            <Symbol size={32} beside />
             <Wordmark className="text-[17px]" />
           </div>
           <div className="hidden text-[13px] text-muted sm:block">
@@ -298,6 +299,7 @@ function Parcours({ lotId }: { lotId: string }) {
             <section className="space-y-3">
               <div className="text-[13px] font-semibold text-brand">Étape 2 sur 4 · Engagement de location</div>
               <h1 className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Vérifiez l’engagement</h1>
+              <div className="mt-3"><Mate width={70} mood="clin" /></div>
               <p className="text-[15px] text-muted">L’engagement est prérempli avec les informations du dossier. Choisissez les deux dates, contrôlez-le à droite, puis envoyez-le à la signature.</p>
               <div className="card space-y-3 p-4" data-testid="eng-form">
                 <span className="text-[13px] font-bold tracking-wide text-muted uppercase">L’engagement</span>
@@ -383,7 +385,7 @@ function Parcours({ lotId }: { lotId: string }) {
     <div className="luminous flex min-h-full flex-col" data-testid="parcours-locatif">
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
-          <Symbol size={32} />
+          <Symbol size={32} beside />
           <Wordmark className="text-[17px]" />
         </div>
         <div className="hidden text-[13px] text-muted sm:block">
@@ -524,7 +526,7 @@ function ChoixLot() {
     <div className="luminous flex min-h-full flex-col" data-testid="choix-lot">
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
-          <Symbol size={32} />
+          <Symbol size={32} beside />
           <Wordmark className="text-[17px]" />
         </div>
         <div className="hidden text-[13px] text-muted sm:block">
@@ -856,8 +858,11 @@ function RecapCard({ title, rows, onEdit, testid }: { title: string; rows: [stri
 }
 
 /** Résumé d'un parcours en cours (Carte, fiche du bien) : étape et libellé. */
+/** Édition MVP : parcours en 5 étapes (écran repris du zip). */
+const STEPS_MVP = ['Candidat locataire', 'Engagement de location', 'Rédaction du bail', 'Signature du bail', 'Avant l’entrée dans le bien']
 export function parcoursLabel(s: ParcoursState) {
-  return `Étape ${s.step} sur 4 · ${STEPS[s.step - 1].t}${s.step === 2 && s.eng.sub === 1 ? ' (rédaction)' : ''}`
+  if (MVP) return `Étape ${s.step} sur 5 · ${STEPS_MVP[s.step - 1] ?? ''}`
+  return `Étape ${s.step} sur 4 · ${STEPS[s.step - 1]?.t ?? ''}${s.step === 2 && s.eng.sub === 1 ? ' (rédaction)' : ''}`
 }
 /** Mandat du bien expiré (mandat établi ou importé dans LocMate) : pas de nouveau parcours locatif. */
 export const mandateExpired = (fin?: string) => !!fin && !isValid(fin)

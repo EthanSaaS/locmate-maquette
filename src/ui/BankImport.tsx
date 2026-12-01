@@ -4,7 +4,7 @@ import { FORMAT_LABEL, LINE_STATUS, type StatementFormat } from '../data/account
 import { eur, fmtDayMonth } from '../lib/format'
 import { TODAY } from '../data/seed'
 import { useStore, type StatementPreview } from '../store/store'
-import { Button, Dialog, Spinner, Status, cn } from './kit'
+import { Button, Dialog, Mate, Spinner, Status, cn } from './kit'
 
 /**
  * Import d'un relevé bancaire déposé par l'agence (PDF natif, CSV, Excel ou PDF scanné).
@@ -54,7 +54,7 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
   const fresh = p?.lines.filter((l) => !l.duplicate) ?? []
   return (
     <Dialog open={open} onClose={onClose} width={640}>
-      <h2 className="text-[22px] font-bold tracking-[-0.02em]">Importer un relevé bancaire</h2>
+      <div className="flex items-center gap-3"><Mate width={60} mood="regarde" /><h2 className="text-[22px] font-bold tracking-[-0.02em]">Importer un relevé bancaire</h2></div>
       {step === 'source' && (
         <>
           <p className="mt-1.5 text-[14px] text-muted">Téléchargez le relevé depuis votre banque, puis déposez-le ici. LocMate lit les opérations, écarte les doublons et reconnaît les paiements.</p>

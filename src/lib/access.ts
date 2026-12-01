@@ -10,6 +10,7 @@
  * fonctions serveur) : un contrôle uniquement visuel ne protège rien.
  */
 import type { Role } from '../data/team'
+import { MVP } from './edition'
 
 export type PlanId = 'centraliser' | 'automatiser' | 'connecter'
 
@@ -142,19 +143,25 @@ export const FEATURES: Record<FeatureKey, { label: string; plan: PlanId | 'hors_
   growth_crm: { label: 'CRM de prospection', plan: 'hors_offre', roles: ['admin', 'gestionnaire'] },
 }
 
+/**
+ * Édition MVP (démo en direct) : incidents, portails (locataire, propriétaire, artisan, assureur, cabinet),
+ * applications mobiles, missions terrain et équipe sont retirés. Les offres n'existent pas : le reste est ouvert selon le rôle.
+ */
+const MVP_OFF: FeatureKey[] = ['incident_management', 'artisan_portal', 'quote_approval', 'insurance_claims', 'coordination_dashboard', 'advanced_workflows', 'tenant_portal', 'owner_portal', 'mobile_agency', 'mobile_clients', 'visit', 'accountant_portal', 'team_management']
+
 export type Denial = null | { reason: 'plan'; needed: PlanId } | { reason: 'role' } | { reason: 'unavailable' }
 
 /** Seule fonction de décision : utilisée partout (navigation, pages, actions). */
 export function check(plan: PlanId, role: Role, key: FeatureKey): Denial {
   const f = FEATURES[key]
-  if (f.plan === 'hors_offre') return { reason: 'unavailable' }
-  if (rank(plan) < rank(f.plan)) return { reason: 'plan', needed: f.plan }
+  if (f.plan === 'hors_offre' || (MVP && MVP_OFF.includes(key))) return { reason: 'unavailable' }
+  if (!MVP && rank(plan) < rank(f.plan)) return { reason: 'plan', needed: f.plan }
   if (!f.roles.includes(role)) return { reason: 'role' }
   return null
 }
 export const can = (plan: PlanId, role: Role, key: FeatureKey) => check(plan, role, key) === null
 /** Droit de l'offre seul (sans le rôle) : pour les espaces externes (artisan, assureur, comptable) et les automatismes. */
-export const planHas = (plan: PlanId, key: FeatureKey) => FEATURES[key].plan !== 'hors_offre' && rank(plan) >= rank(FEATURES[key].plan as PlanId)
+export const planHas = (plan: PlanId, key: FeatureKey) => FEATURES[key].plan !== 'hors_offre' && !(MVP && MVP_OFF.includes(key)) && (MVP || rank(plan) >= rank(FEATURES[key].plan as PlanId))
 
 /** Fonctionnalités ajoutées par une offre (pour la comparaison et l'accueil). */
 export const featuresOf = (p: PlanId) => (Object.keys(FEATURES) as FeatureKey[]).filter((k) => FEATURES[k].plan === p)

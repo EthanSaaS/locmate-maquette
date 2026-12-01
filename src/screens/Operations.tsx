@@ -4,19 +4,23 @@
  * La banque n'est qu'un bandeau (solde au dernier relevé importé) ; la comptabilité se fait seule et se consulte dans le détail.
  * Aucune connexion bancaire, aucun virement exécuté : les relevés sont importés par l'agence.
  */
-import { ArrowDownLeft, ArrowUpRight, Check, FileText, Landmark, Paperclip, Receipt, Search, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
+import { ed } from '../lib/edition'
+import { ArrowDownLeft, ArrowUpRight, Check, FileText, Landmark, Paperclip, Receipt, Search, SlidersHorizontal, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MATCH_LABEL, norm, type Match } from '../data/accounting'
 import { eur, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
-import { Button, Sheet, Status, cn, Seg, keepTabInView } from '../ui/kit'
+import { Mate, Button, Sheet, Status, cn, Seg, keepTabInView } from '../ui/kit'
 
 const pill = 'h-9 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold text-body outline-none hover:border-line-strong focus:border-brand'
 import { useBalances } from './Compta'
 import { InvoiceImport, OpSheet, Releves, type Ref } from './ComptaHub'
 import { BiensAccounts } from './FinanceLots'
 import { statementCoverage } from '../lib/statements'
+import { useNavigate } from 'react-router-dom'
+import { CURRENT_PERIOD, PERIOD } from '../data/seed'
+import { coverOf, dueOf, monthlyOf, monthsOf, paidOf, paymentGap, totalOf, monthName } from '../lib/finance'
 
 export type OpState = 'atraiter' | 'justif' | 'attente' | 'ok'
 export const OP_STATE: Record<OpState, { label: string; tone: 'ok' | 'warn' | 'crit' | 'brand' | 'neutral' }> = {
@@ -41,6 +45,8 @@ export interface OpRow {
   hasFile: boolean | null
   state: OpState
   stateLabel: string
+  /** Loyer réglé autrement que le bail, signalé par le relevé : décision à prendre sur la ligne. */
+  gap?: { echeanceId: string; text: string }
   /** Proposition de LocMate à valider (mouvement bancaire). */
   suggestion?: { lineId: string; match: Match; text: string }
 }
@@ -73,6 +79,9 @@ export function useOperations(): OpRow[] {
       const fc = fundCalls.find((x) => x.id === m?.fundCallId)
       const classed = l.status === 'identifie' && !!m
       const sug = l.status === 'a_verifier' && l.suggestion ? l.suggestion : undefined
+      // Le relevé montre un loyer payé autrement que le bail (au mois sur un trimestre, trop-perçu, montant libre)
+      const g = classed && m!.kind === 'loyer' && e && !e.arrangement ? paymentGap(e) : null
+      const gapText = g && e ? (g.kind === 'un_mois' ? `Paie au mois, bail ${monthsOf(e) === 3 ? 'trimestriel' : `de ${monthsOf(e)} mois`} · ${g.monthsPaid} mois réglé${(g.monthsPaid ?? 0) > 1 ? 's' : ''} sur ${monthsOf(e)}` : g.kind === 'trop_percu' ? `A payé ${eur(g.extra ?? 0)} de plus que l’avis` : 'Montant qui ne correspond à aucun mois de l’avis') : ''
       out.push({
         key: l.id,
         ref: { type: 'line', id: l.id },
@@ -81,11 +90,13 @@ export function useOperations(): OpRow[] {
         who: classed ? who(m!) || MATCH_LABEL[m!.kind] : l.label,
         label: l.label,
         lotId: e?.lotId ?? inv?.lotId ?? fc?.lotId,
-        category: classed ? (m!.kind === 'facture' ? (inv?.category ?? 'Facture') : MATCH_LABEL[m!.kind]) : sug ? MATCH_LABEL[sug.kind] : '',
+        // Virement du mois qui correspond au loyer d'un mois précédent : rapproché avec ce qui manquait, compté ce mois-ci
+        category: classed ? (m!.kind === 'facture' ? (inv?.category ?? 'Facture') : m!.kind === 'loyer' && e && e.period < l.date.slice(0, 7) ? `Loyer ${/^[aeiouyàâéèêh]/i.test(monthName(e.period)) ? 'd’' : 'de '}${monthName(e.period)} · reçu en retard` : MATCH_LABEL[m!.kind]) : sug ? MATCH_LABEL[sug.kind] : '',
         amount: l.amount,
         hasFile: inv ? !!inv.file : null,
-        state: classed ? (inv && !inv.file ? 'justif' : 'ok') : 'atraiter',
-        stateLabel: classed ? (inv && !inv.file ? 'Justificatif manquant' : m!.kind === 'attente' ? 'Compte d’attente' : 'Rapprochée') : sug ? (sug.doubt ? 'À décider' : 'Proposition à valider') : 'À rapprocher',
+        gap: g && e ? { echeanceId: e.id, text: gapText } : undefined,
+        state: g ? 'atraiter' : classed ? (inv && !inv.file ? 'justif' : 'ok') : 'atraiter',
+        stateLabel: g ? 'Différent du bail' : classed ? (inv && !inv.file ? 'Justificatif manquant' : m!.kind === 'attente' ? 'À identifier' : 'Rapprochée') : sug ? (sug.doubt ? 'À décider' : 'Proposition à valider') : 'À rapprocher',
         suggestion: sug ? { lineId: l.id, match: { kind: sug.kind, echeanceId: sug.echeanceId, tenantId: sug.tenantId, invoiceId: sug.invoiceId, ownerId: sug.ownerId, fundCallId: sug.fundCallId, note: sug.note }, text: `${MATCH_LABEL[sug.kind]}${who(sug) ? ` · ${who(sug)}` : ''}` } : undefined,
       })
     }
@@ -104,7 +115,17 @@ export function useOperations(): OpRow[] {
       })
     for (const r of reversements.filter((x) => x.status === 'en_cours'))
       out.push({ key: `rv-${r.ownerId}`, ref: { type: 'transfer', ownerId: r.ownerId }, date: r.transmittedAt ?? '', dir: 'out', who: O(r.ownerId)?.name ?? '', label: 'Virement saisi dans votre banque', category: 'Reversement propriétaire', amount: -(r.amountSent ?? 0), hasFile: null, state: 'attente', stateLabel: 'En attente du relevé' })
-    return out.sort((a, b) => b.date.localeCompare(a.date))
+    // Mois passé consulté : seulement les opérations de ce mois-là, dont les loyers lus sur le relevé de la reprise
+    if (PERIOD !== CURRENT_PERIOD)
+      for (const e of echeances)
+        e.payments.forEach((p, idx) => {
+          if (p.confirmed === false || !p.date.startsWith(PERIOD) || (p.bankLineId && lines.some((l) => l.id === p.bankLineId))) return
+          const t = T(e.tenantId)
+          const late = e.period < PERIOD
+          out.push({ key: `${e.id}-${idx}`, ref: { type: 'declared', echeanceId: e.id, idx }, date: p.date, dir: 'in', who: `${t?.firstName} ${t?.lastName}`, label: late ? `Loyer ${monthName(e.period)} reçu en retard · relevé de reprise` : e.period > PERIOD ? `Loyer ${monthName(e.period)} payé d’avance · relevé de reprise` : `Loyer ${monthName(e.period)} · relevé de reprise`, lotId: e.lotId, category: 'Loyer et charges', amount: p.amount, hasFile: null, state: 'ok', stateLabel: 'Rapprochée' })
+        })
+    const shown = PERIOD === CURRENT_PERIOD ? out : out.filter((r) => r.date.startsWith(PERIOD))
+    return shown.sort((a, b) => b.date.localeCompare(a.date))
   }, [lines, invoices, echeances, tenants, owners, reversements, fundCalls, buildings])
 }
 
@@ -135,6 +156,7 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
   const [open, setOpen] = useState<Ref | null>(null)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const filters = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
   const [dialog, setDialog] = useState<'' | 'releve' | 'facture' | 'releves' | 'regles'>('')
   const place = (id?: string) => {
     const l = lots.find((x) => x.id === id)
@@ -161,40 +183,60 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
   }
   const toggle = (k: string) => setSel((s) => (s.has(k) ? (s.delete(k), new Set(s)) : new Set(s).add(k)))
 
+  // Sens, relevé, bien : rangés derrière le bouton « Filtres », dans l'encadré de la liste
+  const moreBtn = (
+                <div className="relative shrink-0">
+                  <button onClick={() => setMore(!more)} aria-expanded={more} className="flex h-9 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold text-body hover:border-line-strong">
+                    <SlidersHorizontal size={14} /> Filtres
+                    {(dir !== 'tout' ? 1 : 0) + (stmt ? 1 : 0) + (lot ? 1 : 0) > 0 && <span className="num flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-navy px-1 text-[10.5px] font-bold text-white">{(dir !== 'tout' ? 1 : 0) + (stmt ? 1 : 0) + (lot ? 1 : 0)}</span>}
+                  </button>
+                  {more && (
+                    <div className="absolute top-11 right-0 z-30 flex w-[260px] flex-col gap-2 rounded-2xl bg-white p-3 shadow-[var(--shadow-float)] ring-1 ring-line [&>select]:w-full [&>select]:max-w-none" data-testid="op-more-filters">
+                      <select value={dir} onChange={(e) => setDir(e.target.value as 'tout')} className={pill} aria-label="Sens">
+              <option value="tout">Entrées et sorties</option>
+              <option value="in">Entrées</option>
+              <option value="out">Sorties</option>
+                      </select>
+                      <select value={stmt} onChange={(e) => setStmt(e.target.value)} className={cn(pill, 'max-w-[220px]')} aria-label="Relevé" data-testid="statement-filter">
+              <option value="">Tous les relevés</option>
+              {[...statements].filter((x) => x.accountId === 'ba-mandant').sort((a, b) => b.periodEnd.localeCompare(a.periodEnd)).map((x) => (
+                <option key={x.id} value={x.id}>
+                  Relevé du {fmtDayMonth(x.periodStart)} au {fmtDayMonth(x.periodEnd)}
+                </option>
+              ))}
+                      </select>
+                      <select value={lot} onChange={(e) => setLot(e.target.value)} className={cn(pill, 'max-w-[220px]')} aria-label="Bien">
+              <option value="">Tous les biens</option>
+              {lotOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+  )
+
   return (
     <div data-testid="operations">
-      {/* Banque : un simple bandeau */}
-      <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[22px] border border-line bg-white px-5 py-4" data-testid="bank-banner">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-frost text-brand">
-          <Landmark size={18} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[12.5px] text-muted">
+      {/* Banque : un simple bandeau sur une ligne (relevés importés et règles : onglet « Relevés et règles ») */}
+      <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[22px] border border-line bg-white px-5 py-3" data-testid="bank-banner">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-frost text-brand">
+            <Landmark size={17} />
+          </span>
+          <div className="min-w-0 flex-1 text-[13px] text-muted">
             {cov.ofMonth.length} relevé{cov.ofMonth.length > 1 ? 's' : ''} ce mois · couvert jusqu’au {cov.coveredUntil ? fmtDayMonth(cov.coveredUntil) : '—'} · prochain attendu le {fmtDayMonth(cov.nextExpected)} · {okLines} ligne{okLines > 1 ? 's' : ''} rapprochée{okLines > 1 ? 's' : ''} sur {lines.length}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <span className="h-1.5 w-36 overflow-hidden rounded-full bg-mist">
-              <span className="block h-full rounded-full bg-brand" style={{ width: `${lines.length ? (okLines / lines.length) * 100 : 0}%` }} />
-            </span>
-            <span className={cn('text-[13px] font-semibold', Math.abs(bal.gap) < 0.01 ? 'text-ok' : 'text-warn')}>{bal.pending ? `Justification ${bal.waiting}` : Math.abs(bal.gap) < 0.01 ? 'Solde banque = solde comptable · écart 0,00 €' : `Écart de justification ${eur(bal.gap, true)}`}</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="brand" icon={<Receipt size={14} />} onClick={() => setDialog('facture')}>
+              Déposer une facture
+            </Button>
+            <Button size="sm" icon={<Upload size={14} />} onClick={() => setDialog('releve')}>
+              Importer un relevé
+            </Button>
           </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="brand" icon={<Receipt size={14} />} onClick={() => setDialog('facture')}>
-            Déposer une facture
-          </Button>
-          <Button size="sm" icon={<Upload size={14} />} onClick={() => setDialog('releve')}>
-            Importer un relevé
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => go('releves')}>
-            Relevés importés
-          </Button>
-          <Button size="sm" variant="ghost" icon={<Wand2 size={14} />} onClick={() => go('releves')}>
-            Règles automatiques · {rules.length}
-          </Button>
-        </div>
       </div>
-
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Seg
           value={tab}
@@ -222,38 +264,17 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
         <RelevesRegles />
       ) : (
         <>
-          <div ref={filters} className="mb-3 flex flex-wrap items-center gap-2" data-testid="op-filters">
-            {(['tout', 'atraiter', 'justif', 'attente', 'ok'] as const).map((k) => (
-              <button key={k} onClick={() => (keepTabInView(filters.current), setF(k), setSel(new Set()))} className={cn('flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition', f === k ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body hover:border-line-strong')}>
-                {k === 'tout' ? 'Toutes' : k === 'ok' ? 'Classées' : OP_STATE[k].label}
-                {k !== 'tout' && k !== 'ok' && count(k) > 0 && <span className={cn('num rounded-full px-1.5 text-[11.5px]', f === k ? 'bg-white/20' : k === 'justif' ? 'bg-crit-bg text-crit' : k === 'atraiter' ? 'bg-warn-bg text-warn' : 'bg-frost text-electric')}>{count(k)}</span>}
-              </button>
-            ))}
-            <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
-            <select value={dir} onChange={(e) => setDir(e.target.value as 'tout')} className={pill} aria-label="Sens">
-              <option value="tout">Entrées et sorties</option>
-              <option value="in">Entrées</option>
-              <option value="out">Sorties</option>
-            </select>
-            <select value={stmt} onChange={(e) => setStmt(e.target.value)} className={cn(pill, 'max-w-[220px]')} aria-label="Relevé" data-testid="statement-filter">
-              <option value="">Tous les relevés</option>
-              {[...statements].filter((x) => x.accountId === 'ba-mandant').sort((a, b) => b.periodEnd.localeCompare(a.periodEnd)).map((x) => (
-                <option key={x.id} value={x.id}>
-                  Relevé du {fmtDayMonth(x.periodStart)} au {fmtDayMonth(x.periodEnd)}
-                </option>
-              ))}
-            </select>
-            <select value={lot} onChange={(e) => setLot(e.target.value)} className={cn(pill, 'max-w-[220px]')} aria-label="Bien">
-              <option value="">Tous les biens</option>
-              {lotOptions.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="card overflow-hidden" data-testid="op-table">
+          <div className="card min-h-[230px] overflow-hidden" data-testid="op-table">
+            {/* Filtres dans l'encadré de la liste */}
+              <div ref={filters} className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2.5" data-testid="op-filters">
+                {(['tout', 'atraiter', 'justif', 'attente', 'ok'] as const).map((k) => (
+                  <button key={k} onClick={() => (keepTabInView(filters.current), setF(k), setSel(new Set()))} className={cn('flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition', f === k ? 'bg-navy text-white' : 'text-body hover:bg-mist')}>
+                    {k === 'tout' ? 'Toutes' : k === 'ok' ? 'Classées' : OP_STATE[k].label}
+                    {k !== 'tout' && k !== 'ok' && count(k) > 0 && <span className={cn('num rounded-full px-1.5 text-[11.5px]', f === k ? 'bg-white/20' : k === 'justif' ? 'bg-crit-bg text-crit' : k === 'atraiter' ? 'bg-warn-bg text-warn' : 'bg-frost text-electric')}>{count(k)}</span>}
+                  </button>
+                ))}
+                <span className="ml-auto">{moreBtn}</span>
+              </div>
             <div className="hidden grid-cols-[28px_64px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.1fr)_112px_24px_164px] gap-3 border-b border-line px-5 py-3 text-[12px] font-semibold text-faint lg:grid">
               <span />
               <span>Date</span>
@@ -264,9 +285,10 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
               <span />
               <span>Statut</span>
             </div>
-            {list.length === 0 && <div className="p-10 text-center text-[14px] text-muted">{f === 'atraiter' ? 'Tout est classé. 🎉' : 'Aucune opération.'}</div>}
+            {list.length === 0 && (f === 'atraiter' ? <div className="flex flex-col items-center gap-2 p-10 text-center text-[14px] text-muted"><Mate width={84} mood="content" />Tout est classé.</div> : <div className="p-10 text-center text-[14px] text-muted">Aucune opération.</div>)}
             {list.slice(0, limit).map((r) => (
-              <div key={r.key} className={cn('group grid cursor-pointer grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-5 py-3 last:border-0 hover:bg-mist/60 lg:grid-cols-[28px_64px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.1fr)_112px_24px_164px]', sel.has(r.key) && 'bg-frost/50')} onClick={() => setOpen(r.ref)} data-testid="op-row">
+              <div key={r.key} className={cn(r.gap && 'border-l-4 border-l-[#e8a33a] bg-[#fffaf0]')}>
+              <div className={cn('group grid cursor-pointer grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-5 py-3 last:border-0 hover:bg-mist/60 lg:grid-cols-[28px_64px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.1fr)_112px_24px_164px]', sel.has(r.key) && 'bg-frost/50', r.gap && 'border-b-0 hover:bg-[#fff4e0]')} onClick={() => setOpen(r.ref)} data-testid="op-row">
                 <span onClick={(e) => e.stopPropagation()} className="flex items-center">
                   <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg', r.dir === 'in' ? 'bg-ok-bg text-ok' : r.dir === 'out' ? 'bg-mist text-body' : 'bg-frost text-brand')}>{r.dir === 'in' ? <ArrowDownLeft size={14} /> : r.dir === 'out' ? <ArrowUpRight size={14} /> : <FileText size={14} />}</span>
                 </span>
@@ -279,15 +301,17 @@ export function Operations({ initial = 'tout', voir, go }: { initial?: OpState |
                   </span>
                 </span>
                 <span className="hidden truncate text-[13px] text-body lg:block">{place(r.lotId) || r.where || <span className="text-faint">—</span>}</span>
-                <span className="hidden truncate text-[13px] lg:block">{r.category || <span className="text-faint">À choisir</span>}</span>
+                <span className={cn('hidden truncate text-[13px] lg:block', r.category.endsWith('reçu en retard') && 'font-semibold text-[#9a5a00]')}>{r.category || <span className="text-faint">À choisir</span>}</span>
                 <span className={cn('num text-right text-[14.5px] font-bold', r.amount > 0 && 'text-ok')}>
                   {r.amount > 0 ? '+' : '−'}
                   {eur(Math.abs(r.amount), true)}
                 </span>
                 <span className="hidden lg:block">{r.hasFile === null ? null : <Paperclip size={14} className={r.hasFile ? 'text-brand' : 'text-crit'} aria-label={r.hasFile ? 'Justificatif joint' : 'Justificatif manquant'} />}</span>
                 <span className="hidden lg:block">
-                  <Status tone={r.stateLabel === 'Proposition à valider' ? 'brand' : r.stateLabel === 'Compte d’attente' ? 'crit' : OP_STATE[r.state].tone}>{r.stateLabel}</Status>
+                  <Status tone={r.stateLabel === 'Proposition à valider' ? 'brand' : r.stateLabel === 'À identifier' ? 'crit' : OP_STATE[r.state].tone}>{r.stateLabel}</Status>
                 </span>
+              </div>
+              {r.gap && <GapDecision echeanceId={r.gap.echeanceId} text={r.gap.text} />}
               </div>
             ))}
             {list.length > limit && (
@@ -356,26 +380,27 @@ function InvoicesTab({ onOpen, onImport }: { onOpen: (r: Ref) => void; onImport:
   return (
     <div data-testid="invoices-tab">
       <button onClick={onImport} className="mb-4 flex w-full items-center gap-4 rounded-[18px] border-2 border-dashed border-[#b8c8ee] bg-[#f7faff] px-5 py-4 text-left hover:border-brand" data-testid="invoice-drop">
-        <Upload size={20} className="shrink-0 text-brand" />
+        <Mate width={54} mood="regarde" />
         <span className="min-w-0 flex-1">
           <span className="block text-[14.5px] font-bold">Déposez vos factures ici, plusieurs à la fois</span>
-          <span className="block text-[12.5px] text-muted">PDF ou photo · LocMate lit le fournisseur, le montant et propose le bien. Les artisans peuvent aussi l’envoyer depuis leur lien.</span>
+          <span className="block text-[12.5px] text-muted">PDF ou photo · LocMate lit le fournisseur, le montant et propose le bien.{ed(' Les artisans peuvent aussi l’envoyer depuis leur lien.', '')}</span>
         </span>
         <span className="rounded-xl border border-line bg-white px-3 py-2 text-[13px] font-semibold">Choisir des fichiers</span>
       </button>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        {INV_FILTERS.map(([k, l]) => (
-          <button key={k} onClick={() => setF(k)} className={cn('flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold', f === k ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body hover:border-line-strong')}>
-            {l}
-            {k !== 'tout' && k !== 'payee' && count(k) > 0 && <span className={cn('num rounded-full px-1.5 text-[11.5px]', f === k ? 'bg-white/20' : k === 'sans' ? 'bg-crit-bg text-crit' : k === 'completer' ? 'bg-warn-bg text-warn' : 'bg-frost text-electric')}>{count(k)}</span>}
-          </button>
-        ))}
-        <div className="relative ml-auto w-full sm:w-64">
-          <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Fournisseur, n° de facture…" aria-label="Rechercher une facture" className="h-10 w-full rounded-full border border-line bg-white pr-3 pl-9 text-[13.5px] outline-none focus:border-brand" />
-        </div>
-      </div>
       <div className="card overflow-hidden">
+        {/* Filtres et recherche dans l'encadré de la liste */}
+        <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2.5">
+          {INV_FILTERS.map(([k, l]) => (
+            <button key={k} onClick={() => setF(k)} className={cn('flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition', f === k ? 'bg-navy text-white' : 'text-body hover:bg-mist')}>
+              {l}
+              {k !== 'tout' && k !== 'payee' && count(k) > 0 && <span className={cn('num rounded-full px-1.5 text-[11.5px]', f === k ? 'bg-white/20' : k === 'sans' ? 'bg-crit-bg text-crit' : k === 'completer' ? 'bg-warn-bg text-warn' : 'bg-frost text-electric')}>{count(k)}</span>}
+            </button>
+          ))}
+          <div className="relative ml-auto w-full sm:w-64">
+            <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Fournisseur, n° de facture…" aria-label="Rechercher une facture" className="h-9 w-full rounded-full border border-transparent bg-mist pr-3 pl-9 text-[13.5px] outline-none focus:border-brand focus:bg-white" />
+          </div>
+        </div>
         <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_110px_110px_24px_170px] gap-3 border-b border-line px-5 py-3 text-[12px] font-semibold text-faint lg:grid">
           <span>Fournisseur · n°</span>
           <span>Bien</span>
@@ -436,6 +461,43 @@ function RelevesRegles() {
           ))}
         </div>
       </section>
+    </div>
+  )
+}
+
+/**
+ * Loyer payé autrement que le bail, signalé par le relevé : la décision se prend sur la ligne du relevé elle-même
+ * (aucun bandeau à part, pas de doublon). Rien n'est appliqué sans choix de l'agence.
+ */
+function GapDecision({ echeanceId, text }: { echeanceId: string; text: string }) {
+  const s = useStore()
+  const nav = useNavigate()
+  const e = s.echeances.find((x) => x.id === echeanceId)
+  if (!e) return null
+  const g = paymentGap(e)
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 pt-0 pb-3.5 lg:pl-[128px]" data-testid="rent-gap">
+      <div className="min-w-[240px] flex-1 text-[13px]">
+        <span className="font-semibold text-[#9a5a00]">Loyer payé autrement que le bail · </span>
+        <span className="text-body">{text}</span>
+        <span className="num block text-[12px] text-muted">
+          Avis {coverOf(e)} · réglé {eur(paidOf(e))} sur {eur(totalOf(e))} · à décider, rien n’est appliqué sans votre choix
+        </span>
+      </div>
+      {g?.kind === 'un_mois' ? (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => (s.setArrangement(e.id, 'garder', 'Solde à relancer'), s.toast({ title: 'Trimestre gardé', description: `Solde de ${eur(dueOf(e))} à relancer` }))}>
+            Garder le trimestre · relancer {eur(dueOf(e))}
+          </Button>
+          <Button size="sm" variant="brand" onClick={() => (s.setArrangement(e.id, 'mensuel_accepte', 'Paiement mensuel accepté pour cet avis'), s.toast({ title: 'Paiement au mois accepté', description: `${eur(monthlyOf(e))} par mois pour cet avis` }))}>
+            Accepter au mois · {eur(monthlyOf(e))}
+          </Button>
+        </div>
+      ) : (
+        <Button size="sm" onClick={() => nav('/argent?vue=loyers&sous=echeances')}>
+          Traiter dans Loyers
+        </Button>
+      )}
     </div>
   )
 }

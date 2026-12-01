@@ -34,7 +34,7 @@ export default function TenantApp() {
             <ArrowLeft size={16} /> Retour à l’outil de l’agence
           </button>
           <div className="flex items-center gap-2.5">
-            <Symbol size={40} />
+            <Symbol size={40} beside />
             <Wordmark className="text-[24px]" />
           </div>
           <h1 className="mt-8 text-[44px] leading-[1.05] font-bold tracking-[-0.035em]">L’espace locataire.</h1>
@@ -86,7 +86,7 @@ export function TenantPhone({ tenantId, lotId, go }: { tenantId: string; lotId: 
     <div className="relative flex h-full min-h-[100dvh] flex-col md:min-h-0">
       <div className="flex shrink-0 items-center justify-between px-6 pt-5 pb-2 md:pt-12">
         <span className="flex items-center gap-2">
-          <Symbol size={26} glow={false} />
+          <Symbol size={26} glow={false} beside />
           <Wordmark className="text-[16px]" />
         </span>
         <span className="flex items-center gap-2">

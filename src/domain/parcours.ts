@@ -90,6 +90,7 @@ export const useParcours = create<{ all: Record<string, ParcoursState>; save: (s
     set({ all })
     try {
       localStorage.removeItem(`locmate-bail-libre-${lotId}`)
+      localStorage.removeItem(`locmate-bail-libre-${lotId}-step`)
     } catch {
       /* rien */
     }

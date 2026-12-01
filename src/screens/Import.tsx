@@ -70,7 +70,7 @@ export default function Import() {
     <div className="luminous flex min-h-full flex-col">
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
-          <Symbol size={30} />
+          <Symbol size={30} beside />
           <Wordmark className="text-[17px]" />
         </div>
         <div className="flex flex-1 justify-center gap-1.5">

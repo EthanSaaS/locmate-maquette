@@ -4,6 +4,7 @@
  * au moment de l'envoi (manuel ou automatique). Le texte reste modifiable avant chaque envoi manuel.
  * Formulations d'exemple, à valider par l'agence (et par un juriste pour la mise en demeure).
  */
+import { ed } from '../lib/edition'
 import { TODAY, addDays } from '../data/seed'
 import type { Echeance } from '../data/types'
 import { dueOf } from './finance'
@@ -43,12 +44,12 @@ export const VARIABLES: Record<MessageTemplate['to'], { key: string; label: stri
 }
 
 export const DEFAULT_TEMPLATES: MessageTemplate[] = [
-  { id: 'relance-1', label: 'Rappel amiable', to: 'locataire', usage: 'Relance J+5 · application', text: 'Bonjour {civilite} {nom},\n\nSauf erreur de notre part, {montant} restent à régler pour {echeances} ({bien}). Merci de procéder au règlement dès que possible, ou de nous écrire ici en cas de difficulté.\n\n{gestionnaire} · {agence}' },
-  { id: 'relance-2', label: 'Relance formelle', to: 'locataire', usage: 'Relance J+15 · application', text: 'Bonjour {civilite} {nom},\n\nMalgré notre précédent rappel, {montant} restent impayés à ce jour pour {echeances} ({bien}). Merci de régulariser avant le {date_limite}. Nous restons disponibles pour convenir d’un échéancier.\n\n{gestionnaire} · {agence}' },
+  { id: 'relance-1', label: 'Rappel amiable', to: 'locataire', usage: ed('Relance J+5 · application', 'Relance J+5 · e-mail'), text: 'Bonjour {civilite} {nom},\n\nSauf erreur de notre part, {montant} restent à régler pour {echeances} ({bien}). Merci de procéder au règlement dès que possible, ou de nous écrire ici en cas de difficulté.\n\n{gestionnaire} · {agence}' },
+  { id: 'relance-2', label: 'Relance formelle', to: 'locataire', usage: ed('Relance J+15 · application', 'Relance J+15 · e-mail'), text: 'Bonjour {civilite} {nom},\n\nMalgré notre précédent rappel, {montant} restent impayés à ce jour pour {echeances} ({bien}). Merci de régulariser avant le {date_limite}. Nous restons disponibles pour convenir d’un échéancier.\n\n{gestionnaire} · {agence}' },
   { id: 'relance-3', label: 'Mise en demeure', to: 'locataire', usage: 'Relance J+30 · courrier recommandé (modèle à valider par un juriste)', text: '{civilite} {nom},\n\nNous vous mettons en demeure de régler la somme de {montant} due pour {echeances} ({bien}) avant le {date_limite}. À défaut, le bailleur pourra engager les démarches prévues au bail.\n\n{gestionnaire} · {agence}' },
   { id: 'appel-fonds', label: 'Appel de fonds', to: 'proprietaire', usage: 'Envoi d’un appel de fonds · avec la lettre en PDF', text: 'Bonjour {proprietaire},\n\nNous vous adressons l’appel de fonds {reference} de {montant} pour {motif} ({bien}). Merci d’effectuer le versement sur le compte mandant en rappelant la référence {reference}.\n\n{gestionnaire} · {agence}' },
   { id: 'avis', label: 'Avis d’échéance', to: 'locataire', usage: 'Envoi des avis d’échéance · avec l’avis en PDF', text: 'Bonjour {civilite} {nom},\n\nVotre avis d’échéance pour {echeances} est joint : {montant} à régler à l’échéance ({bien}).\n\n{agence}' },
-  { id: 'assurance', label: 'Attestation d’assurance', to: 'locataire', usage: 'Demande avant l’expiration de l’attestation', text: 'Bonjour {civilite} {nom},\n\nVotre attestation d’assurance habitation pour {bien} arrive à expiration. Merci de nous transmettre la nouvelle attestation depuis votre espace.\n\n{gestionnaire} · {agence}' },
+  { id: 'assurance', label: 'Attestation d’assurance', to: 'locataire', usage: 'Demande avant l’expiration de l’attestation', text: `Bonjour {civilite} {nom},\n\nVotre attestation d’assurance habitation pour {bien} arrive à expiration. Merci de nous transmettre la nouvelle attestation ${ed('depuis votre espace', 'en réponse à cet e-mail')}.\n\n{gestionnaire} · {agence}` },
 ]
 
 /** Remplace chaque {variable} connue ; une variable inconnue reste visible pour être corrigée. */

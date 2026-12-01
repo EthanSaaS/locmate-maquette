@@ -5,6 +5,7 @@
  * « Envoyer » crée le bail (contrat .docx rangé dans le dossier du bien et du locataire) et l'envoie par e-mail à chaque partie.
  * Tout ce que LocMate connaît déjà est prérempli ; seules les données du contrat sont demandées.
  */
+import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Download, FileText, Maximize2, Plus, Printer, ScanLine, Sparkles, Trash2, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -12,7 +13,7 @@ import { useNavigate } from 'react-router-dom'
 import { TODAY } from '../data/seed'
 import { fmtDate } from '../lib/format'
 import { useMe, useStore } from '../store/store'
-import { Button, Input, Status, Symbol, Textarea, Wordmark, cn } from '../ui/kit'
+import { Button, Input, Mate, Status, Symbol, Textarea, Wordmark, cn } from '../ui/kit'
 import { HtmlPrintPreview, MARK } from '../ui/LeasePrint'
 import { buildDoc, checkLease, contractTitle, defaultEnd, defaultFirstIndexation, designation, dueDates, generateDoc, PERIODS_PER_YEAR, situation, STEP_TITLES, suggestedDeposit, type Annexe, type Issue, type LibreLease, type Periodicite, type Preneur } from '../contracts/libre'
 import { insertClauses, sortedClauses } from '../contracts/clauses'
@@ -436,7 +437,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
     <div className="luminous flex min-h-full flex-col" data-testid="bail-libre">
       <header className="flex h-20 shrink-0 items-center gap-4 px-5 md:px-10">
         <div className="flex items-center gap-2.5">
-          <Symbol size={30} />
+          <Symbol size={30} beside />
           <Wordmark className="hidden text-[17px] sm:block" />
         </div>
         <div className="flex flex-1 justify-center gap-1.5">
@@ -485,7 +486,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
           <AnimatePresence mode="wait" custom={dir}>
             <motion.div key={step} initial={{ opacity: 0, x: dir * 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: dir * -14 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
               {step === 0 && (
-                <Q eyebrow={`${kicker} · secteur libre · ${STEP_TITLES[0]}`} title="Qui signe le bail ?" sub={HELP[0]}>
+                <Q eyebrow={`${kicker} · secteur libre · ${STEP_TITLES[0]}`} mate="clin" title="Qui signe le bail ?" sub={HELP[0]}>
                   <div className="card p-4" id="f-bailleur">
                     {parties.length ? (
                       <div className="space-y-3" data-testid="bail-bailleurs">
@@ -550,7 +551,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 1 && (
-                <Q eyebrow={`${kicker} · ${STEP_TITLES[1]}`} title="Quel logement est loué ?" sub={HELP[1]}>
+                <Q eyebrow={`${kicker} · ${STEP_TITLES[1]}`} mate="clin" title="Quel logement est loué ?" sub={HELP[1]}>
                   {lot.sheet?.furnished && <div className="mb-3 rounded-2xl bg-warn-bg px-4 py-3 text-[13px]">La fiche indique un logement <b>meublé</b> : le modèle CIM 2025 ne comporte pas de clause propre au meublé. À vérifier avant signature (point à valider juridiquement).</div>}
                   <div className="grid grid-cols-2 gap-3">
                     <F id="immeuble" label="Immeuble" err={errFor('immeuble')}>
@@ -616,7 +617,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 3 && (
-                <Q eyebrow={`${kicker} · ${STEP_TITLES[3]}`} title="Combien, et comment payer ?" sub={HELP[3]}>
+                <Q eyebrow={`${kicker} · ${STEP_TITLES[3]}`} mate="concentre" title="Combien, et comment payer ?" sub={HELP[3]}>
                   <div className="grid grid-cols-2 gap-3" id="f-loyer">
                     <F label="Loyer annuel" err={errFor('loyer')}>
                       <Input type="number" min={0} step="0.01" value={data.loyer.annuel || ''} onChange={(e) => set((d) => void (d.loyer.annuel = +e.target.value))} suffix="€" aria-label="Loyer annuel" />
@@ -680,7 +681,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === 4 && (
-                <Q eyebrow={`${kicker} · ${sectorWord} · ${ALL_STEPS[4]}`} title="Dépôt, indexation" sub={HELP[4]}>
+                <Q eyebrow={`${kicker} · ${sectorWord} · ${ALL_STEPS[4]}`} mate="concentre" title="Dépôt, indexation" sub={HELP[4]}>
                   <div className="card p-4" id="f-depot">
                     <div className="text-[13px] font-semibold text-body">Dépôt de garantie</div>
                     <div className="mt-2 grid grid-cols-[1fr_auto] items-end gap-3">
@@ -849,7 +850,7 @@ export default function BailLibre({ lotId, fromLeaseId, mode, importing, replace
               )}
 
               {step === LAST && (
-                <Q eyebrow={`${kicker} · ${sectorWord} · ${ALL_STEPS[LAST]}`} title="Tout est prêt" sub={HELP[LAST]}>
+                <Q eyebrow={`${kicker} · ${sectorWord} · ${ALL_STEPS[LAST]}`} mate="content" title="Tout est prêt" sub={HELP[LAST]}>
                   <ReadyRecap data={data} params={params} bailleurs={co.length > 1 ? co.map((c) => ({ name: ownersLabel([c]), idt: [c.ne ? `né(e) le ${fmtDate(c.ne, 'long')}` : '', c.lieu ? `à ${c.lieu}` : '', c.nat, c.forme, c.rci ? `RCI ${c.rci}` : ''].filter(Boolean).join(' · ') })) : [{ name: data.bailleur, idt: owner ? `${owner.kind === 'societe' ? 'Société' : 'Personne'}${owner.address && owner.address !== 'À compléter' ? ` · ${owner.address}` : ''}` : '' }]} bureau={provisional === 'bureau'} onEdit={go} />
                   <div className="card mt-4 p-4" id="f-signature">
                     <div className="text-[13px] font-semibold text-body">Signature</div>
@@ -1100,7 +1101,7 @@ function PreneurCard({ i, p, count, errFor, onChange, onRemove }: { i: number; p
               className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-ice bg-white/70 px-4 py-3 text-left text-[14px] hover:border-brand"
               data-testid="scan-id"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-frost text-brand">{scan ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" /> : <ScanLine size={18} />}</span>
+              <Mate width={50} mood={scan ? 'concentre' : 'regarde'} />
               <span>
                 <b>Lire une pièce d’identité</b>
                 <span className="block text-[12px] text-muted">Démo : une pièce fictive remplit l’identité, vous vérifiez</span>
@@ -1141,7 +1142,7 @@ function PreneurCard({ i, p, count, errFor, onChange, onRemove }: { i: number; p
       </F>
       <Others title="Autres informations (hors contrat)">
         <div className="grid grid-cols-2 gap-3">
-          <F label="E-mail" help="Espace locataire, envoi du contrat">
+          <F label="E-mail" help={ed('Espace locataire, envoi du contrat', 'Envoi du contrat')}>
             <Input value={p.email ?? ''} onChange={(e) => onChange((x) => void (x.email = e.target.value))} />
           </F>
           <F label="Téléphone">

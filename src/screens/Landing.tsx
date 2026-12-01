@@ -43,7 +43,7 @@ export default function Landing() {
       <header className="sticky top-0 z-20 border-b border-white/60 bg-white/70 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-4 md:px-6">
           <span className="flex items-center gap-2.5">
-            <Symbol size={30} />
+            <Symbol size={30} beside />
             <Wordmark className="text-[19px]" />
           </span>
           <nav className="flex items-center gap-2 md:gap-5">

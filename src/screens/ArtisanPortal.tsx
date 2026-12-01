@@ -180,7 +180,7 @@ function Shell({ children, back, agency }: { children: ReactNode; back?: ReactNo
         <div className="flex items-center justify-between bg-navy px-5 pt-4 text-white">
           <span className="text-[14px] font-bold">{agency}</span>
           <span className="flex items-center gap-1.5 text-[12px] text-white/60">
-            via <Symbol size={18} glow={false} /> <Wordmark dark className="text-[13px]" />
+            via <Symbol size={18} glow={false} beside /> <Wordmark dark className="text-[13px]" />
           </span>
         </div>
         {children}

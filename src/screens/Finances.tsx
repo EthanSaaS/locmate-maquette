@@ -1,3 +1,4 @@
+import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, Send } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -273,7 +274,10 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
                     <span key={i} className={cn('h-2 w-2 rounded-full', bad ? (i === 0 ? 'bg-[#b42318]' : 'bg-[#e6eaf2]') : i <= k ? (k === 3 ? 'bg-[#0f7a4a]' : 'bg-brand') : 'bg-[#e6eaf2]')} />
                   ))}
                 </span>
-                <span className={cn('truncate text-[13px]', bad ? 'text-[#b42318]' : 'text-body')}>{STEP_LABEL[rev.status]}</span>
+                <span className="min-w-0">
+                  <span className={cn('block truncate text-[13px]', bad ? 'text-[#b42318]' : 'text-body')}>{STEP_LABEL[rev.status]}</span>
+                  {rev.statementAt && <span className="block truncate text-[12px] text-muted">Relevé de gestion et facture d’honoraires créés le {fmtDayMonth(rev.statementAt)}</span>}
+                </span>
               </span>
             </div>
           )
@@ -281,6 +285,7 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
       </div>
       <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-[#6b7487]">
         <span>Étapes : calculé · approuvé · transmis à la banque · confirmé par relevé</span>
+        <span>Chaque propriétaire est reversé quand ses loyers sont reçus : son relevé de gestion et sa facture d’honoraires se créent à ce moment-là.</span>
         <span>LocMate n’exécute aucun virement.</span>
       </div>
 
@@ -359,7 +364,7 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
               </div>
             ))}
             <L k="Honoraires de gestion" v={`− ${eur(st.commission, true)}`} />
-            {st.fees + st.expenses > 0 && <L k="Frais et interventions" v={`− ${eur(st.fees + st.expenses, true)}`} />}
+            {st.fees + st.expenses > 0 && <L k={ed('Frais et interventions', 'Frais et travaux')} v={`− ${eur(st.fees + st.expenses, true)}`} />}
             {st.previousBalance !== 0 && <L k={`Solde reporté de septembre${prev?.previousDetail?.length === 1 ? ` · ${prev.previousDetail[0].label.split(' · ')[0]}` : ''}`} v={eur(st.previousBalance, true)} />}
             {st.adjustments.map((a) => (
               <L key={a.label} k={a.label} v={eur(a.amount, true)} />

@@ -1,3 +1,4 @@
+import { MVP } from '../lib/edition'
 import { Camera, Check, MessageCircle, Plus, Upload, Wrench } from 'lucide-react'
 import { ContractPreview } from './ContractPreview'
 import { useMemo, useState } from 'react'
@@ -206,7 +207,7 @@ export function ExchangesTab({ lot }: { lot: Lot }) {
 export function HistoryTab({ lot }: { lot: Lot }) {
   const events = useStore((s) => s.events).filter((e) => e.lotId === lot.id).sort((a, b) => b.date.localeCompare(a.date))
   const done = useStore((s) => s.tickets).filter((t) => t.lotId === lot.id && t.stage === 'termine')
-  const items = [...events.map((e) => ({ id: e.id, date: e.date, label: e.label, who: e.actor })), ...done.map((t) => ({ id: t.id, date: t.log.at(-1)?.date ?? t.reported, label: `Intervention terminée : ${t.title}`, who: 'Agence' }))].sort((a, b) => b.date.localeCompare(a.date))
+  const items = [...events.map((e) => ({ id: e.id, date: e.date, label: e.label, who: e.actor })), ...(MVP ? [] : done).map((t) => ({ id: t.id, date: t.log.at(-1)?.date ?? t.reported, label: `Intervention terminée : ${t.title}`, who: 'Agence' }))].sort((a, b) => b.date.localeCompare(a.date))
   return (
     <section className="card p-6">
       <Head title="Historique" count={items.length} />

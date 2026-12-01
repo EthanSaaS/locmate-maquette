@@ -1,6 +1,7 @@
 import { Lock, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
+import { MVP } from '../lib/edition'
 import { ROLES, type Perm } from '../data/team'
 import { DEMO_MODE, FEATURES, INCLUDED_LOTS, PLANS, PRICING, priceFor, type FeatureKey } from '../lib/access'
 import { useDenial, useMe, usePerm, useStore } from '../store/store'
@@ -16,6 +17,7 @@ export function Guard({ perm, feature, children, bare }: { perm?: Perm; feature?
   const denial = useDenial(feature ?? 'property_management')
   const me = useMe()
   if ((!perm || roleOk) && !denial) return <>{children}</>
+  if (MVP && denial && denial.reason !== 'role') return <Navigate to="/" replace />
   const body = denial?.reason === 'plan' ? <Upsell feature={feature!} needed={denial.needed} /> : denial?.reason === 'unavailable' ? <Unavailable feature={feature!} /> : <RoleDenied role={ROLES[me.role].label} />
   return bare ? <div className="flex min-h-full items-center justify-center px-5 py-16">{body}</div> : <Page width={640}>{body}</Page>
 }

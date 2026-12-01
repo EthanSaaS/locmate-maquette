@@ -1,3 +1,4 @@
+import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { CheckCircle2, ChevronDown, Cpu, Download, FileText, History, Plus, RotateCcw, ShieldCheck, XCircle } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -9,8 +10,8 @@ import { useStore } from '../store/store'
 import { revStatusMeta } from '../lib/status'
 import { Pills } from '../ui/kit'
 import { Button, Dialog, Field, Input, Select, Status, Textarea, cn } from '../ui/kit'
-import { OwnerQuarterButton, OwnerYearButton } from '../ui/AccountDocs'
-import { quarterOf } from '../lib/annual'
+import { OwnerMonthButton, OwnerQuarterButton, OwnerYearButton } from '../ui/AccountDocs'
+import { closedQuarter } from '../lib/annual'
 
 const PERIODS = ['2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05']
 
@@ -81,7 +82,8 @@ export function Moteur() {
   const notify = useStore((s) => s.notify)
   const updateMandate = useStore((s) => s.updateMandate)
   const quarterly = mandate.statementRhythm === 'trimestriel'
-  const qt = quarterOf(period)
+  // Relevé trimestriel : établi à la fin du trimestre, donc le dernier trimestre terminé
+  const qt = closedQuarter(period, PERIOD)
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<'releve' | 'biens' | 'controles' | 'corrections' | 'mandat'>('releve')
   const [migration, setMigration] = useState(false)
@@ -163,16 +165,16 @@ export function Moteur() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => toast({ title: 'Relevé exporté', description: 'PDF et CSV avec le détail des calculs · simulation' })}>
-                  PDF
-                </Button>
+                <OwnerMonthButton ownerId={ownerId} period={period} className={cn('lm-btn inline-flex h-8 items-center rounded-xl border px-3 text-[13px] font-semibold', !quarterly ? 'border-brand bg-[#eef4ff] text-brand' : 'border-[#dfe4ee] bg-white hover:bg-frost/60')}>
+                  Relevé {/^[aeiouyéèh]/i.test(monthLabel(period)) ? 'd’' : 'de '}{monthLabel(period)}
+                </OwnerMonthButton>
                 <OwnerQuarterButton ownerId={ownerId} period={period} className={cn('lm-btn inline-flex h-8 items-center rounded-xl border px-3 text-[13px] font-semibold', quarterly ? 'border-brand bg-[#eef4ff] text-brand' : 'border-[#dfe4ee] bg-white hover:bg-frost/60')}>
-                  Relevé du {qt.label}{qt.months[2] >= PERIOD ? ' (en cours)' : ''}
+                  Relevé du {qt.label}
                 </OwnerQuarterButton>
                 <OwnerYearButton ownerId={ownerId} className="lm-btn inline-flex h-8 items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[13px] font-semibold hover:bg-frost/60">
-                  Récapitulatif annuel {period.slice(0, 4)}
+                  Relevé annuel {period.slice(0, 4)}
                 </OwnerYearButton>
-                <Button size="sm" variant="brand" onClick={() => (quarterly ? notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé du ${qt.label} est disponible`, body: 'Loyers, honoraires, charges et travaux, bien par bien', tab: 'finances' }) : notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: quarterly ? `Relevé du ${qt.label} envoyé` : 'Relevé envoyé', description: `${owner.name} · dans son espace propriétaire` }))}>
+                <Button size="sm" variant="brand" onClick={() => (quarterly ? notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé du ${qt.label} est disponible`, body: 'Loyers, honoraires, charges et travaux, bien par bien', tab: 'finances' }) : notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: quarterly ? `Relevé du ${qt.label} envoyé` : 'Relevé envoyé', description: ed(`${owner.name} · dans son espace propriétaire`, `${owner.name} · par e-mail`) }))}>
                   {quarterly ? 'Envoyer le relevé du trimestre' : 'Envoyer au propriétaire'}
                 </Button>
               </div>

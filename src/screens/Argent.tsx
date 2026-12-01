@@ -5,7 +5,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { TenantAccountSheet } from '../ui/TenantAccount'
 import { useMetrics } from '../lib/selectors'
 import { useStore } from '../store/store'
-import { Count, Pills, Seg, cn } from '../ui/kit'
+import { Count, Mate, Pills, Seg, cn } from '../ui/kit'
+import { financeLocked, useInstall } from '../domain/install'
 import { Area } from '../ui/charts'
 import { BankImportDialog } from '../ui/BankImport'
 import { CURRENT_PERIOD, PERIOD, setViewedPeriod } from '../data/seed'
@@ -99,6 +100,10 @@ export default function Argent() {
 
 function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) => void }) {
   const [params, setParams] = useSearchParams()
+  const install = useInstall((x) => x.i)
+  const setInstall = useInstall((x) => x.set)
+  const locked = financeLocked(install)
+  const navTo = useNavigate()
   const cur = financeNav(params)
   const vue = cur.vue
   const m = useMetrics()
@@ -141,8 +146,8 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-5 pt-[104px] pb-20 md:px-10">
-      {/* Solde : le tableau de bord complet sur l'accueil, une barre compacte sur les autres onglets */}
-      {vue !== 'accueil' && <FinanceBar total={bal.total} gap={bal.gap} waiting={bal.waiting} last={lastStatement.date} go={go} badges={{ relancer: m.lateTenants.length, reverser: m.readyVirements, appels: callsToValidate }} />}
+      {/* Solde : le tableau de bord complet (avec les raccourcis) sur l'accueil, le solde seul sur les autres onglets */}
+      {vue !== 'accueil' && <FinanceBar total={bal.total} gap={bal.gap} waiting={bal.waiting} last={lastStatement.date} go={go} />}
       <div className={cn('lm-keep', vue !== 'accueil' && 'hidden')}>
       <section className="luminous relative overflow-hidden rounded-[32px] border border-white p-8 shadow-[0_30px_80px_-40px_rgba(10,79,224,0.45)] md:p-10" data-testid="finance-hero">
         <div className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-end">
@@ -200,7 +205,8 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
         />
         <div className="flex flex-wrap items-center gap-3">
           <MonthPicker value={month} onChange={setMonth} />
-          <FinanceSearch go={go} />
+          {/* Opérations a sa propre recherche, dans la liste : une seule à l'écran */}
+          {!(vue === 'operations' && !cur.voir) && <FinanceSearch go={go} />}
         </div>
       </div>
       {month !== CURRENT_PERIOD && <PastMonthNotice onBack={() => setMonth(CURRENT_PERIOD)} />}
@@ -247,7 +253,22 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
                   <Moteur />
                 </>
               ) : (
+                locked ? (
+                  <>
+                    <div className="mb-5">{tabs}</div>
+                    <div className="card flex flex-wrap items-center gap-5 px-7 py-6" data-testid="install-lock">
+                      <Mate width={72} mood="regarde" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[18px] font-bold">Les reversements s’ouvrent dès que vos soldes de départ sont validés.</div>
+                        <div className="mt-1 max-w-[640px] text-[14px] leading-relaxed text-muted">Je ne calcule aucun virement tant que votre point de départ n’est pas juste à l’euro près. Il reste une étape : comparer vos soldes à votre relevé.</div>
+                      </div>
+                      <button onClick={() => (setInstall({ step: install.bascule ? '6c' : '6a' }), navTo('/installation'))} className="lm-btn lm-brand h-12 shrink-0 rounded-xl px-5 text-[15px] font-semibold text-white">Valider mes soldes de départ</button>
+                    </div>
+                    <div className="mt-4 text-[13.5px] text-muted">Déjà ouverts : la carte, vos biens, les baux, les loyers attendus, les relances et les messages.</div>
+                  </>
+                ) : (
                 <Reversements tabs={tabs} onReleves={() => go({ vue: 'proprietaires', sous: 'releves' })} />
+                )
               )
             })()}
           </>
@@ -332,16 +353,8 @@ function FinanceSearch({ go }: { go: (n: Nav) => void }) {
   )
 }
 
-
-/** Barre compacte du compte mandant (onglets autres que l'accueil) : solde, justification, raccourcis. */
-function FinanceBar({ total, gap, waiting, last, go, badges }: { total: number; gap: number; waiting?: string; last: string; go: (n: Nav) => void; badges: { relancer: number; reverser: number; appels: number } }) {
-  const items: [ReactNode, string, Nav, number][] = [
-    [<BellRing size={15} />, 'Relancer', { vue: 'loyers', sous: 'impayes' }, badges.relancer],
-    [<RefreshCw size={15} />, 'Reverser', { vue: 'proprietaires', sous: 'reversements' }, badges.reverser],
-    [<Send size={15} />, 'Appels de fonds', { vue: 'loyers', sous: 'appels' }, badges.appels],
-    [<BookOpen size={15} />, 'Comptabilité', { vue: 'operations' }, 0],
-    [<Download size={15} />, 'Documents', { vue: 'mois', sous: 'documents' }, 0],
-  ]
+/** Solde du compte mandant (onglets autres que l'accueil) : solde et justification. Les raccourcis sont sur l'accueil. */
+function FinanceBar({ total, gap, waiting, last, go }: { total: number; gap: number; waiting?: string; last: string; go: (n: Nav) => void }) {
   return (
     <section className="luminous flex flex-wrap items-center gap-4 rounded-[22px] border border-white px-5 py-3.5 shadow-[0_16px_40px_-28px_rgba(10,79,224,0.45)]" data-testid="finance-bar">
       <button onClick={() => go({ vue: 'accueil' })} className="min-w-0 text-left">
@@ -353,15 +366,6 @@ function FinanceBar({ total, gap, waiting, last, go, badges }: { total: number; 
           <span className={cn('text-[12.5px] font-semibold', waiting ? 'text-muted' : Math.abs(gap) < 0.01 ? 'text-ok' : 'text-warn')}>{waiting ? `Justification ${waiting}` : Math.abs(gap) < 0.01 ? 'Solde justifié · écart 0,00 €' : `Écart ${eur(gap, true)}`}</span>
         </span>
       </button>
-      <div className="ml-auto flex flex-wrap gap-1.5">
-        {items.map(([icon, label, to, b]) => (
-          <button key={label} onClick={() => go(to)} className="flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-body shadow-sm hover:text-brand">
-            <span className="text-electric">{icon}</span>
-            {label}
-            {b > 0 && <span className="num flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-navy px-1 text-[10.5px] font-bold text-white">{b}</span>}
-          </button>
-        ))}
-      </div>
     </section>
   )
 }

@@ -108,7 +108,7 @@ export default function Onboarding() {
         {/* Rail des étapes */}
         <aside className="lg:sticky lg:top-10 lg:h-fit">
           <span className="flex items-center gap-2.5">
-            <Symbol size={32} />
+            <Symbol size={32} beside />
             <Wordmark className="text-[17px]" />
           </span>
           <div className="mt-8 text-[13px] text-muted">Bonjour {me.name.split(' ')[0]},</div>

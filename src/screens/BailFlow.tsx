@@ -12,7 +12,7 @@ import { FREQ_LABEL, INDEX_LABEL, METHOD_LABEL, NATURE_LABEL, RENEWAL_LABEL, add
 import { FROM_LEASE } from './NewProperty'
 import BailLibre from './BailLibre'
 import { useSheet } from '../ui/PropertySheet'
-import { Button, Input, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
+import { type MateMood, Mate, Button, Input, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { LeaseDoc, type LeaseDocData } from '../ui/LeaseDoc'
 import { LeasePrintPreview } from '../ui/LeasePrint'
 import { USAGE_LABEL, isTaxable, usageOf, vatOf } from '../lib/vat'
@@ -78,7 +78,7 @@ export function LeaseGate({ lotId, res, name, onBack, kicker = 'Nouveau bail' }:
     <div className="luminous flex min-h-full flex-col">
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
-          <Symbol size={32} />
+          <Symbol size={32} beside />
           <Wordmark className="text-[17px]" />
         </div>
         <div className="flex-1" />
@@ -407,7 +407,7 @@ function BailFlowInner() {
     <div className="luminous flex min-h-full flex-col">
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
-          <Symbol size={30} />
+          <Symbol size={30} beside />
           <Wordmark className="text-[17px]" />
         </div>
         <div className="flex flex-1 justify-center gap-1.5">
@@ -579,7 +579,7 @@ function BailFlowInner() {
               )}
 
               {step === 2 && (
-                <Q eyebrow="Parties au bail" title="Qui signe ce bail ?" sub="Le propriétaire est repris du bien. Déposez la pièce d’identité du locataire : LocMate lit, vous vérifiez.">
+                <Q mate="regarde" eyebrow="Parties au bail" title="Qui signe ce bail ?" sub="Le propriétaire est repris du bien. Déposez la pièce d’identité du locataire : LocMate lit, vous vérifiez.">
                   <div className="mb-4 rounded-2xl bg-white/80 px-4 py-3 text-[14px]">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-muted">Propriétaire(s) :</span> <b>{owner.name}</b>
@@ -610,7 +610,7 @@ function BailFlowInner() {
                       <div className="card overflow-hidden">
                         <div className="flex items-center justify-between border-b border-line px-5 py-3">
                           <span className="flex items-center gap-2 text-[14px] font-semibold">
-                            {scan === 'done' ? <CheckCircle2 size={16} className="text-brand" /> : <Spinner className="text-brand" />}
+                            <Mate width={40} mood={scan === 'done' ? 'content' : 'regarde'} />
                             {importing ? 'Locataire repris du bail importé' : scan === 'scan' ? 'Lecture du document…' : scan === 'read' ? 'Extraction des informations…' : ok ? 'Informations validées' : 'Vérifiez les informations'}
                           </span>
                           {scan === 'done' && !ok && (
@@ -679,7 +679,7 @@ function BailFlowInner() {
               )}
 
               {step === 3 && (
-                <Q eyebrow="Dates, durée, loyer" title="Quand, combien, à quel rythme ?" sub="Valeurs « Suggestion LocMate » : modifiables, jamais imposées.">
+                <Q mate="clin" eyebrow="Dates, durée, loyer" title="Quand, combien, à quel rythme ?" sub="Valeurs « Suggestion LocMate » : modifiables, jamais imposées.">
                   <div className="grid grid-cols-2 gap-3">
                     <Lbl t="Date d’effet">
                       <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Date d’effet" />
@@ -771,7 +771,7 @@ function BailFlowInner() {
               )}
 
               {step === 4 && (
-                <Q eyebrow="Indexation et dépôt" title="Comment le loyer évolue-t-il ?" sub="Le mécanisme est celui inscrit au bail : LocMate calcule, vous décidez.">
+                <Q mate="concentre" eyebrow="Indexation et dépôt" title="Comment le loyer évolue-t-il ?" sub="Le mécanisme est celui inscrit au bail : LocMate calcule, vous décidez.">
                   <div className="grid grid-cols-2 gap-2" data-testid="index-kind">
                     {(Object.keys(INDEX_LABEL) as IndexKind[]).map((k) => (
                       <button key={k} onClick={() => setIx({ ...ix, kind: k })} className={cn('h-11 rounded-2xl border px-2 text-[13px] font-semibold', ix.kind === k ? 'border-brand bg-frost text-electric' : 'border-line bg-white text-body')}>
@@ -1087,7 +1087,7 @@ function BailFlowInner() {
             {/* Ce que LocMate va générer */}
             <div className="glass rounded-2xl p-4 text-[13px]" data-testid="generates-panel">
               <div className="mb-2 flex items-center gap-2 font-semibold text-brand">
-                <Sparkles size={14} /> Ce que LocMate va générer
+                <Mate width={40} mood="clin" /> Ce que LocMate va générer
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-xl bg-white/80 px-3 py-2">
@@ -1114,7 +1114,7 @@ function BailFlowInner() {
             </div>
             <div className="flex items-center justify-center gap-3 text-[13px] font-semibold text-brand">
               <span className="flex items-center gap-2">
-                <Sparkles size={14} /> Le contrat se rédige pendant que vous répondez
+                <Mate width={40} mood="concentre" /> Le contrat se rédige pendant que vous répondez
               </span>
               <button onClick={() => setPrint(true)} className="flex items-center gap-1.5 rounded-full border border-line-strong bg-white px-3 py-1 text-[13px] text-ink hover:border-brand/40 hover:text-brand">
                 <Printer size={13} /> Imprimer
@@ -1129,9 +1129,10 @@ function BailFlowInner() {
   )
 }
 
-export function Q({ eyebrow, title, sub, children }: { eyebrow: string; title: string; sub?: string; children: ReactNode }) {
+export function Q({ eyebrow, title, sub, children, mate }: { eyebrow: string; title: string; sub?: string; children: ReactNode; mate?: MateMood }) {
   return (
     <div>
+      {mate && <div className="mb-3"><Mate width={76} mood={mate} /></div>}
       <div className="text-[14px] font-semibold text-brand">{eyebrow}</div>
       <h1 className="mt-2 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">{title}</h1>
       {sub && <p className="mt-3 text-[15px] leading-relaxed text-muted">{sub}</p>}

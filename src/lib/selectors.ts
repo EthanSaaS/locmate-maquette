@@ -34,6 +34,8 @@ export function useMetrics() {
     const statements = owners.map((o) => ({ owner: o, st: ownerStatement(input, o.id, PERIOD), rev: reversements.find((r) => r.ownerId === o.id)! }))
     const toReverse = r2(statements.filter((s) => s.rev.status !== 'vire' && s.rev.status !== 'en_cours').reduce((a, s) => a + Math.max(0, s.st.net), 0))
     const readyVirements = statements.filter((s) => s.rev.status === 'pret').length
+    // Reversements encore à faire : chaque propriétaire est reversé quand ses loyers sont arrivés, pas tous à la même date
+    const pendingReversements = statements.filter((s) => s.st.net > 0.004 && !['en_cours', 'vire', 'annule'].includes(s.rev.status)).length
     const ending = leases.filter((l) => l.status === 'actif' && daysBetween(TODAY, l.end) <= 90 && daysBetween(TODAY, l.end) >= 0)
     const toValidate = leases.filter((l) => l.status === 'brouillon')
     const inSignature = leases.filter((l) => l.status === 'signature')
@@ -54,6 +56,7 @@ export function useMetrics() {
       commissions,
       toReverse,
       readyVirements,
+      pendingReversements,
       statements,
       ending,
       toValidate,

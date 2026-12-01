@@ -1,3 +1,4 @@
+import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronRight, CircleAlert, FileText, Lock, Scale, Send, Sparkles, UploadCloud } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -350,7 +351,7 @@ export function Regularisation() {
           </div>
         ))}
       </div>
-      <p className="mt-3 text-[12px] text-[#6b7487]">Les soldes sont ajoutés à la prochaine échéance de chaque locataire, avec le décompte dans son application. Montants d’exemple.</p>
+      <p className="mt-3 text-[12px] text-[#6b7487]">Les soldes sont ajoutés à la prochaine échéance de chaque locataire, avec le décompte {ed('dans son application', 'joint à l’avis d’échéance')}. Montants d’exemple.</p>
     </div>
   )
 }

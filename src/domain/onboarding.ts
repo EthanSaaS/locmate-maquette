@@ -205,7 +205,10 @@ export const useDrafts = create<{ drafts: PropertyDraft[]; save: (d: Omit<Proper
   drafts: loadDrafts(),
   save: (d) => {
     const id = d.id || `nb-${Date.now()}`
-    const next = [{ ...d, id, savedAt: TODAY }, ...get().drafts.filter((x) => x.id !== id)]
+    const prev = get().drafts.find((x) => x.id === id) as (PropertyDraft & { startedAt?: string }) | undefined
+    const extra = d as { startedAt?: string; startedBy?: string }
+    // Début du brouillon : gardé d'un enregistrement à l'autre (écran Nouveau bien du zip)
+    const next = [{ ...d, id, savedAt: TODAY, startedAt: prev?.startedAt || extra.startedAt || new Date().toISOString(), startedBy: extra.startedBy }, ...get().drafts.filter((x) => x.id !== id)]
     persist(next)
     set({ drafts: next })
     return id

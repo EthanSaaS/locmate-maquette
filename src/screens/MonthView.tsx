@@ -27,12 +27,12 @@ export function MonthPicker({ value, onChange }: { value: string; onChange: (p: 
         <button disabled={i <= 0} onClick={() => onChange(MONTHS[i - 1])} className="flex h-10 w-9 items-center justify-center rounded-l-full text-body hover:text-brand disabled:opacity-30" aria-label="Mois précédent">
           <ChevronLeft size={16} />
         </button>
-        <span className="num min-w-[128px] text-center text-[13.5px] font-semibold">{cap(monthName(value))}</span>
+        <span className="num min-w-[112px] text-center text-[13.5px] font-semibold">{cap(monthName(value))}</span>
         <button disabled={i >= MONTHS.length - 1} onClick={() => onChange(MONTHS[i + 1])} className="flex h-10 w-9 items-center justify-center rounded-r-full text-body hover:text-brand disabled:opacity-30" aria-label="Mois suivant">
           <ChevronRight size={16} />
         </button>
       </div>
-      <span className={cn('text-[12px] font-semibold', value === CURRENT_PERIOD ? 'text-ok' : 'text-muted')}>{value === CURRENT_PERIOD ? 'Mois en cours' : 'Consultation'}</span>
+      {value !== CURRENT_PERIOD && <span className="text-[12px] font-semibold text-muted">Consultation</span>}
     </div>
   )
 }

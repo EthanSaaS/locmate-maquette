@@ -4,3 +4,4 @@ dist-video
 .DS_Store
 *.tsbuildinfo
 .test-output/
+dist-mvp

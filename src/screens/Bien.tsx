@@ -1,3 +1,4 @@
+import { MVP } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown, ChevronRight, ClipboardCheck, DoorOpen, FileSignature, FileText, Plus, Wrench } from 'lucide-react'
 import { useState } from 'react'
@@ -10,7 +11,7 @@ import { leaseStatusMeta, lotStatusMeta, regimeMeta } from '../lib/status'
 import { FREQ_LABEL, INDEX_LABEL } from '../domain/lease'
 import type { Lease } from '../data/types'
 import { useStore, useCan, usePerm } from '../store/store'
-import { Avatar, Bar, Button, Pills, Status, cn } from '../ui/kit'
+import { Mate, Avatar, Bar, Button, Pills, Status, cn } from '../ui/kit'
 import { Page } from '../ui/Shell'
 import { LeaseReviewSheet } from './sheets'
 import { VatPanel } from '../ui/Vat'
@@ -264,6 +265,7 @@ export default function Bien() {
             </section>
           ) : (
             <section className="luminous rounded-2xl border border-line p-8">
+              <div className="mb-3"><Mate width={84} mood={!canLease || res.gate === 'ok' || res.gate === 'not_habitation' ? 'content' : 'surpris'} /></div>
               <div className="text-[20px] font-bold tracking-[-0.02em]">{!canLease ? 'Ce bien est prêt à être loué.' : res.gate === 'ok' || res.gate === 'not_habitation' ? 'Ce bien est prêt à être loué.' : res.gate === 'no_template' ? 'Bail à préparer hors modèle.' : 'Fiche à compléter avant le bail.'}</div>
               <p className="mt-2 max-w-md text-[15px] text-muted">
                 {!canLease
@@ -462,7 +464,7 @@ function PreparationCard({ lotId }: { lotId: string }) {
             Préparer une proposition de location
           </Button>
           {canLease && <Button onClick={() => nav(`/bail?lot=${lot.id}`)}>Préparer le bail</Button>}
-          {visit && <Button variant="ghost" onClick={() => nav(`/visite/${visit.id}`)}>Fiche de visite</Button>}
+          {visit && !MVP && <Button variant="ghost" onClick={() => nav(`/visite/${visit.id}`)}>Fiche de visite</Button>}
           <Button variant="ghost" onClick={() => (updateLot(lot.id, { status: 'vacant' }), toast({ title: 'Bien prêt à louer', description: 'Statut « Vacant » · visible sur la carte' }))}>
             Marquer prêt à louer
           </Button>
@@ -481,7 +483,8 @@ function LeaseRules({ lease }: { lease: Lease }) {
   return (
     <div className="mt-5 border-t border-line pt-4 text-[14px]" data-testid="lease-rules">
       <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between font-semibold">
-        <span>
+        <span className="flex items-center gap-2.5">
+          <Mate width={40} mood="concentre" />
           Règles du bail · {leaseStatusMeta[lease.status].label} · version {t.version}
         </span>
         <ChevronDown size={16} className={cn('transition', open && 'rotate-180')} />

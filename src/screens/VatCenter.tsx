@@ -1,3 +1,4 @@
+import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, Check, ChevronDown, Download, Equal, FileText, Minus, Send } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -205,7 +206,7 @@ export function VatOwners() {
               >
                 Récapitulatif
               </button>
-              <button title="Envoyer dans son espace" aria-label="Envoyer dans son espace" onClick={() => (s.notify({ role: 'proprietaire', to: x.owner.id, title: 'Votre récapitulatif TVA est disponible', body: `${monthLabel(PERIOD)} · TVA nette estimée ${eur(x.net, true)}`, tab: 'documents' }), s.toast({ title: 'Récapitulatif envoyé', description: `${x.owner.name} · dans son espace propriétaire` }))} className="text-muted hover:text-brand">
+              <button title={ed('Envoyer dans son espace', 'Envoyer par e-mail')} aria-label={ed('Envoyer dans son espace', 'Envoyer par e-mail')} onClick={() => (s.notify({ role: 'proprietaire', to: x.owner.id, title: 'Votre récapitulatif TVA est disponible', body: `${monthLabel(PERIOD)} · TVA nette estimée ${eur(x.net, true)}`, tab: 'documents' }), s.toast({ title: 'Récapitulatif envoyé', description: ed(`${x.owner.name} · dans son espace propriétaire`, `${x.owner.name} · par e-mail`) }))} className="text-muted hover:text-brand">
                 <Send size={14} />
               </button>
             </span>

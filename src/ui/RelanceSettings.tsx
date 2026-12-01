@@ -3,6 +3,7 @@
  * avec leurs délais modifiables, le mode (automatique / à valider) et l'activation.
  * Loyers : règles existantes (relanceRules). Appels de fonds, dépôts, assurances : reminderRules.
  */
+import { ed } from '../lib/edition'
 import { motion } from 'framer-motion'
 import { FAMILIES, type ReminderFamily, type ReminderRule } from '../data/reminders'
 import { useStore } from '../store/store'
@@ -64,19 +65,19 @@ function Card({ title, sub, children }: { title: string; sub: string; children: 
   )
 }
 
-const CHANNEL = { proprietaire: 'Espace propriétaire', locataire: 'Application', agence: 'Tâche agence' }
+const CHANNEL = { proprietaire: ed('Espace propriétaire', 'E-mail'), locataire: ed('Application', 'E-mail'), agence: 'Tâche agence' }
 const SUB: Record<string, string> = {
-  'appels-1': 'Message dans son espace, avec la référence à indiquer',
+  'appels-1': ed('Message dans son espace, avec la référence à indiquer', 'E-mail avec la référence à indiquer'),
   'appels-2': 'Appel du gestionnaire proposé dans « À faire »',
   'depots-0': 'Ajouté à « À faire aujourd’hui »',
   'depots-1': 'Si le décompte n’est pas envoyé ou le dépôt pas restitué',
   'depots-2': 'Signalée en rouge sur la carte et dans Finances',
-  'depots-3': 'Décompte dans son application, puis avis de restitution',
-  'assurance-1': 'Le locataire dépose le document dans l’application',
-  'assurance-2': 'Rappel dans l’application le jour de l’expiration',
+  'depots-3': ed('Décompte dans son application, puis avis de restitution', 'Décompte par e-mail, puis avis de restitution'),
+  'assurance-1': ed('Le locataire dépose le document dans l’application', 'Le locataire envoie le document par e-mail'),
+  'assurance-2': ed('Rappel dans l’application le jour de l’expiration', 'Rappel par e-mail le jour de l’expiration'),
   'assurance-3': 'Relance après expiration, signalée au gestionnaire',
 }
-const RENT_SUB = ['Message dans l’application du locataire', 'Lettre avec le montant dû et le relevé de compte', 'Courrier recommandé à imprimer']
+const RENT_SUB = [ed('Message dans l’application du locataire', 'E-mail au locataire'), 'Lettre avec le montant dû et le relevé de compte', 'Courrier recommandé à imprimer']
 const DEADLINE = 60
 
 export function RelanceSettings({ compact }: { compact?: boolean }) {
@@ -104,7 +105,7 @@ export function RelanceSettings({ compact }: { compact?: boolean }) {
     <div className="space-y-4" data-testid="relance-settings">
       <Card title="Loyers impayés" sub="À partir de la date d’échéance, tant que le loyer n’est pas réglé.">
         {rent.map((r, i) => (
-          <Row key={r.level} when={<Days value={r.day} label={r.label} onChange={(day) => toggleRule(r.level, { day })} />} title={r.label} sub={RENT_SUB[i] ?? ''} channel={r.channel === 'app' ? (r.level === 1 ? 'Application' : 'Application et e-mail') : 'Courrier'}>
+          <Row key={r.level} when={<Days value={r.day} label={r.label} onChange={(day) => toggleRule(r.level, { day })} />} title={r.label} sub={RENT_SUB[i] ?? ''} channel={r.channel === 'app' ? ed(r.level === 1 ? 'Application' : 'Application et e-mail', 'E-mail') : 'Courrier'}>
             {r.channel === 'app' ? <Mode mode={r.mode} onChange={() => toggleRule(r.level, { mode: r.mode === 'auto' ? 'validation' : 'auto' })} /> : <Mode mode="validation" fixed />}
             <Toggle on={r.enabled} label={r.label} onChange={() => toggleRule(r.level, { enabled: !r.enabled })} />
           </Row>
@@ -122,7 +123,7 @@ export function RelanceSettings({ compact }: { compact?: boolean }) {
       ))}
       {!compact && (
         <Card title="Avis d’échéance" sub="Préparés avant chaque période, vérifiés puis envoyés au locataire.">
-          <Row when={<Days value={-avisLead} sign={-1} label="Avis d’échéance" onChange={(n) => setAvisLead(-n)} />} title="Préparer les avis d’échéance" sub="Affichés dans « À faire aujourd’hui »" channel="Application">
+          <Row when={<Days value={-avisLead} sign={-1} label="Avis d’échéance" onChange={(n) => setAvisLead(-n)} />} title="Préparer les avis d’échéance" sub="Affichés dans « À faire aujourd’hui »" channel={ed('Application', 'E-mail')}>
             <Mode mode="validation" fixed />
             <span className="w-12 shrink-0" />
           </Row>

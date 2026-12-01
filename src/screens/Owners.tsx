@@ -1,67 +1,81 @@
+import { MVP } from '../lib/edition'
 import { motion } from 'motion/react'
-import { ArrowLeft, ChevronRight, Mail, Phone, Smartphone } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, ChevronRight, Mail, Phone, Search, Smartphone } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Reversements } from './Finances'
 import { PERIOD } from '../data/seed'
 import { ownerStatement } from '../lib/finance'
 import { eur, fmtDate, monthLabel, pct } from '../lib/format'
 import { statusOf, totalOf } from '../lib/finance'
-import { LAST_QUARTER_MONTH, OwnerQuarterButton, OwnerYearButton } from '../ui/AccountDocs'
+import { LAST_QUARTER_MONTH, OwnerMonthButton, OwnerQuarterButton, OwnerYearButton } from '../ui/AccountDocs'
 import { quarterOf } from '../lib/annual'
 import { useMetrics, useStatementInput } from '../lib/selectors'
 import { echeanceStatusMeta, lotStatusMeta, revStatusMeta } from '../lib/status'
 import { useStore } from '../store/store'
-import { Avatar, Button, Pills, Status } from '../ui/kit'
+import { Avatar, Button, Pills, Seg, Status } from '../ui/kit'
+import { ContactsCard, PartyDocuments } from '../ui/PartyCards'
 import { Page, PageHead } from '../ui/Shell'
-import { OwnerVatSummary } from '../ui/Vat'
 
+/** Propriétaires : la liste seule (les reversements restent dans Finances), en tableau comme les biens, avec recherche. */
 export function Owners() {
-  const m = useMetrics()
   const nav = useNavigate()
+  const owners = useStore((s) => s.owners)
   const lots = useStore((s) => s.lots)
+  const buildings = useStore((s) => s.buildings)
+  const mandates = useStore((s) => s.mandates)
+  const documents = useStore((s) => s.documents)
   const [kind, setKind] = useState('tous')
-  const [params, setParams] = useSearchParams()
-  const vue = params.get('vue') === 'reversements' ? 'reversements' : 'liste'
-  const list = m.statements.filter((s) => kind === 'tous' || s.owner.kind === kind)
-  const tabs = (
-    <div className="mb-8">
-      <Pills value={vue} onChange={(v) => setParams(v === 'liste' ? {} : { vue: v }, { replace: true })} items={[{ value: 'liste', label: 'Propriétaires', count: m.statements.length }, { value: 'reversements', label: 'Reversements', count: m.readyVirements }]} />
-    </div>
-  )
-  if (vue === 'reversements')
-    return (
-      <Page>
-        {tabs}
-        <Reversements />
-      </Page>
-    )
+  const [q, setQ] = useState('')
+  const rows = useMemo(() => {
+    const n = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    return owners
+      .map((o) => {
+        const ol = lots.filter((l) => l.ownerId === o.id)
+        const places = ol.map((l) => `${buildings.find((b) => b.id === l.buildingId)?.name ?? ''} ${l.number}`).join(' ')
+        return { o, ol, places, md: mandates.find((m) => m.ownerId === o.id), nDocs: documents.filter((d) => d.ownerId === o.id).length }
+      })
+      .filter(({ o, places }) => (kind === 'tous' || o.kind === kind) && (!q || n(`${o.name} ${o.email} ${o.phone} ${places}`).includes(n(q))))
+      .sort((a, b) => a.o.name.localeCompare(b.o.name))
+  }, [owners, lots, buildings, mandates, documents, kind, q])
+  const cols = 'md:grid-cols-[1.5fr_1.4fr_0.6fr_1fr_0.6fr]'
   return (
     <Page>
-      {tabs}
-      <PageHead title="Propriétaires" subtitle={`${m.statements.length} propriétaires vous confient leurs biens. ${m.statements.filter((s) => s.owner.portal).length} suivent tout depuis leur espace mobile.`} />
-      <div className="mb-6">
-        <Pills value={kind} onChange={setKind} items={[{ value: 'tous', label: 'Tous' }, { value: 'personne', label: 'Particuliers' }, { value: 'societe', label: 'Sociétés' }]} />
+      <PageHead title="Propriétaires" subtitle={`${owners.length} propriétaires vous confient leurs biens.`} />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[260px] flex-1">
+          <Search size={15} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-faint" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom, e-mail, téléphone, bien…" className="h-10 w-full rounded-xl border border-[#dfe4ee] bg-white pr-4 pl-10 text-[14px] outline-none placeholder:text-faint focus:border-brand" data-testid="owners-search" />
+        </div>
+        <Seg value={kind} onChange={setKind} items={[{ value: 'tous', label: 'Tous' }, { value: 'personne', label: 'Particuliers' }, { value: 'societe', label: 'Sociétés' }]} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {list.map(({ owner, st, rev }, i) => (
-          <motion.button key={owner.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.025 }} onClick={() => nav(`/proprietaires/${owner.id}`)} className="card card-hover p-6 text-left">
-            <div className="flex items-center gap-3.5">
-              <Avatar name={owner.name} hue={owner.hue} size={44} square={owner.kind === 'societe'} />
-              <div className="min-w-0">
-                <div className="truncate text-[15px] font-semibold">{owner.name}</div>
-                <div className="text-[13px] text-muted">{lots.filter((l) => l.ownerId === owner.id).length} biens</div>
-              </div>
-            </div>
-            <div className="mt-6 flex items-end justify-between">
-              <div>
-                <div className="text-[13px] text-muted">Octobre</div>
-                <div className="num text-[20px] font-bold tracking-[-0.02em]">{eur(st.net)}</div>
-              </div>
-              <Status tone={revStatusMeta[rev.status].tone}>{revStatusMeta[rev.status].label}</Status>
-            </div>
-          </motion.button>
+      <div className="card mt-4 overflow-hidden">
+        <div className={`hidden gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid ${cols}`}>
+          <span>Propriétaire</span>
+          <span>Contact</span>
+          <span className="text-right">Biens</span>
+          <span>Mandat</span>
+          <span className="text-right">Documents</span>
+        </div>
+        {rows.map(({ o, ol, md, nDocs }) => (
+          <button key={o.id} onClick={() => nav(`/proprietaires/${o.id}`)} className={`grid w-full grid-cols-[1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3 text-left last:border-0 hover:bg-frost/40 ${cols}`} data-testid="owner-row">
+            <span className="flex min-w-0 items-center gap-3">
+              <Avatar name={o.name} hue={o.hue} size={34} square={o.kind === 'societe'} />
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold">{o.name}</span>
+                <span className="block text-[12.5px] text-muted">{o.kind === 'societe' ? (o.form ?? 'Société') : 'Particulier'}</span>
+              </span>
+            </span>
+            <span className="hidden min-w-0 md:block">
+              <span className="block truncate text-[13.5px]">{o.email || '—'}</span>
+              <span className="block truncate text-[12.5px] text-muted">{o.phone}</span>
+            </span>
+            <span className="num hidden text-right text-[14px] md:block">{ol.length}</span>
+            <span className="hidden truncate text-[13.5px] text-body md:block">{md ? `${md.ref} · ${pct(md.rate, md.rate % 1 ? 1 : 0)}` : '—'}</span>
+            <span className="num text-right text-[14px] text-muted">{nDocs}</span>
+          </button>
         ))}
+        {!rows.length && <div className="py-14 text-center text-[15px] text-muted">Aucun propriétaire ne correspond.</div>}
       </div>
     </Page>
   )
@@ -78,6 +92,7 @@ export function Owner() {
   const tenants = useStore((s) => s.tenants)
   const echeances = useStore((s) => s.echeances)
   const input = useStatementInput()
+  const updateOwner = useStore((s) => s.updateOwner)
   if (!owner || !mandate) return <Page>Propriétaire introuvable.</Page>
   const st = ownerStatement(input, owner.id, PERIOD)
   const ol = lots.filter((l) => l.ownerId === owner.id)
@@ -105,7 +120,7 @@ export function Owner() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => nav(`/espace/${owner.id}`)}>Espace propriétaire</Button>
+          {!MVP && <Button onClick={() => nav(`/espace/${owner.id}`)}>Espace propriétaire</Button>}
           <Button variant="brand" onClick={() => nav(`/messages?t=${owner.id}`)}>
             Envoyer un message
           </Button>
@@ -152,60 +167,42 @@ export function Owner() {
         })}
       </div>
 
-      <div className="mt-5 grid gap-5 md:grid-cols-2">
-        <section className="card p-5">
-          <h2 className="text-[17px] font-bold">Coordonnées</h2>
-          <dl className="mt-2 divide-y divide-[#eef1f6] text-[14px]">
-            {[
-              ['E-mail', owner.email],
-              ['Téléphone', owner.phone],
-              ['IBAN', mask(owner.iban)],
-              ['Reversement', `le ${mandate.reversementDay} du mois`],
-              ['Relevé de gestion', mandate.statementRhythm === 'trimestriel' ? 'chaque trimestre' : 'chaque mois'],
-            ].map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-3 py-2">
-                <dt className="text-muted">{k}</dt>
-                <dd className="truncate font-semibold">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-        <section className="card p-5">
-          <h2 className="text-[17px] font-bold">Documents</h2>
-          <dl className="mt-2 divide-y divide-[#eef1f6] text-[14px]">
-            <div className="flex justify-between gap-3 py-2">
-              <dt className="text-muted">Mandat de gestion</dt>
-              <dd className="font-semibold">signé le {fmtDate(mandate.signedAt)}</dd>
-            </div>
-            {mandate.statementRhythm === 'trimestriel' ? (
-              <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="text-muted">Relevé de gestion du {quarterOf(LAST_QUARTER_MONTH).label}</dt>
-                <dd>
-                  <OwnerQuarterButton ownerId={owner.id} className="font-semibold text-brand">
-                    Ouvrir
-                  </OwnerQuarterButton>
-                </dd>
-              </div>
-            ) : (
-              <div className="flex justify-between gap-3 py-2">
-                <dt className="text-muted">Relevé de gestion de {month}</dt>
-                <dd className="font-semibold">{rev && (rev.status === 'vire' || rev.status === 'en_cours') ? 'envoyé' : 'à envoyer'}</dd>
-              </div>
-            )}
-            <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-muted">Récapitulatif annuel {PERIOD.slice(0, 4)}</dt>
-              <dd>
-                <OwnerYearButton ownerId={owner.id} className="font-semibold text-brand">
-                  Ouvrir
-                </OwnerYearButton>
-              </dd>
-            </div>
-          </dl>
-        </section>
-      </div>
-
-      <div className="mt-5">
-        <OwnerVatSummary ownerId={owner.id} />
+      <div className="mt-5 grid items-start gap-5 md:grid-cols-2">
+        <ContactsCard
+          fields={[
+            { key: 'email', label: 'E-mail', value: owner.email, type: 'email' },
+            { key: 'phone', label: 'Téléphone', value: owner.phone, type: 'tel' },
+            { key: 'address', label: 'Adresse', value: owner.address },
+            { key: 'iban', label: 'IBAN', value: owner.iban, display: owner.iban ? mask(owner.iban) : '' },
+            { key: 'reversement', label: 'Reversement', value: `le ${mandate.reversementDay} du mois`, readOnly: true },
+            { key: 'rythme', label: 'Relevé de gestion', value: mandate.statementRhythm === 'trimestriel' ? 'chaque trimestre' : 'chaque mois', readOnly: true },
+          ]}
+          onSave={(p) => updateOwner(owner.id, p)}
+        />
+        <PartyDocuments ownerId={owner.id}>
+          <div className="flex justify-between gap-3 py-2">
+            <span className="text-muted">Mandat de gestion {mandate.ref}</span>
+            <span className="font-semibold">signé le {fmtDate(mandate.signedAt)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2">
+            <span className="text-muted">Relevé de gestion de {month}</span>
+            <OwnerMonthButton ownerId={owner.id} className="text-[13px] font-semibold text-brand">
+              Ouvrir
+            </OwnerMonthButton>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2">
+            <span className="text-muted">Relevé du {quarterOf(LAST_QUARTER_MONTH).label}</span>
+            <OwnerQuarterButton ownerId={owner.id} className="text-[13px] font-semibold text-brand">
+              Ouvrir
+            </OwnerQuarterButton>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2">
+            <span className="text-muted">Relevé annuel {PERIOD.slice(0, 4)}</span>
+            <OwnerYearButton ownerId={owner.id} className="text-[13px] font-semibold text-brand">
+              Ouvrir
+            </OwnerYearButton>
+          </div>
+        </PartyDocuments>
       </div>
     </Page>
   )

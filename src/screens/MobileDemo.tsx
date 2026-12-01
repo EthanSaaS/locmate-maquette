@@ -182,7 +182,7 @@ export default function MobileDemo() {
             <ArrowLeft size={16} /> Retour au logiciel
           </button>
           <div className="flex items-center gap-2.5">
-            <Symbol size={36} />
+            <Symbol size={36} beside />
             <Wordmark className="text-[22px]" />
           </div>
           <h1 className="mt-6 text-[36px] leading-[1.05] font-bold tracking-[-0.035em] md:text-[42px]">Trois applications, les bonnes notifications.</h1>

@@ -1,3 +1,4 @@
+import { ed } from '../lib/edition'
 import type { PlanId } from '../lib/access'
 /** Comptes utilisateurs de l'agence et droits d'accès par rôle. */
 
@@ -8,13 +9,13 @@ export const ROLES: Record<Role, { label: string; short: string; description: st
   admin: {
     label: 'Associé · administrateur',
     short: 'Administrateur',
-    description: 'Voit et fait tout : biens, finances, messages, équipe et abonnement.',
+    description: ed('Voit et fait tout : biens, finances, messages, équipe et abonnement.', 'Voit et fait tout : biens, finances, messages et équipe.'),
     perms: { argent: true, gestion: true, messages: true, equipe: true },
   },
   gestionnaire: {
     label: 'Gestionnaire',
     short: 'Gestionnaire',
-    description: 'Biens, baux, interventions et échanges. N’a pas accès à l’onglet Finances.',
+    description: ed('Biens, baux, interventions et échanges. N’a pas accès à l’onglet Finances.', 'Biens, baux et échanges. N’a pas accès à l’onglet Finances.'),
     perms: { argent: false, gestion: true, messages: true, equipe: false },
   },
   comptable: {
@@ -26,10 +27,10 @@ export const ROLES: Record<Role, { label: string; short: string; description: st
 }
 
 export const PERM_LABELS: Record<Perm, string> = {
-  gestion: 'Biens, baux, interventions',
+  gestion: ed('Biens, baux, interventions', 'Biens et baux'),
   messages: 'Messages propriétaires et locataires',
   argent: 'Finances : encaissements, reversements, comptabilité',
-  equipe: 'Équipe, abonnement et paramètres',
+  equipe: ed('Équipe, abonnement et paramètres', 'Équipe et paramètres'),
 }
 
 export interface Member {

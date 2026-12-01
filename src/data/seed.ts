@@ -23,7 +23,13 @@ import type { Correction, OpeningBalance,
   VatConfig,
 } from './types'
 
-export const TODAY = '2026-10-15'
+/** Date du jour de la démonstration. Lecture seule pour tout le code ; seul setDemoToday la change (édition MVP, « jour de la démo »). */
+export const START_DAY = '2026-10-15'
+export let TODAY = START_DAY
+/** Avance la date du jour (données inchangées) : les alertes du calendrier, avis et révisions apparaissent comme à cette date. */
+export function setDemoToday(d: string) {
+  TODAY = d
+}
 /** Mois en cours de la démonstration. */
 export const CURRENT_PERIOD = '2026-10'
 /**
@@ -352,6 +358,8 @@ export const owners: Owner[] = ownerSeeds.map(([kind, a, first, last, nat], i) =
     swap.ownerId = cap.ownerId
     cap.ownerId = 'o2'
   }
+  // M. Ekström ne confie qu'un seul bien (Albatros 6C) : exemple de relevé de gestion pour un seul bien
+  lots.filter((l) => l.ownerId === 'o15').slice(1).forEach((l) => (l.ownerId = 'o7'))
 }
 
 // ── Mandats & règles de commission ────────────────────────────────

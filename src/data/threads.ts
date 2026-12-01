@@ -3,6 +3,7 @@
  * Une conversation par personne ; les relances et notifications automatiques
  * y apparaissent comme des messages, au même titre que les échanges libres.
  */
+import { ed } from '../lib/edition'
 import { lots, owners, tenants } from './seed'
 
 export type MsgFrom = 'agence' | 'contact' | 'auto'
@@ -64,7 +65,7 @@ export const threads: Thread[] = [
   tenantThread(
     'mirabel-3B',
     [
-      m('auto', 'Bonjour, votre avis d’échéance de septembre (1 350 €) est disponible dans l’application.', '2026-08-25', '25 août', 'document', { doc: 'Avis d’échéance septembre' }),
+      m('auto', ed('Bonjour, votre avis d’échéance de septembre (1 350 €) est disponible dans l’application.', 'Bonjour, voici votre avis d’échéance de septembre (1 350 €).'), '2026-08-25', '25 août', 'document', { doc: 'Avis d’échéance septembre' }),
       m('auto', `Bonjour M. ${bel.lastName}, sauf erreur de notre part, le loyer de septembre (1 350 €) n’a pas encore été réglé. Merci de procéder au règlement dès que possible, ou de nous contacter en cas de difficulté.`, '2026-09-06', '6 sept.', 'relance', { level: 1, amount: 1350 }),
       m('contact', 'Bonjour, désolé pour le retard. J’ai eu une période difficile avec mon restaurant. Est-ce que je pourrais payer en trois fois ?', '2026-10-14', 'Hier · 19:12'),
     ],
@@ -107,7 +108,7 @@ export const threads: Thread[] = [
     0,
   ),
   ...['helios-9B', 'port-7A', 'charles-5C'].map((lotId) =>
-    tenantThread(lotId, [m('auto', 'Bonjour, votre avis d’échéance d’octobre est disponible dans l’application.', '2026-09-25', '25 sept.', 'document', { doc: 'Avis d’échéance octobre' })]),
+    tenantThread(lotId, [m('auto', ed('Bonjour, votre avis d’échéance d’octobre est disponible dans l’application.', 'Bonjour, voici votre avis d’échéance d’octobre.'), '2026-09-25', '25 sept.', 'document', { doc: 'Avis d’échéance octobre' })]),
   ),
   {
     id: `th-${aurOwner}`,
@@ -135,11 +136,11 @@ export const threads: Thread[] = [
 threads.sort((a, b) => (b.messages[b.messages.length - 1].date + b.unread).localeCompare(a.messages[a.messages.length - 1].date + a.unread))
 
 export const templates = [
-  { id: 'q', label: 'Envoyer la quittance', text: 'Bonjour, vous trouverez votre quittance dans l’application, rubrique Documents. Bonne journée !' },
+  { id: 'q', label: 'Envoyer la quittance', text: ed('Bonjour, vous trouverez votre quittance dans l’application, rubrique Documents. Bonne journée !', 'Bonjour, vous trouverez votre quittance en pièce jointe. Bonne journée !') },
   { id: 'edl', label: 'Proposer un état des lieux', text: 'Bonjour, nous vous proposons l’état des lieux le samedi 30 novembre à 10 h. Merci de nous confirmer ce créneau.' },
   { id: 'rdv', label: 'Confirmer un passage d’artisan', text: 'Bonjour, l’artisan passera demain entre 8 h et 12 h. Merci de prévoir un accès au logement.' },
   { id: 'eau', label: 'Coupure d’eau dans l’immeuble', text: 'Bonjour, une coupure d’eau est programmée jeudi 23 octobre de 9 h à 11 h pour des travaux dans l’immeuble.' },
-  { id: 'ass', label: 'Demander l’attestation d’assurance', text: 'Bonjour, merci de déposer votre nouvelle attestation d’assurance habitation dans l’application, rubrique Documents.' },
+  { id: 'ass', label: 'Demander l’attestation d’assurance', text: ed('Bonjour, merci de déposer votre nouvelle attestation d’assurance habitation dans l’application, rubrique Documents.', 'Bonjour, merci de nous envoyer votre nouvelle attestation d’assurance habitation.') },
 ]
 
 export const _refs = { lots, owners, pel, lin, aub, aur }

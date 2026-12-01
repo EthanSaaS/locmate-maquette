@@ -3,12 +3,13 @@
  * Les retenues sont proposées (loyers dus, dégradations de l'état des lieux de sortie) puis chiffrées et validées par l'agent.
  * LocMate n'exécute aucun virement : la restitution est saisie par l'agence dans sa banque, puis confirmée par le relevé.
  */
+import { ed } from '../lib/edition'
 import { Check, FileText, Plus, Send, Trash2, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { TODAY, daysBetween } from '../data/seed'
 import { anomalies } from '../data/edl'
 import { depositDeadline, proposeDeductions, refundOf, totalDeductions, SOURCE_LABEL, STATUS_LABEL, type DepositDeduction, type DepositSettlement } from '../lib/deposits'
-import { depositSettlementHtml } from '../lib/financeDocs'
+import { depositSettlementHtml, docContext } from '../lib/financeDocs'
 import { dueOf } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth } from '../lib/format'
 import { addDays } from '../domain/lease'
@@ -76,12 +77,12 @@ function DepositBody({ leaseId, onClose }: { leaseId: string; onClose: () => voi
   const send = () => {
     s.saveDepositSettlement({ ...d, deductions: d.deductions.filter((x) => x.amount > 0 || x.source !== 'edl') })
     s.sendDepositSettlement(d.id)
-    s.toast({ title: 'Décompte envoyé', description: 'Au locataire dans son application et au propriétaire' })
+    s.toast({ title: 'Décompte envoyé', description: ed('Au locataire dans son application et au propriétaire', 'Au locataire et au propriétaire, par e-mail') })
     onClose()
   }
   return (
     <div data-testid="deposit-dialog">
-      <HtmlPrintPreview html={print ? depositSettlementHtml(d, tenant, where, s.agency) : ''} name={`depot-${lease.id}.html`} title="Décompte du dépôt de garantie" sub={where} open={print} onClose={() => setPrint(false)} />
+      <HtmlPrintPreview html={print ? depositSettlementHtml(d, tenant, where, s.agency, docContext({ echeances: s.echeances, owners: s.owners, lots: s.lots, buildings: s.buildings }, lease)) : ''} name={`depot-${lease.id}.html`} title="Décompte du dépôt de garantie" sub={where} open={print} onClose={() => setPrint(false)} />
       <div className="text-[13px] font-semibold text-brand">Dépôt de garantie</div>
       <h2 className="mt-1 text-[24px] font-extrabold tracking-[-0.025em]">{tenant ? `${tenant.firstName} ${tenant.lastName}` : 'Ancien locataire'}</h2>
       <p className="mt-0.5 text-[14px] text-muted">

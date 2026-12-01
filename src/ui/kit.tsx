@@ -1,3 +1,4 @@
+import mateBase from '../assets/mate-base.png'
 import { clsx } from 'clsx'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
 import { X } from 'lucide-react'
@@ -9,11 +10,42 @@ export const cn = clsx
 export type Tone = 'neutral' | 'ok' | 'warn' | 'crit' | 'brand'
 
 // ── Marque ────────────────────────────────────────────────────────
+/** LocMate, le nuage : il apparaît là où LocMate lit, calcule, prépare ou a fait quelque chose. Seuls les yeux changent. */
+export type MateMood = 'neutre' | 'content' | 'clin' | 'regarde' | 'concentre' | 'surpris' | 'repos'
+export function Mate({ width = 48, mood = 'neutre', className }: { width?: number; mood?: MateMood; className?: string }) {
+  const L = 441, R = 604, Y = 319, C = '#0b2f80'
+  const bar = (cx: number, dx = 0, dy = 0, h = 112, w = 54) => <rect key={cx} x={cx + dx - w / 2} y={Y + dy - h / 2} width={w} height={h} rx={Math.min(w, h) / 2} fill={C} />
+  const arc = (cx: number) => <path key={cx} d={`M${cx - 34} 350 Q${cx} 262 ${cx + 34} 350`} fill="none" stroke={C} strokeWidth="32" strokeLinecap="round" />
+  const eyes =
+    mood === 'content' ? [arc(L), arc(R)]
+    : mood === 'clin' ? [bar(L), arc(R)]
+    : mood === 'regarde' ? [bar(L, 46), bar(R, 46)]
+    : mood === 'concentre' ? [bar(L, 0, 6, 62), bar(R, 0, 6, 62)]
+    : mood === 'surpris' ? [<circle key="l" cx={L} cy={Y} r="40" fill={C} />, <circle key="r" cx={R} cy={Y} r="40" fill={C} />]
+    : mood === 'repos' ? [bar(L, 0, 20, 26, 70), bar(R, 0, 20, 26, 70)]
+    : [bar(L), bar(R)]
+  const h = Math.round((width * 620) / 1032)
+  return (
+    <span className={cn('relative inline-block shrink-0', className)} style={{ width, height: h }} aria-label="LocMate">
+      <img src={mateBase} alt="" className="absolute inset-0 h-full w-full" draggable={false} />
+      <svg viewBox="0 0 1032 620" className="absolute inset-0 h-full w-full">{eyes}</svg>
+    </span>
+  )
+}
+
 /**
  * Symbole LocMate en vectoriel : maison en ruban bleu dont le pied se replie
  * en loupe, avec un point au centre (logo fourni, redessiné pour rester net).
  */
-export function Symbol({ size = 28, className, glow = true }: { size?: number; className?: string; glow?: boolean }) {
+/** Le symbole maison accompagne le nom « LocMate ». Passer à `false` pour essayer le nom seul. */
+const SYMBOL_BESIDE_NAME = true
+/** Logo : le nuage LocMate à la place de la maison. */
+const CLOUD_LOGO = true
+
+export function Symbol({ size = 28, className, glow = true, beside }: { size?: number; className?: string; glow?: boolean; beside?: boolean }) {
+  // Le logo est désormais le nuage LocMate (l'ancien symbole maison reste ci-dessous, non affiché)
+  if (beside && !SYMBOL_BESIDE_NAME) return null
+  if (CLOUD_LOGO) return <Mate width={Math.round(size * 1.4)} className={className} />
   const id = useId().replace(/:/g, '')
   const u = (k: string) => `url(#${k}${id})`
   return (

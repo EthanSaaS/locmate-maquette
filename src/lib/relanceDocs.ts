@@ -4,8 +4,9 @@
  */
 import type { Echeance } from '../data/types'
 import type { AgencyProfile } from '../data/team'
-import { TODAY } from '../data/seed'
-import { avisHtml, docPage, type AvisDoc } from './financeDocs'
+import { TODAY, addMonths } from '../data/seed'
+import { avisHtml, docContext, docPage, type AvisDoc } from './financeDocs'
+import type { Lease } from '../data/types'
 import { eur, fmtDate, monthLabel } from './format'
 import { esc } from '../ui/LeasePrint'
 
@@ -47,7 +48,7 @@ function where(c: Ctx, lotId: string) {
 export function avisDocFor(c: Ctx, e: Echeance): AvisDoc {
   const t = c.tenants.find((x) => x.id === e.tenantId)
   const from = `${e.period}-01`
-  const to = lastDay(e.period)
+  const to = lastDay((e.months ?? 1) > 1 ? addMonths(from, (e.months ?? 1) - 1).slice(0, 7) : e.period)
   const days = Number(to.slice(8))
   const { where: w, address } = where(c, e.lotId)
   return {
@@ -67,7 +68,16 @@ export function avisDocFor(c: Ctx, e: Echeance): AvisDoc {
     vatRate: e.vatRate,
     total: called(e),
     iban: c.agency.mandantIban,
+    ...extras(c, e, from),
   }
+}
+/** Logement et bail sur l'avis joint (sans reste dû : chaque mois impayé a son propre avis dans la relance). */
+function extras(c: Ctx, e: Echeance, from: string) {
+  const full = c.leases.find((l) => l.id === e.leaseId) as Lease | undefined
+  const st = c as unknown as Partial<Parameters<typeof docContext>[0]>
+  if (!full?.start || !st.owners || !st.echeances) return {}
+  const { lease, lot, owner, nextRevision } = docContext({ echeances: st.echeances, owners: st.owners, lots: st.lots ?? [], buildings: st.buildings ?? [], done: st.done }, full, from)
+  return { lease: { ...lease, months: e.months ?? 1 }, lot, owner, nextRevision }
 }
 
 export function relanceHtml(c: Ctx, r: { tenantId: string; level: number; subject: string; text?: string; date: string }) {

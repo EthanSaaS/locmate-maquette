@@ -4,6 +4,7 @@
  * Rien ne bloque : chaque élément se traite aussi dans Opérations ou Loyers, et ce qui reste ouvert est reporté.
  * Mois clôturé : le bilan du mois (chiffres définitifs, comparaison, ce qui est reporté, documents).
  */
+import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, Check, ChevronDown, FileText, Lock, RotateCcw, Upload } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -16,11 +17,11 @@ import { useMetrics, useStatementInput } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
 import { useDepositsToSettle } from '../ui/Deposit'
-import { Button, Status, cn } from '../ui/kit'
+import { Button, Mate, type MateMood, Status, cn } from '../ui/kit'
 import { OpSheet, type Ref } from './ComptaHub'
 import { relanceState } from '../lib/relances'
 import { statementCoverage } from '../lib/statements'
-import { useMonthCalendar, type CalEvent } from '../lib/monthCalendar'
+import { useMonthCalendar } from '../lib/monthCalendar'
 
 export type FinanceGo = (n: { vue: 'accueil' | 'operations' | 'loyers' | 'proprietaires' | 'mois'; sous?: string; voir?: string; filtre?: string }) => void
 
@@ -54,7 +55,9 @@ export function useAttention() {
 
 export function FinanceHome({ go }: { go: FinanceGo }) {
   const closed = useStore((s) => s.closedPeriods.includes(PERIOD))
-  return closed ? <ClosedHome go={go} /> : <OpenHome go={go} />
+  // Pas de mois « terminé » (29/11/2026) : le rapprochement validé se coche dans la frise
+  void closed
+  return <OpenHome go={go} />
 }
 
 // ── En cours de mois ──────────────────────────────────────────────
@@ -70,7 +73,7 @@ function OpenHome({ go }: { go: FinanceGo }) {
   const todo = pending ? 0 : a.ready.length + a.decide.length + a.complete.length
   return (
     <div data-testid="finance-home">
-      <MonthTimeline decide={a.decide.length} complete={a.complete.length} />
+      <MonthTimeline />
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <div>
           <StatementFlow todo={todo} late={cov.late} onImport={() => setImporting(true)} />
@@ -136,7 +139,8 @@ function StatementFlow({ todo, late, onImport }: { todo: number; late: boolean; 
   return (
     <section className={cn('card p-5', done && 'ring-1 ring-ok/30')} data-testid="statement-flow">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="relative pl-[78px]">
+          <span className="absolute top-1 left-0"><Mate width={62} mood={done ? 'content' : pending ? 'regarde' : late ? 'surpris' : 'concentre'} /></span>
           <div className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">Votre relevé bancaire</div>
           <div className="mt-1 text-[18px] font-bold">
             {pending ? `Votre relevé au ${fmtDayMonth(pending.statement.periodEnd)} est arrivé` : late ? `Le relevé attendu le ${fmtDayMonth(cov.nextExpected)} n’est pas encore importé` : done ? `Relevé du ${last ? fmtDayMonth(last.periodEnd) : '—'} entièrement traité` : `Relevé du ${last ? fmtDayMonth(last.periodEnd) : '—'} : LocMate a fait le tri, il reste ${todo} élément${todo > 1 ? 's' : ''}`}
@@ -165,10 +169,11 @@ function StatementFlow({ todo, late, onImport }: { todo: number; late: boolean; 
   )
 }
 
-function CardHead({ tone, tag, title, sub, link, right }: { tone: 'ok' | 'warn' | 'crit' | 'neutral'; tag: string; title: ReactNode; sub?: ReactNode; link?: () => void; right?: ReactNode }) {
+function CardHead({ tone, tag, title, sub, link, right, mate }: { tone: 'ok' | 'warn' | 'crit' | 'neutral'; tag: string; title: ReactNode; sub?: ReactNode; link?: () => void; right?: ReactNode; mate?: MateMood }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
+      <div className={cn('min-w-0', mate && 'relative pl-[70px]')}>
+        {mate && <span className="absolute top-1 left-0"><Mate width={56} mood={mate} /></span>}
         <div className={cn('text-[11.5px] font-bold tracking-[0.06em] uppercase', { ok: 'text-ok', warn: 'text-warn', crit: 'text-crit', neutral: 'text-muted' }[tone])}>{tag}</div>
         <div className="mt-0.5 text-[16px] font-bold">{title}</div>
         {(sub || link) && (
@@ -474,59 +479,119 @@ function WaitingCard({ w }: { w: ReturnType<typeof useAttention>['waiting'] }) {
   )
 }
 
-function MonthTimeline({ decide, complete }: { decide: number; complete: number }) {
-  const echeances = useStore((s) => s.echeances)
-  const relances = useStore((s) => s.relances)
+/**
+ * Frise du mois (décision du 29/11/2026) : la comptabilité est mensuelle (rapprochement bancaire du mois précédent,
+ * factures et frais des lots, rapprochement du mois) ; les loyers suivent le trimestre civil (encaissement et
+ * reversement au 1er mois, avis du trimestre suivant et relevés de gestion au 3e mois). La frise n'affiche que les
+ * étapes du mois et dit où l'on en est du trimestre ; aucun mois n'est clôturé, une étape se coche quand elle est faite.
+ * Les autres mois du trimestre s'affichent en aperçu (étapes à venir), depuis les pastilles du trimestre.
+ */
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const lastDayOf = (p: string) => new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0).getDate()
+const dayOf = (p: string, d: number) => `${p}-${pad2(Math.min(Math.max(1, d), lastDayOf(p)))}`
+const shiftM = (p: string, k: number) => addMonths(`${p}-01`, k).slice(0, 7)
+const nameOf = (p: string) => monthLabel(p).split(' ')[0]
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+const deOf = (p: string) => (/^[aeiouyàâéèêh]/i.test(nameOf(p)) ? `d’${nameOf(p)}` : `de ${nameOf(p)}`)
+/** Trimestre civil d'un mois : rang (1 à 4), premier mois, position du mois (0, 1, 2). */
+export function quarterOf(p: string) {
+  const mi = Number(p.slice(5, 7)) - 1
+  const q = Math.floor(mi / 3)
+  return { n: q + 1, year: p.slice(0, 4), first: `${p.slice(0, 4)}-${pad2(q * 3 + 1)}`, pos: mi % 3 }
+}
+const qShort = (p: string) => `T${quarterOf(p).n}`
+const qLong = (p: string) => `${quarterOf(p).n === 1 ? '1er' : `${quarterOf(p).n}e`} trimestre ${quarterOf(p).year}`
+
+function MonthTimeline() {
+  const leases = useStore((s) => s.leases)
+  const closure = useStore((s) => s.closures.find((c) => c.period === PERIOD))
   const closed = useStore((s) => s.closedPeriods.includes(PERIOD))
-  const cov = statementCoverage(useStore((s) => s.bankStatements), useStore((s) => s.statementFrequency))
+  const done = useStore((s) => s.calendarDone)
   const m = useMetrics()
-  const cur = echeances.filter((e) => e.period === PERIOD)
-  const quarterly = cur.filter((e) => monthsOf(e) > 1).length
-  const rel = relances.filter((r) => r.date.startsWith(PERIOD)).length
-  const pending = useStore((s) => s.pendingStatement)
-  const open = decide + complete
-  // Calendrier de l'agence (Paramètres › Calendrier du mois) : reversements, avis, rapprochements à leur date
   const calendar = useMonthCalendar()
+  const cal = calendar.cal
+  const quarter = quarterOf(PERIOD)
+  const view = PERIOD
+  const pos = quarter.pos
+  // Baux en cours : trimestriels et mensuels (le rythme de chaque bail)
+  const active = leases.filter((l) => l.status === 'actif')
+  const nM = active.filter((l) => (l.terms?.frequency ?? l.frequency ?? 'mensuelle') === 'mensuelle').length
   type St = 'done' | 'now' | 'todo' | 'late'
-  type Step = { iso: string; d: string; t: string; s: string; st: St }
-  const prevAvis = calendar.cal.avisDay
-  const head: Step[] = [
-    { iso: `${PERIOD}-00`, d: `Le ${fmtDayMonth(`${addMonths(`${PERIOD}-01`, -1).slice(0, 7)}-${String(Math.min(prevAvis, 28)).padStart(2, '0')}`)}`, t: 'Avis envoyés', s: `${cur.length} avis${quarterly ? ` · ${quarterly} trimestriel${quarterly > 1 ? 's' : ''}` : ''}`, st: 'done' },
-    { iso: `${PERIOD}-06`, d: 'Dès J+5', t: 'Relances', s: rel ? `${rel} envoyée${rel > 1 ? 's' : ''}` : `${m.lateTenants.length} à relancer`, st: rel ? 'done' : 'todo' },
-    ...(pending
-      ? [
-          { iso: TODAY, d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: 'Relevé à importer', s: `relevé arrivé, jusqu’au ${fmtDayMonth(pending.statement.periodEnd)}`, st: 'now' as St },
-          { iso: `${TODAY}~`, d: 'Ensuite', t: 'À vérifier', s: 'ce que LocMate n’a pas pu trancher', st: 'todo' as St },
-        ]
-      : [
-          { iso: cov.ofMonth[cov.ofMonth.length - 1]?.periodEnd ?? `${PERIOD}-07`, d: cov.ofMonth.map((x) => fmtDayMonth(x.periodEnd)).join(', ') || '—', t: `Relevé${cov.ofMonth.length > 1 ? 's' : ''} importé${cov.ofMonth.length > 1 ? 's' : ''}`, s: `prochain le ${fmtDayMonth(cov.nextExpected)}`, st: (cov.late ? 'todo' : 'done') as St },
-          { iso: TODAY, d: `${fmtDayMonth(TODAY)} · aujourd’hui`, t: open ? 'À vérifier' : 'À jour', s: open ? `${decide} décision${decide > 1 ? 's' : ''} · ${complete} pièce${complete > 1 ? 's' : ''}` : 'rien en attente', st: (open ? 'now' : 'done') as St },
-        ]),
-  ]
-  const sub = (e: CalEvent) =>
-    e.kind === 'reversement' ? (m.readyVirements ? `${m.readyVirements} prêts · ${eur(m.toReverse)}` : 'faits') : e.kind === 'avis' ? (e.state === 'fait' ? 'envoyés' : 'à envoyer aux locataires') : e.kind === 'tiers' ? (closed ? 'validé' : 'loyers reçus, reversements, alertes') : e.state === 'fait' ? 'relevé = comptabilité' : 'relevé = comptabilité, écart justifié'
-  const fromCal: Step[] = calendar.events
-    .filter((e) => e.period >= PERIOD || e.state !== 'fait')
-    .map((e) => ({ iso: e.date, d: e.date === TODAY ? `${fmtDayMonth(e.date)} · aujourd’hui` : `Le ${fmtDayMonth(e.date)}`, t: e.label, s: e.state === 'retard' ? `en retard · ${sub(e)}` : sub(e), st: e.state === 'fait' ? 'done' : e.state === 'aujourdhui' ? 'now' : e.state === 'retard' ? 'late' : 'todo' }))
-  const steps: Step[] = [...head, ...fromCal].sort((a, b) => a.iso.localeCompare(b.iso))
-  const now = steps.findIndex((x) => x.st === 'now')
+  type Step = { iso: string; d: string; t: string; s: string; st: St; tag?: string }
+  const ev = (kind: string, p: string) => calendar.events.find((e) => e.kind === kind && e.period === p)
+  const stOf = (kind: string, p: string, date: string): St => {
+    const e = ev(kind, p)
+    if (kind === 'tiers' && p === PERIOD && closed) return 'done'
+    if (!e) return done[`${kind}-${p}`] ? 'done' : date < TODAY ? 'done' : 'todo'
+    return e.state === 'fait' ? 'done' : e.state === 'aujourdhui' ? 'now' : e.state === 'retard' ? 'late' : 'todo'
+  }
+  const dayNum = (date: string) => (Number(date.slice(8, 10)) === 1 ? '1er' : String(Number(date.slice(8, 10))))
+  const dLabel = (date: string) => `Le ${fmtDayMonth(date)}`
+  /** Fenêtre « Du 1er au 8 oct. » : rien ne se fait à la même date pour tous, l'étape s'étale sur ces jours. */
+  const wLabel = (from: string | undefined, date: string) => (from && from < date ? `Du ${dayNum(from)} au ${fmtDayMonth(date)}` : dLabel(date))
+  // La frise ne montre que les étapes datées du calendrier de l'agence : les loyers, charges, relevés de gestion et
+  // honoraires se traitent au fil de l'eau (gestion courante, propriétaire par propriétaire) et n'y figurent pas.
+  const steps: Step[] = []
+  const prev = shiftM(view, -1)
+  const next = shiftM(view, 1)
+  // Rapprochement bancaire du mois précédent, s'il tombe ce mois-ci
+  if (cal.bankDay > 0) {
+    const date = dayOf(view, cal.bankDay)
+    steps.push({ iso: date, d: dLabel(date), t: `Rapprochement bancaire ${deOf(prev)}`, s: 'relevé = comptabilité', st: stOf('bank', prev, date), tag: capital(nameOf(prev)) })
+  }
+  // Reversements aux propriétaires : une fenêtre, un propriétaire à la fois
+  {
+    const e = ev('reversement', view)
+    const date = dayOf(view, cal.reversementDay)
+    const st = stOf('reversement', view, date)
+    steps.push({ iso: date, d: wLabel(e?.from, date), t: 'Reversements aux propriétaires', s: m.pendingReversements ? `${m.pendingReversements} à reverser · chacun dès que ses loyers sont reçus` : 'tous reversés', st, tag: pos === 0 ? qShort(view) : undefined })
+  }
+  // Avis : du trimestre suivant au 3e mois, sinon ceux des baux mensuels
+  {
+    const e = ev('avis', next)
+    const date = dayOf(view, cal.avisTo)
+    const st = stOf('avis', next, date)
+    if (pos === 2) steps.push({ iso: date, d: wLabel(e?.from, date), t: `Avis du ${qLong(next).replace(/ \d{4}$/, '')}`, s: st === 'done' ? 'envoyés' : 'trimestriels et mensuels, à envoyer', st, tag: `${qShort(next)} ${next.slice(0, 4)}` })
+    else if (nM > 0) steps.push({ iso: date, d: wLabel(e?.from, date), t: `Avis d’échéance ${deOf(next)}`, s: st === 'done' ? 'envoyés' : 'baux mensuels, à envoyer', st })
+  }
+  // Rapprochement du mois (et rapprochement bancaire, s'il est réglé en fin de mois)
+  {
+    const date = cal.tiersDay === 0 ? dayOf(view, 31) : dayOf(next, cal.tiersDay)
+    const st = stOf('tiers', view, date)
+    steps.push({ iso: `${date}a`, d: dLabel(date), t: `Rapprochement ${deOf(view)}`, s: st === 'done' && closure ? `validé le ${fmtDayMonth(closure.at)}` : 'loyers reçus, reversements, alertes', st })
+    if (cal.bankDay === 0) {
+      const sb = stOf('bank', view, dayOf(view, 31))
+      steps.push({ iso: `${dayOf(view, 31)}b`, d: dLabel(dayOf(view, 31)), t: `Rapprochement bancaire ${deOf(view)}`, s: 'relevé = comptabilité', st: sb })
+    }
+  }
+  // Fin de trimestre : relevés de gestion du trimestre
+  if (pos === 2) {
+    const date = dayOf(view, 31)
+    const st: St = done[`crg-${qShort(view)}-${view.slice(0, 4)}`] ? 'done' : 'todo'
+    steps.push({ iso: `${date}c`, d: dLabel(date), t: `Relevé de gestion ${qShort(view)}`, s: st === 'done' ? 'Envoyé' : 'À envoyer', st, tag: qShort(view) })
+  }
+  steps.sort((x, y) => x.iso.localeCompare(y.iso))
   return (
     <section className="card px-5 pt-4 pb-5" data-testid="month-rail">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">{monthOf()} · où en est le mois</span>
-        <span className="text-[12.5px] text-muted">Rien ne bloque : ce qui reste ouvert passe au mois suivant</span>
+        <span className="text-[12px] font-bold tracking-[0.07em] text-faint uppercase">{nameOf(view)} · où en est le mois</span>
+        {pos === 2 && <span className="text-[12.5px] text-muted">Dernier mois du trimestre</span>}
       </div>
       <div className="no-scrollbar -mx-1 mt-4 overflow-x-auto px-1">
         <ol className="grid min-w-[760px]" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
           {steps.map((x, i) => (
-            <li key={x.t} className="relative pr-3" title={x.s || undefined}>
+            <li key={x.t + x.iso} className="relative pr-3" title={x.s || undefined}>
               {i < steps.length - 1 && <span className={cn('absolute top-[11px] right-0 left-6 h-0.5', x.st === 'done' ? 'bg-ok/50' : 'bg-line')} aria-hidden />}
               {x.st === 'late' && <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-crit text-[12px] font-bold text-white">!</span>}
               {x.st !== 'late' && <span className={cn('relative flex h-6 w-6 items-center justify-center rounded-full', x.st === 'done' ? 'bg-ok text-white' : x.st === 'now' ? 'bg-brand text-white ring-4 ring-brand/15' : 'bg-white ring-2 ring-line ring-inset')}>{x.st === 'done' ? <Check size={12} strokeWidth={3} /> : x.st === 'now' ? <span className="h-2 w-2 rounded-full bg-white" /> : null}</span>}
               <div className="mt-2.5 text-[11.5px] font-semibold text-faint">{x.d}</div>
               <div className={cn('text-[14px] font-bold', x.st === 'now' && 'text-brand', x.st === 'late' && 'text-crit')}>{x.t}</div>
               {/* Frise courte : date et titre ; le détail de l'étape s'affiche au survol */}
-              {i === now && <span className="mt-1.5 inline-flex h-5 items-center rounded-full bg-brand px-2 text-[10.5px] font-bold text-white">Vous êtes ici</span>}
+              {x.tag && (
+                <div className="flex flex-wrap gap-1">
+                  <span className={cn('mt-1.5 inline-flex h-5 items-center rounded-full px-2 text-[10.5px] font-bold', x.tag.startsWith('T') ? 'bg-frost text-brand' : 'bg-mist text-muted ring-1 ring-line')}>{x.tag}</span>
+                </div>
+              )}
             </li>
           ))}
         </ol>
@@ -550,7 +615,7 @@ function Flow({ label, sub, amount, w, color }: { label: string; sub: string; am
   )
 }
 
-function useMoney() {
+export function useMoney() {
   const m = useMetrics()
   const invoices = useStore((s) => s.invoices)
   const ready = r2(m.statements.filter((x) => x.rev.status === 'pret').reduce((a, x) => a + Math.max(0, x.st.net), 0))
@@ -663,8 +728,8 @@ function ClosedHome({ go }: { go: FinanceGo }) {
               <Check size={20} strokeWidth={3} />
             </span>
             <div>
-              <div className="text-[18px] font-bold">{monthLabel(PERIOD).replace(/^./, (c) => c.toUpperCase())} clôturé{closure ? ` le ${fmtDayMonth(closure.at)}` : ''} · les étapes du mois sont terminées</div>
-              <div className="text-[13px] text-[#2c6b48]">Le mois est figé : une correction éventuelle passera sur le mois suivant, avec son motif.</div>
+              <div className="text-[18px] font-bold">Rapprochement de {monthLabel(PERIOD)} validé{closure ? ` le ${fmtDayMonth(closure.at)}` : ''} · les étapes du mois sont terminées</div>
+              <div className="text-[13px] text-[#2c6b48]">Les comptes restent ouverts : ce qui n’est pas lettré reste en alerte et sera lettré au relevé suivant, avec son libellé.</div>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -680,7 +745,7 @@ function ClosedHome({ go }: { go: FinanceGo }) {
           {[
             ['Relevé', `${lines.filter((l) => l.status === 'identifie').length} / ${lines.length} lignes`, 'rapprochées'],
             ['Reversements', `${transfers} · ${eur(sent)}`, 'saisis dans la banque'],
-            ['CRG', `${crg} relevés de gestion`, 'espace propriétaire'],
+            ['CRG', `${crg} relevés de gestion`, ed('espace propriétaire', 'envoyés aux propriétaires')],
             ['Honoraires', `${eur(m.commissions)} HT`, 'facture émise'],
             ['Écritures', `${closure?.entries ?? 0} passées`, 'comptes ouverts · export prêt pour le cabinet'],
           ].map(([k, v, sub]) => (

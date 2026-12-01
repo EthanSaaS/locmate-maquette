@@ -1,3 +1,4 @@
+import { ed } from '../lib/edition'
 import { motion } from 'motion/react'
 import { ArrowRight, Check, ChevronRight, Clock, Download, FileText } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -12,7 +13,7 @@ import { Bars } from '../ui/charts'
 import { Avatar, Button, Dialog, Pills, Sheet, Status, Symbol, cn } from '../ui/kit'
 import { useAgencyRevenue } from './Agence'
 import { exportAgencyVat } from './VatCenter'
-import { feesRecapHtml } from '../lib/financeDocs'
+import { feesInvoiceHtml } from '../lib/financeDocs'
 import { useLotAccounts } from '../lib/lotAccounts'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 
@@ -29,7 +30,6 @@ export function AgencyIncome() {
   const s = useStore()
   const m = useMetrics()
   const [tab, setTab] = useState<Tab>('gestion')
-  const [invoice, setInvoice] = useState(false)
   const transfers = s.feeTransfers.filter((f) => f.period === PERIOD)
   const pending = transfers.find((f) => f.status === 'transmis')
   const confirmed = transfers.filter((f) => f.status === 'confirme')
@@ -45,14 +45,26 @@ export function AgencyIncome() {
   const [feesOpen, setFeesOpen] = useState(false)
   const [pdf, setPdf] = useState(false)
   const lotAccts = useLotAccounts().all
+  // Facture des honoraires de gestion du mois : une ligne par mandat (modèle validé sur le canvas)
+  const invoiceHtml =
+    pdf
+      ? feesInvoiceHtml(
+          m.statements.map(({ owner, st }) => {
+            const md = s.mandates.find((x) => x.ownerId === owner.id)
+            return { owner: owner.name, mandate: md?.ref ?? '', lots: st.lines.filter((l) => l.commission > 0).length, ttc: r2(st.commission + st.fees), vatRate: md?.vat }
+          }),
+          s.agency,
+          { number: `HON-${PERIOD}`, period: PERIOD, issued: `${PERIOD}-15` },
+        )
+      : ''
   const transfer = () => (s.transmitFees(PERIOD, remaining), s.toast({ title: 'Transfert noté', description: `${eur(remaining, true)} · facture HON-2026-10 · confirmé au prochain relevé importé` }))
   const feesDone = !pending && remaining <= 0.01
   const steps: { done: boolean; title: string; sub: string; action?: ReactNode }[] = [
     {
-      // Le document du mois : même PDF que « Récapitulatif des honoraires de gestion » des documents comptables
+      // Le document du mois : la facture des honoraires de gestion (une ligne par mandat, modèle validé sur le canvas)
       done: false,
       title: 'Honoraires de gestion du mois',
-      sub: `Facture HON-2026-10 · ${eur(r.gestionTTC, true)} TTC · HT, TVA et TTC par lot`,
+      sub: `Facture HON-2026-10 · ${eur(r.gestionTTC, true)} TTC · une ligne par mandat`,
       action: (
         <Button size="sm" icon={<FileText size={14} />} onClick={() => setPdf(true)} data-testid="fees-pdf">
           PDF
@@ -95,7 +107,7 @@ export function AgencyIncome() {
           <div className="mt-5 space-y-3">
             <Bar label="Revenus HT" v={r.totalHT} max={max} tone="brand" />
             <Bar label="Commissions des collaborateurs" v={-r.commissions} max={max} tone="neutral" />
-            {r.agencyCostsHT > 0 && <Bar label="Interventions payées par l’agence (HT)" v={-r.agencyCostsHT} max={max} tone="neutral" />}
+            {r.agencyCostsHT > 0 && <Bar label={ed('Interventions payées par l’agence (HT)', 'Factures payées par l’agence (HT)')} v={-r.agencyCostsHT} max={max} tone="neutral" />}
             <Bar label="Ce qu’il reste à l’agence" v={r.margin} max={max} tone="ok" strong />
           </div>
           <div className="mt-4 text-[12px] text-[#6b7487]">Avant charges de structure (loyer, salaires fixes…), non suivies dans LocMate.</div>
@@ -166,8 +178,7 @@ export function AgencyIncome() {
         </motion.div>
       </div>
 
-      <InvoiceDialog open={invoice} onClose={() => setInvoice(false)} />
-      <HtmlPrintPreview html={pdf ? feesRecapHtml(lotAccts, s.agency) : ''} name={`honoraires-${PERIOD}.html`} title={`Honoraires de gestion · ${monthLabel(PERIOD)}`} sub="Facture HON-2026-10 · HT, TVA et TTC par lot" open={pdf} onClose={() => setPdf(false)} />
+      <HtmlPrintPreview html={pdf ? invoiceHtml : ''} name={`facture-honoraires-${PERIOD}.html`} title={`Honoraires de gestion · ${monthLabel(PERIOD)}`} sub={`Facture HON-${PERIOD} · une ligne par mandat`} open={pdf} onClose={() => setPdf(false)} />
     </div>
   )
 }
@@ -505,71 +516,3 @@ function Scale() {
   )
 }
 
-function InvoiceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const m = useMetrics()
-  const r = useAgencyRevenue()
-  const toast = useStore((s) => s.toast)
-  const rows = [...m.statements].sort((a, b) => b.st.commission - a.st.commission)
-  const ht = r.gestionHT
-  const ttc = r.gestionTTC
-  return (
-    <Dialog open={open} onClose={onClose} width={640}>
-      <div className="-m-8 bg-mist p-8">
-        <div className="rounded-2xl bg-white p-9 text-[13px] text-body shadow-[0_20px_60px_-30px_rgba(10,79,224,0.4)] ring-1 ring-line">
-          <div className="-mx-9 -mt-9 mb-8 h-1 rounded-t-[18px] bg-gradient-to-r from-electric to-sky" />
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-2.5">
-              <Symbol size={30} />
-              <div className="text-[12px] leading-tight">
-                <div className="font-semibold text-ink">{AGENCY.legal}</div>
-                {AGENCY.address}
-              </div>
-            </div>
-            <div className="text-right text-[12px] text-muted">
-              Facture HON-2026-10
-              <br />
-              Émise le {fmtDate('2026-10-20', 'long')}
-            </div>
-          </div>
-          <h2 className="mt-8 text-[22px] font-bold tracking-[-0.02em] text-ink">Honoraires de gestion · {monthLabel(PERIOD)}</h2>
-          <p className="mt-1 text-[12px] text-muted">Prélevés sur le compte mandant, conformément aux mandats de gestion.</p>
-          <div className="mt-6 divide-y divide-line">
-            {rows.slice(0, 6).map(({ owner, st }) => (
-              <div key={owner.id} className="flex justify-between py-2">
-                <span>{owner.name}</span>
-                <span className="num">{eur(r2((st.commission + st.fees) / 1.2), true)}</span>
-              </div>
-            ))}
-            <div className="flex justify-between py-2 text-muted">
-              <span>{rows.length - 6} autres mandats</span>
-              <span className="num">{eur(r2(rows.slice(6).reduce((a, x) => a + x.st.commission + x.st.fees, 0) / 1.2), true)}</span>
-            </div>
-          </div>
-          <div className="mt-4 ml-auto w-64 space-y-1.5">
-            <div className="flex justify-between">
-              <span className="text-muted">Total HT</span>
-              <span className="num">{eur(ht, true)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">TVA 20 %</span>
-              <span className="num">{eur(r2(ttc - ht), true)}</span>
-            </div>
-            <div className="flex justify-between border-t border-ink pt-2 text-[15px] font-bold text-ink">
-              <span>Total TTC</span>
-              <span className="num">{eur(ttc, true)}</span>
-            </div>
-          </div>
-          <p className="mt-8 text-center text-[10.5px] text-faint">Document de démonstration · données fictives · taux de TVA à valider</p>
-        </div>
-        <div className="mt-5 flex justify-end gap-3">
-          <Button onClick={() => toast({ title: 'Facture téléchargée', description: 'HON-2026-10.pdf · simulation' })} icon={<Download size={16} />}>
-            PDF
-          </Button>
-          <Button variant="brand" onClick={onClose} icon={<ArrowRight size={16} />}>
-            Fermer
-          </Button>
-        </div>
-      </div>
-    </Dialog>
-  )
-}

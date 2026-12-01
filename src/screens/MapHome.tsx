@@ -1,30 +1,34 @@
 import { vacancyReminder } from '../data/obligations'
+import { avisDates, useMonthCalendar } from '../lib/monthCalendar'
 import { DoneButton } from '../ui/Motion'
 import { AnimatePresence, motion } from 'motion/react'
-import { TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, ShieldCheck, UserPlus, Users, Wallet, Wrench, X, ChevronDown } from 'lucide-react'
+import { Settings2, TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, ShieldCheck, UserPlus, Users, Wallet, Wrench, X, ChevronDown, Banknote, HandCoins, Download } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { STEP_NAMES, TO_COMPLETE, installPending, questionsLeft, stepNumber, useInstall } from '../domain/install'
 import { situation } from '../lib/incidentFlow'
 import { PhaseBar } from '../ui/IncidentKit'
 import type { Ticket } from '../data/extra'
 import { PERIOD, TODAY, daysBetween } from '../data/seed'
 import type { Building, Lot, Quartier } from '../data/types'
 import { dueOf, lotStatement, paidOf, statusOf, totalOf } from '../lib/finance'
-import { eur, fmtDate, fmtDayMonth, pct, relDays, todayLong } from '../lib/format'
+import { eur, fmtDate, fmtDayMonth, monthLabel, pct, relDays, todayLong } from '../lib/format'
 import { useMetrics, useStatementInput } from '../lib/selectors'
 import { lotStatusMeta, regimeMeta } from '../lib/status'
 import { useCan, useMe, usePerm, useStore, useTickets, useIncidentCaps } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
-import { Avatar, Button, Count, Status, cn, type Tone } from '../ui/kit'
+import { Avatar, Button, Count, Mate, Status, cn, type Tone } from '../ui/kit'
 import { Crumbs } from '../ui/MonacoMap'
 import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
 import { RelanceSheet } from './sheets'
+import { DemoDayPicker } from '../ui/Presenter'
 import { LeaseTaskSheet, useLeaseTasks, type TaskSheetState } from '../ui/LeaseTasks'
 import { copyText, relanceText } from './Messages'
 import { TICKET_STAGE, stageText } from '../data/extra'
 import { stageOf, type Prospect } from '../data/growth'
 import { usePlanEvents } from '../lib/planning'
+import { MVP, ed } from '../lib/edition'
 import { BAR, mine, nowHHMM, timedFirst } from '../ui/MobilePlanning'
 import { mandateExpired, parcoursLabel, useParcoursOf } from './ParcoursLocatif'
 import { RadarDot, RadarReveal, prefersReducedMotion } from '../ui/RadarReveal'
@@ -62,6 +66,7 @@ export default function MapHome() {
   const obligations = useStore((s) => s.obligations)
   const completeObligation = useStore((s) => s.completeObligation)
   const lastStatement = useStore((s) => s.lastStatement)
+  const callsToValidate = useStore((s) => s.fundCalls).filter((c) => c.status === 'a_valider').length
   const canMoney = usePerm('argent')
   const me = useMe()
   const [importing, setImporting] = useState(false)
@@ -69,6 +74,8 @@ export default function MapHome() {
   const [layer, setLayer] = useState<LayerKey>('occupation')
   const [todoCat, setTodoCat] = useState<'tout' | 'loyers' | 'incidents' | 'obligations' | 'baux'>('tout')
   const leaseTodo = useLeaseTasks()
+  const avisDl = useStore((s) => s.avisDownloaded)
+  const avisCal = avisDates(useStore((s) => s.monthCalendar))
   const [taskSheet, setTaskSheet] = useState<TaskSheetState>(null)
   const [liveOpen, setLiveOpen] = useState(false)
   const [peek, setPeek] = useState<string | null>(null)
@@ -198,7 +205,24 @@ export default function MapHome() {
       const g = leaseTodo.filter((t) => t.kind === kind)
       if (!g.length) continue
       const late = g.filter((t) => t.late).length
-      out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: late ? 'crit' : 'brand', icon: <Icon size={15} />, title: `${label} · ${g.length}`, sub: kind === 'avis' ? `période du ${fmtDate(g[0].date)}` : late ? `${late} en retard` : `à partir du ${fmtDate(g[0].date)}`, task: { kind }, group: true })
+      // Proposition C : les révisions de loyer se vérifient dans les avis du mois, une seule ligne « Avis d’échéance de … »
+      // Les avis apparaissent le jour d'envoi du calendrier ; les révisions, seules, dans les 7 jours qui précèdent
+      const avisT = TODAY >= avisCal.send ? leaseTodo.filter((t) => t.kind === 'avis') : []
+      if (kind === 'indexation') {
+        if (!avisT.length && TODAY >= avisCal.revisionsFrom) out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: 'brand', icon: <TrendingUp size={15} />, title: `Révisions de loyer à vérifier · ${g.length}`, sub: TODAY < avisCal.send ? `à valider avant les avis du ${fmtDayMonth(avisCal.send)}` : 'calculées par LocMate · à valider', task: { kind }, group: true })
+        continue
+      }
+      if (kind === 'avis') {
+        if (!avisT.length) continue
+        const revs = leaseTodo.filter((t) => t.kind === 'indexation')
+        const nWait = g.filter((a) => revs.some((r) => r.leaseId === a.leaseId)).length
+        const nDl = g.filter((a) => avisDl[a.key]).length
+        const mois = monthLabel(g[0].date.slice(0, 7)).replace(/ \d{4}$/, '')
+        const de = /^[aoéèu]/i.test(mois) ? `d’${mois}` : `de ${mois}`
+        out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: 'brand', icon: <Download size={15} />, title: `Avis d’échéance ${de} · ${g.length}`, sub: revs.length ? `${revs.length} révision${revs.length > 1 ? 's' : ''} de loyer à vérifier · ${g.length - nWait} prêts` : nDl ? `${nDl} téléchargé${nDl > 1 ? 's' : ''} sur ${g.length}` : 'prêts à télécharger', task: { kind }, group: true })
+        continue
+      }
+      out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: late ? 'crit' : 'brand', icon: <Icon size={15} />, title: `${label} · ${g.length}`, sub: late ? `${late} en retard` : `à partir du ${fmtDate(g[0].date)}`, task: { kind }, group: true })
     }
     // Obligations légales après un départ (lois n° 887 et n° 1.235) : les retards d'abord
     obligations
@@ -209,7 +233,7 @@ export default function MapHome() {
         out.splice(o.kind === 'declaration_vacance' ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: r?.late || (o.due && daysBetween(TODAY, o.due) <= 3) ? 'crit' : 'warn', icon: <Scale size={15} />, title: r ? r.title : 'Insertion au Journal de Monaco avant le bail', sub: r?.detail, oblId: r ? o.id : undefined, legal: true })
       })
     return out
-  }, [tickets, tenants, echeances, leases, m.ending, relances, obligations, leaseTodo])
+  }, [tickets, tenants, echeances, leases, m.ending, relances, obligations, leaseTodo, avisDl, avisCal.send, avisCal.revisionsFrom])
 
   // À faire aujourd'hui : déclarations de vacance d'abord, puis les incidents qui attendent l'agence, puis le reste
   const todo = useMemo(() => {
@@ -220,7 +244,21 @@ export default function MapHome() {
     return [...decl, ...inc, ...rest].map((x) => ({ ...x, cat: cat(x) }))
   }, [alerts, live])
   // Les déclarations de vacance restent en tête pendant tout le délai ; le reste est rangé par groupe
-  const pinned = todo.filter((x) => x.oblId)
+  // Ce que LocMate a préparé (obligations, avis, indexations, attestations, bail prêt) sort de « À faire » et passe sous le personnage
+  const isPrepared = (x: (typeof todo)[number]) => !!x.oblId || x.cat === 'obligations' || ('group' in x && !!x.group) || x.title === 'Bail préparé à valider'
+  // Calendrier du mois de l'agence : alerte le jour J, puis en retard tant que ce n'est pas fait.
+  // Les avis déjà préparés par LocMate (tâches de bail) portent la date du calendrier ; les reversements prêts ne sont pas répétés.
+  const calendar = useMonthCalendar()
+  const markCal = useStore((s) => s.markCalendarDone)
+  const avisAlert = calendar.alerts.find((e) => e.kind === 'avis')
+  const prepared = todo
+    .filter(isPrepared)
+    .map((x) => (x.id === 'group-avis' && avisAlert?.state === 'retard' ? { ...x, tone: 'crit' as const, sub: `${x.sub} · prévus le ${fmtDayMonth(avisAlert.date)}` } : x))
+  const calAlerts = calendar.alerts.filter((e) => !(e.kind === 'avis' && todo.some((x) => x.id === 'group-avis')))
+  const revInCal = calAlerts.some((e) => e.kind === 'reversement')
+  const nPrepared = prepared.length + (callsToValidate ? 1 : 0) + (m.readyVirements && !revInCal ? 1 : 0) + calAlerts.length
+  // Les incidents, loyers en retard et échéances sont déjà dans les listes « À traiter » : la carte ne les répète pas
+  const nYours = 0
   const groups = (
     [
       ['incidents', 'Incidents à faire avancer', 'bg-crit'],
@@ -229,9 +267,10 @@ export default function MapHome() {
       ['baux', 'Baux et échéances', 'bg-brand'],
     ] as const
   )
-    .map(([k, label, dot]) => [k, label, dot, todo.filter((x) => x.cat === k && !x.oblId)] as const)
+    .map(([k, label, dot]) => [k, label, dot, todo.filter((x) => x.cat === k && !isPrepared(x))] as const)
     .filter(([, , , items]) => items.length > 0)
   const [openGroup, setOpenGroup] = useState<string | null>(null)
+  const [mateOpen, setMateOpen] = useState(true)
   const planEvents = usePlanEvents()
   const dayEvents = planEvents.filter((e) => mine(e, me.id) && e.date === TODAY && e.start).sort(timedFirst)
   const nextEvent = dayEvents.find((e) => (e.start ?? '') >= nowHHMM()) ?? dayEvents[0]
@@ -254,6 +293,28 @@ export default function MapHome() {
         <span className="block truncate text-[11.5px] text-muted">{'group' in a && a.group ? a.sub : `${place(a.lotId)}${a.sub ? ` · ${a.sub}` : ''}`}</span>
       </span>
       {a.oblId ? <DoneButton onDone={() => completeObligation(a.oblId!, { date: TODAY })} /> : <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />}
+    </div>
+  )
+
+  // Installation de l'agence : ce qui reste à terminer (parcours d'accueil quitté avant la fin)
+  const install = useInstall((x) => x.i)
+  const setInstall = useInstall((x) => x.set)
+  const installRows: [string, string, string, string][] = !installPending(install)
+    ? []
+    : ([
+        !install.done && ['resume', 'Reprendre votre installation', `étape ${stepNumber(install.step)} sur 7 · ${STEP_NAMES[stepNumber(install.step) - 1].toLowerCase()}`, install.step],
+        install.done && questionsLeft(install) > 0 && ['questions', `Répondre à ${questionsLeft(install)} question${questionsLeft(install) > 1 ? 's' : ''}`, 'sur vos fichiers importés', '4b'],
+        install.done && install.files && TO_COMPLETE - install.fixed.length > 0 && ['biens', `Compléter ${TO_COMPLETE - install.fixed.length} bien${TO_COMPLETE - install.fixed.length > 1 ? 's' : ''}`, 'une information manque', '5'],
+        install.done && !install.soldesOk && ['soldes', 'Valider vos soldes de départ', 'ouvre les reversements', install.bascule ? '6c' : '6a'],
+      ].filter(Boolean) as [string, string, string, string][])
+  const preparedRow = (key: string, icon: ReactNode, title: string, sub: string, go: () => void) => (
+    <div key={key} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => e.key === 'Enter' && go()} className="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white" data-testid={`map-prepared-${key}`}>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-brand">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-semibold">{title}</span>
+        <span className="block truncate text-[11.5px] text-muted">{sub}</span>
+      </span>
+      <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
     </div>
   )
 
@@ -288,7 +349,7 @@ export default function MapHome() {
       }
       setParams({}, { replace: true })
     }
-  }, [])
+  }, [params.get('focus')]) // eslint-disable-line react-hooks/exhaustive-deps
   // Le point reste allumé jusqu'à ce que l'on déplace la carte ou que l'on change de bien
   useEffect(() => {
     if (radar?.phase !== 'dot') return
@@ -338,10 +399,10 @@ export default function MapHome() {
         {!quartier && (
           <motion.aside key="today" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.35 }} className="glass-panel absolute top-[92px] bottom-24 left-4 z-20 hidden w-[360px] flex-col overflow-y-auto overscroll-contain rounded-[28px] md:flex md:left-6">
             <div className="shrink-0 px-6 pt-5">
-              <div className="text-[13px] font-medium text-muted">{todayLong()}</div>
-              <h1 className="mt-0.5 text-[26px] leading-tight font-bold tracking-[-0.03em]">Bonjour {me.name.split(' ')[0]}.</h1>
+              {MVP ? <DemoDayPicker label={todayLong()} /> : <div className="text-[13px] font-medium text-muted">{todayLong()}</div>}
+              <div role="heading" aria-level={1} className="mt-0.5 truncate text-[32px] leading-tight font-bold tracking-[-0.035em]">Bonjour {me.name.split(' ')[0]}.</div>
               <p className="mt-0.5 text-[13.5px] text-muted" data-testid="map-summary">
-                {dayEvents.length} rendez-vous et {todo.length} chose{todo.length > 1 ? 's' : ''} à faire.
+                {MVP ? '' : `${dayEvents.length} rendez-vous et `}{nPrepared + nYours} chose{nPrepared + nYours > 1 ? 's' : ''} à faire.
               </p>
             </div>
             {/* Le compte mandant (clic = Finances) */}
@@ -369,13 +430,13 @@ export default function MapHome() {
               </div>
             )}
 
-            {/* Maintenant : les rendez-vous du jour */}
-            <div className="mt-5 flex shrink-0 items-center justify-between px-6">
+            {/* Maintenant : les rendez-vous du jour (retirés de l'édition MVP, comme le Planning) */}
+            {!MVP && <><div className="mt-5 flex shrink-0 items-center justify-between px-6">
               <span className="text-[12px] font-bold tracking-[0.06em] text-faint uppercase">Maintenant</span>
               <button onClick={() => nav('/planning')} className="text-[12.5px] font-semibold text-brand">Planning</button>
             </div>
             <div className="mt-2 shrink-0 space-y-2 px-4" data-testid="map-now">
-              {dayEvents.length === 0 && <div className="rounded-2xl bg-white/60 px-4 py-3 text-[13px] text-muted">Aucun rendez-vous aujourd’hui.</div>}
+              {dayEvents.length === 0 && <div className="flex items-center gap-3 rounded-2xl bg-white/60 px-4 py-3 text-[13px] text-muted"><Mate width={44} mood="repos" />Aucun rendez-vous aujourd’hui.</div>}
               {dayEvents.slice(0, 3).map((e) => (
                 <button key={e.id} onClick={() => (e.lotId ? focus(e.lotId, 'occupation') : nav('/planning'))} className="flex w-full items-stretch gap-3 text-left" data-testid="map-now-event">
                   <span className={cn('w-11 shrink-0 pt-2.5 text-[13px] font-bold', e.id === nextEvent?.id ? 'text-ink' : 'text-muted')}>{e.start}</span>
@@ -390,34 +451,52 @@ export default function MapHome() {
                   + {dayEvents.length - 3} autre{dayEvents.length - 3 > 1 ? 's' : ''} aujourd’hui
                 </button>
               )}
-            </div>
+            </div></>}
 
-            {/* À faire : rangé par groupes repliables ; les déclarations de vacance restent toujours visibles */}
-            <div className="mt-5 shrink-0 px-6">
-              <span className="text-[12px] font-bold tracking-[0.06em] text-faint uppercase">À faire</span>
-            </div>
-            <div className="mt-2 shrink-0 space-y-1.5 px-4 pb-4" data-testid="today-list">
-              {pinned.map(todoRow)}
-              {groups.map(([k, label, dot, items]) => (
-                <div key={k} className={cn('rounded-2xl transition-colors', openGroup === k ? 'bg-[#f3f5fa]' : 'bg-[#f6f8fc] hover:bg-[#f0f3f9]')}>
-                  <button onClick={() => setOpenGroup(openGroup === k ? null : k)} aria-expanded={openGroup === k} className="flex w-full items-center gap-3 px-4 py-3 text-left" data-testid={`map-group-${k}`}>
-                    <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} />
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{label}</span>
-                    <span className="num text-[14px] font-bold">{items.length}</span>
-                    <ChevronRight size={15} className={cn('text-faint transition-transform', openGroup === k && 'rotate-90')} />
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {openGroup === k && (
-                      <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
-                        <div className="px-1 pb-1.5">
-                          {items.map(todoRow)}
-                        </div>
-                      </motion.div>
+            {/* À faire : un seul bloc, tenu par LocMate. Le nuage le replie ; ce qu'il a préparé d'abord, puis ce qui attend l'agence */}
+            <div className="mx-4 mt-5 mb-4 shrink-0 rounded-[20px] bg-frost px-1.5 pt-2.5 pb-1.5" data-testid="today-list">
+              <button onClick={() => setMateOpen(!mateOpen)} aria-expanded={mateOpen} title={mateOpen ? 'Replier' : 'Voir ce qu’il y a à faire'} className={cn('flex w-full items-center gap-3 rounded-2xl px-2.5 text-left', mateOpen ? 'pb-2' : 'pb-1.5')} data-testid="map-locmate-toggle">
+                <Mate width={54} mood={nPrepared + nYours === 0 ? 'repos' : mateOpen ? 'clin' : 'neutre'} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14.5px] leading-tight font-bold">À faire</span>
+                  <span className="block truncate text-[12px] text-muted">{nPrepared + nYours === 0 ? 'Rien à faire aujourd’hui.' : `${nPrepared} prêt${nPrepared > 1 ? 's' : ''} à valider`}</span>
+                </span>
+                {nPrepared + nYours > 0 && <span className="num flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-navy px-1.5 text-[12px] font-bold text-white">{nPrepared + nYours}</span>}
+                <ChevronRight size={15} className={cn('shrink-0 text-faint transition-transform', mateOpen && 'rotate-90')} />
+              </button>
+              {mateOpen && installRows.length > 0 && (
+                <>
+                  <div className="px-3 pt-1 pb-1 text-[11.5px] font-bold tracking-[0.06em] text-faint uppercase" data-testid="map-install">Votre installation · {installRows.length} chose{installRows.length > 1 ? 's' : ''} à terminer</div>
+                  {installRows.map(([k, title, sub, step]) => preparedRow(`install-${k}`, <Settings2 size={15} />, title, sub, () => (setInstall({ step }), nav('/installation'))))}
+                </>
+              )}
+              {mateOpen && nPrepared > 0 && <div className="px-3 pt-1 pb-1 text-[11.5px] font-bold tracking-[0.06em] text-faint uppercase">Préparé par LocMate · à valider</div>}
+              {mateOpen && prepared.map(todoRow)}
+              {mateOpen && callsToValidate > 0 && preparedRow('calls', <HandCoins size={15} />, `Appels de fonds à valider · ${callsToValidate}`, 'avant les travaux', () => nav('/argent?vue=loyers&sous=appels'))}
+              {mateOpen && calAlerts.length > 0 && <div className="px-3 pt-1 pb-1 text-[11.5px] font-bold tracking-[0.06em] text-faint uppercase" data-testid="map-calendar">Votre calendrier du mois</div>}
+              {mateOpen &&
+                calAlerts.map((e) => (
+                  <div key={e.key} role="button" tabIndex={0} onClick={() => nav(e.to)} onKeyDown={(ev) => ev.key === 'Enter' && nav(e.to)} className="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white" data-testid={`map-cal-${e.kind}`}>
+                    <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', e.state === 'retard' ? 'bg-crit-bg text-crit' : 'bg-white text-brand')}>
+                      <CalendarClock size={15} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-semibold">{e.label}</span>
+                      <span className={cn('block truncate text-[11.5px]', e.state === 'retard' ? 'text-crit' : 'text-muted')}>
+                        {e.state === 'retard' ? `prévu le ${fmtDayMonth(e.date)} · en retard` : 'prévu aujourd’hui'}
+                        {e.kind === 'reversement' && m.readyVirements ? ` · ${m.readyVirements} prêts` : ''}
+                      </span>
+                    </span>
+                    {e.kind === 'avis' || e.kind === 'bank' ? (
+                      <button onClick={(ev) => (ev.stopPropagation(), markCal(e.key))} className="h-7 shrink-0 rounded-lg border border-line bg-white px-2.5 text-[12px] font-semibold hover:border-brand hover:text-brand" data-testid={`map-cal-done-${e.kind}`}>
+                        Fait
+                      </button>
+                    ) : (
+                      <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
                     )}
-                  </AnimatePresence>
-                </div>
-              ))}
-              {pinned.length === 0 && groups.length === 0 && <div className="rounded-2xl bg-white/60 px-4 py-3 text-[13px] text-muted">Rien à faire aujourd’hui.</div>}
+                  </div>
+                ))}
+              {mateOpen && m.readyVirements > 0 && !revInCal && preparedRow('rev', <Banknote size={15} />, `Reversements prêts · ${m.readyVirements}`, 'à saisir dans votre banque', () => nav('/argent?vue=proprietaires&sous=reversements'))}
             </div>
           </motion.aside>
         )}
@@ -738,7 +817,7 @@ function RelanceCard({ tenant, owed, onThread }: { tenant: { id: string; firstNa
     const steps: [string, string, boolean][] = [
       ['Retard détecté', `${fmtDate(detected)} · ${partial ? 'virement incomplet rapproché' : 'échéance non réglée'}`, true],
       ['Relance préparée', `${sent.subject} · selon vos règles`, true],
-      ['Envoyée au locataire', 'Espace en ligne · à l’instant', true],
+      ['Envoyée au locataire', ed('Espace en ligne · à l’instant', 'Par e-mail · à l’instant'), true],
       ['Règlement attendu', `Reste ${eur(owed)}`, false],
     ]
     return (
@@ -801,7 +880,7 @@ function RelanceCard({ tenant, owed, onThread }: { tenant: { id: string; firstNa
                 icon={<Send size={14} />}
                 onClick={() => (
                   sendRelance({ tenantId: tenant.id, level, date: TODAY, subject: rule?.label ?? 'Rappel', amount: owed, channel: 'E-mail', text }),
-                  toast({ title: 'Relance envoyée dans l’espace locataire', description: `${tenant.firstName} ${tenant.lastName} reçoit une notification · simulation` })
+                  toast({ title: ed('Relance envoyée dans l’espace locataire', 'Relance envoyée par e-mail'), description: ed(`${tenant.firstName} ${tenant.lastName} reçoit une notification · simulation`, `${tenant.firstName} ${tenant.lastName} · simulation`) })
                 )}
               >
                 Envoyer

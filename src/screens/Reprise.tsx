@@ -6,7 +6,7 @@ import { docPage } from '../lib/financeDocs'
 import { eur, fmtDate } from '../lib/format'
 import { useStore } from '../store/store'
 import { HtmlPrintPreview, esc } from '../ui/LeasePrint'
-import { Button, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
+import { Button, Mate, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { useBalances } from './Compta'
 
 /**
@@ -144,7 +144,7 @@ export default function Reprise() {
     <div className="min-h-full bg-mist" data-testid="reprise">
       <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-line bg-white/85 px-6 py-3.5 backdrop-blur">
         <div className="flex items-center gap-3">
-          <Symbol size={30} />
+          <Symbol size={30} beside />
           <Wordmark className="text-[20px]" />
           <span className="ml-2 hidden text-[14px] text-muted sm:inline">Reprise des données · {s.agency.name}</span>
         </div>
@@ -285,8 +285,8 @@ function Cadrage({ bank, onOk }: { bank: number; onOk: (v: boolean) => void }) {
           </button>
         ))}
       </div>
-      <div className="mt-3 flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-[13px] text-muted">
-        <Sparkles size={15} className="mt-0.5 shrink-0 text-brand" />
+      <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white px-4 py-3 text-[13px] text-muted">
+        <Mate width={46} mood="regarde" />
         <span>
           {source === 'saisie' ? 'Chaque étape propose un formulaire guidé à la place de l’import. Vous pouvez aussi remplir notre modèle Excel et l’importer.' : 'Vous n’avez rien à remettre en forme : LocMate lit vos colonnes et les relie à son modèle. Vous confirmez seulement la correspondance.'}{' '}
           {CAN_DOWNLOAD ? (

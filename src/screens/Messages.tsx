@@ -2,7 +2,7 @@ import { RelanceAttachments } from '../ui/RelanceAttachments'
 import { ctxOf, relanceTemplateId, tenantVars } from '../lib/templates'
 import { relanceAttachments } from '../lib/relanceDocs'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowRight, BellRing, Building2, Check, Copy, FileText, Image as ImageIcon, Paperclip, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
+import { ArrowRight, BellRing, Building2, Check, Clock, Copy, FileText, Image as ImageIcon, Paperclip, Search, Send, Smartphone, Sparkles, Wrench, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { templates, type Thread, type ThreadMsg } from '../data/threads'
@@ -14,6 +14,7 @@ import { TenantStatementButton } from '../ui/AccountDocs'
 import { useStore } from '../store/store'
 import { Avatar, Button, Menu, MenuItem, Pills, Seg, Sheet, Status, cn } from '../ui/kit'
 import { TICKET_STAGE } from '../data/extra'
+import { MVP, mvpThreads, ed } from '../lib/edition'
 
 export function copyText(text: string, toast: (t: { title: string; description?: string }) => void) {
   try {
@@ -55,7 +56,7 @@ export function relanceText(level: number, civ: string, last: string, amount: nu
 
 const suggestions: Record<string, string> = {
   paiement: 'Bonjour Monsieur, merci de nous avoir prévenus. Nous proposons au propriétaire un échéancier en 3 versements de 900 € (15 nov., 15 déc., 15 janv.) et revenons vers vous dès son accord.',
-  quittance: 'Bonjour Madame, votre quittance de septembre est disponible dans l’application, rubrique Documents. Bonne journée !',
+  quittance: ed('Bonjour Madame, votre quittance de septembre est disponible dans l’application, rubrique Documents. Bonne journée !', 'Bonjour Madame, vous trouverez votre quittance de septembre en pièce jointe. Bonne journée !'),
   edl: 'Bonjour Madame, nous vous proposons l’état des lieux de sortie le samedi 30 novembre à 10 h. Merci de nous confirmer ce créneau.',
   incident: 'Bonjour, merci pour votre signalement. Par précaution, n’utilisez plus la prise et coupez le disjoncteur correspondant. Un électricien vous contacte aujourd’hui.',
   devis: 'Bonjour, nous vous recommandons le devis de Chauffage Riviera Démo (5 980 € TTC), le moins cher et le plus rapide. Avec votre accord, nous lançons l’intervention dès demain.',
@@ -75,7 +76,8 @@ function suggestFor(t: Thread) {
 export default function Messages() {
   const [params, setParams] = useSearchParams()
   const nav = useNavigate()
-  const threads = useStore((s) => s.threads)
+  const allThreads = useStore((s) => s.threads)
+  const threads = useMemo(() => mvpThreads(allThreads), [allThreads])
   const tenants = useStore((s) => s.tenants)
   const owners = useStore((s) => s.owners)
   const lots = useStore((s) => s.lots)
@@ -148,16 +150,30 @@ export default function Messages() {
     if (!sel || !draft.trim()) return
     post(sel.personId, sel.kind, { from: 'agence', text: draft.trim(), date: TODAY, at: 'À l’instant' })
     setDraft('')
-    toast({ title: 'Message envoyé dans l’espace en ligne', description: `${who(sel).name} reçoit une notification · simulation` })
+    toast({ title: ed('Message envoyé dans l’espace en ligne', 'Message envoyé'), description: `${who(sel).name} reçoit une notification · simulation` })
   }
 
   return (
     <div className="mx-auto flex h-full w-full max-w-[1320px] flex-col px-4 pt-[88px] pb-6 md:px-6">
+      {MVP && (
+        <div className="mb-3 flex items-center gap-4 rounded-[20px] bg-navy px-5 py-3.5 text-white" data-testid="messages-later">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10">
+            <Clock size={17} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold">Messagerie · à venir</span>
+            <span className="block text-[13px] leading-snug text-white/75">Pas encore dans LocMate. Voici ce qui sera possible demain : les échanges avec locataires et propriétaires, à côté de leur dossier, au lieu de WhatsApp et Outlook.</span>
+          </span>
+          <span className="hidden shrink-0 rounded-full border border-white/25 px-3 py-1 text-[12px] font-semibold whitespace-nowrap md:block">À venir</span>
+        </div>
+      )}
       <div className="grid min-h-0 flex-1 overflow-hidden rounded-[28px] border border-[#eef1f6] bg-white shadow-[var(--shadow-card)] lg:grid-cols-[330px_1fr] xl:grid-cols-[330px_1fr_300px]">
         {/* Liste */}
         <div className="flex min-h-0 flex-col border-b border-line lg:border-r lg:border-b-0">
           <div className="px-5 pt-5">
-            <h1 className="text-[22px] font-extrabold tracking-[-0.025em]">Messages</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-[22px] font-extrabold tracking-[-0.025em]">Messages</h1>
+            </div>
             <div className="mt-3 [&>div]:flex-nowrap [&_button]:px-2.5">
               <Seg value={f} onChange={setF} items={[{ value: 'tous', label: `Tous · ${threads.filter((t) => t.unread).length}` }, { value: 'locataire', label: 'Locataires' }, { value: 'proprietaire', label: 'Propriétaires' }]} />
             </div>
@@ -224,7 +240,7 @@ export default function Messages() {
             </div>
             <div className="border-t border-line bg-white px-5 py-4">
               {suggestion && !draft && (
-                <button onClick={() => setDraft(suggestion)} className="mb-3 flex w-full items-start gap-2 rounded-2xl border border-brand/20 bg-frost/50 px-4 py-2.5 text-left text-[13px] text-electric hover:bg-frost">
+                <button onClick={() => !MVP && setDraft(suggestion)} className="mb-3 flex w-full items-start gap-2 rounded-2xl border border-brand/20 bg-frost/50 px-4 py-2.5 text-left text-[13px] text-electric hover:bg-frost">
                   <Sparkles size={14} className="mt-0.5 shrink-0" />
                   <span className="line-clamp-2">
                     <b className="font-semibold">Réponse suggérée · </b>
@@ -232,6 +248,12 @@ export default function Messages() {
                   </span>
                 </button>
               )}
+              {MVP ? (
+                <div className="flex h-11 items-center gap-2 rounded-xl border border-dashed border-line-strong bg-mist px-4 text-[13.5px] text-muted" data-testid="composer-later">
+                  <Clock size={15} className="shrink-0" />
+                  À venir : l’envoi de messages depuis LocMate.
+                </div>
+              ) : (
               <div className="flex items-end gap-2">
                 <Menu
                   align="left"
@@ -293,7 +315,8 @@ export default function Messages() {
                   Envoyer
                 </Button>
               </div>
-              <div className="mt-2 pl-[52px] text-[12px] text-faint">Envoyé dans l’espace locataire en ligne. Pour un e-mail ou un WhatsApp, copiez le message.</div>
+              )}
+              {!MVP && <div className="mt-2 pl-[52px] text-[12px] text-faint">Envoyé dans l’espace locataire en ligne. Pour un e-mail ou un WhatsApp, copiez le message.</div>}
             </div>
           </div>
         ) : (
@@ -397,7 +420,7 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
   const allTickets = useStore((s) => s.tickets)
   const allLots = useStore((s) => s.lots)
   const owed = tenant ? echeances.filter((e) => e.tenantId === tenant.id && e.due <= TODAY).reduce((a, e) => a + dueOf(e), 0) : 0
-  const tickets = allTickets.filter((t) => t.lotId === lot?.id && t.stage !== 'termine')
+  const tickets = MVP ? [] : allTickets.filter((t) => t.lotId === lot?.id && t.stage !== 'termine')
   const lotOwner = useStore((s) => s.owners.find((o) => o.id === lot?.ownerId))
   const lastPay = tenant ? echeances.filter((e) => e.tenantId === tenant.id).flatMap((e) => e.payments).sort((x, y) => y.date.localeCompare(x.date))[0] : undefined
   return (
@@ -432,7 +455,7 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
               ['Dernier paiement', lastPay ? `${eur(lastPay.amount)} · ${fmtDate(lastPay.date)}` : '—'],
               ['Bail', lease ? `jusqu’au ${fmtDate(lease.end)}` : '—'],
               ['Dépôt de garantie', lease?.deposit ? eur(lease.deposit) : '—'],
-              ['Incidents en cours', tickets.length ? String(tickets.length) : 'Aucun'],
+              ...(MVP ? [] : [['Incidents en cours', tickets.length ? String(tickets.length) : 'Aucun']]),
               ['Propriétaire', lotOwner?.name ?? '—'],
             ].map(([k, v]) => (
               <div key={k} className="flex items-baseline justify-between gap-3 py-2">
@@ -457,9 +480,9 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
             <TenantStatementButton tenantId={tenant.id} className="flex h-10 w-full items-center justify-center rounded-xl text-[14px] font-semibold text-brand hover:bg-frost">
               Relevé de compte
             </TenantStatementButton>
-            <button onClick={() => nav(`/app-locataire/${tenant.id}`)} className="h-9 w-full text-[13px] font-semibold text-muted hover:text-ink">
+            {!MVP && <button onClick={() => nav(`/app-locataire/${tenant.id}`)} className="h-9 w-full text-[13px] font-semibold text-muted hover:text-ink">
               Voir son espace
-            </button>
+            </button>}
           </div>
         </div>
       )}
@@ -474,9 +497,9 @@ function Context({ thread, onRelance }: { thread: Thread; onRelance: () => void 
             <Button className="w-full" onClick={() => nav(`/proprietaires/${owner.id}`)}>
               Fiche propriétaire
             </Button>
-            <Button className="w-full" variant="ghost" icon={<Smartphone size={15} />} onClick={() => nav(`/espace/${owner.id}`)}>
+            {!MVP && <Button className="w-full" variant="ghost" icon={<Smartphone size={15} />} onClick={() => nav(`/espace/${owner.id}`)}>
               Voir son espace
-            </Button>
+            </Button>}
           </div>
         </>
       )}

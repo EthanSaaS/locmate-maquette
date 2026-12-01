@@ -1,8 +1,8 @@
 import { LogOut, Scale, Users, UsersRound } from 'lucide-react'
 import { Command } from 'cmdk'
 import { AnimatePresence, motion } from 'motion/react'
-import { Smartphone, Upload, ArrowRight, BarChart3, Bell, BookOpen, Building2, Check, FileSignature, Home, KeyRound, Landmark, Menu as MenuIcon, MessageSquare, Plus, Search, Settings, User, UserPlus, Wallet, Wrench, X, Inbox } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Smartphone, Upload, ArrowRight, BarChart3, Bell, BookOpen, Building2, Check, FileSignature, Home, KeyRound, Landmark, Menu as MenuIcon, MessageSquare, Plus, Search, Settings, User, UserPlus, Wallet, Wrench, X, Inbox, MonitorUp } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { bankQueue } from '../data/extra'
 import { AGENCY, TODAY } from '../data/seed'
@@ -12,8 +12,12 @@ import { notifAllowed, useCan, useMe, usePerm, useStore, useTickets } from '../s
 import { vacancyReminder } from '../data/obligations'
 import { DoneButton } from './Motion'
 import { DEMO_MODE, PLANS, PLAN_ORDER } from '../lib/access'
+import { MVP, mvpThreads } from '../lib/edition'
+import { DEMO_AGENCY_LOGO } from '../data/brand'
+import { openPresenter, resetMvpDemo } from './Presenter'
+import { useInstall } from '../domain/install'
 import { ROLES } from '../data/team'
-import { Avatar, Button, Menu, MenuItem, cn, SymbolTile, Wordmark } from './kit'
+import { Avatar, Button, Mate, type MateMood, Menu, MenuItem, cn, Symbol } from './kit'
 
 /** Virements simulés : réservé au film de présentation (?video&bank=n). En usage normal, les encaissements arrivent par import de relevé. */
 function useLiveBank() {
@@ -42,7 +46,8 @@ function useLiveBank() {
 function Notifications() {
   const feed = useStore((s) => s.bankFeed)
   const canMoney = usePerm('argent')
-  const threads = useStore((s) => s.threads)
+  const allThreads = useStore((s) => s.threads)
+  const threads = useMemo(() => mvpThreads(allThreads), [allThreads])
   const tickets = useTickets()
   const notifs = useStore((s) => s.notifications)
   const canIncidents = useCan('incident_management')
@@ -63,10 +68,10 @@ function Notifications() {
     return { o, r: vacancyReminder(o, TODAY), place: `${buildings.find((b) => b.id === l?.buildingId)?.name ?? ''} ${l?.number ?? ''}`.trim() }
   })
   const all = [
-    ...(canMoney ? feed : []).map((tx) => ({ k: tx.id, t: `Loyer rapproché · ${eur(tx.amount)}`, d: 'Lu dans le relevé bancaire importé', time: tx.time, to: '/argent', read: false })),
-    ...notifs.filter((n) => n.role === 'agence' && (!n.ticketId || canIncidents) && notifAllowed(plan, n)).map((n) => ({ k: n.id, t: n.title, d: n.body, time: n.at, to: n.link ?? '/', read: n.read })),
-    ...(canIncidents ? tickets : []).filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau' && !notifs.some((n) => n.ticketId === t.id)).map((t) => ({ k: t.id, t: 'Incident urgent signalé', d: t.title, time: 'Ce matin', to: `/interventions?id=${t.id}`, read: false })),
-    ...(canThreads ? threads : []).filter((t) => t.unread).slice(0, 3).map((t) => ({ k: t.id, t: 'Nouveau message', d: t.messages[t.messages.length - 1].text, time: t.messages[t.messages.length - 1].at, to: `/messages?t=${t.personId}`, read: false })),
+    ...(canMoney ? feed : []).map((tx) => ({ k: tx.id, t: `Loyer rapproché · ${eur(tx.amount)}`, d: 'Lu dans le relevé bancaire importé', time: tx.time, to: '/argent', read: false, mood: 'content' as MateMood })),
+    ...notifs.filter((n) => n.role === 'agence' && (!n.ticketId || canIncidents) && notifAllowed(plan, n)).map((n) => ({ k: n.id, t: n.title, d: n.body, time: n.at, to: n.link ?? '/', read: n.read, mood: (n.ticketId ? 'surpris' : 'clin') as MateMood })),
+    ...(canIncidents ? tickets : []).filter((t) => t.urgency === 'urgent' && t.stage === 'nouveau' && !notifs.some((n) => n.ticketId === t.id)).map((t) => ({ k: t.id, t: 'Incident urgent signalé', d: t.title, time: 'Ce matin', to: `/interventions?id=${t.id}`, read: false, mood: 'surpris' as MateMood })),
+    ...(canThreads ? threads : []).filter((t) => t.unread).slice(0, 3).map((t) => ({ k: t.id, t: 'Nouveau message', d: t.messages[t.messages.length - 1].text, time: t.messages[t.messages.length - 1].at, to: `/messages?t=${t.personId}`, read: false, mood: 'regarde' as MateMood })),
   ].map((n) => ({ ...n, read: !!n.read || cleared.includes(n.k) }))
   const items = all.filter((n) => !n.read)
   const shown = tab === 'non' ? items : all
@@ -84,7 +89,7 @@ function Notifications() {
       {(close) => (
         <div>
           <div className="-mx-1.5 -mt-1.5 flex items-center justify-between gap-2 border-b border-[#eef1f6] px-4 pt-3 pb-2.5">
-            <span className="text-[15px] font-bold">Notifications</span>
+            <span className="flex items-center gap-2.5 text-[15px] font-bold"><Mate width={42} mood={items.length + reminders.length > 0 ? 'clin' : 'repos'} />Notifications</span>
             {items.length > 0 && (
               <button onClick={markAll} className="text-[12px] font-semibold text-brand" data-testid="notifs-read-all">
                 Tout marquer comme lu
@@ -117,10 +122,13 @@ function Notifications() {
               <DoneButton onDone={() => complete(o.id, { date: TODAY })} />
             </div>
           ))}
-          {shown.length === 0 && <div className="px-3 py-6 text-center text-[13px] text-muted">{tab === 'non' ? 'Tout est lu.' : 'Aucune notification.'}</div>}
+          {shown.length === 0 && <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-[13px] text-muted"><Mate width={72} mood="repos" />{tab === 'non' ? 'Tout est lu.' : 'Aucune notification.'}</div>}
           {shown.slice(0, 8).map((n) => (
             <button key={n.k} onClick={() => (close(), readNotif(n.k), nav(n.to))} className={cn('-mx-1.5 flex w-[calc(100%+12px)] items-start gap-3 border-t border-[#f1f3f8] px-4 py-2.5 text-left hover:bg-frost', !n.read && 'bg-[#f5f8ff]')} data-testid="notif-item">
-              <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-brand')} />
+              <span className="relative mt-0.5 shrink-0">
+                <Mate width={40} mood={n.mood} />
+                {!n.read && <span className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-brand" />}
+              </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-semibold">{n.t}</span>
                 <span className="block truncate text-[12.5px] text-muted">{n.d}</span>
@@ -149,7 +157,8 @@ export function Shell() {
   const setCmd = useStore((s) => s.setCmdOpen)
   const reset = useStore((s) => s.resetDemo)
   const toast = useStore((s) => s.toast)
-  const unread = useStore((s) => s.threads.filter((t) => t.unread > 0).length)
+  const allThreads = useStore((s) => s.threads)
+  const unread = useMemo(() => mvpThreads(allThreads).filter((t) => t.unread > 0).length, [allThreads])
   const me = useMe()
   const team = useStore((s) => s.team)
   const switchUser = useStore((s) => s.switchUser)
@@ -160,7 +169,7 @@ export function Shell() {
   const canMsg = usePerm('messages')
   const canGrowthNav = useCan('growth_crm')
   const canTeamNav = useCan('team_management')
-  const modes = MODES.filter((m) => (m.to !== '/argent' || canMoney) && (m.to !== '/messages' || canMsg) && (m.to !== '/growth' || canGrowthNav) && (m.to !== '/equipe' || canTeamNav))
+  const modes = MODES.filter((m) => (!MVP || ['/', '/argent', '/messages'].includes(m.to)) && (m.to !== '/argent' || canMoney) && (m.to !== '/messages' || canMsg) && (m.to !== '/growth' || canGrowthNav) && (m.to !== '/equipe' || canTeamNav))
   const plan = useStore((s) => s.agency.plan)
   const setPlan = useStore((s) => s.setPlan)
   const canLease = useCan('lease_generation')
@@ -187,12 +196,21 @@ export function Shell() {
   return (
     <div className="relative h-full overflow-hidden bg-[#f7f9fc]">
       <header className="pointer-events-none absolute inset-x-0 top-0 z-40 flex h-[76px] items-center gap-3 px-4 md:px-6">
-        <button onClick={() => nav('/')} className="glass pointer-events-auto flex h-11 items-center gap-2.5 rounded-full pr-4 pl-1.5">
-          <SymbolTile size={32} />
-          <Wordmark className="hidden text-[17px] sm:inline" />
-        </button>
-        <div className="no-scrollbar flex min-w-0 flex-1 justify-start overflow-x-auto md:justify-center">
-          <div className="glass pointer-events-auto flex h-11 shrink-0 items-center gap-1 rounded-full p-1">
+        <div className="min-w-0 flex-1 max-md:hidden" />
+        <div className="no-scrollbar flex min-w-0 flex-1 justify-start overflow-x-auto md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:h-[76px] md:items-center md:justify-center md:overflow-visible">
+          <div className="glass pointer-events-auto flex h-11 shrink-0 items-center gap-1 rounded-full p-1" data-testid="header-pill">
+            <button onClick={() => nav('/')} className="flex h-9 items-center gap-2 rounded-full pr-3 pl-1.5" aria-label="LocMate · Carte">
+              <Symbol size={26} beside />
+              <span className="hidden text-[17px] font-extrabold tracking-[-0.03em] text-navy sm:inline">
+                LocMate<span className="text-brand">.</span>
+              </span>
+              {MVP && agency.logo && agency.logo !== DEMO_AGENCY_LOGO && (
+                <>
+                  <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
+                  <img src={agency.logo} alt={agency.name} className="hidden h-6 max-w-[120px] object-contain sm:block" data-testid="agency-logo" />
+                </>
+              )}
+            </button>
             {modes.map((m) => {
               const on = m.match(loc.pathname)
               return (
@@ -200,7 +218,8 @@ export function Shell() {
                   {on && <motion.span layoutId="mode" className="absolute inset-0 rounded-full bg-[#0a1430]" transition={{ type: 'spring', stiffness: 480, damping: 36 }} />}
                   <span className="relative flex items-center gap-1.5">
                     {m.label}
-                    {m.label === 'Messages' && unread > 0 && <span className={cn('num flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-bold', on ? 'bg-white text-electric' : 'bg-brand text-white')}>{unread}</span>}
+                    {MVP && m.label === 'Messages' && <span className={cn('rounded-full px-1.5 py-px text-[10.5px] font-bold whitespace-nowrap', on ? 'bg-white/15 text-white' : 'bg-mist text-muted')} data-testid="nav-later">À venir</span>}
+                    {!MVP && m.label === 'Messages' && unread > 0 && <span className={cn('num flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-bold', on ? 'bg-white text-electric' : 'bg-brand text-white')}>{unread}</span>}
                   </span>
                 </button>
               )
@@ -208,12 +227,12 @@ export function Shell() {
           </div>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
-          <button onClick={() => setCmd(true)} className="glass hidden h-11 items-center gap-2.5 rounded-full px-4 text-[14px] text-muted lg:flex">
+          <button onClick={() => setCmd(true)} className="glass hidden h-11 items-center gap-2.5 rounded-full px-4 text-[14px] text-muted 2xl:flex">
             <Search size={15} />
             <span className="w-28 text-left">Rechercher</span>
             <kbd className="rounded-md bg-mist px-1.5 py-0.5 text-[12px] font-semibold text-faint">⌘K</kbd>
           </button>
-          <button onClick={() => setCmd(true)} className="glass flex h-11 w-11 items-center justify-center rounded-full text-muted lg:hidden">
+          <button onClick={() => setCmd(true)} className="glass flex h-11 w-11 items-center justify-center rounded-full text-muted 2xl:hidden">
             <Search size={16} />
           </button>
           <Notifications />
@@ -229,9 +248,9 @@ export function Shell() {
               <>
                 <MenuItem icon={<Building2 size={16} />} hint="Bail ou saisie" onClick={() => (close(), nav('/nouveau-bien'))}>Bien</MenuItem>
                 {canLease && <MenuItem icon={<FileSignature size={16} />} hint="Candidat → entrée" onClick={() => (close(), nav('/parcours-locatif'))}>Parcours locatif</MenuItem>}
-                {canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions?nouveau=1'))}>Intervention</MenuItem>}
-                {canGrowth && <MenuItem icon={<UserPlus size={16} />} hint="Growth" onClick={() => (close(), nav('/growth?nouveau=1'))}>Prospect propriétaire</MenuItem>}
-                <MenuItem icon={<Wallet size={16} />} onClick={() => (close(), nav('/argent?vue=impayes'))}>Encaissement</MenuItem>
+                {!MVP && canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions?nouveau=1'))}>Intervention</MenuItem>}
+                {!MVP && canGrowth && <MenuItem icon={<UserPlus size={16} />} hint="Growth" onClick={() => (close(), nav('/growth?nouveau=1'))}>Prospect propriétaire</MenuItem>}
+                {!MVP && <MenuItem icon={<Wallet size={16} />} onClick={() => (close(), nav('/argent?vue=impayes'))}>Encaissement</MenuItem>}
               </>
             )}
           </Menu>
@@ -251,7 +270,7 @@ export function Shell() {
                     {ROLES[me.role].short} · {agency.name}
                   </div>
                 </div>
-                {DEMO_MODE && me.role === 'admin' && (
+                {DEMO_MODE && !MVP && me.role === 'admin' && (
                   <div className="mx-1 mb-1 rounded-xl bg-frost/70 p-1.5">
                     <div className="px-2 pt-1 pb-1 text-[12px] font-semibold text-faint">Offre de l’agence · mode démonstration</div>
                     <div className="flex gap-1">
@@ -273,20 +292,24 @@ export function Shell() {
                     </button>
                   ))}
                 </div>
+                {MVP && <MenuItem icon={<MonitorUp size={16} />} hint="P" onClick={() => (close(), openPresenter())}>Fenêtre présentateur</MenuItem>}
+                {MVP && <MenuItem icon={<BookOpen size={16} />} hint="Onboarding" onClick={() => (close(), useInstall.getState().reset(), nav('/installation'))}>Installation de l’agence</MenuItem>}
                 <MenuItem icon={<Building2 size={16} />} onClick={() => (close(), nav('/biens'))}>Liste des biens</MenuItem>
-                {canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions'))}>Incidents</MenuItem>}
+                <MenuItem icon={<FileSignature size={16} />} hint="Mandat, engagement, baux" onClick={() => (close(), nav('/banque-de-modeles'))}>Banque de modèles</MenuItem>
+                {!MVP && canIncidents && <MenuItem icon={<Wrench size={16} />} onClick={() => (close(), nav('/interventions'))}>Incidents</MenuItem>}
                 {canMoney && <MenuItem icon={<KeyRound size={16} />} onClick={() => (close(), nav('/proprietaires'))}>Propriétaires</MenuItem>}
-                {canMoney && <MenuItem icon={<BarChart3 size={16} />} onClick={() => (close(), nav('/rapports'))}>Rapports</MenuItem>}
-                <div className="my-1 h-px bg-line" />
-                {canMobile && <MenuItem icon={<Smartphone size={16} />} hint="Agence" onClick={() => (close(), nav('/mobile'))}>Application mobile</MenuItem>}
-                {canMobile && <MenuItem icon={<Smartphone size={16} />} hint="3 rôles" onClick={() => (close(), nav('/demo-mobile'))}>Démo des notifications</MenuItem>}
-                {canPortals && <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/app-locataire'))}>Portail locataire</MenuItem>}
-                {canPortals && <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/espace/o1'))}>Portail propriétaire</MenuItem>}
-                <MenuItem icon={<Upload size={16} />} onClick={() => (close(), nav('/import'))}>Importer mes données</MenuItem>
+                <MenuItem icon={<UsersRound size={16} />} onClick={() => (close(), nav('/locataires'))}>Locataires</MenuItem>
+                {!MVP && canMoney && <MenuItem icon={<BarChart3 size={16} />} onClick={() => (close(), nav('/rapports'))}>Rapports</MenuItem>}
+                {!MVP && <div className="my-1 h-px bg-line" />}
+                {!MVP && canMobile && <MenuItem icon={<Smartphone size={16} />} hint="Agence" onClick={() => (close(), nav('/mobile'))}>Application mobile</MenuItem>}
+                {!MVP && canMobile && <MenuItem icon={<Smartphone size={16} />} hint="3 rôles" onClick={() => (close(), nav('/demo-mobile'))}>Démo des notifications</MenuItem>}
+                {!MVP && canPortals && <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/app-locataire'))}>Portail locataire</MenuItem>}
+                {!MVP && canPortals && <MenuItem icon={<Smartphone size={16} />} onClick={() => (close(), nav('/espace/o1'))}>Portail propriétaire</MenuItem>}
+                {!MVP && <MenuItem icon={<Upload size={16} />} onClick={() => (close(), nav('/import'))}>Importer mes données</MenuItem>}
                 <div className="my-1 h-px bg-line" />
                 {canManage && <MenuItem icon={<Users size={16} />} onClick={() => (close(), nav('/parametres?section=equipe'))}>Équipe et accès</MenuItem>}
                 <MenuItem icon={<Settings size={16} />} onClick={() => (close(), nav('/parametres'))}>Paramètres</MenuItem>
-                <MenuItem icon={<Home size={16} />} onClick={() => (close(), reset(), toast({ title: 'Démo réinitialisée' }), nav('/'))}>Réinitialiser la démo</MenuItem>
+                <MenuItem icon={<Home size={16} />} onClick={() => (close(), MVP ? resetMvpDemo() : reset(), toast({ title: 'Démo réinitialisée' }), nav('/'))}>Réinitialiser la démo</MenuItem>
                 <MenuItem icon={<LogOut size={16} />} onClick={() => (close(), logout())}>Se déconnecter</MenuItem>
               </>
             )}
@@ -295,7 +318,6 @@ export function Shell() {
       </header>
       <main id="panel" className="h-full overflow-y-auto">
         <motion.div key={loc.pathname} className="h-full" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
-                <MenuItem icon={<UsersRound size={16} />} onClick={() => (close(), nav('/locataires'))}>Locataires</MenuItem>
           <Outlet />
         </motion.div>
       </main>
@@ -393,8 +415,8 @@ export function Palette() {
                 <Command.Empty className="py-12 text-center text-[14px] text-muted">Aucun résultat</Command.Empty>
                 <Command.Group heading="Actions">
                   <Item icon={<FileSignature size={16} />} value="Parcours locatif" keywords={['bail', 'créer un bail', 'location', 'candidat']} onSelect={() => go(() => nav('/parcours-locatif'))} />
-                  <Item icon={<Smartphone size={16} />} value="Ouvrir l’espace locataire" keywords={['signalement', 'panne']} onSelect={() => go(() => nav('/app-locataire'))} />
-                  <Item icon={<Upload size={16} />} value="Importer mes données (LOCKimmo, Excel…)" keywords={['migration', 'import']} onSelect={() => go(() => nav('/import'))} />
+                  {!MVP && <Item icon={<Smartphone size={16} />} value="Ouvrir l’espace locataire" keywords={['signalement', 'panne']} onSelect={() => go(() => nav('/app-locataire'))} />}
+                  {!MVP && <Item icon={<Upload size={16} />} value="Importer mes données (LOCKimmo, Excel…)" keywords={['migration', 'import']} onSelect={() => go(() => nav('/import'))} />}
                   <Item icon={<Wallet size={16} />} value="Revenus de l’agence" keywords={['commissions', 'honoraires']} onSelect={() => go(() => nav('/argent?vue=agence'))} />
                   <Item icon={<Inbox size={16} />} value="Messages" onSelect={() => go(() => nav('/messages'))} />
                   <Item icon={<Wallet size={16} />} value="Préparer les reversements" onSelect={() => go(() => nav('/argent?vue=reversements'))} />
@@ -450,9 +472,7 @@ export function Toaster() {
         {toasts.map((t, i) => (
           // Sur téléphone, seul le plus récent s'affiche (les autres masqueraient l'écran)
           <motion.div key={t.id} layout initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 30, scale: 0.97 }} transition={{ type: 'spring', stiffness: 460, damping: 34 }} className={cn(i < toasts.length - 1 ? 'hidden md:flex' : 'flex', 'pointer-events-auto w-full items-center gap-3 rounded-2xl bg-navy px-4 py-3.5 text-white shadow-[var(--shadow-float)]')}>
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#2a74ff] to-electric">
-              <Check size={15} strokeWidth={3} />
-            </span>
+            <Mate width={50} mood="content" />
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-semibold">{t.title}</div>
               {t.description && <div className="mt-0.5 text-[13px] text-white/60">{t.description}</div>}

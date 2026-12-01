@@ -33,7 +33,7 @@ import {
 import { addressOf, displayName, identityOf, partyRows, repName, saveIdentity, useLotParties } from '../domain/party'
 import { SHEET_KIND_LABEL, type PropertySheet, type Sector, type SheetKind } from '../domain/sheet'
 import { useStore } from '../store/store'
-import { Button, Input, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
+import { Mate, Button, Input, Select, Spinner, Status, Symbol, Wordmark, cn } from '../ui/kit'
 import { useSheet } from '../ui/PropertySheet'
 
 /** Rues de la Principauté et leur quartier (sert à déduire le quartier depuis l'adresse). */
@@ -254,7 +254,7 @@ export default function NewProperty() {
     <div className="luminous flex min-h-full flex-col">
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
-          <Symbol size={32} />
+          <Symbol size={32} beside />
           <Wordmark className="text-[17px]" />
         </div>
         <div className="hidden text-[13px] text-muted sm:block">
@@ -464,8 +464,8 @@ function FormView(p: {
       <h1 className="mt-1 text-[32px] leading-[1.1] font-extrabold tracking-[-0.035em]">Quatre informations, et la fiche est créée.</h1>
       <p className="mt-2 text-[14px] text-muted">Le reste se complète dans la fiche, à votre rythme.</p>
       {p.fromLease && (
-        <p className="mt-4 flex items-start gap-2 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">
-          <Sparkles size={15} className="mt-0.5 shrink-0" /> Lu dans le bail : vérifiez ci-dessous. La composition, l’état, les conditions financières et l’indexation seront ajoutés à la fiche.
+        <p className="mt-4 flex items-center gap-3 rounded-2xl bg-frost px-4 py-3 text-[14px] text-electric">
+          <Mate width={48} mood="clin" /> Lu dans le bail : vérifiez ci-dessous. La composition, l’état, les conditions financières et l’indexation seront ajoutés à la fiche.
         </p>
       )}
 
@@ -774,7 +774,7 @@ export function OwnerCard({ o, i, n, owners, onChange, onDel, onRead, onPick, ki
           )}
           {onRead && (
             <button onClick={onRead} className="flex items-center gap-3 rounded-xl border border-[#dfe4ee] bg-white px-3 py-1.5 text-left hover:border-brand" data-testid={`${tid}-read-${i}`}>
-              <ScanFace size={20} className="shrink-0 text-brand" />
+              <Mate width={46} mood="regarde" />
               <span>
                 <b className="block text-[13px]">{soc ? 'Lire un extrait d’immatriculation' : 'Lire une pièce d’identité'}</b>
                 <small className="text-[12px] text-muted">Démo : {soc ? 'un extrait fictif remplit la société' : 'une pièce fictive remplit l’identité'}, vous vérifiez</small>
@@ -886,7 +886,7 @@ function MandatReview({ f, onBack, onLater, onSend }: { f: OnbForm; onBack: () =
     <div className="luminous flex min-h-full flex-col" data-testid="mandat-review">
       <header className="flex h-20 shrink-0 items-center gap-4 px-6 md:px-10">
         <div className="flex items-center gap-2.5">
-          <Symbol size={32} />
+          <Symbol size={32} beside />
           <Wordmark className="text-[17px]" />
         </div>
         <div className="mx-auto flex gap-1.5" aria-label="Avancement">
@@ -1192,10 +1192,10 @@ function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     </button>
   )
 }
-function Choice({ icon, title, sub, badge, onClick }: { icon: ReactNode; title: string; sub: string; badge?: string; onClick: () => void }) {
+function Choice({ icon, title, sub, badge, onClick, mate }: { icon: ReactNode; title: string; sub: string; badge?: string; onClick: () => void; mate?: boolean }) {
   return (
     <button onClick={onClick} className="card card-hover flex flex-col items-start p-6 text-left">
-      <span className="btn-brand flex h-12 w-12 items-center justify-center rounded-2xl text-white">{icon}</span>
+      {mate ? <span className="flex h-12 items-center">{icon}</span> : <span className="btn-brand flex h-12 w-12 items-center justify-center rounded-2xl text-white">{icon}</span>}
       <span className="mt-5 flex items-center gap-2 text-[17px] font-bold">
         {title} {badge && <Status tone="brand">{badge}</Status>}
       </span>

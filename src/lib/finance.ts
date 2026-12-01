@@ -72,6 +72,15 @@ const NO_MANDATE: Mandate = { id: '', ref: '', ownerId: '', signedAt: '', rate: 
 const MOIS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 /** « octobre 2026 » pour la période 2026-10 : sert aux libellés comptables. */
 export const monthName = (period: string) => `${MOIS_LONG[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`
+/** Mois « AAAA-MM » décalé de n mois. */
+export const shiftPeriod = (period: string, n: number) => { const [y, m] = period.split('-').map(Number); const d = y * 12 + (m - 1) + n; return `${Math.floor(d / 12)}-${String((d % 12) + 1).padStart(2, '0')}` }
+/** Période couverte par un avis : « octobre 2026 », ou « octobre à décembre 2026 » pour un loyer payé au trimestre. */
+export const coveredName = (period: string, months = 1) => {
+  if (months <= 1) return monthName(period)
+  const end = shiftPeriod(period, months - 1)
+  const [a, b] = [monthName(period), monthName(end)]
+  return period.slice(0, 4) === end.slice(0, 4) ? `${a.split(' ')[0]} à ${b}` : `${a} à ${b}`
+}
 
 /**
  * Mois dans lequel un paiement est comptabilisé et reversé (règle validée par le cabinet) :

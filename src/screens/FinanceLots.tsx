@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { FUND_CALL_STATUS, FUND_REASON, FUNDS_LABEL } from '../data/accounting'
 import { PERIOD } from '../data/seed'
 import { download, ledgerByLotFile } from '../lib/exports'
-import { balanceLotsHtml, bankStatementHtml, cacDossierHtml, feesRecapHtml, fundCallsHtml, grandLivreLotsHtml, ownerMultiHtml, reconciliationHtml } from '../lib/financeDocs'
+import { OwnerQuarterButton, OwnerYearButton } from '../ui/AccountDocs'
+import { balanceLotsHtml, bankStatementHtml, cacDossierHtml, feesRecapHtml, fundCallsHtml, grandLivreLotsHtml, ownerStatementHtml, reconciliationHtml } from '../lib/financeDocs'
 import { eur, fmtDayMonth, monthLabel } from '../lib/format'
 import { useLedger } from '../lib/ledger'
 import { lotName, useLotAccounts, type LotAccount } from '../lib/lotAccounts'
@@ -12,7 +13,7 @@ import { useStore } from '../store/store'
 import { VARIABLES, ctxOf, ownerVars, render as renderTemplate } from '../lib/templates'
 import { HtmlPrintPreview } from '../ui/LeasePrint'
 import { LotAccountSheet } from '../ui/LotAccount'
-import { Button, Sheet, Status, cn } from '../ui/kit'
+import { Mate, Button, Sheet, Status, cn } from '../ui/kit'
 import { useBalances } from './Compta'
 
 /**
@@ -53,32 +54,32 @@ export function BiensAccounts() {
         <Tile label="Appels de fonds en cours" value={eur(sum('toCall'))} sub="à valider ou envoyés" />
         <Tile label="Disponible sur les lots" value={eur(sum('available'))} sub="dû aux propriétaires" strong />
       </div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1">
-          <Search size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Lot, locataire, propriétaire…" className="h-10 w-full rounded-full border border-line bg-white pr-4 pl-9 text-[14px] outline-none focus:border-brand" />
-        </div>
-        <select value={b} onChange={(e) => setB(e.target.value)} className="h-10 rounded-full border border-line bg-white px-3 text-[13px] outline-none" aria-label="Immeuble">
-          <option value="">Tous les immeubles</option>
-          {buildings.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-        <select value={o} onChange={(e) => setO(e.target.value)} className="h-10 max-w-[220px] rounded-full border border-line bg-white px-3 text-[13px] outline-none" aria-label="Propriétaire">
-          <option value="">Tous les propriétaires</option>
-          {owners.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => setTodo(!todo)} className={cn('h-10 rounded-full border px-3.5 text-[13px] font-semibold', todo ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body')}>
-          À traiter
-        </button>
-      </div>
       <div className="card overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
+          <div className="relative min-w-[200px] flex-1">
+            <Search size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Lot, locataire, propriétaire…" className="h-9 w-full rounded-full border border-transparent bg-mist pr-4 pl-9 text-[13.5px] outline-none focus:border-brand focus:bg-white" />
+          </div>
+          <select value={b} onChange={(e) => setB(e.target.value)} className="h-9 rounded-full border border-line bg-white px-3 text-[13px] outline-none" aria-label="Immeuble">
+            <option value="">Tous les immeubles</option>
+            {buildings.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          <select value={o} onChange={(e) => setO(e.target.value)} className="h-9 max-w-[220px] rounded-full border border-line bg-white px-3 text-[13px] outline-none" aria-label="Propriétaire">
+            <option value="">Tous les propriétaires</option>
+            {owners.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          <button onClick={() => setTodo(!todo)} className={cn('h-9 rounded-full border px-3.5 text-[13px] font-semibold', todo ? 'border-navy bg-navy text-white' : 'border-line bg-white text-body')}>
+            À traiter
+          </button>
+        </div>
         <div className="hidden grid-cols-[1.5fr_1.3fr_0.9fr_0.8fr_0.8fr_0.9fr_20px] gap-3 border-b border-line px-5 py-3 text-[12px] font-semibold text-faint md:grid">
           <span>Lot</span>
           <span>Bail</span>
@@ -172,8 +173,10 @@ export function FundCallsView() {
           ))
         })()}
       </div>
-      <div className="mt-6 mb-3 flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <section className="card mt-6 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef1f6] px-6 py-4">
+        <div className="relative pl-[66px]">
+          <span className="absolute top-0.5 left-0"><Mate width={54} mood="clin" /></span>
           <h2 className="text-[17px] font-bold">À valider</h2>
           <p className="text-[13px] text-muted">Préparés par LocMate à partir des factures : rien n’est envoyé sans vous.</p>
         </div>
@@ -190,7 +193,7 @@ export function FundCallsView() {
         </div>
       </div>
       {calls.length > 0 && (
-        <section className="card overflow-hidden">
+        <div>
           <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.5fr)_120px_170px] gap-4 border-b border-[#eef1f6] px-6 py-3 text-[12px] font-semibold text-[#6b7487] md:grid">
             <span>Propriétaire · lot</span>
             <span>Motif</span>
@@ -233,9 +236,10 @@ export function FundCallsView() {
               </div>
             )
           })}
-        </section>
+        </div>
       )}
-      {calls.length === 0 && <div className="card px-5 py-6 text-[14px] text-muted">Aucun appel de fonds : les factures des lots sont couvertes par leurs fonds.</div>}
+      {calls.length === 0 && <div className="px-6 py-6 text-[14px] text-muted">Aucun appel de fonds : les factures des lots sont couvertes par leurs fonds.</div>}
+      </section>
       {toValidate.length > 0 && <p className="mt-3 text-[12px] text-[#6b7487]">Touchez des lignes pour n’en valider qu’une partie. Un appel est préparé quand l’agence avance une facture, ou quand le solde du lot ne suffit pas à la régler. Le versement du propriétaire est reconnu sur le relevé bancaire (référence ou nom et montant).</p>}
       <LotAccountSheet lotId={lot} onClose={() => setLot(undefined)} />
       <Sheet
@@ -378,7 +382,7 @@ export function DocumentsCenter() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-semibold">Relevé de gestion d’un propriétaire</span>
-            <span className="block text-[13px] leading-snug text-muted">Total du mois, puis le détail de chacun de ses biens</span>
+            <span className="block text-[13px] leading-snug text-muted">Récapitulatif du mois, puis le détail de chacun de ses biens</span>
           </span>
           <span className="flex shrink-0 flex-wrap gap-2">
             <select value={owner} onChange={(e) => setOwner(e.target.value)} className="h-8 max-w-[200px] rounded-xl border border-line bg-white px-3 text-[13px] outline-none" aria-label="Propriétaire du relevé">
@@ -388,9 +392,15 @@ export function DocumentsCenter() {
                 </option>
               ))}
             </select>
-            <Button size="sm" icon={<FileText size={14} />} onClick={() => { const o = s.owners.find((x) => x.id === owner); if (o) open(`Relevé de gestion · ${o.name}`, `${ownerAccts.length} bien${ownerAccts.length > 1 ? 's' : ''}`, ownerMultiHtml(o, ownerAccts, s.agency), `releve-${o.id}-${PERIOD}.html`) }}>
-              PDF
+            <Button size="sm" icon={<FileText size={14} />} onClick={() => { const o = s.owners.find((x) => x.id === owner); if (o) open(`Relevé de gestion · ${o.name}`, `${ownerAccts.length} bien${ownerAccts.length > 1 ? 's' : ''}`, ownerStatementHtml(o, ownerAccts, s.agency, s.leaseTasksDone), `releve-${o.id}-${PERIOD}.html`) }}>
+              Mois
             </Button>
+            <OwnerQuarterButton ownerId={owner} className="lm-btn inline-flex h-8 items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[13px] font-semibold">
+              Trimestre
+            </OwnerQuarterButton>
+            <OwnerYearButton ownerId={owner} className="lm-btn inline-flex h-8 items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[13px] font-semibold">
+              Année
+            </OwnerYearButton>
           </span>
         </div>
       </div>

@@ -3,14 +3,15 @@
  * échéance du bail (décision), indexation (calcul vérifié puis courrier au locataire),
  * avis d'échéance (contrôle de chaque avis, aperçu PDF, envoi du PDF via l'app), attestation d'assurance (demande via l'app).
  */
+import { ed } from '../lib/edition'
 import { AlertTriangle, ArrowLeft, Check, ChevronRight, Send } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { TODAY } from '../data/seed'
+import { START_DAY, TODAY, addDays, daysBetween } from '../data/seed'
 import type { Lease } from '../data/types'
 import { FREQ_MONTHS, INDEX_LABEL, addMonths, reviseRent } from '../domain/lease'
 import { eur, fmtDate, monthLabel } from '../lib/format'
-import { avisHtml, type AvisDoc } from '../lib/financeDocs'
+import { avisHtml, docContext, type AvisDoc } from '../lib/financeDocs'
 import { vatInvoiced } from '../lib/vat'
 import { r2 } from '../lib/finance'
 import { HtmlPrintPreview } from './LeasePrint'
@@ -19,15 +20,21 @@ import { autoIndices } from '../data/indices'
 import { ctxOf, render as renderTemplate, tenantVars } from '../lib/templates'
 import { useStore } from '../store/store'
 import { Button, Input, Sheet, Status, Textarea, cn } from './kit'
+import { AvisDuMoisSheet } from './AvisDuMois'
+import { avisDates } from '../lib/monthCalendar'
 
 export function useLeaseTasks() {
   const leases = useStore((s) => s.leases)
   const tenants = useStore((s) => s.tenants)
   const done = useStore((s) => s.leaseTasksDone)
-  const avisLeadDays = useStore((s) => s.avisLeadDays)
+  const leadSetting = useStore((s) => s.avisLeadDays)
+  const cal = useStore((s) => s.monthCalendar)
+  // Les avis du mois suivant sont prêts au plus tard le jour d'envoi fixé dans le calendrier de l'agence
+  const { send, nextPeriod } = avisDates(cal)
+  const avisLeadDays = Math.max(leadSetting, Math.round((Date.parse(nextPeriod) - Date.parse(send)) / 864e5))
   const ins = useStore((s) => s.reminderRules.find((r) => r.id === 'assurance-1'))
   const insuranceLeadDays = ins?.enabled ? -ins.day : undefined
-  return useMemo(() => leaseTasks({ leases, tenants, done, today: TODAY, avisLeadDays, insuranceLeadDays: insuranceLeadDays === 30 ? undefined : insuranceLeadDays }), [leases, tenants, done, avisLeadDays, insuranceLeadDays])
+  return useMemo(() => leaseTasks({ leases, tenants, done, today: TODAY, avisLeadDays, insuranceLeadDays: insuranceLeadDays === 30 ? undefined : insuranceLeadDays, since: TODAY > START_DAY ? addDays(START_DAY, -14) : undefined }), [leases, tenants, done, avisLeadDays, insuranceLeadDays])
 }
 
 export type TaskSheetState = { kind: LeaseTaskKind; key?: string } | null
@@ -43,13 +50,25 @@ function usePlace() {
 const greet = (t?: { civility: string; lastName: string; firstName: string }) => (t ? `${t.civility === 'Mme' ? 'Madame' : 'Monsieur'} ${t.lastName || t.firstName},` : 'Madame, Monsieur,')
 const pctTxt = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2).replace('.', ',')} %`
 
-export function LeaseTaskSheet({ state, onClose, onSwitch }: { state: TaskSheetState; onClose: () => void; onSwitch: (s: TaskSheetState) => void }) {
+/** Avis d'échéance et révisions de loyer : un seul panneau (proposition C, ui/AvisDuMois) ; les autres tâches gardent le leur. */
+export function LeaseTaskSheet(p: { state: TaskSheetState; onClose: () => void; onSwitch: (s: TaskSheetState) => void }) {
+  const c = p.state?.kind === 'indexation' || p.state?.kind === 'avis'
+  return (
+    <>
+      <AvisDuMoisSheet state={c ? p.state : null} onClose={p.onClose} />
+      <LeaseTaskSheetV1 {...p} state={c ? null : p.state} />
+    </>
+  )
+}
+
+function LeaseTaskSheetV1({ state, onClose, onSwitch }: { state: TaskSheetState; onClose: () => void; onSwitch: (s: TaskSheetState) => void }) {
   const tasks = useLeaseTasks()
   const title = { echeance: 'Bail à échéance', indexation: 'Indexation à appliquer', avis: 'Avis d’échéance à envoyer', assurance: 'Attestations d’assurance' }[state?.kind ?? 'avis']
   const avisLead = useStore((s) => s.avisLeadDays)
+  const insLead = -(useStore((s) => s.reminderRules.find((r) => r.id === 'assurance-1'))?.day ?? -30)
   const list = tasks.filter((t) => t.kind === state?.kind && (!state?.key || t.key === state.key))
   return (
-    <Sheet open={!!state} onClose={onClose} width={620} title={title} subtitle={state?.kind === 'echeance' ? 'Affiché dès l’alerte de préavis, jusqu’à la fin du bail' : state?.kind === 'indexation' ? `${list.length} à traiter · affichées un mois avant la date anniversaire` : state?.kind === 'avis' ? `${list.length} avis · envoyés ${avisLead} jours avant chaque période` : `${list.length} à traiter`}>
+    <Sheet open={!!state} onClose={onClose} width={620} title={title} subtitle={state?.kind === 'echeance' ? 'Affiché dès l’alerte de préavis, jusqu’à la fin du bail' : state?.kind === 'indexation' ? `${list.length} à traiter · affichées un mois avant la date anniversaire` : state?.kind === 'avis' ? `${list.length} avis · envoyés ${avisLead} jours avant chaque période` : state?.kind === 'assurance' ? `${list.length} à demander · attestation annuelle du locataire, signalée ${insLead} jours avant l’expiration` : `${list.length} à traiter`}>
       <div data-testid={`lease-task-${state?.kind}`}>
         {state?.kind === 'echeance' && list[0] && <Echeance task={list[0]} onClose={onClose} />}
         {state?.kind === 'echeance' && !list[0] && <Empty />}
@@ -298,7 +317,7 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
       )}
       {ok && (
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-body">Courrier envoyé au locataire via l’app</span>
+          <span className="mb-1.5 block text-[13px] font-semibold text-body">{ed('Courrier envoyé au locataire via l’app', 'Courrier envoyé au locataire par e-mail')}</span>
           <Textarea rows={9} value={text} onChange={(e) => setLetter(e.target.value)} aria-label="Courrier d’indexation" />
         </label>
       )}
@@ -308,7 +327,7 @@ function IndexForm({ task, onBack, onDone }: { task: LeaseTask; onBack?: () => v
         disabled={!canSend}
         onClick={() => {
           apply({ key: task.key, leaseId: lease.id, date: task.date, oldRent: lease.rent, newRent: ok!.newRent, refValue: +ref.replace(',', '.'), indexValue: +next.replace(',', '.'), letter: text, oldDeposit, newDeposit })
-          toast({ title: 'Indexation appliquée', description: `Nouveau loyer ${eur(ok!.newRent, true)}${depositDiff ? ` · dépôt ${eur(newDeposit, true)}` : ''} · courrier envoyé via l’app` })
+          toast({ title: 'Indexation appliquée', description: `Nouveau loyer ${eur(ok!.newRent, true)}${depositDiff ? ` · dépôt ${eur(newDeposit, true)}` : ''} · ${ed('courrier envoyé via l’app', 'courrier envoyé par e-mail')}` })
           onDone()
         }}
         data-testid="apply-index"
@@ -337,6 +356,7 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
   const toast = useStore((s) => s.toast)
   const avisTpl = useStore((s) => s.messageTemplates.find((t) => t.id === 'avis')!.text)
   const ctx = ctxOf(useStore.getState())
+  const state = { echeances: useStore((s) => s.echeances), owners: useStore((s) => s.owners), lots, buildings, done: useStore((s) => s.leaseTasksDone) }
   const place = usePlace()
   const rows = useMemo(
     () =>
@@ -354,7 +374,7 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
         const revision = li && li.date <= line.periodEnd && li.date >= addMonths(line.periodStart, -months) ? { ...li, index: INDEX_LABEL[r.index], refPeriod: r.refPeriod || undefined } : undefined
         const vat = lot?.vat ? vatInvoiced(line.rent, line.charges, lot.vat, lots) : 0
         // Complément de dépôt de garantie après indexation : appelé une fois, avec l'avis suivant
-        const depositCall = (l.terms?.depositHistory ?? []).filter((d) => d.status === 'a_appeler' && d.label === 'Indexation du dépôt de garantie').reduce((a, d) => a + d.toCall, 0)
+        const depositCall = l.depositTopUp?.status === 'a_appeler' ? l.depositTopUp.amount : 0
         const total = r2(line.total + vat + depositCall)
         const issues: string[] = []
         if (depositCall > 0) issues.push(`Complément de dépôt de garantie inclus : ${eur(depositCall, true)} (indexation)`)
@@ -365,16 +385,16 @@ function Avis({ tasks, pending, onIndex }: { tasks: LeaseTask[]; pending: LeaseT
           if (Math.abs(line.rent - expRent) > 0.01) issues.push(`Loyer de ${eur(line.rent, true)} au lieu de ${eur(expRent, true)} prévus au bail`)
           if (Math.abs(line.charges - l.charges * months) > 0.01) issues.push(`Charges de ${eur(line.charges, true)} au lieu de ${eur(l.charges * months, true)} prévues au bail`)
         }
-        if (!ten?.email) issues.push('Pas d’e-mail du locataire : l’avis sera disponible dans son application seulement')
+        if (!ten?.email) issues.push(ed('Pas d’e-mail du locataire : l’avis sera disponible dans son application seulement', 'Pas d’e-mail du locataire : l’avis est à envoyer par courrier'))
         const check: AvisCheck = blocker ? 'bloque' : issues.length ? 'verifier' : 'ok'
         const file = `Avis d’échéance ${monthLabel(line.periodStart.slice(0, 7))} · ${place(l.lotId)}.pdf`
-        const doc: AvisDoc = { ref: l.ref, tenant: ten, where: place(l.lotId), address: b?.address ?? '', periodFrom: line.parts[0].from, periodTo: line.parts[line.parts.length - 1].to, due: line.parts[0].from, parts: line.parts, periodDays: line.periodDays, prorata: line.prorata, rent: line.rent, charges: line.charges, vat, vatRate: vat ? lot?.vat?.rate : undefined, total, iban: agency.mandantIban, revision }
+        const doc: AvisDoc = { ref: l.ref, tenant: ten, where: place(l.lotId), address: b?.address ?? '', periodFrom: line.parts[0].from, periodTo: line.parts[line.parts.length - 1].to, due: line.parts[0].from, parts: line.parts, periodDays: line.periodDays, prorata: line.prorata, rent: line.rent, charges: line.charges, vat, vatRate: vat ? lot?.vat?.rate : undefined, total, iban: agency.mandantIban, revision, ...(depositCall > 0 && l.depositTopUp ? { deposit: { amount: depositCall, oldDeposit: l.depositTopUp.oldDeposit, newDeposit: l.depositTopUp.newDeposit } } : {}), ...docContext(state, l, line.parts[0].from), ...(line.prorata ? { nextFull: { from: addDays(line.parts[line.parts.length - 1].to, 1), rent: r2(l.rent * months), charges: r2(l.charges * months) } } : {}) }
         // Texte : modèle « Avis d’échéance » de l'agence, variables remplies pour ce locataire ; la révision éventuelle est ajoutée
         const vars = { ...tenantVars(ctx, l.tenantId, { amount: total }), echeances: `la période du ${fmtDate(doc.periodFrom, 'long')} au ${fmtDate(doc.periodTo, 'long')}` }
         const text = `${renderTemplate(avisTpl, vars)}${revision ? `\n\nVotre loyer est révisé à compter du ${fmtDate(revision.date, 'long')} : ${eur(revision.oldRent, true)} → ${eur(revision.newRent, true)} (détail dans l’avis).` : ''}${depositCall > 0 ? `\n\nCet avis comprend aussi le complément de votre dépôt de garantie, indexé comme le loyer : ${eur(depositCall, true)}.` : ''}`
         return { t, l, line, ten, doc, text, file, total, issues, check, revision }
       }),
-    [tasks, leases, tenants, lots, buildings, pending, agency, avisTpl], // eslint-disable-line react-hooks/exhaustive-deps
+    [tasks, leases, tenants, lots, buildings, pending, agency, avisTpl, state.echeances, state.owners, state.done], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const [off, setOff] = useState<string[]>([])
   const [verified, setVerified] = useState<string[]>([])
@@ -536,28 +556,42 @@ function Assurance({ tasks }: { tasks: LeaseTask[] }) {
   const fill = useStore((s) => s.fillTemplate)
   const mark = useStore((s) => s.markLeaseTask)
   const toast = useStore((s) => s.toast)
+  const rules = useStore((s) => s.reminderRules)
   const place = usePlace()
+  const [shown, setShown] = useState(false)
   if (!tasks.length) return <Empty />
+  const textOf = (t: LeaseTask) => `${fill('assurance', tenantVars(ctxOf(useStore.getState()), t.tenantId))}\n\nÉchéance de l’attestation actuelle : ${fmtDate(t.date, 'long')}.`
   const ask = (ts: LeaseTask[]) => {
     for (const t of ts) {
-      const ten = tenants.find((x) => x.id === t.tenantId)
-      post(t.tenantId, 'locataire', { from: 'agence', type: 'info', text: `${fill('assurance', tenantVars(ctxOf(useStore.getState()), t.tenantId))}\n\nÉchéance de l’attestation actuelle : ${fmtDate(t.date, 'long')}.`, date: TODAY, at: 'À l’instant', meta: { doc: 'Attestation d’assurance' } })
-      mark(t.key, 'Attestation demandée via l’app')
+      post(t.tenantId, 'locataire', { from: 'agence', type: 'info', text: textOf(t), date: TODAY, at: 'À l’instant', meta: { doc: 'Attestation d’assurance' } })
+      mark(t.key, ed('Attestation demandée via l’app', 'Attestation demandée par e-mail'))
     }
-    toast({ title: `${ts.length} demande${ts.length > 1 ? 's' : ''} envoyée${ts.length > 1 ? 's' : ''}`, description: 'Via l’app du locataire' })
+    toast({ title: `${ts.length} demande${ts.length > 1 ? 's' : ''} envoyée${ts.length > 1 ? 's' : ''}`, description: ed('Via l’app du locataire', 'Par e-mail, au nom de l’agence') })
   }
+  // Ce qui suit la demande, selon Paramètres › Relances (attestations d'assurance)
+  const after = rules
+    .filter((r) => r.family === 'assurance' && r.enabled && r.day >= 0)
+    .sort((a, b) => a.day - b.day)
+    .map((r) => `${r.day === 0 ? 'un rappel le jour de l’expiration' : `une relance ${r.day} jours après`}${r.mode === 'auto' ? ' (envoyé seul)' : ' (à valider)'}`)
+  const when = (t: LeaseTask) => {
+    const n = daysBetween(TODAY, t.date)
+    return n < 0 ? { txt: `Expirée depuis le ${fmtDate(t.date)}`, late: true } : n === 0 ? { txt: 'Expire aujourd’hui', late: true } : { txt: `Expire le ${fmtDate(t.date)} · dans ${n} jour${n > 1 ? 's' : ''}`, late: false }
+  }
+  const first = tasks[0]
+  const ten0 = tenants.find((x) => x.id === first.tenantId)
   return (
-    <div className="space-y-3">
+    <div className="space-y-4" data-testid="assurance-sheet">
       <div className="divide-y divide-line rounded-2xl border border-line">
         {tasks.map((t) => {
           const ten = tenants.find((x) => x.id === t.tenantId)
+          const w = when(t)
           return (
             <div key={t.key} className="flex items-center gap-3 px-4 py-3">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14px] font-semibold">
                   {ten ? `${ten.firstName} ${ten.lastName}` : ''} · {place(t.lotId)}
                 </span>
-                <span className="block text-[13px] text-muted">Expire le {fmtDate(t.date)}</span>
+                <span className={cn('block text-[13px]', w.late ? 'font-semibold text-crit' : 'text-muted')}>{w.txt}</span>
               </span>
               <Button size="sm" onClick={() => ask([t])}>
                 Demander
@@ -566,9 +600,27 @@ function Assurance({ tasks }: { tasks: LeaseTask[] }) {
           )
         })}
       </div>
-      <Button variant="brand" size="lg" icon={<Send size={16} />} onClick={() => ask(tasks)}>
-        Demander les {tasks.length} attestations via l’app
-      </Button>
+      <div className="rounded-2xl border border-line">
+        <button onClick={() => setShown(!shown)} className="flex w-full items-center gap-2 px-4 py-3 text-left">
+          <span className="flex-1">
+            <span className="block text-[13.5px] font-semibold">{ed('Le message envoyé', 'L’e-mail envoyé')}</span>
+            <span className="block text-[12.5px] text-muted">Votre modèle « Attestation d’assurance », rempli pour chaque locataire</span>
+          </span>
+          <ChevronRight size={16} className={cn('text-faint transition-transform', shown && 'rotate-90')} />
+        </button>
+        {shown && (
+          <div className="border-t border-line px-4 py-3">
+            {ten0 && <div className="mb-2 text-[12.5px] text-muted">À {ten0.firstName} {ten0.lastName} · Objet : Votre attestation d’assurance habitation</div>}
+            <p className="text-[13.5px] leading-relaxed whitespace-pre-line text-body">{textOf(first)}</p>
+          </div>
+        )}
+      </div>
+      <div>
+        <Button variant="brand" size="lg" icon={<Send size={16} />} onClick={() => ask(tasks)}>
+          Demander les {tasks.length} attestations {ed('via l’app', 'par e-mail')}
+        </Button>
+        {after.length > 0 && <p className="mt-2 text-[12.5px] text-muted">Sans nouvelle attestation : {after.join(', puis ')}. Réglable dans Paramètres › Relances.</p>}
+      </div>
     </div>
   )
 }

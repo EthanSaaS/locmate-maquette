@@ -3,6 +3,7 @@
  * avec l'indicateur de complétude, la liste cliquable de ce qui manque et l'accès à la création du bail.
  * Les champs affichés et leurs obligations viennent de la configuration du secteur (domain/sheet.ts).
  */
+import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, Check, ChevronDown, Copy, ExternalLink, FileSignature, FileText, Plus, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -160,7 +161,7 @@ export function PropertySheetTab({ lotId, jump, importing }: { lotId: string; ju
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-warn/30 bg-warn-bg/60 px-5 py-4 text-[14px]" data-testid="sector-missing">
             <AlertTriangle size={17} className="text-warn" />
             <span className="min-w-0 flex-1">
-              <b>Secteur à compléter.</b> Le bien reste utilisable (loyers, comptabilité, incidents), mais aucun bail ne peut être généré tant que le secteur n’est pas choisi.
+              <b>Secteur à compléter.</b> Le bien reste utilisable ({ed('loyers, comptabilité, incidents', 'loyers, comptabilité')}), mais aucun bail ne peut être généré tant que le secteur n’est pas choisi.
             </span>
             <Button size="sm" onClick={() => go('sector')}>
               Choisir le secteur

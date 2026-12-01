@@ -1,3 +1,4 @@
+import { ed } from '../lib/edition'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, Check, FileText, Landmark, Link2, Send, ShieldCheck, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -375,7 +376,7 @@ export function Echeances() {
           <motion.div initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 34 }} className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-navy py-2 pr-2 pl-5 text-white shadow-[var(--shadow-float)]">
             <span className="text-[14px] font-semibold">{sel.length} sélectionnée{sel.length > 1 ? 's' : ''}</span>
             <span className="h-5 w-px bg-white/20" />
-            <button onClick={() => (toast({ title: `${selected.filter((e) => statusOf(e) === 'paye').length} quittances envoyées`, description: 'Par e-mail et dans l’espace locataire · simulation' }), setSel([]))} className="flex h-9 items-center gap-2 rounded-full px-3 text-[14px] font-semibold hover:bg-white/10">
+            <button onClick={() => (toast({ title: `${selected.filter((e) => statusOf(e) === 'paye').length} quittances envoyées`, description: ed('Par e-mail et dans l’espace locataire · simulation', 'Par e-mail · simulation') }), setSel([]))} className="flex h-9 items-center gap-2 rounded-full px-3 text-[14px] font-semibold hover:bg-white/10">
               <FileText size={15} /> Quittances
             </button>
             <button

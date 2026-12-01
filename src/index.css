@@ -288,7 +288,7 @@ div:is([class*='text-[17px]'], [class*='text-[18px]'], [class*='text-[19px]'], [
   letter-spacing: -0.03em;
 }
 
-/* Titre de page : grand, souligné du trait de la LP */
+/* Titre de page : grand, sans trait */
 #panel h1,
 .luminous h1 {
   position: relative;
@@ -297,17 +297,6 @@ div:is([class*='text-[17px]'], [class*='text-[18px]'], [class*='text-[19px]'], [
   line-height: 1.02;
   letter-spacing: -0.04em;
   color: var(--lp-ink);
-}
-#panel h1::after,
-.luminous h1::after {
-  content: '';
-  position: absolute;
-  left: -2%;
-  bottom: -0.2em;
-  width: 104%;
-  height: 0.2em;
-  background: var(--lp-mark) center / 100% 100% no-repeat;
-  pointer-events: none;
 }
 /* Phrase sous le titre : à l'encre, posée sur le ciel */
 #panel h1 + p,
@@ -319,7 +308,7 @@ div:is([class*='text-[17px]'], [class*='text-[18px]'], [class*='text-[19px]'], [
   opacity: 0.82;
 }
 
-/* Connexion : le ciel de la LP, titre souligné, carte blanche */
+/* Connexion : le ciel de la LP, titre sans trait, carte blanche */
 .luminous.min-h-full.lp-login {
   background: url('./assets/clouds/c1.webp') right -120px bottom 40px / 640px auto no-repeat,
     url('./assets/clouds/c2.webp') left -110px bottom 120px / 440px auto no-repeat,
@@ -346,15 +335,6 @@ div:is([class*='text-[17px]'], [class*='text-[18px]'], [class*='text-[19px]'], [
   font-weight: 650;
   color: var(--lp-ink);
 }
-.lp-tag b::after {
-  content: '';
-  position: absolute;
-  left: -3%;
-  bottom: -0.16em;
-  width: 106%;
-  height: 0.24em;
-  background: var(--lp-mark) center / 100% 100% no-repeat;
-}
 .lp-tag br {
   display: none;
 }
@@ -372,4 +352,37 @@ div:is([class*='text-[17px]'], [class*='text-[18px]'], [class*='text-[19px]'], [
 .lp-onsky {
   color: var(--lp-ink);
   opacity: 0.85;
+}
+
+/* Parcours de connexion et d'installation : quelques mouvements discrets (entrée d'étape, nuage, remplissage, coche) */
+@media (prefers-reduced-motion: no-preference) {
+  .onb-in { animation: onbin 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .onb-step { animation: onbstep 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .onb-step[data-dir='-1'] { animation-name: onbstepback; }
+  .onb-pop { animation: onbpop 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .onb-hop { animation: onbhop 0.6s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+  .onb-filled :is(input, select) { animation: onbflash 1s ease; }
+  @keyframes onbin { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes onbstep { from { opacity: 0; transform: translateX(22px); } }
+  @keyframes onbstepback { from { opacity: 0; transform: translateX(-22px); } }
+  @keyframes onbpop { 0% { opacity: 0; transform: scale(0.55); } 60% { transform: scale(1.14); } 100% { opacity: 1; transform: scale(1); } }
+  @keyframes onbhop { 0% { opacity: 0; transform: translateY(12px); } 55% { opacity: 1; transform: translateY(-8px); } 100% { transform: translateY(0); } }
+  @keyframes onbflash {
+    0% { box-shadow: 0 0 0 0 rgba(31, 107, 255, 0); }
+    22% { box-shadow: 0 0 0 4px rgba(31, 107, 255, 0.22); background-color: #f2f6ff; }
+    100% { box-shadow: 0 0 0 0 rgba(31, 107, 255, 0); }
+  }
+}
+
+/* Boutons de la connexion et de l'installation : survol (léger soulèvement, halo, flèche qui avance) et clic (le bouton s'enfonce) */
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-testid='auth'], [data-testid='installation']) .lm-btn {
+    transition: translate 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.12s ease, box-shadow 0.2s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+  :is([data-testid='auth'], [data-testid='installation']) .lm-btn > svg { transition: translate 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  :is([data-testid='auth'], [data-testid='installation']) .lm-btn:hover { translate: 0 -2px; }
+  :is([data-testid='auth'], [data-testid='installation']) .lm-brand:hover { box-shadow: 0 12px 26px -10px rgba(31, 107, 255, 0.65), 0 0 0 4px rgba(31, 107, 255, 0.14); }
+  :is([data-testid='auth'], [data-testid='installation']) .lm-brand:hover > svg:last-child { translate: 4px 0; }
+  :is([data-testid='auth'], [data-testid='installation']) .lm-btn:active { translate: 0 0; scale: 0.96; box-shadow: 0 2px 6px -2px rgba(31, 107, 255, 0.5); transition-duration: 0.06s; }
+  :is([data-testid='auth'], [data-testid='installation']) .lm-brand:active > svg:last-child { translate: 7px 0; }
 }

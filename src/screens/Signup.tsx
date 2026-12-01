@@ -47,7 +47,7 @@ export default function Signup() {
     <div className="luminous relative min-h-full px-5 py-10">
       <div className="mx-auto flex max-w-[1080px] items-center justify-between">
         <span className="flex items-center gap-2.5">
-          <Symbol size={34} />
+          <Symbol size={34} beside />
           <Wordmark className="text-[20px]" />
         </span>
         <button onClick={() => setAuthView('landing')} className="flex items-center gap-1.5 text-[14px] font-medium text-muted hover:text-ink">
