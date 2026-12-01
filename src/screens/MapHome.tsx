@@ -2,7 +2,7 @@ import { vacancyReminder } from '../data/obligations'
 import { avisDates, useMonthCalendar } from '../lib/monthCalendar'
 import { DoneButton } from '../ui/Motion'
 import { AnimatePresence, motion } from 'motion/react'
-import { Settings2, TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, ShieldCheck, UserPlus, Users, Wallet, Wrench, X, ChevronDown, Banknote, HandCoins, Download } from 'lucide-react'
+import { FileCheck2, BookOpen, Settings2, TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, ShieldCheck, UserPlus, Users, Wallet, Wrench, X, ChevronDown, Banknote, HandCoins, Download } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { STEP_NAMES, TO_COMPLETE, installPending, questionsLeft, stepNumber, useInstall } from '../domain/install'
@@ -23,6 +23,7 @@ import { Map3D, type Marker } from '../ui/Map3D'
 import { useBalances } from './Compta'
 import { RelanceSheet } from './sheets'
 import { DemoDayPicker } from '../ui/Presenter'
+import { QuittancesSheet } from '../ui/QuittancesSheet'
 import { LeaseTaskSheet, useLeaseTasks, type TaskSheetState } from '../ui/LeaseTasks'
 import { copyText, relanceText } from './Messages'
 import { TICKET_STAGE, stageText } from '../data/extra'
@@ -77,6 +78,7 @@ export default function MapHome() {
   const avisDl = useStore((s) => s.avisDownloaded)
   const avisCal = avisDates(useStore((s) => s.monthCalendar))
   const [taskSheet, setTaskSheet] = useState<TaskSheetState>(null)
+  const [quitOpen, setQuitOpen] = useState(false)
   const [liveOpen, setLiveOpen] = useState(false)
   const [peek, setPeek] = useState<string | null>(null)
   const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -256,7 +258,7 @@ export default function MapHome() {
     .map((x) => (x.id === 'group-avis' && avisAlert?.state === 'retard' ? { ...x, tone: 'crit' as const, sub: `${x.sub} · prévus le ${fmtDayMonth(avisAlert.date)}` } : x))
   const calAlerts = calendar.alerts.filter((e) => !(e.kind === 'avis' && todo.some((x) => x.id === 'group-avis')))
   const revInCal = calAlerts.some((e) => e.kind === 'reversement')
-  const nPrepared = prepared.length + (callsToValidate ? 1 : 0) + (m.readyVirements && !revInCal ? 1 : 0) + (m.toValidateReversements ? 1 : 0) + calAlerts.length
+  const nPrepared = prepared.length + (callsToValidate ? 1 : 0) + (m.readyVirements && !revInCal ? 1 : 0) + (m.toValidateReversements ? 1 : 0) + (m.quittancesReady ? 1 : 0) + (m.releveReady ? 1 : 0) + calAlerts.length
   // Les incidents, loyers en retard et échéances sont déjà dans les listes « À traiter » : la carte ne les répète pas
   const nYours = 0
   const groups = (
@@ -383,6 +385,7 @@ export default function MapHome() {
           />
 
       <LeaseTaskSheet state={taskSheet} onClose={() => setTaskSheet(null)} onSwitch={setTaskSheet} />
+      <QuittancesSheet open={quitOpen} onClose={() => setQuitOpen(false)} />
       {/* Fil d'Ariane et recherche sur la carte */}
       <div className="absolute top-[88px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2">
         <MapSearch onPick={(lotId) => focus(lotId, layer)} onBuilding={(id) => { const bb = buildings.find((x) => x.id === id)!; setQuartier(bb.quartier); setBId(id); setLotId(null) }} />
@@ -496,6 +499,8 @@ export default function MapHome() {
                     )}
                   </div>
                 ))}
+              {mateOpen && m.quittancesReady > 0 && preparedRow('quit', <FileCheck2 size={15} />, `Quittances d’octobre · ${m.quittancesReady}`, ed('loyers identifiés au relevé · à envoyer', 'loyers identifiés au relevé · à télécharger'), () => setQuitOpen(true))}
+              {mateOpen && m.releveReady > 0 && preparedRow('releves', <BookOpen size={15} />, `Relevés de gestion d’octobre · ${m.releveReady}`, 'prêts · à vérifier et générer', () => nav('/argent?vue=proprietaires&sous=releves'))}
               {mateOpen && m.toValidateReversements > 0 && preparedRow('rev-calc', <Banknote size={15} />, `Reversements calculés · ${m.toValidateReversements}`, `loyers encaissés · à valider · ${eur(m.toValidateAmount)}`, () => nav('/argent?vue=proprietaires&sous=reversements'))}
               {mateOpen && m.readyVirements > 0 && !revInCal && preparedRow('rev', <Banknote size={15} />, `Reversements prêts · ${m.readyVirements}`, 'à saisir dans votre banque', () => nav('/argent?vue=proprietaires&sous=reversements'))}
             </div>

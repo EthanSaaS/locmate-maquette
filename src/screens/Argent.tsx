@@ -19,7 +19,7 @@ import { ObligationsPanel } from '../ui/Departure'
 import { FundCallsView } from './FinanceLots'
 import { Echeances, Impayes } from './Encaissements'
 import { Reversements } from './Finances'
-import { Moteur } from './Moteur'
+import { GenerateReadyButton, Moteur } from './Moteur'
 import { Operations, type OpState } from './Operations'
 import { DepositsView, useDepositsToSettle } from '../ui/Deposit'
 import { CarriedOver, MonthPicker, PastMonthNotice, useCarriedRows } from './MonthView'
@@ -249,7 +249,10 @@ function ArgentView({ month, setMonth }: { month: string; setMonth: (p: string) 
               )
               return cur.sous === 'releves' ? (
                 <>
-                  <div className="mb-5">{tabs}</div>
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                    {tabs}
+                    <GenerateReadyButton />
+                  </div>
                   <Moteur />
                 </>
               ) : (

@@ -239,6 +239,9 @@ const fresh = () => {
     calendarDone: {} as Record<string, { at: string; by: string }>,
     feeTransfers: [] as FeeTransfer[],
     transferOrders: orders,
+    statementsGenerated: {} as Record<string, string>,
+    statementAttachments: {} as Record<string, string[]>,
+    quittancesDone: {} as Record<string, string>,
     accountants: [{ token: 'cab-demo-7f3k', cabinet: 'Cabinet Comptable Démo Monaco', name: 'Sophie Marchetti', email: 'contact@cabinet-demo.mc', software: 'acd', createdAt: '2026-09-01', createdBy: 'Camille Rinaldi', status: 'actif', lastAccess: '2026-10-05', downloads: [{ date: '2026-10-05', label: 'Pack septembre 2026 (ACD)' }] }] as AccountantAccess[],
     accountantQuestions: [{ id: 'aq1', text: 'Pouvez-vous me transmettre la facture du diagnostic humidité (Expertise Bâtiment Démo) ? Elle n’apparaît pas dans les pièces.', ref: 'Expertise Bâtiment Démo', date: '2026-10-06', by: 'Sophie Marchetti', status: 'ouverte' }] as AccountantQuestion[],
     vatReturns: [] as VatReturn[],
@@ -489,6 +492,16 @@ interface State extends Data {
   /** Transmet les reversements à la banque et crée le document d'ordre de virements de cet envoi (retourne son numéro). */
   transmitReversements: (ownerIds: string[]) => string | undefined
   transferOrders: TransferOrder[]
+  /** Relevés de gestion générés (clé « propriétaire-période » → date) : l'agence a vérifié, joint ses factures puis cliqué sur Générer. */
+  statementsGenerated: Record<string, string>
+  /** Documents (factures) joints à un relevé de gestion, par clé « propriétaire-période ». */
+  statementAttachments: Record<string, string[]>
+  /** Quittances déjà téléchargées (échéance → date) : celles qui restent sont « prêtes à envoyer ». */
+  quittancesDone: Record<string, string>
+  generateStatements: (ownerIds: string[], period: string) => void
+  attachToStatement: (key: string, docId: string) => void
+  detachFromStatement: (key: string, docId: string) => void
+  markQuittancesDone: (ids: string[]) => void
   validateCheck: (key: string, period: string, note?: string) => void
   /** Barème de l'agence (honoraires de location, forfaits, travaux, commissions) : une seule source pour revenus et TVA. */
   agencyScale: { locationRate: number; tenantShare: number; forfait: number; worksRate: number; worksThreshold: number; negotiatorRate: number; technicalRate: number }
@@ -1182,6 +1195,18 @@ export const useStore = create<State>((set, get) => ({
     }))
     return number
   },
+  generateStatements: (ownerIds, period) =>
+    set((s) => {
+      const fresh = ownerIds.filter((id) => !s.statementsGenerated[`${id}-${period}`])
+      const docs: Doc[] = fresh.map((id) => ({ id: `crg-${period}-${id}`, name: `Relevé de gestion ${monthName(period)} — ${s.owners.find((o) => o.id === id)?.name ?? ''}`, kind: 'Compte-rendu de gestion' as const, ownerId: id, date: seed.TODAY, size: '312 Ko', status: 'genere' as const }))
+      return {
+        statementsGenerated: { ...s.statementsGenerated, ...Object.fromEntries(fresh.map((id) => [`${id}-${period}`, seed.TODAY])) },
+        documents: [...docs.filter((d) => !s.documents.some((x) => x.id === d.id)), ...s.documents],
+      }
+    }),
+  attachToStatement: (key, docId) => set((s) => ({ statementAttachments: { ...s.statementAttachments, [key]: [...new Set([...(s.statementAttachments[key] ?? []), docId])] } })),
+  detachFromStatement: (key, docId) => set((s) => ({ statementAttachments: { ...s.statementAttachments, [key]: (s.statementAttachments[key] ?? []).filter((d) => d !== docId) } })),
+  markQuittancesDone: (ids) => set((s) => ({ quittancesDone: { ...s.quittancesDone, ...Object.fromEntries(ids.map((i) => [i, seed.TODAY])) } })),
   inviteAccountant: (a) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
     const token = `cab-${Math.random().toString(36).slice(2, 8)}`

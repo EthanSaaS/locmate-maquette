@@ -144,7 +144,7 @@ function Receipts({ ech, onOpen }: { ech: Echeance[]; onOpen: (id: string) => vo
 }
 
 /** Logement et bail sur la quittance ; le nombre de mois vient de l'échéance (loyer payé au trimestre). */
-function quittanceCtx(s: ReturnType<typeof useStore.getState>, e: Echeance) {
+export function quittanceCtx(s: ReturnType<typeof useStore.getState>, e: Echeance) {
   const l = s.leases.find((x) => x.id === e.leaseId)
   if (!l) return {}
   const c = docContext({ echeances: s.echeances, owners: s.owners, lots: s.lots, buildings: s.buildings }, l)

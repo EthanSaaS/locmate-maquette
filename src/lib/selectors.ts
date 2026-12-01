@@ -20,6 +20,8 @@ export function useMetrics() {
   const operations = useStore((s) => s.operations)
   const tenants = useStore((s) => s.tenants)
   const documents = useStore((s) => s.documents)
+  const generated = useStore((s) => s.statementsGenerated)
+  const quittancesDone = useStore((s) => s.quittancesDone)
   return useMemo(() => {
     const { lots, echeances, leases, reversements } = input
     const cur = echeances.filter((e) => e.period === PERIOD)
@@ -43,7 +45,9 @@ export function useMetrics() {
     // Relevés de gestion : au début du mois suivant, prêts pour les propriétaires déjà reversés ; pour les autres, le loyer n'est pas encaissé
     const lastDay = new Date(Number(PERIOD.slice(0, 4)), Number(PERIOD.slice(5, 7)), 0).getDate()
     const monthOver = TODAY >= `${PERIOD}-${String(lastDay).padStart(2, '0')}`
-    const releveReady = monthOver ? statements.filter((s) => ['en_cours', 'vire'].includes(s.rev.status)).length : 0
+    const releveReady = monthOver ? statements.filter((s) => ['en_cours', 'vire'].includes(s.rev.status) && !generated[`${s.owner.id}-${PERIOD}`]).length : 0
+    // Quittances prêtes : loyers identifiés au relevé bancaire (échéance réglée en totalité), pas encore téléchargées
+    const quittancesReady = cur.filter((e) => statusOf(e) === 'paye' && !quittancesDone[e.id]).length
     const ending = leases.filter((l) => l.status === 'actif' && daysBetween(TODAY, l.end) <= 90 && daysBetween(TODAY, l.end) >= 0)
     const toValidate = leases.filter((l) => l.status === 'brouillon')
     const inSignature = leases.filter((l) => l.status === 'signature')
@@ -68,6 +72,7 @@ export function useMetrics() {
       toValidateReversements,
       toValidateAmount,
       releveReady,
+      quittancesReady,
       statements,
       ending,
       toValidate,
@@ -77,5 +82,5 @@ export function useMetrics() {
       openOps,
       cur,
     }
-  }, [input, owners, operations, tenants, documents])
+  }, [input, owners, operations, tenants, documents, generated, quittancesDone])
 }

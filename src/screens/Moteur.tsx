@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { PERIOD, TODAY } from '../data/seed'
 import { baseLabels, dueOf, fingerprint, ownerStatement, paidOf, r2, type LotStatement } from '../lib/finance'
 import { eur, fmtDate, monthLabel, pct } from '../lib/format'
-import { useStatementInput } from '../lib/selectors'
+import { useMetrics, useStatementInput } from '../lib/selectors'
 import { useStore } from '../store/store'
 import { revStatusMeta } from '../lib/status'
 import { Pills } from '../ui/kit'
@@ -30,6 +30,13 @@ export function Moteur() {
   const checkOpening = useStore((s) => s.checkOpening)
   const toast = useStore((s) => s.toast)
   const input = useStatementInput()
+  const generated = useStore((s) => s.statementsGenerated)
+  const attachments = useStore((s) => s.statementAttachments)
+  const documents = useStore((s) => s.documents)
+  const generateStatements = useStore((s) => s.generateStatements)
+  const attachToStatement = useStore((s) => s.attachToStatement)
+  const detachFromStatement = useStore((s) => s.detachFromStatement)
+  const [attachOpen, setAttachOpen] = useState(false)
   const [ownerId, setOwnerId] = useState('o1')
   const [period, setPeriod] = useState(PERIOD)
   const [newCorr, setNewCorr] = useState(false)
@@ -110,6 +117,33 @@ export function Moteur() {
 
   return (
     <div className="space-y-5">
+      <Dialog open={attachOpen} onClose={() => setAttachOpen(false)} width={520}>
+        <h2 className="text-[20px] font-bold tracking-[-0.02em]">Joindre une facture au relevé</h2>
+        <p className="mt-1.5 text-[14px] text-muted">{owner.name} · {monthLabel(period)}. Les factures du dossier de ce propriétaire.</p>
+        {(() => {
+          const key = `${ownerId}-${period}`
+          const cand = documents.filter((d) => d.ownerId === ownerId && d.kind === 'Facture' && !d.id.startsWith('hon-') && !(attachments[key] ?? []).includes(d.id))
+          return (
+            <div className="mt-4 divide-y divide-line rounded-2xl border border-line">
+              {cand.length === 0 && <div className="px-4 py-3 text-[13.5px] text-muted">Aucune facture à joindre pour ce propriétaire.</div>}
+              {cand.map((d) => (
+                <div key={d.id} className="flex items-center gap-3 px-4 py-2.5 text-[13.5px]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{d.name}</span>
+                    <span className="block text-[12px] text-muted">{fmtDate(d.date)} · {d.size}</span>
+                  </span>
+                  <Button size="sm" onClick={() => (attachToStatement(key, d.id), setAttachOpen(false))}>
+                    Joindre
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )
+        })()}
+        <div className="mt-5 flex justify-end">
+          <Button onClick={() => setAttachOpen(false)}>Fermer</Button>
+        </div>
+      </Dialog>
       <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
         {/* Liste des propriétaires */}
         <aside className="card flex max-h-[860px] flex-col self-start overflow-hidden">
@@ -122,7 +156,12 @@ export function Moteur() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-semibold">{o.name}</span>
                     <span className="block truncate text-[12px] text-muted">
-                      {n} bien{n > 1 ? 's' : ''}{input.mandates.find((m) => m.ownerId === o.id)?.statementRhythm === 'trimestriel' ? ' · trimestriel' : ''} · {r ? (r.status === 'vire' || r.status === 'en_cours' ? 'envoyé' : 'à envoyer') : '—'}
+                      {n} bien{n > 1 ? 's' : ''}{input.mandates.find((m) => m.ownerId === o.id)?.statementRhythm === 'trimestriel' ? ' · trimestriel' : ''} · {(() => {
+                        const g = generated[`${o.id}-${period}`]
+                        if (g) return <span className="font-semibold text-ok">généré le {fmtDate(g)}</span>
+                        if (r && (r.status === 'vire' || r.status === 'en_cours')) return <span className="font-semibold text-ok">prêt à générer</span>
+                        return net > 0.004 ? 'reversement à faire' : 'loyer non encaissé'
+                      })()}
                     </span>
                   </span>
                   <span className={cn('num text-[14px] font-bold', net < 0 && 'text-crit')}>{eur(net)}</span>
@@ -174,9 +213,22 @@ export function Moteur() {
                 <OwnerYearButton ownerId={ownerId} className="lm-btn inline-flex h-8 items-center rounded-xl border border-[#dfe4ee] bg-white px-3 text-[13px] font-semibold hover:bg-frost/60">
                   Relevé annuel {period.slice(0, 4)}
                 </OwnerYearButton>
-                <Button size="sm" variant="brand" onClick={() => (quarterly ? notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé du ${qt.label} est disponible`, body: 'Loyers, honoraires, charges et travaux, bien par bien', tab: 'finances' }) : notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: quarterly ? `Relevé du ${qt.label} envoyé` : 'Relevé envoyé', description: ed(`${owner.name} · dans son espace propriétaire`, `${owner.name} · par e-mail`) }))}>
-                  {quarterly ? 'Envoyer le relevé du trimestre' : 'Envoyer au propriétaire'}
-                </Button>
+                {(() => {
+                  const key = `${ownerId}-${period}`
+                  const readyOne = !!rev && (rev.status === 'en_cours' || rev.status === 'vire')
+                  if (!generated[key])
+                    return (
+                      <Button size="sm" variant="brand" disabled={!readyOne} onClick={() => (generateStatements([ownerId], period), toast({ title: 'Relevé généré', description: `${owner.name} · ${ed('à envoyer depuis l’espace propriétaire', 'à télécharger en PDF')}` }))} data-testid="statement-generate">
+                        Générer ce relevé
+                      </Button>
+                    )
+                  return ed(
+                    <Button size="sm" variant="brand" onClick={() => (quarterly ? notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé du ${qt.label} est disponible`, body: 'Loyers, honoraires, charges et travaux, bien par bien', tab: 'finances' }) : notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: quarterly ? `Relevé du ${qt.label} envoyé` : 'Relevé envoyé', description: `${owner.name} · dans son espace propriétaire` }))}>
+                      {quarterly ? 'Envoyer le relevé du trimestre' : 'Envoyer au propriétaire'}
+                    </Button>,
+                    <span className="inline-flex h-8 items-center rounded-xl bg-ok-bg px-3 text-[13px] font-semibold text-ok">Relevé généré · à télécharger</span>,
+                  )
+                })()}
               </div>
             </div>
             <div className="divide-y divide-[#eef1f6] px-6 pt-4 pb-2 text-[14px]">
@@ -192,6 +244,32 @@ export function Moteur() {
                   <span className="num">{(v as number) < 0 ? '−' : ''}{eur(Math.abs(v as number), true)}</span>
                 </div>
               ))}
+              {/* Factures jointes au relevé : l'agence vérifie, ajoute ou non une ou plusieurs factures, puis génère */}
+              {(() => {
+                const key = `${ownerId}-${period}`
+                const joined = (attachments[key] ?? []).map((id) => documents.find((d) => d.id === id)).filter((d): d is NonNullable<typeof d> => !!d)
+                return (
+                  <div data-testid="statement-attachments">
+                    {joined.map((d) => (
+                      <div key={d.id} className="flex items-center justify-between gap-3 py-2.5">
+                        <span className="min-w-0 truncate text-body">Facture jointe · {d.name}</span>
+                        {!generated[key] && (
+                          <button onClick={() => detachFromStatement(key, d.id)} className="shrink-0 text-[13px] font-semibold text-brand hover:underline">
+                            Retirer
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {!generated[key] && (
+                      <div className="py-2.5">
+                        <button onClick={() => setAttachOpen(true)} className="text-[14px] font-semibold text-brand hover:underline" data-testid="statement-attach">
+                          ＋ Joindre une facture
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
               <div className="flex justify-between gap-3 py-3 text-[15px] font-bold">
                 <span>Net à reverser</span>
                 <span className="num">{eur(st.net, true)}</span>
@@ -538,5 +616,20 @@ function ReverseDialog({ id, onClose }: { id: string | null; onClose: () => void
         </>
       )}
     </Dialog>
+  )
+}
+
+/** « Générer les N relevés prêts » : les propriétaires dont le reversement est transmis ou confirmé, relevé pas encore généré. */
+export function GenerateReadyButton() {
+  const m = useMetrics()
+  const generated = useStore((s) => s.statementsGenerated)
+  const generate = useStore((s) => s.generateStatements)
+  const toast = useStore((s) => s.toast)
+  const ready = m.statements.filter((x) => (x.rev.status === 'en_cours' || x.rev.status === 'vire') && !generated[`${x.owner.id}-${PERIOD}`])
+  if (!ready.length) return null
+  return (
+    <Button variant="brand" onClick={() => (generate(ready.map((x) => x.owner.id), PERIOD), toast({ title: `${ready.length} relevé${ready.length > 1 ? 's' : ''} généré${ready.length > 1 ? 's' : ''}`, description: ed('prêts à envoyer depuis l’espace propriétaire', 'prêts à télécharger en PDF') }))} data-testid="statements-generate-all">
+      Générer les {ready.length} relevés prêts
+    </Button>
   )
 }
