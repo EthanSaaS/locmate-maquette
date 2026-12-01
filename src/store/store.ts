@@ -1204,6 +1204,13 @@ export const useStore = create<State>((set, get) => ({
         documents: [...docs.filter((d) => !s.documents.some((x) => x.id === d.id)), ...s.documents],
       }
     }),
+  /*
+   * RÈGLE (produit réel) — factures jointes à un relevé de gestion : le relevé d'un propriétaire peut recevoir une ou
+   * plusieurs factures (documents « Facture » du propriétaire, hors facture d'honoraires `hon-…`). Au produit réel, les factures
+   * dont la dépense est déduite du net du mois sont proposées d'office ; l'agence en ajoute ou en retire avant de générer.
+   * Une fois le relevé généré : les factures sont annexées au PDF (une page par facture, à la suite du relevé) et rangées dans
+   * le sous-dossier du propriétaire du .zip. La maquette garde le lien facture ↔ relevé, mais ne les joint pas encore au PDF.
+   */
   attachToStatement: (key, docId) => set((s) => ({ statementAttachments: { ...s.statementAttachments, [key]: [...new Set([...(s.statementAttachments[key] ?? []), docId])] } })),
   detachFromStatement: (key, docId) => set((s) => ({ statementAttachments: { ...s.statementAttachments, [key]: (s.statementAttachments[key] ?? []).filter((d) => d !== docId) } })),
   markQuittancesDone: (ids) => set((s) => ({ quittancesDone: { ...s.quittancesDone, ...Object.fromEntries(ids.map((i) => [i, seed.TODAY])) } })),

@@ -42,11 +42,19 @@ export function useMetrics() {
     const toValidateReversements = toValidateRows.length
     const toValidateAmount = r2(toValidateRows.reduce((a, s) => a + s.st.net, 0))
     const pendingReversements = statements.filter((s) => s.st.net > 0.004 && !['en_cours', 'vire', 'annule'].includes(s.rev.status)).length
-    // Relevés de gestion : au début du mois suivant, prêts pour les propriétaires déjà reversés ; pour les autres, le loyer n'est pas encaissé
-    const lastDay = new Date(Number(PERIOD.slice(0, 4)), Number(PERIOD.slice(5, 7)), 0).getDate()
-    const monthOver = TODAY >= `${PERIOD}-${String(lastDay).padStart(2, '0')}`
-    const releveReady = monthOver ? statements.filter((s) => ['en_cours', 'vire'].includes(s.rev.status) && !generated[`${s.owner.id}-${PERIOD}`]).length : 0
-    // Quittances prêtes : loyers identifiés au relevé bancaire (échéance réglée en totalité), pas encore téléchargées
+    /*
+     * RÈGLES DES ALERTES (produit réel) — deux familles, voir aussi le document « nouvelles logiques » des développeurs.
+     * 1. Alertes de calendrier : suivent les dates réglées par l'agence (Paramètres › Calendrier du mois) :
+     *    avis d'échéance, fenêtre des reversements, rapprochements, relances globales. Voir lib/monthCalendar.ts.
+     * 2. Alertes de données : suivent ce que LocMate identifie dans le relevé bancaire importé, calcule et prépare, à la date
+     *    où cela arrive, jamais à une date commune à tous :
+     *    - quittances prêtes   : échéance réglée en totalité (loyer identifié au relevé), quittance pas encore téléchargée ;
+     *    - reversements calculés : le loyer a été encaissé par l'agence (net du propriétaire positif), reversement à valider ;
+     *    - relevés de gestion prêts : le reversement du propriétaire est transmis ou confirmé. Le loyer est donc connu et les
+     *      charges sont imputées : le relevé peut se générer tout de suite, sans attendre la fin du mois. Un propriétaire dont
+     *      le loyer n'est pas encaissé n'a pas de relevé prêt.
+     */
+    const releveReady = statements.filter((s) => ['en_cours', 'vire'].includes(s.rev.status) && !generated[`${s.owner.id}-${PERIOD}`]).length
     const quittancesReady = cur.filter((e) => statusOf(e) === 'paye' && !quittancesDone[e.id]).length
     const ending = leases.filter((l) => l.status === 'actif' && daysBetween(TODAY, l.end) <= 90 && daysBetween(TODAY, l.end) >= 0)
     const toValidate = leases.filter((l) => l.status === 'brouillon')
