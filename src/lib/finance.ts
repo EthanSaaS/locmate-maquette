@@ -7,6 +7,8 @@ import { TODAY, daysBetween } from '../data/seed'
 import type { Correction, Echeance, EcheanceStatus, Expense, Lease, Lot, Mandate, Reversement } from '../data/types'
 
 export const r2 = (n: number) => Math.round(n * 100) / 100
+/** Numéro de la facture d'honoraires d'un propriétaire pour un mois : HON-AAAA-MM-nn (nn = rang du propriétaire). */
+export const feeInvoiceNumber = (period: string, owners: { id: string }[], ownerId: string) => `HON-${period}-${String(owners.findIndex((o) => o.id === ownerId) + 1).padStart(2, '0')}`
 
 export const paidOf = (e: Echeance) => e.payments.reduce((s, p) => s + p.amount, 0)
 /** Total appelé TTC : loyer HT + charges + TVA éventuelle (figée sur l'échéance). */

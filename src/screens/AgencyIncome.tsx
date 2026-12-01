@@ -4,7 +4,7 @@ import { ArrowRight, Check, ChevronRight, Clock, Download, FileText } from 'luci
 import { useMemo, useState, type ReactNode } from 'react'
 import { feesHistory } from '../data/extra'
 import { AGENCY, PERIOD } from '../data/seed'
-import { baseLabels, r2 } from '../lib/finance'
+import { baseLabels, feeInvoiceNumber, r2 } from '../lib/finance'
 import { eur, fmtDate, fmtDayMonth, monthLabel, pct } from '../lib/format'
 import { useMetrics } from '../lib/selectors'
 import { useVatReturn } from '../lib/vatReturn'
@@ -33,7 +33,8 @@ export function AgencyIncome() {
   const transfers = s.feeTransfers.filter((f) => f.period === PERIOD)
   const pending = transfers.find((f) => f.status === 'transmis')
   const confirmed = transfers.filter((f) => f.status === 'confirme')
-  const remaining = r2(r.gestionTTC - transfers.reduce((a, f) => a + f.amount, 0))
+  // Le virement des honoraires suit les factures déjà émises (au reversement de chaque propriétaire), par lots, sur plusieurs jours
+  const remaining = r2(m.feesIssuedTTC - transfers.reduce((a, f) => a + f.amount, 0))
   const vatTotal = r2(vat.agency.collected)
   const sources = [
     { k: 'gestion' as Tab, label: 'Gestion locative', sub: `${m.statements.length} mandats · taux de chaque mandat`, v: r.gestionHT, c: 'bg-gradient-to-r from-electric to-brand' },
@@ -49,22 +50,30 @@ export function AgencyIncome() {
   const invoiceHtml =
     pdf
       ? feesInvoiceHtml(
-          m.statements.map(({ owner, st }) => {
-            const md = s.mandates.find((x) => x.ownerId === owner.id)
-            return { owner: owner.name, mandate: md?.ref ?? '', lots: st.lines.filter((l) => l.commission > 0).length, ttc: r2(st.commission + st.fees), vatRate: md?.vat }
-          }),
+          m.statements
+            .filter(({ rev, st }) => !!rev.feeInvoiceAt && st.commission + st.fees > 0.004)
+            .map(({ owner, st }) => {
+              const md = s.mandates.find((x) => x.ownerId === owner.id)
+              return { owner: owner.name, mandate: md?.ref ?? '', lots: st.lines.filter((l) => l.commission > 0).length, ttc: r2(st.commission + st.fees), vatRate: md?.vat, invoice: feeInvoiceNumber(PERIOD, s.owners, owner.id) }
+            }),
           s.agency,
-          { number: `HON-${PERIOD}`, period: PERIOD, issued: `${PERIOD}-15` },
+          {
+            number: `HON-${PERIOD}`,
+            period: PERIOD,
+            issued: `${PERIOD}-15`,
+            kind: 'recap',
+            provisional: m.feesIssuedCount < m.statements.filter((x) => x.st.commission + x.st.fees > 0.004).length ? `${m.statements.filter((x) => x.st.commission + x.st.fees > 0.004).length - m.feesIssuedCount} propriétaires restent à reverser : leur facture d’honoraires sera émise à leur reversement.` : undefined,
+          },
         )
       : ''
-  const transfer = () => (s.transmitFees(PERIOD, remaining), s.toast({ title: 'Transfert noté', description: `${eur(remaining, true)} · facture HON-2026-10 · confirmé au prochain relevé importé` }))
-  const feesDone = !pending && remaining <= 0.01
+  const transfer = () => (s.transmitFees(PERIOD, remaining), s.toast({ title: 'Transfert noté', description: `${eur(remaining, true)} · factures émises du mois · confirmé au prochain relevé importé` }))
+  const feesDone = !pending && remaining <= 0.01 && m.feesIssuedCount > 0
   const steps: { done: boolean; title: string; sub: string; action?: ReactNode }[] = [
     {
       // Le document du mois : la facture des honoraires de gestion (une ligne par mandat, modèle validé sur le canvas)
       done: false,
       title: 'Honoraires de gestion du mois',
-      sub: `Facture HON-2026-10 · ${eur(r.gestionTTC, true)} TTC · une ligne par mandat`,
+      sub: `Récapitulatif HON-${PERIOD} · ${eur(m.feesIssuedTTC, true)} TTC · ${m.feesIssuedCount} facture${m.feesIssuedCount > 1 ? 's' : ''} émise${m.feesIssuedCount > 1 ? 's' : ''} sur ${m.statements.filter((x) => x.st.commission + x.st.fees > 0.004).length}`,
       action: (
         <Button size="sm" icon={<FileText size={14} />} onClick={() => setPdf(true)} data-testid="fees-pdf">
           PDF
@@ -79,13 +88,13 @@ export function AgencyIncome() {
         ? `${eur(pending.amount, true)} saisis le ${fmtDayMonth(pending.at)} · confirmation au prochain relevé`
         : feesDone
           ? `Confirmé par le relevé du ${fmtDayMonth(confirmed[confirmed.length - 1]?.confirmedAt ?? PERIOD)}`
-          : `Facture HON-2026-10 · ${eur(remaining, true)} TTC · ${m.statements.filter((x) => x.st.commission + x.st.fees > 0.004).length} propriétaires`,
+          : `${eur(remaining, true)} TTC à virer · ${m.feesIssuedCount} facture${m.feesIssuedCount > 1 ? 's' : ''} émise${m.feesIssuedCount > 1 ? 's' : ''}`,
       action: (
         <span className="flex items-center gap-3">
           <button onClick={() => setFeesOpen(true)} className="text-[13px] font-semibold text-brand" data-testid="fees-detail">
             Détail
           </button>
-          {!pending && !feesDone && (
+          {remaining > 0.01 && (
             <Button size="sm" variant="brand" onClick={transfer} data-testid="fees-transfer">
               J’ai fait le virement
             </Button>
@@ -178,7 +187,7 @@ export function AgencyIncome() {
         </motion.div>
       </div>
 
-      <HtmlPrintPreview html={pdf ? invoiceHtml : ''} name={`facture-honoraires-${PERIOD}.html`} title={`Honoraires de gestion · ${monthLabel(PERIOD)}`} sub={`Facture HON-${PERIOD} · une ligne par mandat`} open={pdf} onClose={() => setPdf(false)} />
+      <HtmlPrintPreview html={pdf ? invoiceHtml : ''} name={`recapitulatif-honoraires-${PERIOD}.html`} title={`Honoraires de gestion · ${monthLabel(PERIOD)}`} sub={`Récapitulatif HON-${PERIOD} · une ligne par facture émise`} open={pdf} onClose={() => setPdf(false)} />
     </div>
   )
 }
@@ -211,6 +220,7 @@ function GestionFeesSheet({ open, onClose, onTransfer, remaining, pending, done 
   const mandates = useStore((s) => s.mandates)
   const bankLines = useStore((s) => s.bankLines)
   const echeances = useStore((s) => s.echeances)
+  const owners = useStore((s) => s.owners)
   const rows = useMemo(
     () =>
       m.statements
@@ -220,7 +230,7 @@ function GestionFeesSheet({ open, onClose, onTransfer, remaining, pending, done 
           const late = x.st.lines
             .flatMap((l) => l.late.map((y) => ({ ...y, lotId: l.lot.id })))
             .filter((y) => echeances.some((e) => e.lotId === y.lotId && e.period === y.period && e.payments.some((p) => p.date === y.date && p.bankLineId && bankLines.some((b) => b.id === p.bankLineId && b.status === 'identifie'))))
-          return { ...x, md, ttc: r2(x.st.commission + x.st.fees), late }
+          return { ...x, md, ttc: r2(x.st.commission + x.st.fees), late, issued: !!x.rev.feeInvoiceAt }
         })
         .sort((a, b) => b.ttc - a.ttc),
     [m.statements, mandates, bankLines, echeances],
@@ -232,17 +242,20 @@ function GestionFeesSheet({ open, onClose, onTransfer, remaining, pending, done 
       onClose={onClose}
       width={640}
       title={`Honoraires de gestion · ${monthLabel(PERIOD)}`}
-      subtitle={`Facture HON-2026-10 · ${eur(r.gestionTTC, true)} TTC (${eur(r.gestionHT, true)} HT + ${eur(r2(r.gestionTTC - r.gestionHT), true)} TVA)`}
+      subtitle={`Récapitulatif HON-${PERIOD} · ${m.feesIssuedCount} facture${m.feesIssuedCount > 1 ? 's' : ''} émise${m.feesIssuedCount > 1 ? 's' : ''} · ${eur(m.feesIssuedTTC, true)} TTC`}
       footer={
         <div className="flex items-center justify-end gap-3">
           {done ? (
             <Status tone="ok">Virement confirmé par le relevé</Status>
-          ) : pending ? (
-            <Status tone="brand">Virement saisi · confirmation au prochain relevé</Status>
           ) : (
-            <Button variant="brand" onClick={onTransfer}>
-              J’ai fait le virement · {eur(remaining, true)}
-            </Button>
+            <>
+              {pending && <Status tone="brand">Virement saisi · confirmation au prochain relevé</Status>}
+              {remaining > 0.01 && (
+                <Button variant="brand" onClick={onTransfer}>
+                  J’ai fait le virement · {eur(remaining, true)}
+                </Button>
+              )}
+            </>
           )}
         </div>
       }
@@ -261,6 +274,9 @@ function GestionFeesSheet({ open, onClose, onTransfer, remaining, pending, done 
               <span className="block truncate text-[12px] text-muted">
                 {x.md.ref} · {baseLabels[x.md.base].toLowerCase()}
               </span>
+              <span className={cn('block truncate text-[12px] font-semibold', x.issued ? 'text-ok' : 'text-muted')} data-testid="fee-invoice-state">
+                {x.issued ? `Facture ${feeInvoiceNumber(PERIOD, owners, x.owner.id)}` : 'facture émise au reversement'}
+              </span>
               {x.late.map((y) => (
                 <span key={y.date + y.period} className="block text-[12px] font-semibold text-[#9a5a00]" data-testid="fees-late">
                   dont loyer {/^[aeiouyàâéèêh]/i.test(short(y.period)) ? `d’${short(y.period)}` : `de ${short(y.period)}`} reçu le {fmtDayMonth(y.date)}
@@ -273,10 +289,10 @@ function GestionFeesSheet({ open, onClose, onTransfer, remaining, pending, done 
           </div>
         ))}
         <div className="grid grid-cols-[1.8fr_1fr_0.5fr_0.9fr] items-center gap-4 bg-mist/60 px-6 py-3 font-bold">
-          <span>Total de la facture = montant du virement</span>
+          <span>Total des factures émises = base du virement</span>
           <span />
           <span />
-          <span className="num text-right">{eur(r.gestionTTC, true)}</span>
+          <span className="num text-right">{eur(m.feesIssuedTTC, true)}</span>
         </div>
       </div>
     </Sheet>

@@ -54,6 +54,16 @@ export function useMetrics() {
      *      charges sont imputées : le relevé peut se générer tout de suite, sans attendre la fin du mois. Un propriétaire dont
      *      le loyer n'est pas encaissé n'a pas de relevé prêt.
      */
+    /*
+     * RÈGLE (produit réel) — honoraires de gestion : une facture d'honoraires par propriétaire, créée à son reversement (ses
+     * honoraires sont alors connus). Le document du mois est un récapitulatif : le total des factures déjà émises, provisoire
+     * tant que des propriétaires restent à reverser, définitif quand tous le sont. Le virement des honoraires du compte mandant
+     * vers le compte de l'agence se fait par lots, sur la base des factures émises, sur plusieurs jours (comme les ordres de
+     * virements aux propriétaires), jamais sur un total mensuel qui compterait des propriétaires pas encore reversés.
+     */
+    const feesIssued = statements.filter((s) => !!s.rev.feeInvoiceAt && s.st.commission + s.st.fees > 0.004)
+    const feesIssuedTTC = r2(feesIssued.reduce((a, s) => a + s.st.commission + s.st.fees, 0))
+    const feesIssuedCount = feesIssued.length
     const releveReady = statements.filter((s) => ['en_cours', 'vire'].includes(s.rev.status) && !generated[`${s.owner.id}-${PERIOD}`]).length
     const quittancesReady = cur.filter((e) => statusOf(e) === 'paye' && !quittancesDone[e.id]).length
     const ending = leases.filter((l) => l.status === 'actif' && daysBetween(TODAY, l.end) <= 90 && daysBetween(TODAY, l.end) >= 0)
@@ -80,6 +90,8 @@ export function useMetrics() {
       toValidateReversements,
       toValidateAmount,
       releveReady,
+      feesIssuedTTC,
+      feesIssuedCount,
       quittancesReady,
       statements,
       ending,

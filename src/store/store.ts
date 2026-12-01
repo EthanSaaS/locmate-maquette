@@ -10,7 +10,7 @@ import { relanceAttachments } from '../lib/relanceDocs'
 import * as acc_ from '../data/accounting'
 import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
-import { allocateOldestFirst, lotStatement, ownerStatement, monthName, r2 } from '../lib/finance'
+import { allocateOldestFirst, feeInvoiceNumber, lotStatement, ownerStatement, monthName, r2 } from '../lib/finance'
 import { justify } from '../lib/justify'
 import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim, InsurerFollow } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
@@ -170,9 +170,9 @@ const freshBase = () => ({
  * Rien ne se fait à la même date pour tous : au reversement d'un propriétaire, sa facture d'honoraires se crée (ses honoraires
  * sont alors connus). Les relevés de gestion se font en bloc au début du mois suivant, pour les propriétaires déjà reversés.
  */
-function reversementDocs(ownerId: string, ownerName: string, fees: number, date: string): Doc[] {
+function reversementDocs(ownerId: string, ownerName: string, fees: number, date: string, number: string): Doc[] {
   return [
-    { id: `hon-${seed.PERIOD}-${ownerId}`, name: `Facture d’honoraires HON-${seed.PERIOD} — ${ownerName} · ${r2(fees).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € TTC`, kind: 'Facture', ownerId, date, size: '96 Ko', status: 'genere' },
+    { id: `hon-${seed.PERIOD}-${ownerId}`, name: `Facture d’honoraires ${number} — ${ownerName} · ${r2(fees).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € TTC`, kind: 'Facture', ownerId, date, size: '96 Ko', status: 'genere' },
   ]
 }
 
@@ -186,7 +186,7 @@ const fresh = () => {
       const o = base.owners.find((x) => x.id === r.ownerId)
       if (o) {
         const st = ownerStatement(input, r.ownerId, seed.PERIOD)
-        base.documents.unshift(...reversementDocs(o.id, o.name, st.commission + st.fees, '2026-10-13'))
+        base.documents.unshift(...reversementDocs(o.id, o.name, st.commission + st.fees, '2026-10-13', feeInvoiceNumber(seed.PERIOD, base.owners, o.id)))
       }
     }
   })
@@ -1183,7 +1183,7 @@ export const useStore = create<State>((set, get) => ({
     const rows = targets.map((id) => {
       const o = st.owners.find((x) => x.id === id)!
       const os = ownerStatement(input, id, seed.PERIOD)
-      if (!st.reversements.find((x) => x.ownerId === id)?.feeInvoiceAt) docs.push(...reversementDocs(id, o.name, os.commission + os.fees, seed.TODAY))
+      if (!st.reversements.find((x) => x.ownerId === id)?.feeInvoiceAt) docs.push(...reversementDocs(id, o.name, os.commission + os.fees, seed.TODAY, feeInvoiceNumber(seed.PERIOD, st.owners, id)))
       return { ownerId: id, name: o.name, iban: o.iban, amount: os.net }
     })
     const order: TransferOrder = { id: number, number, date: seed.TODAY, period: seed.PERIOD, rows, total: r2(rows.reduce((a, r) => a + r.amount, 0)) }
@@ -1321,7 +1321,7 @@ export const useStore = create<State>((set, get) => ({
   },
   transmitFees: (period, amount) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
-    set((s) => ({ feeTransfers: [...s.feeTransfers.filter((f) => f.period !== period || f.status === 'confirme'), { id: `ft${++uid}`, period, amount: Math.round(amount * 100) / 100, status: 'transmis', at: seed.TODAY, by }] }))
+    set((s) => ({ feeTransfers: [...s.feeTransfers, { id: `ft${++uid}`, period, amount: Math.round(amount * 100) / 100, status: 'transmis', at: seed.TODAY, by }] }))
   },
   validateVat: (r) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
