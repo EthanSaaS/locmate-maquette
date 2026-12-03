@@ -228,6 +228,8 @@ export interface Expense {
   nature: 'proprietaire' | 'recuperable' | 'agence'
   /** Dépense à la charge du locataire : date à laquelle il l'a remboursée (elle revient alors au propriétaire, qui l'avait avancée). */
   reimbursedAt?: string
+  /** Réglée à part, hors compte du lot (directement par celui qui la doit) : portée sur le relevé pour information, sans effet sur le net. */
+  offAccount?: boolean
   /**
    * Relevé de gestion qui porte la dépense, quand ce n'est pas celui de son mois : saisie après la validation du relevé,
    * elle est reprise sur le suivant. En comptabilité, elle reste datée du jour de l'opération.

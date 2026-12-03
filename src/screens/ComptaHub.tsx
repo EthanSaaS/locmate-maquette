@@ -662,7 +662,7 @@ function InvoiceSheet({ id, onClose, place, footer }: { id: string; onClose: () 
           steps={[
             { label: 'Facture fournisseur', state: i.status === 'a_verifier' ? 'wait' : 'done', sub: i.number },
             { label: 'Dette à payer', state: i.status === 'a_verifier' ? 'todo' : 'done', sub: eur(i.ttc - i.paid) + (i.paid ? ' restants' : '') },
-            { label: i.funds === 'agence' ? 'Payée par l’agence' : 'Paiement bancaire', state: i.status === 'payee' ? 'done' : i.status === 'partiel' ? 'wait' : 'todo', sub: lines[0] ? `relevé du ${fmtDayMonth(lines[0].date)}` : 'en attente du relevé' },
+            { label: i.funds === 'agence' ? 'Payée par l’agence' : i.funds === 'proprietaire' ? 'Réglée à part' : 'Paiement bancaire', state: i.status === 'payee' ? 'done' : i.status === 'partiel' ? 'wait' : 'todo', sub: i.funds === 'proprietaire' ? 'hors compte du lot' : lines[0] ? `relevé du ${fmtDayMonth(lines[0].date)}` : 'en attente du relevé' },
             { label: `Imputée ${payerLabel.replace('l’agence', 'à l’agence')}`, state: i.ownerId || i.payer === 'agence' ? 'done' : 'todo', sub: i.lotId ? place(i.lotId) : '' },
           ]}
         />
@@ -673,9 +673,31 @@ function InvoiceSheet({ id, onClose, place, footer }: { id: string; onClose: () 
           <Row k="Échéance" v={i.due ? fmtDate(i.due) : '—'} />
           <Row k="Nature" v={i.category} />
           <Row k="Bien" v={i.split ? `${s.buildings.find((b) => b.id === i.split!.buildingId)?.name} · ${i.split.parts.length} lots` : place(i.lotId)} />
-          <Row k="Supportée par" v={payerLabel} />
-          <Row k="Réglée par" v={FUNDS_LABEL[i.funds]} />
           <Row k="Supportée par" v={BEARER_LABEL[i.payer]} />
+          <Row k="Réglée par" v={FUNDS_LABEL[i.funds]} />
+        </div>
+        {/* Correction à tout moment : qui supporte la facture, et par où elle est réglée */}
+        <div className="rounded-2xl border border-line p-4" data-testid="invoice-settle">
+          <div className="text-[14px] font-bold">Imputation et règlement</div>
+          <div className="mt-3 text-[12px] font-semibold text-muted">Qui la supporte</div>
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
+            {([['proprietaire', 'Propriétaire'], ['recuperable', 'Locataire'], ['agence', 'Agence']] as const).map(([k, l]) => (
+              <button key={k} aria-pressed={i.payer === k} onClick={() => i.payer !== k && (s.updateInvoice(i.id, { payer: k }, `Supportée par : ${l.toLowerCase()}`), s.toast({ title: 'Imputation corrigée', description: `${i.supplier} · ${l}` }))} className={cn('rounded-xl border px-2 py-2 text-[13px] font-semibold', i.payer === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 text-[12px] font-semibold text-muted">Réglée par</div>
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
+            {([['mandant', 'Compte du lot'], ['agence', 'Avance agence'], ['proprietaire', 'À part']] as const).map(([k, l]) => (
+              <button key={k} aria-pressed={i.funds === k} onClick={() => i.funds !== k && (s.updateInvoice(i.id, { funds: k }, `Règlement : ${l.toLowerCase()}`), s.toast({ title: 'Règlement corrigé', description: k === 'proprietaire' ? `${i.supplier} · réglée à part, retirée du compte du lot` : `${i.supplier} · ${l.toLowerCase()}` }))} className={cn('rounded-xl border px-2 py-2 text-[13px] font-semibold', i.funds === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2.5 text-[12px] text-muted">
+            {i.funds === 'proprietaire' ? 'Réglée à part : mentionnée sur le relevé, sans effet sur le net du propriétaire, et absente de l’avis du locataire.' : i.payer === 'recuperable' ? 'Avancée sur le compte du lot et ajoutée à l’avis du locataire.' : i.payer === 'proprietaire' ? 'Déduite du net du propriétaire.' : 'À la charge de l’agence : jamais sur le relevé.'} Si le relevé du mois est déjà validé, la correction passe au relevé suivant.
+          </p>
         </div>
         {i.split && (
           <div className="rounded-2xl border border-line p-4 text-[13px]" data-testid="invoice-split-detail">
@@ -943,7 +965,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
                 [
                   ['mandant', 'Le compte du lot'],
                   ['agence', 'Avance de l’agence'],
-                  ['proprietaire', 'Le propriétaire directement'],
+                  ['proprietaire', 'À part, directement'],
                 ] as const
               ).map(([k, l]) => (
                 <button key={k} onClick={() => setF({ ...f, funds: k })} className={cn('rounded-xl border px-2 py-2 text-[13px] font-semibold', f.funds === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
@@ -955,7 +977,7 @@ export function InvoiceImport({ open, onClose }: { open: boolean; onClose: () =>
           {scope === 'lot' && lot && f.payer !== 'agence' && f.ttc > 0 && (
             <div className={cn('rounded-2xl px-4 py-3 text-[13px]', callAmount ? 'bg-warn-bg text-body' : 'bg-ok-bg text-ok')} data-testid="invoice-call-hint">
               {f.funds === 'proprietaire'
-                ? 'Payée par le propriétaire : rien ne transite par le compte mandant, la facture est classée dans le dossier du lot.'
+                ? 'Réglée à part, hors compte du lot : mentionnée sur le relevé pour information, sans effet sur le net.'
                 : f.funds === 'agence'
                   ? `L’agence avance ${eur(f.ttc)} : un appel de fonds du même montant sera préparé pour ${owner?.name ?? 'le propriétaire'} (à valider avant envoi).`
                   : callAmount

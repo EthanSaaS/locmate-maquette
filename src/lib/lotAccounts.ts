@@ -1,3 +1,4 @@
+import { eur } from './format'
 /**
  * Comptabilité par lot : le compte de chaque bien, mois par mois, rattaché à son bail.
  * Une seule source pour Finances → Biens, la fiche du bien, l'espace propriétaire et les PDF.
@@ -103,6 +104,7 @@ export function useLotAccounts() {
       if (fees) moves.push({ date: '2026-10-15', label: `Honoraires de gestion · ${String(s.rate).replace('.', ',')} % · virés à l’agence avec leur facture`, kind: 'honoraires', amount: -fees })
       s.expenses.forEach((x) => moves.push({ date: x.date, label: expenseLabel(x), kind: 'charge', amount: -x.amount, detail: 'À votre charge · déduite du net' }))
       s.advances.forEach((x) => moves.push({ date: x.date, label: `${expenseLabel(x)} · à la charge du locataire`, kind: 'charge', amount: -x.amount, detail: x.reimbursedAt ? 'Avancée pour le locataire, remboursée' : 'Avancée pour le locataire · à rembourser par lui' }))
+      s.aside.forEach((x) => moves.push({ date: x.date, label: `${expenseLabel(x)} · ${eur(x.amount, true)} réglés à part`, kind: 'charge', amount: 0, detail: `${x.nature === 'recuperable' ? 'À la charge du locataire' : 'À votre charge'} · réglée directement, sans effet sur votre net` }))
       s.reimbursed.forEach((x) => moves.push({ date: x.reimbursedAt!, label: `${x.label} · remboursé par le locataire`, kind: 'charge', amount: x.amount, detail: 'À la charge du locataire · vous revient' }))
       fromDeposit.forEach(({ d, x }) => moves.push({ date: d.sentAt ?? d.departure, label: `Retenue sur dépôt de garantie · ${x.label}`, kind: 'depot', amount: x.amount }))
       invs.filter((i) => !i.expenseId && !i.split && i.payer === 'proprietaire' && i.funds !== 'proprietaire').forEach((i) => moves.push({ date: i.date, label: `${i.category} · ${i.supplier}`, kind: 'charge', amount: -i.ttc, piece: i.number, detail: i.funds === 'agence' ? 'Avancée par l’agence' : 'À régler depuis le compte du lot' }))

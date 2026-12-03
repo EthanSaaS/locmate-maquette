@@ -36,4 +36,10 @@ test('Saisie après la validation du relevé : reprise sur le suivant, avec son 
 })
 test('Dépense de l’agence : jamais sur le net du propriétaire', () => assert.equal(net([exp({ nature: 'agence' })]), 1000))
 
+test('Réglée à part : sur le relevé pour information, sans effet sur le net', () => {
+  assert.equal(net([exp({ offAccount: true })]), 1000)
+  assert.equal(net([exp({ nature: 'recuperable', offAccount: true })]), 1000)
+  assert.equal(lotStatement(input([exp({ offAccount: true })]), lot, '2026-10').aside.length, 1)
+})
+
 console.log(`\n${passed} tests réussis`)

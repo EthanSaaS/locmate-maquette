@@ -126,6 +126,7 @@ export function ownerMonthDetail(input: StatementInput, ownerId: string, period:
     if (fees > 0.005) rows.push({ date: `${period}-15`, label: 'Honoraires de gestion', src: `${String(s.rate).replace('.', ',')} % ${mandate?.base === 'cc_encaisse' ? 'des sommes encaissées' : 'du loyer encaissé, hors charges'} · facture de l’agence`, amount: -fees })
     s.expenses.forEach((x) => rows.push({ date: x.date, label: expenseLabel(x), src: `${x.supplier} · à votre charge`, amount: -x.amount }))
     s.advances.forEach((x) => rows.push({ date: x.date, label: `${expenseLabel(x)} · à la charge du locataire`, src: x.reimbursedAt ? `${x.supplier} · avancée, remboursée` : `${x.supplier} · avancée, à rembourser par le locataire`, amount: -x.amount }))
+    s.aside.forEach((x) => rows.push({ date: x.date, label: `${expenseLabel(x)} · ${eur(x.amount, true)} réglés à part`, src: `${x.nature === 'recuperable' ? 'à la charge du locataire' : 'à votre charge'} · sans effet sur votre net`, amount: null }))
     s.reimbursed.forEach((x) => rows.push({ date: x.reimbursedAt!, label: `${x.label} · remboursé par le locataire`, src: 'à la charge du locataire', amount: x.amount }))
     const cover = input.echeances.find((x) => x.lotId === lot.id && (x.months ?? 1) > 1 && x.period < period && shiftPeriod(x.period, (x.months ?? 1) - 1) >= period)
     if (cover && !receipts.length) rows.push({ date: '', label: `Loyer ${de(month)} déjà réglé`, src: `compris dans le paiement ${de(coveredName(cover.period, cover.months))}`, amount: null })

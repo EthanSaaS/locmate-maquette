@@ -57,6 +57,8 @@ export interface LotStatement {
   /** Dépenses du locataire avancées sur le compte du propriétaire ce mois-ci, et celles remboursées. */
   advances: Expense[]
   reimbursed: Expense[]
+  /** Réglées à part : pour information. */
+  aside: Expense[]
   advancesNet: number
   net: number
   /** Loyers de mois précédents arrivés pendant la période (payés en retard) */
@@ -164,12 +166,14 @@ export function lotStatement(s: StatementInput, lot: Lot, period: string): LotSt
    * - à la charge du propriétaire : déduit du net ;
    * - à la charge du locataire : avancé sur le compte du propriétaire (déduit du net, « à rembourser par le locataire »),
    *   puis rendu le mois où le locataire rembourse ;
-   * - saisi après la validation du relevé : repris sur le relevé suivant (`statementPeriod`), l'écriture reste à son mois.
+   * - saisi après la validation du relevé : repris sur le relevé suivant (`statementPeriod`), l'écriture reste à son mois ;
+   * - réglé à part, hors compte du lot (`offAccount`) : mentionné pour information, ni déduit ni avancé, absent de l'avis.
    */
   const carried = (x: Expense) => (x.statementPeriod ?? x.date.slice(0, 7)) === period
-  const exp = s.expenses.filter((x) => x.lotId === lot.id && x.nature === 'proprietaire' && carried(x))
-  const advances = s.expenses.filter((x) => x.lotId === lot.id && x.nature === 'recuperable' && carried(x))
-  const reimbursed = s.expenses.filter((x) => x.lotId === lot.id && x.nature === 'recuperable' && !!x.reimbursedAt && x.reimbursedAt.startsWith(period))
+  const exp = s.expenses.filter((x) => x.lotId === lot.id && !x.offAccount && x.nature === 'proprietaire' && carried(x))
+  const advances = s.expenses.filter((x) => x.lotId === lot.id && !x.offAccount && x.nature === 'recuperable' && carried(x))
+  const reimbursed = s.expenses.filter((x) => x.lotId === lot.id && !x.offAccount && x.nature === 'recuperable' && !!x.reimbursedAt && x.reimbursedAt.startsWith(period))
+  const aside = s.expenses.filter((x) => x.lotId === lot.id && !!x.offAccount && x.nature !== 'agence' && carried(x))
   const advancesNet = r2(reimbursed.reduce((a, b) => a + b.amount, 0) - advances.reduce((a, b) => a + b.amount, 0))
   const net = r2(rentPart + vatPart - commission - exp.reduce((a, b) => a + b.amount, 0) + advancesNet)
   return {
@@ -191,6 +195,7 @@ export function lotStatement(s: StatementInput, lot: Lot, period: string): LotSt
     expenses: exp,
     advances,
     reimbursed,
+    aside,
     advancesNet,
     net,
     late: receipts.filter((x) => x.late).map((x) => ({ period: x.e.period, amount: x.p.amount, date: x.p.date })),

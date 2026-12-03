@@ -55,7 +55,7 @@ export function Moteur() {
   const owner = owners.find((o) => o.id === ownerId)!
   const mandate = input.mandates.find((m) => m.ownerId === ownerId)!
   const st = useMemo(() => ownerStatement(input, ownerId, period), [input, ownerId, period])
-  const lines = st.lines.filter((l) => l.echeance || l.expenses.length || l.advances.length || l.reimbursed.length)
+  const lines = st.lines.filter((l) => l.echeance || l.expenses.length || l.advances.length || l.reimbursed.length || l.aside.length)
   // PDF du relevé de gestion : le mois en cours complet, un mois passé recalculé ; les factures jointes en annexe
   const statementHtml = useMemo(() => {
     if (!pdfOpen) return ''
@@ -278,10 +278,11 @@ export function Moteur() {
               {lines.flatMap((l) => [
                 ...l.advances.map((x) => ({ key: `av-${x.id}`, k: `${x.label} · à la charge du locataire (avancée)`, v: -x.amount })),
                 ...l.reimbursed.map((x) => ({ key: `rb-${x.id}`, k: `${x.label} · remboursé par le locataire`, v: x.amount })),
+                ...l.aside.map((x) => ({ key: `ap-${x.id}`, k: `${x.label} · ${eur(x.amount, true)} réglés à part par ${x.nature === 'recuperable' ? 'le locataire' : 'le propriétaire'}`, v: 0 })),
               ]).map((r) => (
                 <div key={r.key} className="flex justify-between gap-3 py-2.5" data-testid="tenant-charge">
                   <span className="text-body">{r.k}</span>
-                  <span className="num">{r.v < 0 ? '−' : '+'}{eur(Math.abs(r.v), true)}</span>
+                  <span className="num">{r.v === 0 ? 'sans effet' : `${r.v < 0 ? '−' : '+'}${eur(Math.abs(r.v), true)}`}</span>
                 </div>
               ))}
               {/* Factures jointes au relevé : l'agence vérifie, ajoute ou non une ou plusieurs factures, puis génère */}

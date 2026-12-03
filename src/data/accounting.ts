@@ -123,7 +123,7 @@ export interface SupplierInvoice {
   history: { date: string; by: string; label: string }[]
 }
 
-export const FUNDS_LABEL: Record<SupplierInvoice['funds'], string> = { mandant: 'Compte du lot (fonds mandant)', agence: 'Avance de l’agence', proprietaire: 'Payée par le propriétaire' }
+export const FUNDS_LABEL: Record<SupplierInvoice['funds'], string> = { mandant: 'Compte du lot (fonds mandant)', agence: 'Avance de l’agence', proprietaire: 'À part, hors compte du lot' }
 export const BEARER_LABEL: Record<SupplierInvoice['payer'], string> = { proprietaire: 'Propriétaire', recuperable: 'Locataire (charges récupérables)', agence: 'Agence' }
 
 /**

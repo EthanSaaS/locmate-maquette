@@ -176,6 +176,10 @@ function reversementDocs(ownerId: string, ownerName: string, fees: number, date:
   ]
 }
 
+/** Dépense saisie après la validation du relevé de son mois : elle passe au relevé suivant. */
+const lateStatement = (s: { statementsGenerated: Record<string, string> }, ownerId: string, date: string) =>
+  s.statementsGenerated[`${ownerId}-${date.slice(0, 7)}`] ? seed.addMonths(`${date.slice(0, 7)}-01`, 1).slice(0, 7) : undefined
+
 const fresh = () => {
   const base = freshBase()
   const input = { lots: base.lots, echeances: base.echeances, expenses: base.expenses, mandates: base.mandates, leases: base.leases, reversements: base.reversements, corrections: base.corrections }
@@ -713,7 +717,7 @@ interface State extends Data {
 function addSplitInvoice(get: () => State, set: (fn: (s: State) => Partial<State>) => void, i: Omit<SupplierInvoice, 'id' | 'createdAt' | 'history' | 'paid' | 'status' | 'expenseId'> & { status?: SupplierInvoice['status']; split: InvoiceSplit }, id: string, by: string) {
   const parts = i.split.parts.map((p) => ({ ...p, expenseId: `x${++uid}` }))
   set((s) => ({
-    expenses: [...s.expenses, ...parts.map((p) => ({ id: p.expenseId!, lotId: p.lotId, ownerId: p.ownerId, label: `${i.category} · ${i.supplier} (quote-part)`, supplier: i.supplier, amount: p.amount, date: i.date, nature: i.payer }))],
+    expenses: [...s.expenses, ...parts.map((p) => ({ id: p.expenseId!, lotId: p.lotId, ownerId: p.ownerId, label: `${i.category} · ${i.supplier} (quote-part)`, supplier: i.supplier, amount: p.amount, date: i.date, nature: i.payer, offAccount: i.funds === 'proprietaire' || undefined, statementPeriod: lateStatement(s, p.ownerId, i.date) }))],
     invoices: [{ ...i, lotId: undefined, ownerId: undefined, split: { ...i.split, parts }, id, status: i.status ?? 'a_payer', paid: i.status === 'payee' ? i.ttc : 0, createdAt: seed.TODAY, history: [{ date: seed.TODAY, by, label: `Facture commune répartie sur ${parts.length} lots (${i.split.method === 'tantiemes' ? 'tantièmes' : i.split.method === 'surface' ? 'surface' : 'parts égales'})` }] }, ...s.invoices],
   }))
   if (i.payer !== 'agence' && i.funds !== 'proprietaire') {
@@ -1154,7 +1158,7 @@ export const useStore = create<State>((set, get) => ({
     if (i.split) return addSplitInvoice(get, set, { ...i, split: i.split }, id, by)
     const lot = st.lots.find((l) => l.id === i.lotId)
     const ownerId = i.ownerId ?? lot?.ownerId ?? ''
-    if (i.lotId) set((s) => ({ expenses: [...s.expenses, { id: xid, lotId: i.lotId!, ownerId, label: `${i.category} · ${i.supplier}`, supplier: i.supplier, amount: i.ttc, date: i.date, nature: i.payer, ticketId: i.ticketId }] }))
+    if (i.lotId) set((s) => ({ expenses: [...s.expenses, { id: xid, lotId: i.lotId!, ownerId, label: `${i.category} · ${i.supplier}`, supplier: i.supplier, amount: i.ttc, date: i.date, nature: i.payer, ticketId: i.ticketId, offAccount: i.funds === 'proprietaire' || undefined, statementPeriod: lateStatement(s, ownerId, i.date) }] }))
     set((s) => ({ invoices: [{ ...i, ownerId, id, expenseId: i.lotId ? xid : undefined, status: i.status ?? 'a_payer', paid: i.status === 'payee' ? i.ttc : 0, createdAt: seed.TODAY, history: [{ date: seed.TODAY, by, label: `Facture importée et comptabilisée${i.funds === 'agence' ? ' · avancée par l’agence' : ''}` }] }, ...s.invoices] }))
     if (i.lotId) get().addEvent({ date: seed.TODAY, lotId: i.lotId, ownerId, kind: 'travaux', label: `Facture ${i.supplier} · ${i.ttc.toLocaleString('fr-FR')} € (${i.category})`, actor: by })
     // Appel de fonds préparé (jamais envoyé sans validation) : avance de l'agence, ou solde du lot insuffisant
@@ -1187,9 +1191,54 @@ export const useStore = create<State>((set, get) => ({
     })
   },
   cancelFundCall: (id) => set((s) => ({ fundCalls: s.fundCalls.map((c) => (c.id === id ? { ...c, status: 'annule' as const } : c)) })),
+  /*
+   * RÈGLE (produit réel) — corriger une facture : « qui la supporte » (propriétaire, locataire, agence) et « comment elle est
+   * réglée » (compte du lot, avance de l'agence, ou à part) se changent à tout moment dans Opérations, par exemple quand une
+   * charge d'abord prévue sur le compte du lot est finalement réglée à part. Tant que le relevé n'est pas validé, la dépense est
+   * modifiée sur place. S'il est validé, il ne change plus : une régularisation (annulation puis nouvelle ligne) est portée sur
+   * le relevé suivant, avec son libellé.
+   */
   updateInvoice: (id, patch, log) => {
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
-    set((s) => ({ invoices: s.invoices.map((x) => (x.id === id ? { ...x, ...patch, history: log ? [...x.history, { date: seed.TODAY, by, label: log }] : x.history } : x)) }))
+    set((s) => {
+      const old = s.invoices.find((x) => x.id === id)
+      const next = old ? { ...old, ...patch } : undefined
+      let expenses = s.expenses
+      let expenseId = old?.expenseId
+      let fundCalls = s.fundCalls
+      if (old && next && (next.payer !== old.payer || next.funds !== old.funds)) {
+        const ids = old.split ? old.split.parts.map((p) => p.expenseId).filter(Boolean) : old.expenseId ? [old.expenseId] : []
+        const off = next.funds === 'proprietaire' || undefined
+        if (!ids.length && old.lotId) {
+          expenseId = `x${++uid}`
+          expenses = [...expenses, { id: expenseId, lotId: old.lotId, ownerId: old.ownerId ?? '', label: `${old.category} · ${old.supplier}`, supplier: old.supplier, amount: old.ttc, date: old.date, nature: next.payer, offAccount: off, statementPeriod: lateStatement(s, old.ownerId ?? '', old.date) }]
+        }
+        ids.forEach((xid) => {
+          const x = expenses.find((e) => e.id === xid)
+          if (!x) return
+          const month = x.statementPeriod ?? x.date.slice(0, 7)
+          if (!s.statementsGenerated[`${x.ownerId}-${month}`]) {
+            expenses = expenses.map((e) => (e.id === xid ? { ...e, nature: next.payer, offAccount: off } : e))
+            return
+          }
+          const after = seed.addMonths(`${month}-01`, 1).slice(0, 7)
+          const nid = `x${++uid}`
+          expenses = [
+            ...expenses.map((e) => (e.id === xid ? { ...e, id: `${xid}-solde` } : e)),
+            ...(x.offAccount || x.nature === 'agence' ? [] : [{ ...x, id: `x${++uid}`, label: `Régularisation · annulation de ${x.label}`, amount: -x.amount, date: seed.TODAY, statementPeriod: after, reimbursedAt: undefined }]),
+            { ...x, id: nid, label: `Régularisation · ${x.label}`, date: seed.TODAY, nature: next.payer, offAccount: off, statementPeriod: after, reimbursedAt: undefined },
+          ]
+          if (!old.split) expenseId = nid
+        })
+        // Réglée à part : l'appel de fonds préparé pour elle n'a plus lieu d'être
+        if (next.funds === 'proprietaire') fundCalls = fundCalls.map((c) => (c.invoiceId === id && c.status === 'a_valider' ? { ...c, status: 'annule' as const } : c))
+      }
+      return {
+        expenses,
+        fundCalls,
+        invoices: s.invoices.map((x) => (x.id === id ? { ...x, ...patch, expenseId, status: patch.funds === 'proprietaire' && x.status !== 'payee' ? ('payee' as const) : patch.funds && patch.funds !== 'proprietaire' && x.funds === 'proprietaire' ? ('a_payer' as const) : (patch.status ?? x.status), paid: patch.funds === 'proprietaire' ? x.ttc : patch.funds && x.funds === 'proprietaire' ? 0 : (patch.paid ?? x.paid), history: log ? [...x.history, { date: seed.TODAY, by, label: log }] : x.history } : x)),
+      }
+    })
   },
   approveReversements: (ownerIds) => set((s) => ({ reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'pret', approvedAt: seed.TODAY } : r)) })),
   generateTransferOrder: (ownerIds) => {
