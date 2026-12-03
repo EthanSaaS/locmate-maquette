@@ -48,6 +48,15 @@ export function CalendarFields({ value: saved, onChange, disabled }: { value: Mo
       <Field label="Envoi des avis d’échéance" hint="Pour le mois suivant">
         {windowOf('avisDay', 'avisTo')}
       </Field>
+      <Field label="Relevés de gestion" hint="Créés au fil des loyers reçus">
+        <Select value={value.releveDay} disabled={disabled} aria-label="Relevés à partir du" onChange={(e) => onChange({ releveDay: +e.target.value })}>
+          {DAYS.map((n) => (
+            <option key={n} value={n}>
+              À partir du {day(n)}
+            </option>
+          ))}
+        </Select>
+      </Field>
       <Field label="Reversements aux propriétaires" hint="Un par un, dès que ses loyers sont reçus">
         {windowOf('reversementFrom', 'reversementDay')}
       </Field>

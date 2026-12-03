@@ -539,6 +539,8 @@ function MonthTimeline() {
     const date = dayOf(view, cal.bankDay)
     steps.push({ iso: date, d: dLabel(date), t: `Rapprochement bancaire ${deOf(prev)}`, s: 'relevé = comptabilité', st: stOf('bank', prev, date), tag: capital(nameOf(prev)) })
   }
+  // Relevés de gestion : créés à partir de la date de l'agence, au fil des loyers reçus
+  steps.push({ iso: dayOf(view, cal.releveDay), d: `Dès le ${dayNum(dayOf(view, cal.releveDay))} ${nameOf(view)}`, t: 'Relevés de gestion', s: m.releveReady ? `${m.releveReady} à valider` : 'tous validés', st: stOf('releve', view, dayOf(view, 31)) })
   // Reversements aux propriétaires : une fenêtre, un propriétaire à la fois
   {
     const e = ev('reversement', view)
@@ -644,9 +646,9 @@ function MoneyAndWeek({ go, part }: { go: FinanceGo; part: 'money' | 'week' }) {
     ...(calls.length ? [{ c: '#f79009', t: `${calls.length} appel${calls.length > 1 ? 's' : ''} de fonds à valider`, s: 'avant les travaux', v: eur(calls.reduce((a, x) => a + x.amount, 0)), to: () => go({ vue: 'loyers', sous: 'appels' }) }] : []),
     ...(deposits.length ? [{ c: '#1f6bff', t: `${deposits.length} dépôt${deposits.length > 1 ? 's' : ''} de garantie à rendre`, s: 'après un départ', v: '', to: () => go({ vue: 'loyers', sous: 'depots' }) }] : []),
     ...(m.quittancesReady ? [{ c: '#1f6bff', t: `${m.quittancesReady} quittances prêtes`, s: 'loyers identifiés au relevé · à envoyer', v: '', to: () => go({ vue: 'loyers' }) }] : []),
-    ...(m.releveReady ? [{ c: '#1f6bff', t: `${m.releveReady} relevé${m.releveReady > 1 ? 's' : ''} de gestion prêt${m.releveReady > 1 ? 's' : ''} à envoyer`, s: 'propriétaires déjà reversés · pièces à joindre', v: '', to: () => go({ vue: 'proprietaires', sous: 'releves' }) }] : []),
-    ...(m.toValidateReversements ? [{ c: '#1f6bff', t: `${m.toValidateReversements} reversement${m.toValidateReversements > 1 ? 's' : ''} calculé${m.toValidateReversements > 1 ? 's' : ''}`, s: 'loyers encaissés · à valider', v: eur(m.toValidateAmount), to: () => go({ vue: 'proprietaires', sous: 'reversements' }) }] : []),
-    ...(m.readyVirements ? [{ c: '#1f6bff', t: `${m.readyVirements} reversements prêts`, s: 'à saisir dans votre banque', v: eur(ready), to: () => go({ vue: 'proprietaires', sous: 'reversements' }) }] : []),
+    ...(m.releveReady ? [{ c: '#1f6bff', t: `${m.releveReady} relevé${m.releveReady > 1 ? 's' : ''} de gestion à valider`, s: 'créés au fil des loyers · pièces à joindre', v: '', to: () => go({ vue: 'proprietaires', sous: 'releves' }) }] : []),
+    ...(m.toOrderReversements ? [{ c: '#1f6bff', t: `${m.toOrderReversements} reversement${m.toOrderReversements > 1 ? 's' : ''} calculé${m.toOrderReversements > 1 ? 's' : ''}`, s: 'relevés validés · à mettre dans un ordre', v: eur(m.toOrderAmount), to: () => go({ vue: 'proprietaires', sous: 'reversements' }) }] : []),
+    ...(m.ordersToTransmit ? [{ c: '#1f6bff', t: `${m.ordersToTransmit} ordre${m.ordersToTransmit > 1 ? 's' : ''} de virements à transmettre`, s: 'à remettre à votre banque', v: '', to: () => go({ vue: 'proprietaires', sous: 'reversements' }) }] : []),
   ]
   if (part === 'money')
     return (

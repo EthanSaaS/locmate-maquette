@@ -27,7 +27,7 @@ export function QuittancesSheet({ open, onClose }: { open: boolean; onClose: () 
   const rows = useMemo(
     () =>
       echeances
-        .filter((e) => e.period === PERIOD && statusOf(e) === 'paye' && !done[e.id])
+        .filter((e) => statusOf(e) === 'paye' && (e.period === PERIOD || e.payments.some((p) => p.date.startsWith(PERIOD))) && !done[e.id])
         .map((e) => {
           const t = tenants.find((x) => x.id === e.tenantId)
           const lot = lots.find((x) => x.id === e.lotId)

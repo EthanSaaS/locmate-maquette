@@ -13,7 +13,7 @@ import { useMetrics } from './selectors'
 export { DEFAULT_CALENDAR, calState, fullCalendar, type CalState, type MonthCalendar } from '../data/calendar'
 import { calState, fullCalendar, type CalState, type MonthCalendar } from '../data/calendar'
 
-export type CalKind = 'avis' | 'reversement' | 'tiers' | 'bank'
+export type CalKind = 'avis' | 'releve' | 'reversement' | 'tiers' | 'bank'
 export interface CalEvent {
   key: string
   kind: CalKind
@@ -64,12 +64,15 @@ export function useMonthCalendar() {
       if (kind === 'tiers') return closed.includes(p) || p < PERIOD
       if (kind === 'bank') return p < PERIOD
       if (kind === 'reversement') return m.pendingReversements === 0
+      // Relevés : fait quand tous les relevés créés sont validés
+      if (kind === 'releve') return m.releveReady === 0
       return false
     }
     const make = (kind: CalKind, date: string, p: string, label: string, to: string, from?: string): CalEvent => ({
       key: `${kind}-${p}`, kind, date, from, period: p, label, to, state: calState(isDone(kind, p), date, TODAY, from),
     })
     const events: CalEvent[] = [
+      make('releve', dayIn(PERIOD, 31), PERIOD, 'Relevés de gestion à valider', '/argent?vue=proprietaires&sous=releves', dayIn(PERIOD, cal.releveDay)),
       make('reversement', dayIn(PERIOD, cal.reversementDay), PERIOD, 'Reversements aux propriétaires', '/argent?vue=proprietaires&sous=reversements', dayIn(PERIOD, cal.reversementFrom)),
       make('avis', dayIn(PERIOD, cal.avisTo), next, `Avis d’échéance ${ofMonth(next)}`, '/argent?vue=loyers&sous=echeances', dayIn(PERIOD, cal.avisDay)),
       make('tiers', closingDate(PERIOD, cal.tiersDay), PERIOD, `Rapprochement ${ofMonth(PERIOD)}`, '/argent?vue=mois&sous=controles'),
@@ -82,5 +85,5 @@ export function useMonthCalendar() {
     // Alertes : le jour J, puis en retard tant que ce n'est pas fait
     const alerts = events.filter((e) => e.state === 'aujourdhui' || e.state === 'retard')
     return { cal, events, alerts }
-  }, [cal.avisDay, cal.avisTo, cal.reversementFrom, cal.reversementDay, cal.tiersDay, cal.bankDay, done, closed, m.pendingReversements])
+  }, [cal.avisDay, cal.avisTo, cal.releveDay, m.releveReady, cal.reversementFrom, cal.reversementDay, cal.tiersDay, cal.bankDay, done, closed, m.pendingReversements])
 }

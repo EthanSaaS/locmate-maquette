@@ -647,6 +647,8 @@ export const recentProtected = (() => {
 // ── Dépenses imputées (octobre) ───────────────────────────────────
 export const expenses: Expense[] = [
   { id: 'x1', lotId: 'helios-5B', ownerId: 'o1', label: 'Remplacement mitigeur salle de bains', supplier: 'Plomberie Démo SARL', amount: 120, date: '2026-10-06', nature: 'proprietaire' },
+  // À la charge du locataire : réglée à l'artisan puis remboursée dans le mois (effet nul sur le net du propriétaire)
+  { id: 'xl1', lotId: 'helios-5B', ownerId: 'o1', label: 'Entretien chaudière annuel', supplier: 'Thermique Démo', amount: 180, date: '2026-10-05', nature: 'recuperable', reimbursedAt: '2026-10-12' },
 ]
 {
   const labels: [string, string, number][] = [
@@ -666,6 +668,9 @@ export const expenses: Expense[] = [
     const lot = occupied[(i * 9 + 4) % occupied.length]
     expenses.push({ id: `x${i + 2}`, lotId: lot.id, ownerId: lot.ownerId, label, supplier, amount, date: `2026-10-${pad(int(2, 14))}`, nature: 'proprietaire' })
   })
+  // À la charge du locataire, pas encore remboursée : avancée sur le compte du propriétaire, à rembourser par le locataire
+  const adv = occupied.find((l) => l.ownerId !== 'o1') ?? occupied[0]
+  expenses.push({ id: 'xl2', lotId: adv.id, ownerId: adv.ownerId, label: 'Entretien climatisation', supplier: 'Thermique Démo', amount: 95, date: '2026-10-09', nature: 'recuperable' })
 }
 
 // ── Reversements (statut d'octobre) ───────────────────────────────

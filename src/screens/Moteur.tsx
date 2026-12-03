@@ -45,6 +45,9 @@ export function Moteur() {
   const lotAcc = useLotAccounts()
   const agency = useStore((s) => s.agency)
   const leaseDone = useStore((s) => s.leaseTasksDone)
+  const releveDay = useStore((s) => s.monthCalendar.releveDay) ?? 1
+  // Le relevé se crée à partir de la date de l'agence, dès qu'un loyer du propriétaire est reçu
+  const releveFrom = `${PERIOD}-${String(releveDay).padStart(2, '0')}`
   const [ownerId, setOwnerId] = useState('o1')
   const [period, setPeriod] = useState(PERIOD)
   const [newCorr, setNewCorr] = useState(false)
@@ -52,12 +55,12 @@ export function Moteur() {
   const owner = owners.find((o) => o.id === ownerId)!
   const mandate = input.mandates.find((m) => m.ownerId === ownerId)!
   const st = useMemo(() => ownerStatement(input, ownerId, period), [input, ownerId, period])
-  const lines = st.lines.filter((l) => l.echeance || l.expenses.length)
+  const lines = st.lines.filter((l) => l.echeance || l.expenses.length || l.advances.length || l.reimbursed.length)
   // PDF du relevé de gestion : le mois en cours complet, un mois passé recalculé ; les factures jointes en annexe
   const statementHtml = useMemo(() => {
     if (!pdfOpen) return ''
     const accts = lotAcc.byOwner(ownerId)
-    const base = period === PERIOD ? ownerStatementHtml(owner, accts, agency, leaseDone) : ownerMonthStatementHtml(owner, accts, ownerMonthDetail(input, ownerId, period, tenants), period, agency, leaseDone)
+    const base = period === PERIOD ? ownerStatementHtml(owner, accts, agency, leaseDone, st.previousBalance + st.adjustmentsTotal) : ownerMonthStatementHtml(owner, accts, ownerMonthDetail(input, ownerId, period, tenants), period, agency, leaseDone)
     const names = (attachments[`${ownerId}-${period}`] ?? []).map((id) => documents.find((d) => d.id === id)?.name).filter((n): n is string => !!n)
     return withStatementAnnexes(base, names)
   }, [pdfOpen, lotAcc, ownerId, period, owner, agency, leaseDone, input, tenants, attachments, documents])
@@ -102,6 +105,7 @@ export function Moteur() {
   ]
 
   const reversements = useStore((s) => s.reversements)
+  const rev = reversements.find((r) => r.ownerId === ownerId)
   const notify = useStore((s) => s.notify)
   const updateMandate = useStore((s) => s.updateMandate)
   const quarterly = mandate.statementRhythm === 'trimestriel'
@@ -113,13 +117,15 @@ export function Moteur() {
   const list = useMemo(
     () =>
       owners
-        .map((o) => ({ o, net: ownerStatement(input, o.id, period).net, rev: reversements.find((r) => r.ownerId === o.id) }))
+        .map((o) => {
+          const x = ownerStatement(input, o.id, period)
+          return { o, net: x.net, collected: x.collected, rev: reversements.find((r) => r.ownerId === o.id) }
+        })
         .filter((x) => !q || x.o.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')))
         .sort((a, b) => b.net - a.net),
     [owners, input, period, reversements, q],
   )
   const okCount = checks.filter((c) => c.ok).length
-  const rev = reversements.find((r) => r.ownerId === ownerId)
   // Cascade : de l'encaissé au net, chaque marche expliquée
   const flow = [
     { label: 'Encaissé', v: st.collected, tone: 'in' as const },
@@ -165,7 +171,7 @@ export function Moteur() {
         {/* Liste des propriétaires */}
         <aside className="card flex max-h-[860px] flex-col self-start overflow-hidden">
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {list.map(({ o, net, rev: r }) => {
+            {list.map(({ o, net, collected }) => {
               const n = input.lots.filter((l) => l.ownerId === o.id).length
               const on = o.id === ownerId
               return (
@@ -175,9 +181,9 @@ export function Moteur() {
                     <span className="block truncate text-[12px] text-muted">
                       {n} bien{n > 1 ? 's' : ''}{input.mandates.find((m) => m.ownerId === o.id)?.statementRhythm === 'trimestriel' ? ' · trimestriel' : ''} · {(() => {
                         const g = generated[`${o.id}-${period}`]
-                        if (g) return <span className="font-semibold text-ok">généré le {fmtDate(g)}</span>
-                        if (r && (r.status === 'vire' || r.status === 'en_cours')) return <span className="font-semibold text-ok">prêt à générer</span>
-                        return net > 0.004 ? 'reversement à faire' : 'loyer non encaissé'
+                        if (g) return <span className="font-semibold text-ok">validé le {fmtDate(g)}</span>
+                        if (collected <= 0.004) return 'loyer non reçu'
+                        return TODAY >= releveFrom ? <span className="font-semibold text-brand">à valider</span> : `créé le ${fmtDate(releveFrom)}`
                       })()}
                     </span>
                   </span>
@@ -232,24 +238,24 @@ export function Moteur() {
                 </OwnerYearButton>
                 {(() => {
                   const key = `${ownerId}-${period}`
-                  const readyOne = !!rev && (rev.status === 'en_cours' || rev.status === 'vire')
+                  const readyOne = st.collected > 0.004 && (period < PERIOD || TODAY >= releveFrom)
                   if (!generated[key])
                     return (
-                      <Button size="sm" variant="brand" disabled={!readyOne} onClick={() => (generateStatements([ownerId], period), setPdfOpen(true), toast({ title: 'Relevé généré', description: `${owner.name} · ${ed('PDF prêt, à envoyer depuis l’espace propriétaire', 'PDF prêt à télécharger')}` }))} data-testid="statement-generate">
-                        Générer ce relevé
+                      <Button size="sm" variant="brand" disabled={!readyOne} onClick={() => (generateStatements([ownerId], period), setPdfOpen(true), toast({ title: 'Relevé validé', description: `${owner.name} · reversement calculé · ${ed('PDF prêt, à envoyer depuis l’espace propriétaire', 'PDF prêt à télécharger')}` }))} data-testid="statement-generate">
+                        Valider ce relevé
                       </Button>
                     )
                   return ed(
                     <>
                     <Button size="sm" icon={<FileText size={14} />} onClick={() => setPdfOpen(true)} data-testid="statement-pdf">
-                      Relevé généré · PDF
+                      Relevé validé · PDF
                     </Button>
                     <Button size="sm" variant="brand" onClick={() => (quarterly ? notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé du ${qt.label} est disponible`, body: 'Loyers, honoraires, charges et travaux, bien par bien', tab: 'finances' }) : notify({ role: 'proprietaire', to: ownerId, title: `Votre relevé de ${monthLabel(period)} est disponible`, body: `Net à reverser : ${eur(st.net, true)}`, tab: 'finances' }), toast({ title: quarterly ? `Relevé du ${qt.label} envoyé` : 'Relevé envoyé', description: `${owner.name} · dans son espace propriétaire` }))}>
                       {quarterly ? 'Envoyer le relevé du trimestre' : 'Envoyer au propriétaire'}
                     </Button>
                     </>,
                     <Button size="sm" variant="brand" icon={<FileText size={14} />} onClick={() => setPdfOpen(true)} data-testid="statement-pdf">
-                      Relevé généré · télécharger le PDF
+                      Relevé validé · télécharger le PDF
                     </Button>,
                   )
                 })()}
@@ -266,6 +272,16 @@ export function Moteur() {
                 <div key={k as string} className="flex justify-between gap-3 py-2.5">
                   <span className="text-body">{k}</span>
                   <span className="num">{(v as number) < 0 ? '−' : ''}{eur(Math.abs(v as number), true)}</span>
+                </div>
+              ))}
+              {/* Ce que le locataire doit : visible avec qui paie, même quand l'effet sur le net est nul */}
+              {lines.flatMap((l) => [
+                ...l.advances.map((x) => ({ key: `av-${x.id}`, k: `${x.label} · à la charge du locataire (avancée)`, v: -x.amount })),
+                ...l.reimbursed.map((x) => ({ key: `rb-${x.id}`, k: `${x.label} · remboursé par le locataire`, v: x.amount })),
+              ]).map((r) => (
+                <div key={r.key} className="flex justify-between gap-3 py-2.5" data-testid="tenant-charge">
+                  <span className="text-body">{r.k}</span>
+                  <span className="num">{r.v < 0 ? '−' : '+'}{eur(Math.abs(r.v), true)}</span>
                 </div>
               ))}
               {/* Factures jointes au relevé : l'agence vérifie, ajoute ou non une ou plusieurs factures, puis génère */}
@@ -655,27 +671,28 @@ export function GenerateReadyButton() {
   const attachments = useStore((s) => s.statementAttachments)
   const documents = useStore((s) => s.documents)
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null)
-  const ready = m.statements.filter((x) => (x.rev.status === 'en_cours' || x.rev.status === 'vire') && !generated[`${x.owner.id}-${PERIOD}`])
+  const releveDay = useStore((s) => s.monthCalendar.releveDay) ?? 1
+  const ready = TODAY >= `${PERIOD}-${String(releveDay).padStart(2, '0')}` ? m.statements.filter((x) => x.st.collected > 0.004 && !generated[`${x.owner.id}-${PERIOD}`]) : []
   if (!ready.length) return null
   const run = async () => {
     // Générer : les relevés prêts sont marqués générés, puis un PDF par propriétaire (factures jointes en annexe) dans un dossier .zip
     const files = ready.map((x) => ({
       name: `Relevé de gestion · ${x.owner.name} · ${monthLabel(PERIOD)}.pdf`,
-      html: withStatementAnnexes(ownerStatementHtml(x.owner, lotAcc.byOwner(x.owner.id), agency, leaseDone), (attachments[`${x.owner.id}-${PERIOD}`] ?? []).map((id) => documents.find((d) => d.id === id)?.name).filter((n): n is string => !!n)),
+      html: withStatementAnnexes(ownerStatementHtml(x.owner, lotAcc.byOwner(x.owner.id), agency, leaseDone, x.st.previousBalance + x.st.adjustmentsTotal), (attachments[`${x.owner.id}-${PERIOD}`] ?? []).map((id) => documents.find((d) => d.id === id)?.name).filter((n): n is string => !!n)),
     }))
     generate(ready.map((x) => x.owner.id), PERIOD)
     setBusy({ done: 0, total: files.length })
     try {
       await downloadPdfZip(files, `Relevés de gestion ${monthLabel(PERIOD)}`, (d, total) => setBusy({ done: d, total }))
-      toast({ title: `${files.length} relevé${files.length > 1 ? 's' : ''} généré${files.length > 1 ? 's' : ''}`, description: 'Un PDF par propriétaire, dans un dossier .zip' })
+      toast({ title: `${files.length} relevé${files.length > 1 ? 's' : ''} validé${files.length > 1 ? 's' : ''}`, description: 'Un PDF par propriétaire, dans un dossier .zip' })
     } catch (e) {
-      if (!(e instanceof DownloadDeclined)) toast({ title: `${files.length} relevés générés`, description: 'Le .zip n’a pas pu être préparé : ouvrez chaque relevé pour le télécharger' })
+      if (!(e instanceof DownloadDeclined)) toast({ title: `${files.length} relevés validés`, description: 'Le .zip n’a pas pu être préparé : ouvrez chaque relevé pour le télécharger' })
     }
     setBusy(null)
   }
   return (
     <Button variant="brand" disabled={!!busy} onClick={run} data-testid="statements-generate-all">
-      {busy ? `${busy.done} / ${busy.total}…` : `Générer les ${ready.length} relevés prêts`}
+      {busy ? `${busy.done} / ${busy.total}…` : `Valider les ${ready.length} relevé${ready.length > 1 ? 's' : ''}`}
     </Button>
   )
 }

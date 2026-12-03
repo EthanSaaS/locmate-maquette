@@ -173,7 +173,7 @@ export interface Lease {
   indexation: 'aucune' | 'annuelle'
   status: LeaseStatus
   /** Rythme de paiement prévu au contrat (mensuel par défaut). Les baux créés avec LocMate le portent aussi dans `terms`. */
-  frequency?: 'mensuelle' | 'trimestrielle' | 'annuelle'
+  frequency?: 'mensuelle' | 'trimestrielle' | 'semestrielle' | 'annuelle'
   noticeDate?: string
   /** Dernière indexation appliquée : reprise sur le premier avis d'échéance qui suit (ancien loyer, indices, nouveau loyer). */
   lastIndexation?: { date: string; oldRent: number; newRent: number; refValue: number; indexValue: number }
@@ -226,6 +226,13 @@ export interface Expense {
   date: string
   /** Qui supporte la dépense : propriétaire (déduite du reversement), locataire (refacturée), agence (frais propres). */
   nature: 'proprietaire' | 'recuperable' | 'agence'
+  /** Dépense à la charge du locataire : date à laquelle il l'a remboursée (elle revient alors au propriétaire, qui l'avait avancée). */
+  reimbursedAt?: string
+  /**
+   * Relevé de gestion qui porte la dépense, quand ce n'est pas celui de son mois : saisie après la validation du relevé,
+   * elle est reprise sur le suivant. En comptabilité, elle reste datée du jour de l'opération.
+   */
+  statementPeriod?: string
   /** Intervention d'origine, pour la traçabilité. */
   ticketId?: string
 }

@@ -8,6 +8,8 @@ export interface MonthCalendar {
   avisDay: number
   /** Dernier jour de la fenêtre d'envoi des avis (absent = un seul jour, avisDay). */
   avisTo?: number
+  /** À partir de ce jour, le relevé de gestion d'un propriétaire se crée dès que son loyer est reçu (absent = le 1er). */
+  releveDay?: number
   /** Premier jour de la fenêtre des reversements aux propriétaires (absent = le 1er). */
   reversementFrom?: number
   /** Dernier jour de la fenêtre des reversements : au-delà, l'étape est en retard. */
@@ -17,11 +19,11 @@ export interface MonthCalendar {
   /** Rapprochement bancaire : 0 = dernier jour du mois, sinon le jour N du mois suivant (relevé reçu). */
   bankDay: number
 }
-export const DEFAULT_CALENDAR: MonthCalendar = { avisDay: 20, avisTo: 25, reversementFrom: 1, reversementDay: 8, tiersDay: 0, bankDay: 5 }
+export const DEFAULT_CALENDAR: MonthCalendar = { avisDay: 20, avisTo: 25, releveDay: 1, reversementFrom: 1, reversementDay: 8, tiersDay: 0, bankDay: 5 }
 /** Réglage complet : un calendrier enregistré avant les fenêtres de dates reçoit les valeurs par défaut manquantes. */
 export const fullCalendar = (c: Partial<MonthCalendar> | undefined): Required<MonthCalendar> => {
   const m = { ...DEFAULT_CALENDAR, ...c } as MonthCalendar
-  return { ...m, avisTo: Math.max(m.avisTo ?? m.avisDay, m.avisDay), reversementFrom: Math.min(m.reversementFrom ?? 1, m.reversementDay) }
+  return { ...m, releveDay: m.releveDay ?? 1, avisTo: Math.max(m.avisTo ?? m.avisDay, m.avisDay), reversementFrom: Math.min(m.reversementFrom ?? 1, m.reversementDay) }
 }
 
 export type CalState = 'fait' | 'aujourdhui' | 'retard' | 'a_venir'

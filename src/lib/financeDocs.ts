@@ -165,11 +165,11 @@ export function feesInvoiceHtml(rows: { owner: string; mandate: string; lots: nu
   return page(`${recap ? 'Récapitulatif' : 'Facture'} n° ${p.number}`, '', agency, body, 'document de démonstration · mentions à valider', DOC_CSS, p.issued).replace(/<div class="ref">([^<]*)<br><br>/, '<div class="ref">$1<br>').replace('Édité le', recap ? 'Édité le' : 'Émise le')
 }
 
-/** Pièces jointes d'un relevé de gestion : les factures jointes sont listées en annexe, à la suite du relevé. */
+/** Relevé et factures en un seul PDF : une page par facture jointe, à la suite du relevé. */
 export function withStatementAnnexes(html: string, names: string[]) {
   if (!names.length) return html
-  const sec = `<section style="margin:18px auto 0;max-width:720px;padding-top:10px;border-top:1px solid #dfe5ee;font-size:9.5pt;color:#1c2433"><b>Pièces jointes · ${names.length} facture${names.length > 1 ? 's' : ''}</b><ol style="margin:6px 0 0;padding-left:18px">${names.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></section>`
-  return html.includes('</body>') ? html.replace('</body>', `${sec}</body>`) : html + sec
+  const pages = names.map((n, i) => `<section class="sheet" style="break-before:page;page-break-before:always;margin:24px auto;max-width:794px;min-height:1000px;background:#fff;padding:56px;box-sizing:border-box;font-size:10pt;color:#1c2433"><div style="font-size:8.5pt;letter-spacing:.12em;text-transform:uppercase;color:#5b6578;font-weight:600">Pièce jointe ${i + 1} sur ${names.length}</div><h2 style="margin:6px 0 18px;font-size:15pt">${esc(n)}</h2><div style="border:1px dashed #b9c2d3;border-radius:8px;height:760px;display:flex;align-items:center;justify-content:center;color:#5b6578;text-align:center;padding:24px">La facture déposée est reproduite ici.<br>Démonstration : aucun fichier réel n’est joint.</div></section>`).join('')
+  return html.includes('</body>') ? html.replace('</body>', `${pages}</body>`) : html + pages
 }
 
 // ── Ordre de virements pour la banque ──
@@ -354,6 +354,8 @@ const movesTable = (a: LotAccount, head = 'Mouvement') => rowsTable(ownerMoves(a
 
 /** Une période de relevé : le mois (reversement à venir) ou un trimestre / une année (somme des relevés mensuels). */
 interface StatementView {
+  /** Report du mois précédent et corrections du propriétaire (compris dans le montant reversé). */
+  carry?: number
   kicker: string
   /** « octobre », « du 3e trimestre 2026 », « de l’année 2026 » */
   label: string
@@ -402,7 +404,8 @@ ${v.provisional ? `<p class="muted" style="text-align:center;font-size:8.4pt;mar
 <div class="cols"><div><h2>Votre location</h2>${loc}</div><div><h2>À venir</h2>${coming}</div></div>
 ${dep}
 <div class="mv"><h2 style="margin-top:20px">${esc(x.movesTitle)}</h2>${x.moves}</div>
-<div class="net${x.net < -0.005 ? ' due' : ''}"><div><div class="lab">${netLabel(x.net, v, x.reversed)}</div><div class="sm">${netSub(x.net, v)}</div></div><div class="big">${eur(Math.abs(x.net), true)}</div></div>
+${v.carry ? `<table class="money" style="margin-top:14px"><tr><td>Report du mois précédent et corrections</td><td>${eur(v.carry, true)}</td></tr></table>` : ''}
+<div class="net${x.net + (v.carry ?? 0) < -0.005 ? ' due' : ''}"><div><div class="lab">${netLabel(x.net + (v.carry ?? 0), v, x.reversed)}</div><div class="sm">${netSub(x.net + (v.carry ?? 0), v)}</div></div><div class="big">${eur(Math.abs(x.net + (v.carry ?? 0)), true)}</div></div>
 ${v.closing ? `<p class="muted" style="font-size:8pt;text-align:left;margin-top:10px">${esc(v.closing)}</p>` : ''}`
 }
 
@@ -423,7 +426,7 @@ ${x.moves}
 function recapBody(owner: Owner, views: LotView[], done: Done, v: StatementView) {
   const sum = (f: (x: LotView) => number) => views.reduce((s, x) => s + f(x), 0)
   const hasCharges = views.some((x) => x.charges > 0.005)
-  const total = sum((x) => x.net)
+  const total = sum((x) => x.net) + (v.carry ?? 0)
   const rows = views.map((x) => `<tr><td>${esc(lotTitle(x.a))}</td><td class="n">${dash(x.collected)}</td><td class="n">${dash(-x.chargesKept)}</td><td class="n">${dash(-x.fees)}</td>${hasCharges ? `<td class="n">${dash(-x.charges)}</td>` : ''}<td class="n ${x.net > 0.005 ? 'get' : x.net < -0.005 ? 'neg' : ''}">${dash(x.net)}</td></tr>`).join('')
   const infos = views.map((x) => ({ a: x.a, i: leaseInfo(x.a, done) }))
   const unpaid = views.filter((x) => x.unpaid > 0.005)
@@ -439,6 +442,7 @@ function recapBody(owner: Owner, views: LotView[], done: Done, v: StatementView)
 ${v.provisional ? `<p class="muted" style="text-align:center;font-size:8.4pt;margin:6px 0 0">${esc(v.provisional)}</p>` : ''}
 <h2 style="margin-top:20px">Ce qui revient à chaque bien</h2>
 <table class="t"><tr><th>Bien</th><th class="n">Encaissé</th><th class="n">Provisions de charges</th><th class="n">Honoraires</th>${hasCharges ? '<th class="n">Charges et travaux</th>' : ''}<th class="n">Net</th></tr>${rows}
+${v.carry ? `<tr><td>Report du mois précédent et corrections</td><td class="n"></td><td class="n"></td><td class="n"></td>${hasCharges ? '<td class="n"></td>' : ''}<td class="n">${dash(v.carry)}</td></tr>` : ''}
 <tr class="tot"><td>Total</td><td class="n">${dash(sum((x) => x.collected))}</td><td class="n">${dash(-sum((x) => x.chargesKept))}</td><td class="n">${dash(-sum((x) => x.fees))}</td>${hasCharges ? `<td class="n">${dash(-sum((x) => x.charges))}</td>` : ''}<td class="n ${total > 0.005 ? 'get' : ''}">${dash(total)}</td></tr></table>
 <p class="muted" style="font-size:8pt;text-align:left">Le détail de chaque bien (bail, dépôt de garantie, ${v.monthly || v.netText ? 'mouvements' : 'mois par mois'}) suit, un bien après l’autre.</p>
 ${follow ? `<h2 style="margin-top:18px">À suivre</h2><table class="money">${follow}</table>` : ''}
@@ -458,9 +462,9 @@ function statementDoc(owner: Owner, views: LotView[], agency: AgencyProfile, don
 }
 
 /** Relevé de gestion mensuel du propriétaire : un bien sur une page, ou récapitulatif puis détail par bien. */
-export function ownerStatementHtml(owner: Owner, accounts: LotAccount[], agency: AgencyProfile, done: Done = {}) {
+export function ownerStatementHtml(owner: Owner, accounts: LotAccount[], agency: AgencyProfile, done: Done = {}, carry = 0) {
   const month = monthLabel(accounts[0]?.period ?? PERIOD)
-  return statementDoc(owner, accounts.map(monthlyView), agency, done, { kicker: `Relevé de gestion · ${month}`, label: deM(month.split(' ')[0]), monthly: true }, `${owner.name} · ${month}`)
+  return statementDoc(owner, accounts.map(monthlyView), agency, done, { kicker: `Relevé de gestion · ${month}`, label: deM(month.split(' ')[0]), monthly: true, carry }, `${owner.name} · ${month}`)
 }
 
 /** Relevé de gestion d'un mois passé (sélecteur de mois) : même présentation que le relevé du mois en cours. */
@@ -716,6 +720,8 @@ export interface AvisDoc {
   account?: string
   /** Dépôt de garantie indexé avec le loyer : complément appelé avec cet avis (déjà compris dans `total`). */
   deposit?: { amount: number; oldDeposit: number; newDeposit: number }
+  /** Sommes à la charge du locataire (réglées par l'agence), appelées avec cet avis ; déjà comprises dans `total`. */
+  extras?: { label: string; date: string; amount: number }[]
   /** Après un prorata : montant des échéances suivantes. */
   nextFull?: { from: string; rent: number; charges: number }
 }
@@ -741,6 +747,7 @@ export function avisHtml(d: AvisDoc, agency: AgencyProfile) {
     rows.push(`<tr><td>${d.revision ? 'Nouveau loyer' : 'Loyer'} ${months > 1 ? what : deM(what)}</td><td>${eur(d.rent, true)}</td></tr>`, `<tr><td>Provision sur charges</td><td>${eur(d.charges, true)}</td></tr>`)
   }
   if (d.vat) rows.push(`<tr><td>TVA${d.vatRate ? ` · ${d.vatRate} %` : ''}</td><td>${eur(d.vat, true)}</td></tr>`)
+  ;(d.extras ?? []).forEach((x) => rows.push(`<tr><td>${esc(x.label)}<span class="src">à votre charge · réglé le ${esc(dayLong(x.date))}</span></td><td>${eur(x.amount, true)}</td></tr>`))
   if (d.deposit) rows.push(`<tr><td>Complément du dépôt de garantie<span class="src">indexé comme le loyer · ${eur(d.deposit.oldDeposit, true)} → ${eur(d.deposit.newDeposit, true)}</span></td><td>${eur(d.deposit.amount, true)}</td></tr>`)
   if (unpaid) rows.push(`<tr class="due"><td>Reste dû des mois précédents<span class="src">${esc(unpaid.detail)}</span></td><td>${eur(unpaid.amount, true)}</td></tr>`)
   rows.push(`<tr class="t"><td>Total à régler</td><td>${eur(total, true)}</td></tr>`)

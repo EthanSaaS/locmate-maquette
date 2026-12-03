@@ -231,6 +231,12 @@ export default function Bien() {
                 {st.expenses.map((x) => (
                   <Row key={x.id} k={x.label} v={`− ${eur(x.amount, true)}`} />
                 ))}
+                {st.advances.map((x) => (
+                  <Row key={`av-${x.id}`} k={`${x.label} · à la charge du locataire (avancée)`} v={`− ${eur(x.amount, true)}`} />
+                ))}
+                {st.reimbursed.map((x) => (
+                  <Row key={`rb-${x.id}`} k={`${x.label} · remboursé par le locataire`} v={`+ ${eur(x.amount, true)}`} />
+                ))}
                 <div className="flex items-center justify-between font-bold">
                   <span>Net reversé</span>
                   <span className="num text-brand">{eur(st.net, true)}</span>

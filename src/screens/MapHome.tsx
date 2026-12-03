@@ -258,7 +258,7 @@ export default function MapHome() {
     .map((x) => (x.id === 'group-avis' && avisAlert?.state === 'retard' ? { ...x, tone: 'crit' as const, sub: `${x.sub} · prévus le ${fmtDayMonth(avisAlert.date)}` } : x))
   const calAlerts = calendar.alerts.filter((e) => !(e.kind === 'avis' && todo.some((x) => x.id === 'group-avis')))
   const revInCal = calAlerts.some((e) => e.kind === 'reversement')
-  const nPrepared = prepared.length + (callsToValidate ? 1 : 0) + (m.readyVirements && !revInCal ? 1 : 0) + (m.toValidateReversements ? 1 : 0) + (m.quittancesReady ? 1 : 0) + (m.releveReady ? 1 : 0) + calAlerts.length
+  const nPrepared = prepared.length + (callsToValidate ? 1 : 0) + (m.ordersToTransmit ? 1 : 0) + (m.toOrderReversements ? 1 : 0) + (m.quittancesReady ? 1 : 0) + (m.releveReady ? 1 : 0) + calAlerts.length
   // Les incidents, loyers en retard et échéances sont déjà dans les listes « À traiter » : la carte ne les répète pas
   const nYours = 0
   const groups = (
@@ -500,9 +500,9 @@ export default function MapHome() {
                   </div>
                 ))}
               {mateOpen && m.quittancesReady > 0 && preparedRow('quit', <FileCheck2 size={15} />, `Quittances d’octobre · ${m.quittancesReady}`, ed('loyers identifiés au relevé · à envoyer', 'loyers identifiés au relevé · à télécharger'), () => setQuitOpen(true))}
-              {mateOpen && m.releveReady > 0 && preparedRow('releves', <BookOpen size={15} />, `Relevés de gestion d’octobre · ${m.releveReady}`, 'prêts · à vérifier et générer', () => nav('/argent?vue=proprietaires&sous=releves'))}
-              {mateOpen && m.toValidateReversements > 0 && preparedRow('rev-calc', <Banknote size={15} />, `Reversements calculés · ${m.toValidateReversements}`, `loyers encaissés · à valider · ${eur(m.toValidateAmount)}`, () => nav('/argent?vue=proprietaires&sous=reversements'))}
-              {mateOpen && m.readyVirements > 0 && !revInCal && preparedRow('rev', <Banknote size={15} />, `Reversements prêts · ${m.readyVirements}`, 'à saisir dans votre banque', () => nav('/argent?vue=proprietaires&sous=reversements'))}
+              {mateOpen && m.releveReady > 0 && preparedRow('releves', <BookOpen size={15} />, `Relevés de gestion d’octobre · ${m.releveReady}`, 'créés · à vérifier et valider', () => nav('/argent?vue=proprietaires&sous=releves'))}
+              {mateOpen && m.toOrderReversements > 0 && preparedRow('rev-calc', <Banknote size={15} />, `Reversements calculés · ${m.toOrderReversements}`, `relevés validés · à mettre dans un ordre · ${eur(m.toOrderAmount)}`, () => nav('/argent?vue=proprietaires&sous=reversements'))}
+              {mateOpen && m.ordersToTransmit > 0 && preparedRow('rev', <Banknote size={15} />, `Ordres de virements à transmettre · ${m.ordersToTransmit}`, 'à remettre à votre banque', () => nav('/argent?vue=proprietaires&sous=reversements'))}
             </div>
           </motion.aside>
         )}

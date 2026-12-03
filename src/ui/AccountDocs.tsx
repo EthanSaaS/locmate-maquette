@@ -1,3 +1,4 @@
+import { ownerStatement } from '../lib/finance'
 /**
  * Documents de compte, ouverts là où on en a besoin (fiche locataire, application du locataire, relevés de gestion,
  * espace propriétaire, clôture) : relevé de compte du locataire, récapitulatif annuel du propriétaire, à-nouveaux.
@@ -91,7 +92,8 @@ export function OwnerMonthButton({ ownerId, period = PERIOD, children, className
   const html = useMemo(() => {
     if (!open || !owner) return ''
     // Mois en cours : le relevé complet (factures, appels de fonds, reversement) ; mois passé : recalculé à l'identique
-    return period === PERIOD ? ownerStatementHtml(owner, accts, agency, done) : ownerMonthStatementHtml(owner, accts, ownerMonthDetail(input, ownerId, period, tenants), period, agency, done)
+    const m = ownerStatement(input, ownerId, period)
+    return period === PERIOD ? ownerStatementHtml(owner, accts, agency, done, m.previousBalance + m.adjustmentsTotal) : ownerMonthStatementHtml(owner, accts, ownerMonthDetail(input, ownerId, period, tenants), period, agency, done)
   }, [open, owner, period, accts, agency, done, input, ownerId, tenants])
   if (!owner) return null
   const label = monthLabel(period)

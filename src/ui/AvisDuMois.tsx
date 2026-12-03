@@ -63,6 +63,7 @@ function useModel(over: Record<string, { ref: string; next: string }>) {
   const buildings = useStore((s) => s.buildings)
   const agency = useStore((s) => s.agency)
   const echeances = useStore((s) => s.echeances)
+  const expenses = useStore((s) => s.expenses)
   const owners = useStore((s) => s.owners)
   const done = useStore((s) => s.leaseTasksDone)
   const validated = useStore((s) => s.revisionsValidated)
@@ -101,8 +102,10 @@ function useModel(over: Record<string, { ref: string; next: string }>) {
       const vat = lot?.vat ? vatInvoiced(line.rent, line.charges, lot.vat, lots) : 0
       // Complément de dépôt de garantie après la révision : appelé une fois, avec cet avis
       const depositCall = l.depositTopUp?.status === 'a_appeler' ? l.depositTopUp.amount : 0
-      const total = r2(line.total + vat + depositCall)
-      const doc: AvisDoc = { ref: l.ref, tenant: ten, where: place(l.lotId), address: b?.address ?? '', periodFrom: line.parts[0].from, periodTo: line.parts[line.parts.length - 1].to, due: line.parts[0].from, parts: line.parts, periodDays: line.periodDays, prorata: line.prorata, rent: line.rent, charges: line.charges, vat, vatRate: vat ? lot?.vat?.rate : undefined, total, iban: agency.mandantIban, revision, ...(depositCall > 0 && l.depositTopUp ? { deposit: { amount: depositCall, oldDeposit: l.depositTopUp.oldDeposit, newDeposit: l.depositTopUp.newDeposit } } : {}), ...docContext({ echeances, owners, lots, buildings, done }, l, line.parts[0].from), ...(line.prorata ? { nextFull: { from: addDays(line.parts[line.parts.length - 1].to, 1), rent: r2(l.rent * months), charges: r2(l.charges * months) } } : {}) }
+      // Sommes à la charge du locataire pas encore remboursées : sur son avis, les mêmes que sur le relevé du propriétaire
+      const extras = expenses.filter((x) => x.lotId === l.lotId && x.nature === 'recuperable' && !x.reimbursedAt).map((x) => ({ label: x.label, date: x.date, amount: x.amount }))
+      const total = r2(line.total + vat + depositCall + extras.reduce((a, x) => a + x.amount, 0))
+      const doc: AvisDoc = { ...(extras.length ? { extras } : {}), ref: l.ref, tenant: ten, where: place(l.lotId), address: b?.address ?? '', periodFrom: line.parts[0].from, periodTo: line.parts[line.parts.length - 1].to, due: line.parts[0].from, parts: line.parts, periodDays: line.periodDays, prorata: line.prorata, rent: line.rent, charges: line.charges, vat, vatRate: vat ? lot?.vat?.rate : undefined, total, iban: agency.mandantIban, revision, ...(depositCall > 0 && l.depositTopUp ? { deposit: { amount: depositCall, oldDeposit: l.depositTopUp.oldDeposit, newDeposit: l.depositTopUp.newDeposit } } : {}), ...docContext({ echeances, owners, lots, buildings, done }, l, line.parts[0].from), ...(line.prorata ? { nextFull: { from: addDays(line.parts[line.parts.length - 1].to, 1), rent: r2(l.rent * months), charges: r2(l.charges * months) } } : {}) }
       return { t, l, who: who(l), where: place(l.lotId), doc, total, file: `${who(l)} · ${place(l.lotId).replace(' · ', ' ')}.pdf`, waiting: !!rev, rent: line.rent, charges: line.charges }
     })
     // Révisions déjà validées : repliées, annulables tant que l'avis n'est pas téléchargé
@@ -115,7 +118,7 @@ function useModel(over: Record<string, { ref: string; next: string }>) {
       })
     const revs = [...pending, ...doneRevs].sort((a, b) => a.date.localeCompare(b.date))
     return { revs, nPending: pending.length, avis, agency }
-  }, [tasks, leases, tenants, lots, buildings, agency, echeances, owners, done, validated, over])
+  }, [tasks, leases, tenants, lots, buildings, agency, echeances, expenses, owners, done, validated, over])
 }
 
 export function AvisDuMoisSheet({ state, onClose }: { state: TaskSheetState; onClose: () => void }) {

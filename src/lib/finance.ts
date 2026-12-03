@@ -54,6 +54,10 @@ export interface LotStatement {
   capped: boolean
   fees: FeeLine[]
   expenses: Expense[]
+  /** Dépenses du locataire avancées sur le compte du propriétaire ce mois-ci, et celles remboursées. */
+  advances: Expense[]
+  reimbursed: Expense[]
+  advancesNet: number
   net: number
   /** Loyers de mois précédents arrivés pendant la période (payés en retard) */
   late: { period: string; amount: number; date: string }[]
@@ -123,6 +127,13 @@ export function allocateOldestFirst(echeances: Echeance[], tenantId: string, amo
   return parts
 }
 
+/** Libellé d'une dépense sur un relevé : si elle est reprise d'un mois précédent, le dire. */
+export function expenseLabel(x: Expense) {
+  const month = (p: string) => monthName(p).split(' ')[0]
+  if (!x.statementPeriod || x.statementPeriod === x.date.slice(0, 7)) return x.label
+  return `${x.label} · du ${Number(x.date.slice(8, 10))} ${month(x.date.slice(0, 7))}, reprise sur le relevé ${/^[aeiouyàâéèêh]/i.test(month(x.statementPeriod)) ? 'd’' : 'de '}${month(x.statementPeriod)}`
+}
+
 export function lotStatement(s: StatementInput, lot: Lot, period: string): LotStatement {
   // Bien sans propriétaire (fiche minimale) : pas de mandat, donc pas d'honoraires
   const mandate = s.mandates.find((m) => m.ownerId === lot.ownerId) ?? NO_MANDATE
@@ -148,8 +159,19 @@ export function lotStatement(s: StatementInput, lot: Lot, period: string): LotSt
   const commission = r2((base * mandate.rate) / 100)
   const commissionHT = r2(commission / (1 + mandate.vat / 100))
   const fees: FeeLine[] = []
-  const exp = s.expenses.filter((x) => x.lotId === lot.id && x.date.startsWith(period) && x.nature === 'proprietaire')
-  const net = r2(rentPart + vatPart - commission - exp.reduce((a, b) => a + b.amount, 0))
+  /*
+   * RÈGLE (produit réel) — le relevé porte tout ce qui s'est passé sur le bien dans le mois, avec qui paie :
+   * - à la charge du propriétaire : déduit du net ;
+   * - à la charge du locataire : avancé sur le compte du propriétaire (déduit du net, « à rembourser par le locataire »),
+   *   puis rendu le mois où le locataire rembourse ;
+   * - saisi après la validation du relevé : repris sur le relevé suivant (`statementPeriod`), l'écriture reste à son mois.
+   */
+  const carried = (x: Expense) => (x.statementPeriod ?? x.date.slice(0, 7)) === period
+  const exp = s.expenses.filter((x) => x.lotId === lot.id && x.nature === 'proprietaire' && carried(x))
+  const advances = s.expenses.filter((x) => x.lotId === lot.id && x.nature === 'recuperable' && carried(x))
+  const reimbursed = s.expenses.filter((x) => x.lotId === lot.id && x.nature === 'recuperable' && !!x.reimbursedAt && x.reimbursedAt.startsWith(period))
+  const advancesNet = r2(reimbursed.reduce((a, b) => a + b.amount, 0) - advances.reduce((a, b) => a + b.amount, 0))
+  const net = r2(rentPart + vatPart - commission - exp.reduce((a, b) => a + b.amount, 0) + advancesNet)
   return {
     lot,
     echeance: e,
@@ -167,6 +189,9 @@ export function lotStatement(s: StatementInput, lot: Lot, period: string): LotSt
     capped: false,
     fees,
     expenses: exp,
+    advances,
+    reimbursed,
+    advancesNet,
     net,
     late: receipts.filter((x) => x.late).map((x) => ({ period: x.e.period, amount: x.p.amount, date: x.p.date })),
   }
@@ -183,6 +208,8 @@ export interface OwnerStatement {
   commissionHT: number
   fees: number
   expenses: number
+  /** Remboursements du locataire moins avances faites pour lui (inclus dans le net). */
+  advancesNet: number
   previousBalance: number
   adjustments: { label: string; amount: number; correctionId?: string }[]
   adjustmentsTotal: number
@@ -214,6 +241,7 @@ export function ownerStatement(s: StatementInput, ownerId: string, period: strin
     commissionHT: sum((l) => l.commissionHT),
     fees: sum((l) => l.fees.reduce((a, b) => a + b.amount, 0)),
     expenses: sum((l) => l.expenses.reduce((a, b) => a + b.amount, 0)),
+    advancesNet: sum((l) => l.advancesNet),
     previousBalance,
     adjustments,
     adjustmentsTotal,

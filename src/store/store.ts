@@ -190,6 +190,16 @@ const fresh = () => {
       }
     }
   })
+  const seededStatements: Record<string, string> = {}
+  base.reversements.forEach((r) => {
+    if (!['pret', 'en_cours', 'vire'].includes(r.status)) return
+    seededStatements[`${r.ownerId}-${seed.PERIOD}`] = '2026-10-12'
+    if (r.feeInvoiceAt) return
+    r.feeInvoiceAt = '2026-10-12'
+    const o = base.owners.find((x) => x.id === r.ownerId)
+    const st = ownerStatement(input, r.ownerId, seed.PERIOD)
+    if (o) base.documents.unshift(...reversementDocs(o.id, o.name, st.commission + st.fees, '2026-10-12', feeInvoiceNumber(seed.PERIOD, base.owners, o.id)))
+  })
   const seededOrder = base.reversements.filter((r) => r.orderId === 'OV-2026-10-13-1')
   const orders: TransferOrder[] = seededOrder.length
     ? [{ id: 'OV-2026-10-13-1', number: 'OV-2026-10-13-1', date: '2026-10-13', period: seed.PERIOD, status: 'transmis' as const, transmittedAt: '2026-10-13', rows: seededOrder.map((r) => { const o = base.owners.find((x) => x.id === r.ownerId)!; return { ownerId: o.id, name: o.name, iban: o.iban, amount: r.amountSent ?? 0 } }), total: r2(seededOrder.reduce((a, r) => a + (r.amountSent ?? 0), 0)) }]
@@ -239,7 +249,7 @@ const fresh = () => {
     calendarDone: {} as Record<string, { at: string; by: string }>,
     feeTransfers: [] as FeeTransfer[],
     transferOrders: orders,
-    statementsGenerated: {} as Record<string, string>,
+    statementsGenerated: seededStatements,
     statementAttachments: {} as Record<string, string[]>,
     quittancesDone: {} as Record<string, string>,
     accountants: [{ token: 'cab-demo-7f3k', cabinet: 'Cabinet Comptable Démo Monaco', name: 'Sophie Marchetti', email: 'contact@cabinet-demo.mc', software: 'acd', createdAt: '2026-09-01', createdBy: 'Camille Rinaldi', status: 'actif', lastAccess: '2026-10-05', downloads: [{ date: '2026-10-05', label: 'Pack septembre 2026 (ACD)' }] }] as AccountantAccess[],
@@ -491,10 +501,10 @@ interface State extends Data {
   /** L'agence a saisi le virement dans sa banque : en attente de confirmation par le prochain relevé. */
   /*
    * RÈGLE (produit réel) — virements aux propriétaires : on génère d'abord le document « Ordre de virements » (reversements
-   * approuvés, pas encore dans un ordre), l'agence le fait signer et le remet à la banque, PUIS elle clique sur « Transmis à la
-   * banque », qui ne concerne que les virements de ce dernier ordre. Un seul ordre à transmettre à la fois (le dernier généré) ;
-   * un ordre non transmis peut être annulé. L'agence peut faire plusieurs ordres, sur plusieurs jours, selon les loyers encaissés.
-   * Chaque virement transmis est confirmé par le relevé bancaire suivant. La facture d'honoraires du propriétaire se crée à la transmission.
+   * approuvés par la validation du relevé, pas encore dans un ordre), l'agence le fait signer et le remet à la banque, PUIS elle
+   * clique sur « Transmis à la banque » pour cet ordre. Plusieurs ordres peuvent attendre leur transmission, chacun avec son
+   * bouton : aucun propriétaire n'est bloqué par un autre. Un ordre non transmis peut être annulé.
+   * Chaque virement transmis est confirmé par le relevé bancaire suivant.
    */
   generateTransferOrder: (ownerIds: string[]) => string | undefined
   transmitTransferOrder: (orderId: string) => void
@@ -1184,11 +1194,10 @@ export const useStore = create<State>((set, get) => ({
   approveReversements: (ownerIds) => set((s) => ({ reversements: s.reversements.map((r) => (ownerIds.includes(r.ownerId) ? { ...r, status: 'pret', approvedAt: seed.TODAY } : r)) })),
   generateTransferOrder: (ownerIds) => {
     const st = get()
-    if (st.transferOrders.some((o) => o.status === 'genere')) return undefined
     const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
     const targets = ownerIds.filter((id) => st.reversements.some((r) => r.ownerId === id && r.status === 'pret' && !r.orderId))
     if (!targets.length) return undefined
-    const number = `OV-${seed.TODAY}-${st.transferOrders.filter((o) => o.date === seed.TODAY).length + 1}`
+    const number = `OV-${seed.TODAY}-${Math.max(0, ...st.transferOrders.filter((o) => o.date === seed.TODAY).map((o) => Number(o.number.split('-').pop()))) + 1}`
     const rows = targets.map((id) => {
       const o = st.owners.find((x) => x.id === id)!
       return { ownerId: id, name: o.name, iban: o.iban, amount: ownerStatement(input, id, seed.PERIOD).net }
@@ -1204,8 +1213,8 @@ export const useStore = create<State>((set, get) => ({
   },
   transmitTransferOrder: (orderId) => {
     const st = get()
-    const order = st.transferOrders[st.transferOrders.length - 1]
-    if (!order || order.id !== orderId || order.status !== 'genere') return
+    const order = st.transferOrders.find((o) => o.id === orderId)
+    if (!order || order.status !== 'genere') return
     const input = { lots: st.lots, echeances: st.echeances, expenses: st.expenses, mandates: st.mandates, leases: st.leases, reversements: st.reversements, corrections: st.corrections }
     const docs: Doc[] = []
     order.rows.forEach((row) => {
@@ -1235,12 +1244,21 @@ export const useStore = create<State>((set, get) => ({
     if (n) get().transmitTransferOrder(n)
     return n
   },
+  // Valider un relevé : il ne change plus, la facture d'honoraires est émise, et le reversement est calculé (approuvé)
   generateStatements: (ownerIds, period) =>
     set((s) => {
       const fresh = ownerIds.filter((id) => !s.statementsGenerated[`${id}-${period}`])
-      const docs: Doc[] = fresh.map((id) => ({ id: `crg-${period}-${id}`, name: `Relevé de gestion ${monthName(period)} — ${s.owners.find((o) => o.id === id)?.name ?? ''}`, kind: 'Compte-rendu de gestion' as const, ownerId: id, date: seed.TODAY, size: '312 Ko', status: 'genere' as const }))
+      const input = { lots: s.lots, echeances: s.echeances, expenses: s.expenses, mandates: s.mandates, leases: s.leases, reversements: s.reversements, corrections: s.corrections }
+      const docs: Doc[] = fresh.flatMap((id) => {
+        const name = s.owners.find((o) => o.id === id)?.name ?? ''
+        const st = ownerStatement(input, id, period)
+        const crg: Doc = { id: `crg-${period}-${id}`, name: `Relevé de gestion ${monthName(period)} — ${name}`, kind: 'Compte-rendu de gestion', ownerId: id, date: seed.TODAY, size: '312 Ko', status: 'genere' }
+        const needFee = period === seed.PERIOD && !s.reversements.find((r) => r.ownerId === id)?.feeInvoiceAt && st.commission + st.fees > 0.004
+        return [crg, ...(needFee ? reversementDocs(id, name, st.commission + st.fees, seed.TODAY, feeInvoiceNumber(period, s.owners, id)) : [])]
+      })
       return {
         statementsGenerated: { ...s.statementsGenerated, ...Object.fromEntries(fresh.map((id) => [`${id}-${period}`, seed.TODAY])) },
+        reversements: period === seed.PERIOD ? s.reversements.map((r) => (fresh.includes(r.ownerId) ? { ...r, status: r.status === 'a_verifier' ? ('pret' as const) : r.status, approvedAt: r.status === 'a_verifier' ? seed.TODAY : r.approvedAt, feeInvoiceAt: r.feeInvoiceAt ?? seed.TODAY } : r)) : s.reversements,
         documents: [...docs.filter((d) => !s.documents.some((x) => x.id === d.id)), ...s.documents],
       }
     }),
@@ -1378,7 +1396,8 @@ export const useStore = create<State>((set, get) => ({
     const id = `x${++uid}`
     const by = get().team.find((m) => m.id === get().meId)?.name ?? 'Camille Rinaldi'
     set((s) => ({
-      expenses: [...s.expenses, { ...e, id }],
+      // Saisie après la validation du relevé de son mois : reprise sur le relevé suivant (l'écriture, elle, reste datée)
+      expenses: [...s.expenses, { ...e, id, statementPeriod: s.statementsGenerated[`${e.ownerId}-${e.date.slice(0, 7)}`] ? seed.addMonths(`${e.date.slice(0, 7)}-01`, 1).slice(0, 7) : e.statementPeriod }],
       invoices: [{ id: `fa-${id}`, supplier: e.supplier, number: 'À compléter', date: e.date, ht: e.amount, vat: 0, ttc: e.amount, category: e.ticketId ? 'Intervention' : 'Autre', lotId: e.lotId, ownerId: e.ownerId, payer: e.nature, funds: 'mandant', status: 'a_payer', paid: 0, source: e.ticketId ? 'incident' : 'import', ticketId: e.ticketId, expenseId: id, createdAt: seed.TODAY, history: [{ date: seed.TODAY, by, label: e.ticketId ? 'Créée à la clôture de l’incident · numéro et TVA à reprendre de la facture' : 'Créée depuis une photo de facture' }] }, ...s.invoices],
     }))
   },

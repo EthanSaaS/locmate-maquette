@@ -8,7 +8,7 @@ import type { FundCall, SupplierInvoice } from '../data/accounting'
 import { PERIOD } from '../data/seed'
 import type { Building, Echeance, Lease, Lot, Owner, Tenant } from '../data/types'
 import { useStore } from '../store/store'
-import { coveredName, dueOf, lotStatement, monthName, r2, receiptsOf, totalOf } from './finance'
+import { coveredName, dueOf, lotStatement, monthName, r2, receiptsOf, totalOf, expenseLabel } from './finance'
 import { lotAccountCode, useLedger, type Entry } from './ledger'
 import { useStatementInput } from './selectors'
 
@@ -87,7 +87,8 @@ export function useLotAccounts() {
       // Retenues sur dépôt de garantie affectées au lot (réparations, régularisation) : reviennent au compte du lot
       const fromDeposit = settlements.filter((d) => d.lotId === lot.id && d.status !== 'brouillon').flatMap((d) => d.deductions.filter((x) => x.source !== 'loyers' && x.amount > 0).map((x) => ({ d, x })))
       const depositIn = r2(fromDeposit.reduce((a, { x }) => a + x.amount, 0))
-      const charges = r2(s.expenses.reduce((a, x) => a + x.amount, 0) + extra)
+      // Charges nettes : à la charge du propriétaire, plus les avances faites pour le locataire non encore remboursées
+      const charges = r2(s.expenses.reduce((a, x) => a + x.amount, 0) + extra - s.advancesNet)
       const fees = r2(s.commission + s.fees.reduce((a, f) => a + f.amount, 0))
       const available = r2(s.net - extra - reversed + callsPaid + depositIn)
       const entries = ledger.entries.filter((x) => x.lotId === lot.id)
@@ -100,7 +101,9 @@ export function useLotAccounts() {
       // Loyer d'un mois à venir payé d'avance : au compte du lot, avec ce libellé
       bankLines.filter((l) => l.status === 'identifie' && l.match?.kind === 'avance' && l.match.tenantId === lot.tenantId).forEach((l) => moves.push({ date: l.date, label: `Loyer ${l.match?.period ? monthName(l.match.period) : ''} payé d’avance · ${who}`, kind: 'loyer', amount: l.amount, detail: 'Reste au compte du lot jusqu’à son échéance' }))
       if (fees) moves.push({ date: '2026-10-15', label: `Honoraires de gestion · ${String(s.rate).replace('.', ',')} % · virés à l’agence avec leur facture`, kind: 'honoraires', amount: -fees })
-      s.expenses.forEach((x) => moves.push({ date: x.date, label: x.label, kind: 'charge', amount: -x.amount, detail: 'Supportée par le propriétaire' }))
+      s.expenses.forEach((x) => moves.push({ date: x.date, label: expenseLabel(x), kind: 'charge', amount: -x.amount, detail: 'À votre charge · déduite du net' }))
+      s.advances.forEach((x) => moves.push({ date: x.date, label: `${expenseLabel(x)} · à la charge du locataire`, kind: 'charge', amount: -x.amount, detail: x.reimbursedAt ? 'Avancée pour le locataire, remboursée' : 'Avancée pour le locataire · à rembourser par lui' }))
+      s.reimbursed.forEach((x) => moves.push({ date: x.reimbursedAt!, label: `${x.label} · remboursé par le locataire`, kind: 'charge', amount: x.amount, detail: 'À la charge du locataire · vous revient' }))
       fromDeposit.forEach(({ d, x }) => moves.push({ date: d.sentAt ?? d.departure, label: `Retenue sur dépôt de garantie · ${x.label}`, kind: 'depot', amount: x.amount }))
       invs.filter((i) => !i.expenseId && !i.split && i.payer === 'proprietaire' && i.funds !== 'proprietaire').forEach((i) => moves.push({ date: i.date, label: `${i.category} · ${i.supplier}`, kind: 'charge', amount: -i.ttc, piece: i.number, detail: i.funds === 'agence' ? 'Avancée par l’agence' : 'À régler depuis le compte du lot' }))
       calls.filter((c) => c.status === 'regle').forEach((c) => moves.push({ date: c.paidAt ?? c.createdAt, label: `Appel de fonds ${c.ref} réglé par le propriétaire`, kind: 'appel', amount: c.amount }))

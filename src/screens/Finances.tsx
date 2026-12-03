@@ -194,9 +194,9 @@ function PayDialog({ echeanceId, onClose }: { echeanceId: string | null; onClose
 // ── Reversements ──────────────────────────────────────────────────
 export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?: () => void }) {
   const m = useMetrics()
-  const approve = useStore((s) => s.approveReversements)
+  const validate = useStore((s) => s.generateStatements)
+  const [, setParams] = useSearchParams()
   const orders = useStore((s) => s.transferOrders)
-  const pendingOrder = orders.find((o) => o.status === 'genere')
   const toast = useStore((s) => s.toast)
   const [open, setOpen] = useState<string | null>(null)
   const [batch, setBatch] = useState(false)
@@ -212,7 +212,7 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
   const picked = toCheck.filter((x) => !off.includes(x.owner.id))
   const pickedTotal = picked.reduce((a, x) => a + x.st.net, 0)
   const step = (st: string) => ({ a_verifier: 0, bloque: 0, rejete: 0, pret: 1, en_cours: 2, vire: 3, annule: -1 })[st] ?? 0
-  const STEP_LABEL: Record<string, string> = { a_verifier: 'Calculé', pret: 'Approuvé · à mettre en ordre', en_cours: 'Transmis à la banque', vire: 'Confirmé par relevé', bloque: 'Bloqué · à vérifier', rejete: 'Rejeté', annule: 'Annulé' }
+  const STEP_LABEL: Record<string, string> = { a_verifier: 'Relevé à valider', pret: 'Calculé · à mettre en ordre', en_cours: 'Transmis à la banque', vire: 'Confirmé par relevé', bloque: 'Bloqué · à vérifier', rejete: 'Rejeté', annule: 'Annulé' }
   const mask = (iban: string) => `${iban.slice(0, 4)} •••• ${iban.replace(/\s/g, '').slice(-4)}`
   const grid = 'md:grid-cols-[28px_minmax(0,1.8fr)_60px_110px_110px_110px_minmax(0,1.3fr)]'
 
@@ -222,23 +222,16 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
         {tabs}
         <div className="flex flex-wrap gap-2">
           {onReleves && <Button onClick={onReleves}>Aperçu des relevés</Button>}
-          {pendingOrder && (
-            <Button variant="brand" onClick={() => setBatch(true)} data-testid="order-pending">
-              Ordre {pendingOrder.number} · à transmettre à la banque
+          {/* Un reversement se calcule à la validation du relevé ; plusieurs ordres peuvent attendre leur transmission */}
+          {toCheck.length > 0 && (
+            <Button onClick={() => setParams({ vue: 'proprietaires', sous: 'releves' })} data-testid="to-statements">
+              {toCheck.length} relevé{toCheck.length > 1 ? 's' : ''} à valider
             </Button>
           )}
-          {!pendingOrder && toCheck.length > 0 && ready.length > 0 && <Button onClick={() => setBatch(true)}>Générer l’ordre de virements · {ready.length}</Button>}
-          {toCheck.length > 0 ? (
-            <Button variant="brand" disabled={!picked.length} onClick={() => (approve(picked.map((x) => x.owner.id)), setOff([]), toast({ title: `${picked.length} reversements approuvés`, description: 'Prêts à être saisis dans votre banque' }))} data-testid="approve-all">
-              Valider les {picked.length} reversements · {eur(pickedTotal)}
+          {ready.length > 0 && (
+            <Button variant="brand" onClick={() => setBatch(true)}>
+              Générer l’ordre de virements · {eur(total)}
             </Button>
-          ) : (
-            !pendingOrder &&
-            ready.length > 0 && (
-              <Button variant="brand" onClick={() => setBatch(true)}>
-                Générer l’ordre de virements · {eur(total)}
-              </Button>
-            )
           )}
         </div>
       </div>
@@ -261,7 +254,7 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
           return (
             <div key={owner.id} onClick={() => setOpen(owner.id)} className={cn('grid cursor-pointer grid-cols-[28px_1fr_auto] items-center gap-4 border-b border-[#f1f3f8] px-6 py-3.5 last:border-0 hover:bg-frost/40', grid)}>
               <span onClick={(e) => e.stopPropagation()}>
-                {can ? <input type="checkbox" checked={on} onChange={() => setOff(on ? [...off, owner.id] : off.filter((x) => x !== owner.id))} className="h-4 w-4 accent-[#1f6bff]" aria-label={`Valider ${owner.name}`} /> : <span className="block h-4 w-4 rounded border border-[#dfe4ee] bg-[#f6f8fc]" />}
+                {null}
               </span>
               <span className="flex min-w-0 items-center gap-3">
                 <Avatar name={owner.name} hue={owner.hue} size={36} square={owner.kind === 'societe'} />
@@ -308,8 +301,8 @@ export function Reversements({ tabs, onReleves }: { tabs?: ReactNode; onReleves?
         onClose={() => setOpen(null)}
         onValidate={() => {
           if (!row) return
-          approve([row.owner.id])
-          toast({ title: 'Reversement approuvé', description: 'Prêt à être saisi dans votre banque' })
+          validate([row.owner.id], PERIOD)
+          toast({ title: 'Relevé validé', description: 'Reversement calculé : à mettre dans un ordre de virements' })
         }}
       />
       <BatchDialog open={batch} onClose={() => setBatch(false)} rows={ready.map((x) => ({ id: x.owner.id, name: x.owner.name, iban: x.owner.iban, amount: x.st.net }))} total={total} period={PERIOD} />
@@ -403,7 +396,7 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
               {!prev?.previousDetail?.length && <div className="mt-2 ml-7 text-[13px] text-muted">Détail non disponible : ouvrez le relevé de gestion de septembre.</div>}
               <div className="mt-3 ml-7 flex flex-wrap items-center gap-3">
                 <Button size="sm" variant="brand" onClick={onValidate}>
-                  Approuver avec ce report · {eur(st.net, true)}
+                  Valider le relevé avec ce report · {eur(st.net, true)}
                 </Button>
                 <span className="text-[12.5px] text-muted">Rien n’est viré par LocMate : vous saisissez ensuite le virement dans votre banque.</span>
               </div>
@@ -421,6 +414,7 @@ function OwnerSheet({ owner, st, status, onClose, onValidate }: { owner?: Owner;
             ))}
             <L k="Honoraires de gestion" v={`− ${eur(st.commission, true)}`} />
             {st.fees + st.expenses > 0 && <L k={ed('Frais et interventions', 'Frais et travaux')} v={`− ${eur(st.fees + st.expenses, true)}`} />}
+            {st.advancesNet !== 0 && <L k="Avancé pour un locataire, à rembourser par lui" v={`${st.advancesNet < 0 ? '− ' : '+ '}${eur(Math.abs(st.advancesNet), true)}`} />}
             {st.previousBalance !== 0 && <L k={`Solde reporté de septembre${prev?.previousDetail?.length === 1 ? ` · ${prev.previousDetail[0].label.split(' · ')[0]}` : ''}`} v={eur(st.previousBalance, true)} />}
             {st.adjustments.map((a) => (
               <L key={a.label} k={a.label} v={eur(a.amount, true)} />
@@ -497,11 +491,12 @@ function BatchDialog({ open, onClose, rows, total, period }: { open: boolean; on
   const generate = useStore((s) => s.generateTransferOrder)
   const transmitOrder = useStore((s) => s.transmitTransferOrder)
   const cancelOrder = useStore((s) => s.cancelTransferOrder)
-  const pending = orders.find((o) => o.status === 'genere')
+  const [currentId, setCurrentId] = useState<string | null>(null)
+  const pending = orders.find((o) => o.id === currentId && o.status === 'genere')
   const [doneId, setDoneId] = useState<string | null>(null)
   const [pdf, setPdf] = useState(false)
   useEffect(() => {
-    if (open) setDoneId(null)
+    if (open) (setDoneId(null), setCurrentId(null))
   }, [open])
   const finished = doneId ? orders.find((o) => o.id === doneId) : undefined
   const shown = finished ?? pending
@@ -589,7 +584,7 @@ function BatchDialog({ open, onClose, rows, total, period }: { open: boolean; on
             <Button variant="ghost" onClick={copy}>
               Copier la liste
             </Button>
-            <Button variant="brand" icon={<FileText size={16} />} disabled={!rows.length} onClick={() => generate(rows.map((r) => r.id))} data-testid="order-generate">
+            <Button variant="brand" icon={<FileText size={16} />} disabled={!rows.length} onClick={() => setCurrentId(generate(rows.map((r) => r.id)) ?? null)} data-testid="order-generate">
               Générer l’ordre de virements
             </Button>
           </div>

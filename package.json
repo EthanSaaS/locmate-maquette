@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "npx tsx src/contracts/cim.test.ts && npx tsx src/domain/lease.test.ts && npx tsx src/lib/access.test.ts && npx tsx src/lib/edl.test.ts && npx tsx src/lib/vat.test.ts && npx tsx src/lib/team.test.ts && npx tsx src/lib/reconcile.test.ts && npx tsx src/lib/leaseTasks.test.ts && npx tsx src/domain/sheet.test.ts && npx tsx src/lib/compta.test.ts && npx tsx src/lib/monthCalendar.test.ts",
+    "test": "npx tsx src/contracts/cim.test.ts && npx tsx src/domain/lease.test.ts && npx tsx src/lib/access.test.ts && npx tsx src/lib/edl.test.ts && npx tsx src/lib/vat.test.ts && npx tsx src/lib/team.test.ts && npx tsx src/lib/reconcile.test.ts && npx tsx src/lib/leaseTasks.test.ts && npx tsx src/domain/sheet.test.ts && npx tsx src/lib/compta.test.ts && npx tsx src/lib/monthCalendar.test.ts && npx tsx src/lib/releve.test.ts",
     "build:mvp": "tsc -b && VITE_EDITION=mvp vite build --outDir dist-mvp"
   },
   "dependencies": {

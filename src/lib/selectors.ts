@@ -22,6 +22,8 @@ export function useMetrics() {
   const documents = useStore((s) => s.documents)
   const generated = useStore((s) => s.statementsGenerated)
   const quittancesDone = useStore((s) => s.quittancesDone)
+  const calendar = useStore((s) => s.monthCalendar)
+  const orders = useStore((s) => s.transferOrders)
   return useMemo(() => {
     const { lots, echeances, leases, reversements } = input
     const cur = echeances.filter((e) => e.period === PERIOD)
@@ -37,35 +39,35 @@ export function useMetrics() {
     const toReverse = r2(statements.filter((s) => s.rev.status !== 'vire' && s.rev.status !== 'en_cours').reduce((a, s) => a + Math.max(0, s.st.net), 0))
     const readyVirements = statements.filter((s) => s.rev.status === 'pret').length
     // Reversements encore à faire : chaque propriétaire est reversé quand ses loyers sont arrivés, pas tous à la même date
-    // Reversements calculés par LocMate : le loyer a été encaissé par l'agence (net positif) et le propriétaire reste à valider
-    const toValidateRows = statements.filter((s) => s.st.net > 0.004 && s.rev.status === 'a_verifier')
-    const toValidateReversements = toValidateRows.length
-    const toValidateAmount = r2(toValidateRows.reduce((a, s) => a + s.st.net, 0))
+    // Reversements calculés par LocMate : relevé validé (statut approuvé) et loyer encaissé, pas encore dans un ordre
+    const toOrderRows = statements.filter((s) => s.st.net > 0.004 && s.rev.status === 'pret' && !s.rev.orderId)
+    const toOrderReversements = toOrderRows.length
+    const toOrderAmount = r2(toOrderRows.reduce((a, s) => a + s.st.net, 0))
+    const ordersToTransmit = orders.filter((o) => o.status === 'genere').length
     const pendingReversements = statements.filter((s) => s.st.net > 0.004 && !['en_cours', 'vire', 'annule'].includes(s.rev.status)).length
     /*
-     * RÈGLES DES ALERTES (produit réel) — deux familles, voir aussi le document « nouvelles logiques » des développeurs.
-     * 1. Alertes de calendrier : suivent les dates réglées par l'agence (Paramètres › Calendrier du mois) :
-     *    avis d'échéance, fenêtre des reversements, rapprochements, relances globales. Voir lib/monthCalendar.ts.
-     * 2. Alertes de données : suivent ce que LocMate identifie dans le relevé bancaire importé, calcule et prépare, à la date
-     *    où cela arrive, jamais à une date commune à tous :
-     *    - quittances prêtes   : échéance réglée en totalité (loyer identifié au relevé), quittance pas encore téléchargée ;
-     *    - reversements calculés : le loyer a été encaissé par l'agence (net du propriétaire positif), reversement à valider ;
-     *    - relevés de gestion prêts : le reversement du propriétaire est transmis ou confirmé. Le loyer est donc connu et les
-     *      charges sont imputées : le relevé peut se générer tout de suite, sans attendre la fin du mois. Un propriétaire dont
-     *      le loyer n'est pas encaissé n'a pas de relevé prêt.
+     * RÈGLES DES ALERTES ET DU CYCLE (produit réel) — voir aussi le document « nouvelles logiques » des développeurs.
+     * 1. Alertes de calendrier : suivent les dates réglées par l'agence (avis, date des relevés, fenêtre des reversements,
+     *    rapprochements, relances globales). Voir lib/monthCalendar.ts.
+     * 2. Alertes de données : suivent ce que LocMate identifie dans le relevé bancaire, calcule et prépare, à la date où cela
+     *    arrive, jamais à une date commune à tous. Personne n'attend que les autres aient fini.
+     * Le cycle : avis d'échéance (date de l'agence) → quittance à chaque loyer reçu en entier → relevé de gestion créé
+     * automatiquement à partir de la date des relevés, dès qu'un loyer du propriétaire est reçu (jamais provisoire ; mêmes
+     * sommes liées au bien que sur l'avis) → l'agence joint les factures et VALIDE (facture d'honoraires émise à ce moment)
+     * → reversement calculé → ordre de virements → « Transmis à la banque » → confirmation par le relevé bancaire.
      */
     /*
-     * RÈGLE (produit réel) — honoraires de gestion : une facture d'honoraires par propriétaire, créée à son reversement (ses
-     * honoraires sont alors connus). Le document du mois est un récapitulatif : le total des factures déjà émises, provisoire
-     * tant que des propriétaires restent à reverser, définitif quand tous le sont. Le virement des honoraires du compte mandant
-     * vers le compte de l'agence se fait par lots, sur la base des factures émises, sur plusieurs jours (comme les ordres de
-     * virements aux propriétaires), jamais sur un total mensuel qui compterait des propriétaires pas encore reversés.
+     * RÈGLE (produit réel) — honoraires de gestion : une facture par propriétaire, émise avec son relevé de gestion, à la
+     * validation (le relevé les déduit). Le document du mois est un récapitulatif : total des factures émises, provisoire tant
+     * qu'il reste des relevés à valider. Le virement des honoraires vers le compte de l'agence se fait par lots, sur ces factures.
      */
     const feesIssued = statements.filter((s) => !!s.rev.feeInvoiceAt && s.st.commission + s.st.fees > 0.004)
     const feesIssuedTTC = r2(feesIssued.reduce((a, s) => a + s.st.commission + s.st.fees, 0))
     const feesIssuedCount = feesIssued.length
-    const releveReady = statements.filter((s) => ['en_cours', 'vire'].includes(s.rev.status) && !generated[`${s.owner.id}-${PERIOD}`]).length
-    const quittancesReady = cur.filter((e) => statusOf(e) === 'paye' && !quittancesDone[e.id]).length
+    const releveFrom = `${PERIOD}-${String(calendar.releveDay ?? 1).padStart(2, '0')}`
+    const releveReady = TODAY >= releveFrom ? statements.filter((s) => s.st.collected > 0.004 && !generated[`${s.owner.id}-${PERIOD}`]).length : 0
+    // Quittances prêtes : échéance réglée en totalité (ce mois-ci, même pour un mois précédent), pas encore téléchargée
+    const quittancesReady = echeances.filter((e) => statusOf(e) === 'paye' && (e.period === PERIOD || e.payments.some((p) => p.date.startsWith(PERIOD))) && !quittancesDone[e.id]).length
     const ending = leases.filter((l) => l.status === 'actif' && daysBetween(TODAY, l.end) <= 90 && daysBetween(TODAY, l.end) >= 0)
     const toValidate = leases.filter((l) => l.status === 'brouillon')
     const inSignature = leases.filter((l) => l.status === 'signature')
@@ -87,8 +89,9 @@ export function useMetrics() {
       toReverse,
       readyVirements,
       pendingReversements,
-      toValidateReversements,
-      toValidateAmount,
+      toOrderReversements,
+      toOrderAmount,
+      ordersToTransmit,
       releveReady,
       feesIssuedTTC,
       feesIssuedCount,
@@ -102,5 +105,5 @@ export function useMetrics() {
       openOps,
       cur,
     }
-  }, [input, owners, operations, tenants, documents, generated, quittancesDone])
+  }, [input, owners, operations, tenants, documents, generated, quittancesDone, calendar.releveDay, orders])
 }

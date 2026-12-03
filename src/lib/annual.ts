@@ -6,7 +6,7 @@ import type { BankLine, SupplierInvoice } from '../data/accounting'
 import type { Lease, Lot, Tenant } from '../data/types'
 import { refundOf, type DepositSettlement } from './deposits'
 import { eur } from './format'
-import { coveredName, dueOf, lotStatement, monthName, r2, receiptsOf, shiftPeriod, type StatementInput } from './finance'
+import { coveredName, dueOf, lotStatement, monthName, r2, receiptsOf, shiftPeriod, type StatementInput, expenseLabel } from './finance'
 
 export interface OwnerYearLot {
   lot: Lot
@@ -57,7 +57,7 @@ function ownerPeriods(input: StatementInput, ownerId: string, periods: string[],
         rents += s.rentPart + s.vatPart
         chargesCollected += s.chargesPart
         fees += s.commission + s.fees.reduce((a, f) => a + f.amount, 0)
-        expenses += s.expenses.reduce((a, x) => a + x.amount, 0)
+        expenses += s.expenses.reduce((a, x) => a + x.amount, 0) - s.advancesNet
         net += s.net
       }
       const lease = input.leases.find((x) => x.id === lot.leaseId && (x.status === 'actif' || x.status === 'preavis'))
@@ -93,7 +93,7 @@ export function ownerPeriodDetail(input: StatementInput, ownerId: string, period
       const inside = multi.find((e) => e.period < p && shiftPeriod(e.period, (e.months ?? 1) - 1) >= p)
       const de = (w: string) => (/^[aeiouyéèh]/i.test(w) ? `d’${w}` : `de ${w}`)
       const note = starts ? `loyer et charges ${de(coveredName(starts.period, starts.months))}` : inside ? `couvert par le paiement ${de(monthName(inside.period).split(' ')[0])}` : undefined
-      return { period: p, note, collected: s.collected, chargesKept: s.chargesPart, fees: r2(s.commission + s.fees.reduce((a, f) => a + f.amount, 0)), expenses: r2(s.expenses.reduce((a, x) => a + x.amount, 0)), net: s.net, works: s.expenses }
+      return { period: p, note, collected: s.collected, chargesKept: s.chargesPart, fees: r2(s.commission + s.fees.reduce((a, f) => a + f.amount, 0)), expenses: r2(s.expenses.reduce((a, x) => a + x.amount, 0) - s.advancesNet), net: s.net, works: [...s.expenses, ...s.advances] }
     })
     const sum = (k: keyof PeriodMonth) => r2(months.reduce((a, m) => a + (m[k] as number), 0))
     const unpaid = r2(input.echeances.filter((e) => e.lotId === lot.id && periods.includes(e.period)).reduce((a, e) => a + Math.max(0, dueOf(e)), 0))
@@ -124,13 +124,15 @@ export function ownerMonthDetail(input: StatementInput, ownerId: string, period:
     if (s.chargesPart > 0.005) rows.push({ date: receipts.at(-1)?.p.date ?? `${period}-01`, label: 'Provisions sur charges conservées', src: 'pour régler les charges de copropriété', amount: -s.chargesPart })
     const fees = r2(s.commission + s.fees.reduce((a, f) => a + f.amount, 0))
     if (fees > 0.005) rows.push({ date: `${period}-15`, label: 'Honoraires de gestion', src: `${String(s.rate).replace('.', ',')} % ${mandate?.base === 'cc_encaisse' ? 'des sommes encaissées' : 'du loyer encaissé, hors charges'} · facture de l’agence`, amount: -fees })
-    s.expenses.forEach((x) => rows.push({ date: x.date, label: x.label, src: x.supplier, amount: -x.amount }))
+    s.expenses.forEach((x) => rows.push({ date: x.date, label: expenseLabel(x), src: `${x.supplier} · à votre charge`, amount: -x.amount }))
+    s.advances.forEach((x) => rows.push({ date: x.date, label: `${expenseLabel(x)} · à la charge du locataire`, src: x.reimbursedAt ? `${x.supplier} · avancée, remboursée` : `${x.supplier} · avancée, à rembourser par le locataire`, amount: -x.amount }))
+    s.reimbursed.forEach((x) => rows.push({ date: x.reimbursedAt!, label: `${x.label} · remboursé par le locataire`, src: 'à la charge du locataire', amount: x.amount }))
     const cover = input.echeances.find((x) => x.lotId === lot.id && (x.months ?? 1) > 1 && x.period < period && shiftPeriod(x.period, (x.months ?? 1) - 1) >= period)
     if (cover && !receipts.length) rows.push({ date: '', label: `Loyer ${de(month)} déjà réglé`, src: `compris dans le paiement ${de(coveredName(cover.period, cover.months))}`, amount: null })
     const e = input.echeances.find((x) => x.lotId === lot.id && x.period === period)
     const unpaid = e ? r2(Math.max(0, dueOf(e))) : 0
     if (unpaid > 0.005) rows.push(s.collected > 0.005 ? { date: '', label: `Reste dû sur le loyer ${de(month)}`, src: `${eur(unpaid, true)} · reversé dès réception`, amount: null } : { date: '', label: `Loyer et charges ${de(month)} · pas encore reçus`, src: `${eur(unpaid, true)} attendus · reversés dès réception`, amount: null })
-    out.set(lot.id, { collected: s.collected, chargesKept: s.chargesPart, fees, expenses: r2(s.expenses.reduce((a, x) => a + x.amount, 0)), net: s.net, unpaid, rows })
+    out.set(lot.id, { collected: s.collected, chargesKept: s.chargesPart, fees, expenses: r2(s.expenses.reduce((a, x) => a + x.amount, 0) - s.advancesNet), net: s.net, unpaid, rows })
   }
   return out
 }
