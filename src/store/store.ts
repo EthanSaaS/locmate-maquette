@@ -474,7 +474,7 @@ interface State extends Data {
   bankLines: BankLine[]
   /** Démo : relevé arrivé, pas encore importé (importé depuis l'accueil des Finances). */
   pendingStatement: { statement: BankStatement; lines: BankLine[] } | null
-  importPendingStatement: () => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number } | null
+  importPendingStatement: () => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number; /** Relevé enregistré : son aperçu ligne par ligne reste consultable après l'import. */ statementId: string; /** Solde final lu sur le relevé. */ closing: number; /** Solde final du relevé − solde calculé par LocMate (dernier solde connu + opérations nouvelles). 0 : le relevé est lu en entier. */ balanceGap: number } | null
   invoices: SupplierInvoice[]
   matchRules: MatchRule[]
   reviewValidations: ReviewValidation[]
@@ -491,7 +491,7 @@ interface State extends Data {
   /** Lit un relevé déposé (lecture simulée dans la maquette) et prépare l'aperçu, sans rien enregistrer. */
   previewStatement: (accountId: string, format: StatementFormat, file: string) => StatementPreview
   /** Enregistre le relevé confirmé et lance le rapprochement. */
-  commitStatement: (p: StatementPreview) => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number }
+  commitStatement: (p: StatementPreview) => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number; /** Relevé enregistré : son aperçu ligne par ligne reste consultable après l'import. */ statementId: string; /** Solde final lu sur le relevé. */ closing: number; /** Solde final du relevé − solde calculé par LocMate (dernier solde connu + opérations nouvelles). 0 : le relevé est lu en entier. */ balanceGap: number }
   /** Associe (ou dissocie) une ligne bancaire ; la correction est tracée, l'effet précédent annulé. */
   /** `reason` : motif, obligatoire pour corriger une ligne déjà rapprochée (lib/corrections.ts). */
   resolveLine: (lineId: string, match: Match | null, opts?: { remember?: string; reason?: string }) => void
@@ -1121,7 +1121,8 @@ export const useStore = create<State>((set, get) => ({
     const periodStart = dates[0] ?? seed.TODAY
     const periodEnd = dates[dates.length - 1] ?? seed.TODAY
     const prevClosing = prev?.closing ?? 0
-    const before = st.bankLines.filter((l) => l.accountId === accountId && l.date >= periodStart).reduce((a, l) => a + l.amount, 0)
+    // Démo : le relevé commence avant la fin du précédent ; ses opérations communes sont déjà dans le dernier solde connu
+    const before = lines.filter((l) => l.duplicate).reduce((a, l) => a + l.amount, 0)
     const opening = Math.round((prevClosing - before) * 100) / 100
     const closing = Math.round((opening + lines.reduce((a, l) => a + l.amount, 0)) * 100) / 100
     const gap = prev && periodStart > seed.addDays(prev.periodEnd, 1) ? prev.periodEnd : undefined
@@ -1145,6 +1146,9 @@ export const useStore = create<State>((set, get) => ({
       fingerprint: l.fingerprint,
       history: [{ date: seed.TODAY, by: 'LocMate', label: l.proposal!.status === 'identifie' ? `Rapproché automatiquement · ${l.proposal!.reason}` : l.proposal!.status === 'a_verifier' ? `Proposition à confirmer · ${l.proposal!.reason}` : 'Aucune correspondance fiable' }],
     }))
+    // RÈGLE (produit réel) : le solde final lu sur le relevé doit concorder avec le dernier solde connu + les opérations nouvelles
+    const last = [...st.bankStatements].filter((x) => x.accountId === p.accountId).sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]
+    const balanceGap = Math.round((p.closing - ((last?.closing ?? p.opening) + fresh.reduce((a, l) => a + l.amount, 0))) * 100) / 100
     const statement: BankStatement = { id, accountId: p.accountId, file: p.file, format: p.format, periodStart: p.periodStart, periodEnd: p.periodEnd, opening: p.opening, closing: p.closing, importedAt: seed.TODAY, importedBy: by, lines: lines.length, duplicates: p.lines.length - fresh.length }
     set((s) => ({ bankStatements: [...s.bankStatements, statement], bankLines: [...s.bankLines, ...lines], lastStatement: { date: p.periodEnd, file: p.file, ops: p.lines.length, matched: lines.filter((l) => l.status === 'identifie').length } }))
     let confirmed = 0
@@ -1153,14 +1157,16 @@ export const useStore = create<State>((set, get) => ({
       applyMatch(l.id)
     })
     rememberUse(lines)
-    return { identified: lines.filter((l) => l.status === 'identifie').length, toCheck: lines.filter((l) => l.status === 'a_verifier').length, unidentified: lines.filter((l) => l.status === 'non_identifie').length, duplicates: statement.duplicates, confirmed }
+    return { identified: lines.filter((l) => l.status === 'identifie').length, toCheck: lines.filter((l) => l.status === 'a_verifier').length, unidentified: lines.filter((l) => l.status === 'non_identifie').length, duplicates: statement.duplicates, confirmed, statementId: id, closing: p.closing, balanceGap }
   },
   importPendingStatement: () => {
     const p = get().pendingStatement
     if (!p) return null
     const lines = p.lines
+    const last = [...get().bankStatements].filter((x) => x.accountId === p.statement.accountId).sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]
+    const balanceGap = Math.round((p.statement.closing - ((last?.closing ?? p.statement.opening) + lines.reduce((a, l) => a + l.amount, 0))) * 100) / 100
     set((s) => ({ bankStatements: [...s.bankStatements, p.statement], bankLines: [...s.bankLines, ...lines], pendingStatement: null, lastStatement: { date: p.statement.periodEnd, file: p.statement.file, ops: lines.length, matched: lines.filter((l) => l.status === 'identifie').length } }))
-    return { identified: lines.filter((l) => l.status === 'identifie').length, toCheck: lines.filter((l) => l.status === 'a_verifier').length, unidentified: lines.filter((l) => l.status === 'non_identifie').length, duplicates: 0, confirmed: 0 }
+    return { identified: lines.filter((l) => l.status === 'identifie').length, toCheck: lines.filter((l) => l.status === 'a_verifier').length, unidentified: lines.filter((l) => l.status === 'non_identifie').length, duplicates: 0, confirmed: 0, statementId: p.statement.id, closing: p.statement.closing, balanceGap }
   },
   resolveLine: (lineId, match, opts) => {
     const st = get()

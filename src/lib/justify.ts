@@ -30,7 +30,7 @@ export function justify(d: JustifyInput) {
   const toPay = r2(d.invoices.filter((i) => i.funds === 'mandant' && i.status !== 'payee').reduce((a, i) => a + i.ttc - i.paid, 0))
   const mandant = d.lines.filter((l) => l.accountId === 'ba-mandant')
   const suspense = r2(mandant.filter((l) => l.status !== 'identifie' || l.match?.kind === 'attente').reduce((a, l) => a + l.amount, 0))
-  const other = r2(mandant.filter((l) => l.status === 'identifie' && ['depot', 'frais_bancaires', 'honoraires', 'remboursement', 'avance'].includes(l.match?.kind ?? '')).reduce((a, l) => a + l.amount, 0))
+  const other = r2(mandant.filter((l) => l.status === 'identifie' && ['depot', 'frais_bancaires', 'honoraires', 'remboursement', 'avance', 'appel_fonds'].includes(l.match?.kind ?? '')).reduce((a, l) => a + l.amount, 0))
   const declared = r2(d.echeances.reduce((a, e) => a + e.payments.filter((p) => p.confirmed === false).reduce((x, p) => x + p.amount, 0), 0))
   const expected = r2(owners + deposits + fees + charges + transit + toPay + suspense + other - declared)
   const last = [...d.statements].filter((s) => s.accountId === 'ba-mandant').sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0]
@@ -43,7 +43,7 @@ export function justify(d: JustifyInput) {
     { k: 'Provisions sur charges', v: charges, sub: 'Pour la régularisation annuelle' },
     { k: 'Factures fournisseurs à payer', v: toPay, sub: 'Réglées depuis le compte mandant' },
     { k: 'Mouvements à identifier', v: suspense, sub: 'En alerte, sans écriture, jusqu’à leur affectation par l’agence' },
-    { k: 'Autres mouvements identifiés', v: other, sub: 'Dépôts reçus, loyers payés d’avance, honoraires virés, frais bancaires, remboursements' },
+    { k: 'Autres mouvements identifiés', v: other, sub: 'Dépôts reçus, loyers payés d’avance, appels de fonds réglés, honoraires virés, frais bancaires, remboursements' },
     { k: 'Paiements déclarés, pas encore sur relevé', v: -declared, sub: 'Comptés chez le locataire, pas encore en banque' },
   ]
   // Le mois en cours n'est justifiable qu'une fois son relevé importé : avant, aucun écart n'est calculé
