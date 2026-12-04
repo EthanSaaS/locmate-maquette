@@ -1,8 +1,8 @@
 import { vacancyReminder } from '../data/obligations'
-import { avisDates, useMonthCalendar } from '../lib/monthCalendar'
+import { avisDates, ofMonth, useMonthCalendar, type CalEvent } from '../lib/monthCalendar'
 import { DoneButton } from '../ui/Motion'
 import { AnimatePresence, motion } from 'motion/react'
-import { FileCheck2, BookOpen, Settings2, TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, ShieldCheck, UserPlus, Users, Wallet, Wrench, X, ChevronDown, Banknote, HandCoins, Download } from 'lucide-react'
+import { Settings2, TrendingUp, Building2, Landmark, Upload, Search, AlertTriangle, BellRing, Copy, MessageSquare, ArrowLeft, ArrowRight, CalendarClock, Check, Scale, ChevronRight, FileSignature, Layers, List, Send, ShieldCheck, UserPlus, Users, Wallet, Wrench, X, ChevronDown, Download } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { STEP_NAMES, TO_COMPLETE, installPending, questionsLeft, stepNumber, useInstall } from '../domain/install'
@@ -49,6 +49,15 @@ const cellColor: Record<Tone | 'faint', string> = {
   crit: 'bg-[#ffd9d4] text-[#c0352b]',
   neutral: 'bg-[#e8eef9] text-muted',
   faint: 'bg-[#f1f4fa] text-faint',
+}
+
+/** Un sujet repéré par LocMate, rangé par urgence. */
+type Bucket = 'late' | 'now' | 'next'
+type Found = { key: string; bucket: Bucket; n?: number; icon?: ReactNode; title: string; sub: string; go: () => void; hover?: string; done?: ReactNode; testid: string }
+const BUCKET: Record<Bucket, { name: string; label: string; dot: string }> = {
+  late: { name: 'En retard', label: 'text-crit', dot: 'bg-gradient-to-br from-[#e5604f] to-[#b92d20] text-white' },
+  now: { name: 'Aujourd’hui', label: 'text-brand', dot: 'bg-gradient-to-br from-[#3b82ff] to-[#0b46c9] text-white' },
+  next: { name: 'Bientôt', label: 'text-faint', dot: 'bg-frost text-brand' },
 }
 
 export default function MapHome() {
@@ -185,7 +194,7 @@ export default function MapHome() {
     return `${buildings.find((b) => b.id === l.buildingId)?.name} · ${l.number}`
   }
   const alerts = useMemo(() => {
-    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string; sub?: string; oblId?: string; legal?: boolean; task?: TaskSheetState; group?: boolean }[] = []
+    const out: { id: string; lotId: string; layer: LayerKey; tone: Tone; icon: ReactNode; title: string; sub?: string; oblId?: string; legal?: boolean; task?: TaskSheetState; group?: boolean; n?: number; short?: string; line?: string; late?: boolean; soon?: boolean }[] = []
     const bel = tenants.find((t) => t.lastName === 'Bellandi')
     if (bel && echeances.some((e) => e.tenantId === bel.id && statusOf(e) === 'retard')) out.push({ id: 'bel', lotId: bel.lotId!, layer: 'loyers', tone: 'crit', icon: <AlertTriangle size={15} />, title: '2 loyers impayés · 2 700 €' })
     // Virements incomplets rapprochés : le reste dû est détecté sans pointage manuel
@@ -194,11 +203,11 @@ export default function MapHome() {
       .sort((a, b) => dueOf(b) - dueOf(a))
       .slice(0, 2)
       .forEach((e) => out.push({ id: 'p' + e.id, lotId: e.lotId, layer: 'loyers', tone: 'warn', icon: <Wallet size={15} />, title: `Paiement partiel · reste ${eur(dueOf(e))}` }))
-    leases.filter((l) => l.status === 'brouillon').slice(0, 1).forEach((l) => out.push({ id: l.id, lotId: l.lotId, layer: 'echeances', tone: 'warn', icon: <FileSignature size={15} />, title: 'Bail préparé à valider' }))
+    leases.filter((l) => l.status === 'brouillon').slice(0, 1).forEach((l) => out.push({ id: l.id, lotId: l.lotId, layer: 'echeances', tone: 'warn', icon: <FileSignature size={15} />, title: 'Bail préparé à valider', short: 'Bail à valider' }))
     // Tâches de bail, au moment fixé par les règles de chaque bail (lib/leaseTasks)
     leaseTodo
       .filter((t) => t.kind === 'echeance')
-      .forEach((t) => out.push({ id: t.key, lotId: t.lotId, layer: 'echeances', tone: t.late ? 'crit' : 'warn', icon: <CalendarClock size={15} />, title: `Bail à échéance le ${fmtDate(t.date)}`, sub: t.late ? 'délai de préavis dépassé' : `préavis avant le ${fmtDate(t.deadline!)}`, task: { kind: 'echeance', key: t.key } }))
+      .forEach((t) => out.push({ id: t.key, lotId: t.lotId, layer: 'echeances', tone: t.late ? 'crit' : 'warn', icon: <CalendarClock size={15} />, title: `Bail à échéance le ${fmtDate(t.date)}`, sub: t.late ? 'délai de préavis dépassé' : `préavis avant le ${fmtDate(t.deadline!)}`, task: { kind: 'echeance', key: t.key }, late: t.late, soon: !t.late }))
     for (const [kind, label, Icon] of [
       ['indexation', 'Indexations à appliquer', TrendingUp],
       ['avis', 'Avis d’échéance à envoyer', Send],
@@ -211,7 +220,7 @@ export default function MapHome() {
       // Les avis apparaissent le jour d'envoi du calendrier ; les révisions, seules, dans les 7 jours qui précèdent
       const avisT = TODAY >= avisCal.send ? leaseTodo.filter((t) => t.kind === 'avis') : []
       if (kind === 'indexation') {
-        if (!avisT.length && TODAY >= avisCal.revisionsFrom) out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: 'brand', icon: <TrendingUp size={15} />, title: `Révisions de loyer à vérifier · ${g.length}`, sub: TODAY < avisCal.send ? `à valider avant les avis du ${fmtDayMonth(avisCal.send)}` : 'calculées par LocMate · à valider', task: { kind }, group: true })
+        if (!avisT.length && TODAY >= avisCal.revisionsFrom) out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: 'brand', icon: <TrendingUp size={15} />, title: `Révisions de loyer à vérifier · ${g.length}`, sub: TODAY < avisCal.send ? `à valider avant les avis du ${fmtDayMonth(avisCal.send)}` : 'calculées par LocMate · à valider', task: { kind }, group: true, n: g.length, short: 'Révisions de loyer', line: TODAY < avisCal.send ? `à valider avant le ${fmtDayMonth(avisCal.send)}` : 'calculées par LocMate · à valider', soon: TODAY < avisCal.send })
         continue
       }
       if (kind === 'avis') {
@@ -221,10 +230,10 @@ export default function MapHome() {
         const nDl = g.filter((a) => avisDl[a.key]).length
         const mois = monthLabel(g[0].date.slice(0, 7)).replace(/ \d{4}$/, '')
         const de = /^[aoéèu]/i.test(mois) ? `d’${mois}` : `de ${mois}`
-        out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: 'brand', icon: <Download size={15} />, title: `Avis d’échéance ${de} · ${g.length}`, sub: revs.length ? `${revs.length} révision${revs.length > 1 ? 's' : ''} de loyer à vérifier · ${g.length - nWait} prêts` : nDl ? `${nDl} téléchargé${nDl > 1 ? 's' : ''} sur ${g.length}` : 'prêts à télécharger', task: { kind }, group: true })
+        out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: 'brand', icon: <Download size={15} />, title: `Avis d’échéance ${de} · ${g.length}`, sub: revs.length ? `${revs.length} révision${revs.length > 1 ? 's' : ''} de loyer à vérifier · ${g.length - nWait} prêts` : nDl ? `${nDl} téléchargé${nDl > 1 ? 's' : ''} sur ${g.length}` : 'prêts à télécharger', task: { kind }, group: true, n: g.length, short: `Avis d’échéance ${de}` })
         continue
       }
-      out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: late ? 'crit' : 'brand', icon: <Icon size={15} />, title: `${label} · ${g.length}`, sub: late ? `${late} en retard` : `à partir du ${fmtDate(g[0].date)}`, task: { kind }, group: true })
+      out.push({ id: `group-${kind}`, lotId: g[0].lotId, layer: 'echeances', tone: late ? 'crit' : 'brand', icon: <Icon size={15} />, title: `${label} · ${g.length}`, sub: late ? `${late} en retard` : `à partir du ${fmtDate(g[0].date)}`, task: { kind }, group: true, n: g.length, short: kind === 'assurance' ? 'Attestations d’assurance' : label, line: late ? `à demander · ${late} en retard` : `à partir du ${fmtDayMonth(g[0].date)}`, late: late > 0, soon: !late && g[0].date > TODAY })
     }
     // Obligations légales après un départ (lois n° 887 et n° 1.235) : les retards d'abord
     obligations
@@ -232,7 +241,7 @@ export default function MapHome() {
       .forEach((o) => {
         const r = o.kind === 'declaration_vacance' ? vacancyReminder(o, TODAY) : null
         // Déclaration : en tête de liste pendant tout le délai, jusqu'au clic sur « Fait »
-        out.splice(o.kind === 'declaration_vacance' ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: r?.late || (o.due && daysBetween(TODAY, o.due) <= 3) ? 'crit' : 'warn', icon: <Scale size={15} />, title: r ? r.title : 'Insertion au Journal de Monaco avant le bail', sub: r?.detail, oblId: r ? o.id : undefined, legal: true })
+        out.splice(o.kind === 'declaration_vacance' ? 0 : out.length, 0, { id: o.id, lotId: o.lotId, layer: 'echeances', tone: r?.late || (o.due && daysBetween(TODAY, o.due) <= 3) ? 'crit' : 'warn', icon: <Scale size={15} />, title: r ? r.title : 'Insertion au Journal de Monaco avant le bail', sub: r?.detail, oblId: r ? o.id : undefined, legal: true, short: r ? r.title : 'Journal de Monaco', line: r ? undefined : `${place(o.lotId)} · avant le bail`, late: !!r?.late, soon: !r })
       })
     return out
   }, [tickets, tenants, echeances, leases, m.ending, relances, obligations, leaseTodo, avisDl, avisCal.send, avisCal.revisionsFrom])
@@ -240,7 +249,7 @@ export default function MapHome() {
   // À faire aujourd'hui : déclarations de vacance d'abord, puis les incidents qui attendent l'agence, puis le reste
   const todo = useMemo(() => {
     const cat = (x: (typeof alerts)[number]) => (x.layer === 'loyers' ? 'loyers' : x.layer === 'interventions' ? 'incidents' : x.legal || x.oblId ? 'obligations' : 'baux')
-    const inc = live.filter((x) => x.sit.waiting === 'vous').sort((p, q) => Number(q.t.urgency === 'urgent') - Number(p.t.urgency === 'urgent')).map((x) => ({ id: `t-${x.t.id}`, lotId: x.t.lotId, layer: 'interventions' as LayerKey, tone: (x.t.urgency === 'urgent' ? 'crit' : 'warn') as Tone, icon: <Wrench size={15} />, title: x.t.title, sub: x.t.urgency === 'urgent' ? `urgent · ${x.sit.title.toLowerCase()}` : x.sit.title, oblId: undefined as string | undefined, legal: false }))
+    const inc: typeof alerts = live.filter((x) => x.sit.waiting === 'vous').sort((p, q) => Number(q.t.urgency === 'urgent') - Number(p.t.urgency === 'urgent')).map((x) => ({ id: `t-${x.t.id}`, lotId: x.t.lotId, layer: 'interventions' as LayerKey, tone: (x.t.urgency === 'urgent' ? 'crit' : 'warn') as Tone, icon: <Wrench size={15} />, title: x.t.title, sub: x.t.urgency === 'urgent' ? `urgent · ${x.sit.title.toLowerCase()}` : x.sit.title, oblId: undefined as string | undefined, legal: false }))
     const decl = alerts.filter((x) => x.oblId)
     const rest = alerts.filter((x) => !x.oblId)
     return [...decl, ...inc, ...rest].map((x) => ({ ...x, cat: cat(x) }))
@@ -255,49 +264,12 @@ export default function MapHome() {
   const avisAlert = calendar.alerts.find((e) => e.kind === 'avis')
   const prepared = todo
     .filter(isPrepared)
-    .map((x) => (x.id === 'group-avis' && avisAlert?.state === 'retard' ? { ...x, tone: 'crit' as const, sub: `${x.sub} · prévus le ${fmtDayMonth(avisAlert.date)}` } : x))
+    .map((x) => (x.id === 'group-avis' && avisAlert?.state === 'retard' ? { ...x, tone: 'crit' as const, sub: `prévus le ${fmtDayMonth(avisAlert.date)} · ${x.sub}` } : x))
   const calAlerts = calendar.alerts.filter((e) => !(e.kind === 'avis' && todo.some((x) => x.id === 'group-avis')))
-  const revInCal = calAlerts.some((e) => e.kind === 'reversement')
-  const nPrepared = prepared.length + (callsToValidate ? 1 : 0) + (m.ordersToTransmit ? 1 : 0) + (m.toOrderReversements ? 1 : 0) + (m.quittancesReady ? 1 : 0) + (m.releveReady ? 1 : 0) + calAlerts.length
-  // Les incidents, loyers en retard et échéances sont déjà dans les listes « À traiter » : la carte ne les répète pas
-  const nYours = 0
-  const groups = (
-    [
-      ['incidents', 'Incidents à faire avancer', 'bg-crit'],
-      ['loyers', 'Loyers en retard', 'bg-warn'],
-      ['obligations', 'Obligations légales', 'bg-crit'],
-      ['baux', 'Baux et échéances', 'bg-brand'],
-    ] as const
-  )
-    .map(([k, label, dot]) => [k, label, dot, todo.filter((x) => x.cat === k && !isPrepared(x))] as const)
-    .filter(([, , , items]) => items.length > 0)
-  const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [mateOpen, setMateOpen] = useState(true)
   const planEvents = usePlanEvents()
   const dayEvents = planEvents.filter((e) => mine(e, me.id) && e.date === TODAY && e.start).sort(timedFirst)
   const nextEvent = dayEvents.find((e) => (e.start ?? '') >= nowHHMM()) ?? dayEvents[0]
-  const todoRow = (a: (typeof todo)[number]) => (
-    <div
-      key={a.id}
-      role="button"
-      tabIndex={0}
-      onClick={() => (setPeek(null), 'task' in a && a.task ? setTaskSheet(a.task) : focus(a.lotId, a.layer))}
-      onKeyDown={(e) => e.key === 'Enter' && focus(a.lotId, a.layer)}
-      // Survol : la carte s'approche du logement, sans quitter la liste
-      onMouseEnter={() => !('group' in a && a.group) && hoverLot(a.lotId)}
-      onMouseLeave={() => hoverLot(null)}
-      className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white', a.oblId && 'bg-warn-bg/60')}
-      data-testid={a.oblId ? 'map-vacancy' : 'task' in a && a.task ? `map-task-${a.task.kind}` : 'map-todo'}
-    >
-      <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', { crit: 'bg-crit-bg text-crit', warn: 'bg-warn-bg text-warn', brand: 'bg-frost text-brand', ok: 'bg-ok-bg text-ok', neutral: 'bg-mist text-muted' }[a.tone])}>{a.icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold">{a.title}</span>
-        <span className="block truncate text-[11.5px] text-muted">{'group' in a && a.group ? a.sub : `${place(a.lotId)}${a.sub ? ` · ${a.sub}` : ''}`}</span>
-      </span>
-      {a.oblId ? <DoneButton onDone={() => completeObligation(a.oblId!, { date: TODAY })} /> : <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />}
-    </div>
-  )
-
   // Installation de l'agence : ce qui reste à terminer (parcours d'accueil quitté avant la fin)
   const install = useInstall((x) => x.i)
   const setInstall = useInstall((x) => x.set)
@@ -309,14 +281,69 @@ export default function MapHome() {
         install.done && install.files && TO_COMPLETE - install.fixed.length > 0 && ['biens', `Compléter ${TO_COMPLETE - install.fixed.length} bien${TO_COMPLETE - install.fixed.length > 1 ? 's' : ''}`, 'une information manque', '5'],
         install.done && !install.soldesOk && ['soldes', 'Valider vos soldes de départ', 'ouvre les reversements', install.bascule ? '6c' : '6a'],
       ].filter(Boolean) as [string, string, string, string][])
-  const preparedRow = (key: string, icon: ReactNode, title: string, sub: string, go: () => void) => (
-    <div key={key} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => e.key === 'Enter' && go()} className="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white" data-testid={`map-prepared-${key}`}>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-brand">{icon}</span>
+  // Ce que LocMate a repéré, en une seule liste rangée par urgence : en retard, aujourd'hui, bientôt.
+  // Un sujet = une ligne : l'étape du calendrier (reversements, relevés) et ce que LocMate a préparé pour elle sont réunis.
+  const month = ofMonth(PERIOD)
+  const found: Found[] = []
+  const revCal = calAlerts.find((e) => e.kind === 'reversement')
+  const relCal = calAlerts.find((e) => e.kind === 'releve')
+  const planned = (e: CalEvent) => (e.state === 'retard' ? `prévus le ${fmtDayMonth(e.date)}` : 'prévus aujourd’hui')
+  for (const e of calAlerts) {
+    if (e.kind === 'releve' && m.releveReady > 0) continue
+    const rev = e.kind === 'reversement'
+    found.push({
+      key: e.key,
+      bucket: e.state === 'retard' ? 'late' : 'now',
+      n: rev ? m.toOrderReversements || m.readyVirements || undefined : undefined,
+      icon: <CalendarClock size={14} />,
+      title: e.label,
+      sub: rev ? `${planned(e)}${m.toOrderReversements ? ` · ${eur(m.toOrderAmount)}` : ''}` : e.state === 'retard' ? `prévu le ${fmtDayMonth(e.date)} · en retard` : 'prévu aujourd’hui',
+      go: () => nav(e.to),
+      done: e.kind === 'avis' || e.kind === 'bank' ? <button onClick={(ev) => (ev.stopPropagation(), markCal(e.key))} className="h-7 shrink-0 rounded-lg border border-line bg-white px-2.5 text-[12px] font-semibold hover:border-brand hover:text-brand" data-testid={`map-cal-done-${e.kind}`}>Fait</button> : undefined,
+      testid: `map-cal-${e.kind}`,
+    })
+  }
+  if (m.releveReady > 0) found.push({ key: 'releves', bucket: relCal?.state === 'retard' ? 'late' : 'now', n: m.releveReady, title: 'Relevés de gestion', sub: relCal?.state === 'retard' ? `${month} · prévus le ${fmtDayMonth(relCal.date)}` : `${month} · à vérifier et valider`, go: () => nav('/argent?vue=proprietaires&sous=releves'), testid: 'map-prepared-releves' })
+  if (m.toOrderReversements > 0 && !revCal) found.push({ key: 'rev-calc', bucket: 'now', n: m.toOrderReversements, title: 'Reversements calculés', sub: `à mettre dans un ordre · ${eur(m.toOrderAmount)}`, go: () => nav('/argent?vue=proprietaires&sous=reversements'), testid: 'map-prepared-rev-calc' })
+  if (m.ordersToTransmit > 0) found.push({ key: 'rev', bucket: 'now', n: m.ordersToTransmit, title: 'Ordres de virements', sub: 'à remettre à votre banque', go: () => nav('/argent?vue=proprietaires&sous=reversements'), testid: 'map-prepared-rev' })
+  if (m.quittancesReady > 0) found.push({ key: 'quit', bucket: 'now', n: m.quittancesReady, title: `Quittances ${month}`, sub: ed('prêtes à envoyer', 'prêtes à télécharger'), go: () => setQuitOpen(true), testid: 'map-prepared-quit' })
+  for (const x of prepared) {
+    const late = !!x.late || (x.id === 'group-avis' && x.tone === 'crit')
+    found.push({
+      key: x.id,
+      bucket: late ? 'late' : x.soon ? 'next' : 'now',
+      n: x.n ?? 1,
+      title: x.short ?? x.title,
+      sub: x.line ?? (x.group ? x.sub ?? '' : `${place(x.lotId)}${x.sub ? ` · ${x.sub}` : ''}`),
+      go: () => (setPeek(null), x.task ? setTaskSheet(x.task) : focus(x.lotId, x.layer)),
+      // Survol : la carte s'approche du logement, sans quitter la liste
+      hover: x.group ? undefined : x.lotId,
+      done: x.oblId ? <DoneButton onDone={() => completeObligation(x.oblId!, { date: TODAY })} /> : undefined,
+      testid: x.oblId ? 'map-vacancy' : x.task ? `map-task-${x.task.kind}` : 'map-todo',
+    })
+  }
+  if (callsToValidate > 0) found.push({ key: 'calls', bucket: 'now', n: callsToValidate, title: 'Appels de fonds', sub: 'à valider avant les travaux', go: () => nav('/argent?vue=loyers&sous=appels'), testid: 'map-prepared-calls' })
+  const nFound = found.length
+  const nLate = found.filter((f) => f.bucket === 'late').length
+  const foundRow = (f: Found) => (
+    <div
+      key={f.key}
+      role="button"
+      tabIndex={0}
+      title={`${f.title} · ${f.sub}`}
+      onClick={f.go}
+      onKeyDown={(e) => e.key === 'Enter' && f.go()}
+      onMouseEnter={() => f.hover && hoverLot(f.hover)}
+      onMouseLeave={() => hoverLot(null)}
+      className="group flex w-full cursor-pointer items-center gap-[11px] rounded-xl py-[5px] pr-2 pl-1.5 text-left hover:bg-frost"
+      data-testid={f.testid}
+    >
+      <span className={cn('num flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full text-[12.5px] font-bold', BUCKET[f.bucket].dot)}>{f.n ?? f.icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold">{title}</span>
-        <span className="block truncate text-[11.5px] text-muted">{sub}</span>
+        <span className="block truncate text-[13px] leading-[1.3] font-bold">{f.title}</span>
+        <span className={cn('block truncate text-[11.5px] leading-[1.3]', f.bucket === 'late' ? 'text-crit' : 'text-muted')}>{f.sub}</span>
       </span>
-      <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
+      {f.done ?? <ChevronRight size={14} className="shrink-0 text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />}
     </div>
   )
 
@@ -400,13 +427,11 @@ export default function MapHome() {
           </motion.aside>
         )}
         {!quartier && (
-          <motion.aside key="today" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.35 }} className="glass-panel absolute top-[92px] bottom-24 left-4 z-20 hidden w-[360px] flex-col overflow-y-auto overscroll-contain rounded-[28px] md:flex md:left-6">
+          <motion.aside key="today" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.35 }} className="glass-panel absolute top-[92px] left-4 z-20 hidden max-h-[calc(100%-104px)] w-[360px] flex-col overflow-y-auto overscroll-contain rounded-[28px] md:flex md:left-6">
             <div className="shrink-0 px-6 pt-5">
               {MVP ? <DemoDayPicker label={todayLong()} /> : <div className="text-[13px] font-medium text-muted">{todayLong()}</div>}
               <div role="heading" aria-level={1} className="mt-0.5 truncate text-[32px] leading-tight font-bold tracking-[-0.035em]">Bonjour {me.name.split(' ')[0]}.</div>
-              <p className="mt-0.5 text-[13.5px] text-muted" data-testid="map-summary">
-                {MVP ? '' : `${dayEvents.length} rendez-vous et `}{nPrepared + nYours} chose{nPrepared + nYours > 1 ? 's' : ''} à faire.
-              </p>
+              {!MVP && <p className="mt-0.5 text-[13.5px] text-muted" data-testid="map-summary">{dayEvents.length} rendez-vous aujourd’hui.</p>}
             </div>
             {/* Le compte mandant (clic = Finances) */}
             {canMoney ? (
@@ -456,53 +481,35 @@ export default function MapHome() {
               )}
             </div></>}
 
-            {/* À faire : un seul bloc, tenu par LocMate. Le nuage le replie ; ce qu'il a préparé d'abord, puis ce qui attend l'agence */}
-            <div className="mx-4 mt-5 mb-4 shrink-0 rounded-[20px] bg-frost px-1.5 pt-2.5 pb-1.5" data-testid="today-list">
-              <button onClick={() => setMateOpen(!mateOpen)} aria-expanded={mateOpen} title={mateOpen ? 'Replier' : 'Voir ce qu’il y a à faire'} className={cn('flex w-full items-center gap-3 rounded-2xl px-2.5 text-left', mateOpen ? 'pb-2' : 'pb-1.5')} data-testid="map-locmate-toggle">
-                <Mate width={54} mood={nPrepared + nYours === 0 ? 'repos' : mateOpen ? 'clin' : 'neutre'} />
+            {/* Ce que LocMate a repéré : le nuage annonce et replie ; en retard, aujourd'hui, bientôt, avec des pastilles comme sur la carte */}
+            <div className="mx-4 mt-3 mb-3 shrink-0 overflow-hidden rounded-[20px] bg-white shadow-[0_8px_24px_rgba(20,50,120,0.10)]" data-testid="today-list">
+              <button onClick={() => setMateOpen(!mateOpen)} aria-expanded={mateOpen} title={mateOpen ? 'Replier' : 'Voir ce que LocMate a repéré'} className="flex w-full items-center gap-3 bg-gradient-to-b from-[#eaf2ff] to-[#f6f9ff] px-3.5 pt-2.5 pb-2 text-left" data-testid="map-locmate-toggle">
+                <Mate width={52} mood={nFound === 0 ? 'repos' : mateOpen ? 'clin' : 'neutre'} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[14.5px] leading-tight font-bold">À faire</span>
-                  <span className="block truncate text-[12px] text-muted">{nPrepared + nYours === 0 ? 'Rien à faire aujourd’hui.' : `${nPrepared} prêt${nPrepared > 1 ? 's' : ''} à valider`}</span>
+                  <span className="block text-[14.5px] leading-tight font-extrabold">{nFound === 0 ? 'Rien à signaler' : 'LocMate a repéré'}</span>
+                  <span className="block truncate text-[12px] text-muted">
+                    {nFound === 0 ? 'Tout est à jour aujourd’hui.' : `${nFound} sujet${nFound > 1 ? 's' : ''}`}
+                    {nLate > 0 && <b className="text-crit"> · {nLate} en retard</b>}
+                  </span>
                 </span>
-                {nPrepared + nYours > 0 && <span className="num flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-navy px-1.5 text-[12px] font-bold text-white">{nPrepared + nYours}</span>}
                 <ChevronRight size={15} className={cn('shrink-0 text-faint transition-transform', mateOpen && 'rotate-90')} />
               </button>
-              {mateOpen && installRows.length > 0 && (
-                <>
-                  <div className="px-3 pt-1 pb-1 text-[11.5px] font-bold tracking-[0.06em] text-faint uppercase" data-testid="map-install">Votre installation · {installRows.length} chose{installRows.length > 1 ? 's' : ''} à terminer</div>
-                  {installRows.map(([k, title, sub, step]) => preparedRow(`install-${k}`, <Settings2 size={15} />, title, sub, () => (setInstall({ step }), nav('/installation'))))}
-                </>
-              )}
-              {mateOpen && nPrepared > 0 && <div className="px-3 pt-1 pb-1 text-[11.5px] font-bold tracking-[0.06em] text-faint uppercase">Préparé par LocMate · à valider</div>}
-              {mateOpen && prepared.map(todoRow)}
-              {mateOpen && callsToValidate > 0 && preparedRow('calls', <HandCoins size={15} />, `Appels de fonds à valider · ${callsToValidate}`, 'avant les travaux', () => nav('/argent?vue=loyers&sous=appels'))}
-              {mateOpen && calAlerts.length > 0 && <div className="px-3 pt-1 pb-1 text-[11.5px] font-bold tracking-[0.06em] text-faint uppercase" data-testid="map-calendar">Votre calendrier du mois</div>}
               {mateOpen &&
-                calAlerts.map((e) => (
-                  <div key={e.key} role="button" tabIndex={0} onClick={() => nav(e.to)} onKeyDown={(ev) => ev.key === 'Enter' && nav(e.to)} className="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white" data-testid={`map-cal-${e.kind}`}>
-                    <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', e.state === 'retard' ? 'bg-crit-bg text-crit' : 'bg-white text-brand')}>
-                      <CalendarClock size={15} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-semibold">{e.label}</span>
-                      <span className={cn('block truncate text-[11.5px]', e.state === 'retard' ? 'text-crit' : 'text-muted')}>
-                        {e.state === 'retard' ? `prévu le ${fmtDayMonth(e.date)} · en retard` : 'prévu aujourd’hui'}
-                        {e.kind === 'reversement' && m.readyVirements ? ` · ${m.readyVirements} prêts` : ''}
-                      </span>
-                    </span>
-                    {e.kind === 'avis' || e.kind === 'bank' ? (
-                      <button onClick={(ev) => (ev.stopPropagation(), markCal(e.key))} className="h-7 shrink-0 rounded-lg border border-line bg-white px-2.5 text-[12px] font-semibold hover:border-brand hover:text-brand" data-testid={`map-cal-done-${e.kind}`}>
-                        Fait
-                      </button>
-                    ) : (
-                      <ArrowRight size={14} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand" />
-                    )}
-                  </div>
-                ))}
-              {mateOpen && m.quittancesReady > 0 && preparedRow('quit', <FileCheck2 size={15} />, `Quittances d’octobre · ${m.quittancesReady}`, ed('loyers identifiés au relevé · à envoyer', 'loyers identifiés au relevé · à télécharger'), () => setQuitOpen(true))}
-              {mateOpen && m.releveReady > 0 && preparedRow('releves', <BookOpen size={15} />, `Relevés de gestion d’octobre · ${m.releveReady}`, 'créés · à vérifier et valider', () => nav('/argent?vue=proprietaires&sous=releves'))}
-              {mateOpen && m.toOrderReversements > 0 && preparedRow('rev-calc', <Banknote size={15} />, `Reversements calculés · ${m.toOrderReversements}`, `relevés validés · à mettre dans un ordre · ${eur(m.toOrderAmount)}`, () => nav('/argent?vue=proprietaires&sous=reversements'))}
-              {mateOpen && m.ordersToTransmit > 0 && preparedRow('rev', <Banknote size={15} />, `Ordres de virements à transmettre · ${m.ordersToTransmit}`, 'à remettre à votre banque', () => nav('/argent?vue=proprietaires&sous=reversements'))}
+                (['late', 'now', 'next'] as const).map((k) => {
+                  const rows = found.filter((f) => f.bucket === k)
+                  return rows.length ? (
+                    <div key={k} className="border-t border-line px-1.5 pt-1.5 pb-1" data-testid={`map-group-${k}`}>
+                      <div className={cn('px-2 text-[10.5px] font-extrabold tracking-[0.07em] uppercase', BUCKET[k].label)}>{BUCKET[k].name}</div>
+                      {rows.map(foundRow)}
+                    </div>
+                  ) : null
+                })}
+              {mateOpen && installRows.length > 0 && (
+                <div className="border-t border-line px-1.5 pt-1.5 pb-1">
+                  <div className="px-2 text-[10.5px] font-extrabold tracking-[0.07em] text-faint uppercase" data-testid="map-install">Votre installation · {installRows.length} à terminer</div>
+                  {installRows.map(([k, title, sub, step]) => foundRow({ key: `install-${k}`, bucket: 'next', icon: <Settings2 size={14} />, title, sub, go: () => (setInstall({ step }), nav('/installation')), testid: `map-prepared-install-${k}` }))}
+                </div>
+              )}
             </div>
           </motion.aside>
         )}

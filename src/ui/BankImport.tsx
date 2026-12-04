@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, FileSpreadsheet, FileText, Info, Landmark, ScanLine, Upload } from 'lucide-react'
+import { AlertTriangle, Check, FileSpreadsheet, FileText, Info, Landmark, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FORMAT_LABEL, LINE_STATUS, type StatementFormat } from '../data/accounting'
 import { eur, fmtDayMonth } from '../lib/format'
@@ -7,15 +7,14 @@ import { useStore, type StatementPreview } from '../store/store'
 import { Button, Dialog, Mate, Spinner, Status, cn } from './kit'
 
 /**
- * Import d'un relevé bancaire déposé par l'agence (PDF natif, CSV, Excel ou PDF scanné).
+ * Import d'un relevé bancaire déposé par l'agence (PDF ou CSV).
+ * RÈGLE (produit réel) : deux formats seulement, le PDF téléchargé depuis la banque et l'export CSV.
  * Aucune connexion bancaire : l'agence télécharge son relevé depuis sa banque et le dépose ici,
  * au rythme qu'elle veut. Rien n'est enregistré avant sa confirmation.
  */
 const FORMATS: { k: StatementFormat; icon: typeof FileText; ext: string; accept: string }[] = [
   { k: 'pdf', icon: FileText, ext: 'releve_mandant_13-15oct.pdf', accept: 'application/pdf' },
   { k: 'csv', icon: FileSpreadsheet, ext: 'releve_mandant_13-15oct.csv', accept: '.csv,text/csv' },
-  { k: 'excel', icon: FileSpreadsheet, ext: 'releve_mandant_13-15oct.xlsx', accept: '.xls,.xlsx' },
-  { k: 'pdf_scan', icon: ScanLine, ext: 'releve_scanne_13-15oct.pdf', accept: 'application/pdf,image/*' },
 ]
 
 export function BankImportDialog({ open, onClose, onReview }: { open: boolean; onClose: () => void; onReview?: () => void }) {
@@ -73,7 +72,7 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
             ))}
           </div>
           <div className="mt-4 text-[13px] font-semibold text-body">Format du fichier</div>
-          <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-1.5 grid grid-cols-2 gap-2">
             {FORMATS.map((f) => (
               <button key={f.k} onClick={() => setFormat(f.k)} className={cn('flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 text-[12px] font-semibold', format === f.k ? 'border-brand bg-frost/60 text-electric' : 'border-line')}>
                 <f.icon size={17} />
@@ -81,7 +80,6 @@ export function BankImportDialog({ open, onClose, onReview }: { open: boolean; o
               </button>
             ))}
           </div>
-          {format === 'pdf_scan' && <div className="mt-2 text-[12px] text-warn">PDF scanné : lecture OCR, chaque rapprochement devra être confirmé (vérification renforcée).</div>}
           <input ref={ref} type="file" accept={fmt.accept} className="hidden" onChange={(e) => e.target.files?.[0] && read(e.target.files[0].name)} />
           <button onClick={() => ref.current?.click()} className="mt-4 flex w-full flex-col items-center rounded-2xl border-2 border-dashed border-ice bg-mist py-8 hover:border-brand">
             <Upload size={22} className="text-brand" />
