@@ -11,6 +11,8 @@ import { MATCH_LABEL, norm, type Match } from '../data/accounting'
 import { eur, fmtDayMonth } from '../lib/format'
 import { useStore } from '../store/store'
 import { BankImportDialog } from '../ui/BankImport'
+import { ReasonField } from '../ui/CorrectionKit'
+import { reasonMissing } from '../lib/corrections'
 import { Mate, Button, Sheet, Status, cn, Seg, keepTabInView } from '../ui/kit'
 
 const pill = 'h-9 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold text-body outline-none hover:border-line-strong focus:border-brand'
@@ -473,8 +475,41 @@ function GapDecision({ echeanceId, text }: { echeanceId: string; text: string })
   const s = useStore()
   const nav = useNavigate()
   const e = s.echeances.find((x) => x.id === echeanceId)
+  const [refund, setRefund] = useState(false)
+  const [reason, setReason] = useState('')
   if (!e) return null
   const g = paymentGap(e)
+  // Trop-perçu : reporté par défaut sur l'avis suivant (règle du 03/12/2026) ; rembourser reste possible, avec un motif
+  if (g?.kind === 'trop_percu')
+    return (
+      <div className="border-b border-line px-5 pt-0 pb-3.5 lg:pl-[128px]" data-testid="rent-excess">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="min-w-[240px] flex-1 text-[13px]">
+            <span className="font-semibold text-[#9a5a00]">Trop-perçu · </span>
+            <span className="text-body">{e.excessRefund ? `${eur(g.extra ?? 0)} à rembourser au locataire` : `${eur(g.extra ?? 0)} reportés sur l’avis suivant, déduits du total à régler`}</span>
+            <span className="num block text-[12px] text-muted">{e.excessRefund ? `Décidé par ${e.excessRefund.by} · motif : ${e.excessRefund.reason}` : `Avis ${coverOf(e)} · réglé ${eur(paidOf(e))} sur ${eur(totalOf(e))} · report par défaut, rien à faire`}</span>
+          </div>
+          {!e.excessRefund && !refund && (
+            <Button size="sm" variant="ghost" onClick={() => setRefund(true)} data-testid="excess-refund">
+              Rembourser plutôt
+            </Button>
+          )}
+        </div>
+        {refund && !e.excessRefund && (
+          <div className="mt-3 max-w-[560px] space-y-2.5">
+            <ReasonField value={reason} onChange={setReason} placeholder="Ex. : le locataire quitte le logement fin novembre" />
+            <div className="flex gap-2">
+              <Button size="sm" variant="brand" disabled={reasonMissing(reason)} onClick={() => (s.refundExcess(e.id, reason), s.toast({ title: 'Remboursement à faire', description: `${eur(g.extra ?? 0)} · retirés de l’avis suivant` }), setRefund(false))}>
+                Rembourser {eur(g.extra ?? 0)}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setRefund(false)}>
+                Garder le report
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 pt-0 pb-3.5 lg:pl-[128px]" data-testid="rent-gap">
       <div className="min-w-[240px] flex-1 text-[13px]">

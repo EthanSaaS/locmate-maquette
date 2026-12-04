@@ -13,6 +13,7 @@ import type { BankLine, SupplierInvoice } from '../data/accounting'
 import { lotStatement, monthName, r2, totalOf } from './finance'
 import { useStatementInput } from './selectors'
 import { useStore } from '../store/store'
+import { correctionRows, correctsMention } from './corrections'
 
 export type Book = 'gestion' | 'agence'
 export type Journal = 'BQ' | 'OD' | 'VT' | 'AC' | 'CA'
@@ -91,6 +92,7 @@ export function useLedger() {
   const fundCalls = useStore((s) => s.fundCalls)
   const buildings = useStore((s) => s.buildings)
   const settlements = useStore((s) => s.depositSettlements)
+  const corrections = input.corrections ?? []
   return useMemo(() => {
     const out: Entry[] = []
     let n = 0
@@ -148,6 +150,8 @@ export function useLedger() {
         let cumul = 0
         ;[...e.payments].sort((a, b) => a.date.localeCompare(b.date)).forEach((p, i) => {
           cumul += p.amount
+          // Ligne posée par une correction : son écriture est l'OD de la correction (section 7), jamais la banque
+          if (p.correctionId) return
           const ev = p.bankLineId ? `ligne-${p.bankLineId}` : `paiement-${e.id}-${i}`
           const piece = p.bankLineId ? p.bankLineId.toUpperCase() : `BQ-${e.id.slice(-8)}-${i}`
           const pm = p.date.slice(0, 7)
@@ -255,6 +259,17 @@ export function useLedger() {
       if (d.status === 'restitue' && refund > 0) push('gestion', `depot-${d.id}`, d.refundedAt ?? TODAY, `DG-${d.id.slice(-6)}-R`, `Restitution du dépôt de garantie · ${tName(d.tenantId)}`, [[acD(d.leaseId), refund, 0], [ACCOUNTS.bank, 0, refund]], meta)
     })
 
+    // 7. Corrections (lib/corrections.ts) : une pièce OD par correction, datée du jour où elle est faite.
+    //    Contre-passation de l'écriture d'origine, puis la bonne écriture. Jamais la banque : seulement des comptes de lots.
+    //    Une correction de montant n'a pas de jambes : rien n'a bougé en banque, elle change ce qui est dû (relevé, avis).
+    corrections.forEach((c) => {
+      if (!c.legs) return
+      correctionRows(c.legs, c.corrects ? correctsMention(c.corrects) : undefined).forEach((r) => {
+        const ac = r.lotId && r.account.startsWith('467') ? acL(r.lotId) : ([r.account, r.accountName] as const)
+        push('gestion', `correction-${c.id}`, c.date, `CO-${c.id.toUpperCase()}`, `${r.label} · motif : ${c.reason}`, [[ac, r.debit, r.credit]], metaLot(r.lotId), 'OD')
+      })
+    })
+
     // 6. TVA de l'agence (sur ses honoraires uniquement) : liquidation de la période
     vatReturns.forEach((v) => push('agence', `tva-${v.period}`, v.validatedAt, `TVA-${v.period}`, `TVA de l’agence · ${monthName(v.period)}`, [[ACCOUNTS.vatOut, v.collected, 0], [ACCOUNTS.vatIn, 0, v.deductible], [ACCOUNTS.vatDue, 0, v.net]], {}, 'OD'))
 
@@ -263,5 +278,5 @@ export function useLedger() {
     const credit = r2(out.reduce((a, e) => a + e.credit, 0))
     const balance = (prefix: string) => r2(out.filter((e) => e.account.startsWith(prefix)).reduce((a, e) => a + e.debit - e.credit, 0))
     return { entries: out, debit, credit, balanced: Math.abs(debit - credit) < 0.01, balance, byEvent: (id: string) => out.filter((e) => e.eventId === id) }
-  }, [input, tenants, owners, invoices, lines, vatReturns, fundCalls, buildings, settlements])
+  }, [input, corrections, tenants, owners, invoices, lines, vatReturns, fundCalls, buildings, settlements])
 }

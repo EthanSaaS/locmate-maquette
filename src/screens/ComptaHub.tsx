@@ -24,6 +24,8 @@ import { allocate, SPLIT_LABEL, type SplitMethod } from '../lib/allocation'
 import { useVatReturn } from '../lib/vatReturn'
 import { Exports, Journal, Tresorerie, useBalances } from './Compta'
 import { Comptes, Regularisation, Revisions } from './ComptaPlus'
+import { PostingNotice, PostingPlan, ReasonField, usePosting } from '../ui/CorrectionKit'
+import { reasonMissing } from '../lib/corrections'
 
 /**
  * Comptabilité LocMate en trois espaces, pensée pour un gestionnaire non comptable :
@@ -423,7 +425,7 @@ export function OpSheet({ r, onClose, next }: { r: Ref | null; onClose: () => vo
             <div className="rounded-xl bg-mist px-3 py-2 font-mono text-[13px]" data-testid="bank-label">{l.label}</div>
           </div>
           <LineResolver line={l} />
-          <Entries ids={[`ligne-${l.id}`]} />
+          <Entries ids={[`ligne-${l.id}`, ...s.corrections.filter((c) => c.source?.id === l.id).map((c) => `correction-${c.id}`)]} />
           <History items={l.history} />
         </div>
       </Sheet>
@@ -461,11 +463,37 @@ export function OpSheet({ r, onClose, next }: { r: Ref | null; onClose: () => vo
       <div className="space-y-5">
         <FlowPath steps={[{ label: 'Comptes des lots', state: 'done' }, { label: 'Approuvé', state: 'done', sub: rev.approvedAt ? fmtDayMonth(rev.approvedAt) : '' }, { label: 'Transmis à la banque', state: 'done', sub: rev.transmittedAt ? fmtDayMonth(rev.transmittedAt) : '' }, { label: 'Débit confirmé', state: 'wait', sub: 'au prochain relevé' }]} />
         <div className="rounded-2xl bg-frost/60 px-4 py-3 text-[14px] text-body">Le virement a été saisi par l’agence dans sa banque. LocMate ne l’exécute pas : il le considérera comme réalisé lorsqu’il apparaîtra au débit d’un relevé importé.</div>
-        <Button variant="ghost" onClick={() => (s.setReversementStatus([rev.ownerId], 'annule'), s.toast({ title: 'Virement annulé', description: 'Le montant redevient à reverser' }), onClose())}>
-          Annuler ce virement (rejeté ou non exécuté)
-        </Button>
+        <CancelTransfer ownerId={rev.ownerId} onDone={onClose} />
       </div>
     </Sheet>
+  )
+}
+
+/** Annuler un virement rejeté ou non exécuté : motif obligatoire, aucune écriture (rien n'a été débité). */
+function CancelTransfer({ ownerId, onDone }: { ownerId: string; onDone: () => void }) {
+  const s = useStore()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  if (!open)
+    return (
+      <Button variant="ghost" onClick={() => setOpen(true)}>
+        Annuler ce virement (rejeté ou non exécuté)
+      </Button>
+    )
+  return (
+    <div className="space-y-3 rounded-2xl border border-line p-4" data-testid="cancel-transfer">
+      <div className="text-[14px] font-semibold">Annuler ce virement</div>
+      <ReasonField value={reason} onChange={setReason} placeholder="Ex. : rejeté par la banque, IBAN du propriétaire clôturé" />
+      <PostingPlan rows={[{ label: 'Redevient à reverser au propriétaire', amount: 0 }]} foot="Aucune écriture : un reversement ne s’écrit qu’au débit lu sur le relevé bancaire, et rien n’a été débité." />
+      <div className="flex gap-2">
+        <Button size="sm" variant="brand" disabled={reasonMissing(reason)} onClick={() => (s.cancelTransfer(ownerId, reason), s.toast({ title: 'Virement annulé', description: 'Le montant redevient à reverser' }), onDone())}>
+          Annuler le virement
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Garder
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -517,9 +545,28 @@ function LineResolver({ line }: { line: BankLine }) {
     if (kind === 'reversement') return target ? { kind, ownerId: target } : null
     return { kind }
   }
+  // Corriger une ligne déjà rapprochée : motif obligatoire ; mois validé, seul un loyer se réaffecte ici (lib/corrections.ts)
+  const fixing = line.status === 'identifie'
+  const [reason, setReason] = useState('')
+  // Avis sur lequel l'argent de la ligne est rangé aujourd'hui (corrections précédentes comprises)
+  const heldOn = s.echeances.find((e) => r2(e.payments.filter((p) => p.bankLineId === line.id).reduce((a, p) => a + p.amount, 0)) > 0.004)
+  const fromOwner = s.lots.find((x) => x.id === heldOn?.lotId)?.ownerId ?? line.match?.ownerId
+  const toEch = kind === 'loyer' ? s.echeances.find((x) => x.id === target) : undefined
+  const post = usePosting([fromOwner, s.lots.find((x) => x.id === toEch?.lotId)?.ownerId], line.date.slice(0, 7))
+  const locked = fixing && post.validated
+  const lockedOther = locked && (line.match?.kind !== 'loyer' || kind !== 'loyer')
+  const place = (lotId?: string) => {
+    const l = s.lots.find((x) => x.id === lotId)
+    return l ? `${s.buildings.find((b) => b.id === l.buildingId)?.name ?? ''} · ${l.number}` : ''
+  }
+  const tName = (id?: string) => {
+    const t = s.tenants.find((x) => x.id === id)
+    return t ? `${t.firstName} ${t.lastName}` : ''
+  }
   const save = (m: Match | null) => {
-    s.resolveLine(line.id, m, { remember: remember && pattern ? pattern : undefined })
-    s.toast({ title: m ? 'Opération associée' : 'Affectation retirée', description: m ? 'Locataire, propriétaire et comptabilité mis à jour' : undefined })
+    s.resolveLine(line.id, m, { remember: remember && pattern ? pattern : undefined, reason: fixing ? reason.trim() : undefined })
+    s.toast({ title: fixing ? 'Correction enregistrée' : m ? 'Opération associée' : 'Affectation retirée', description: fixing && post.corrects ? `Passée sur ${monthLabel(post.period)} · « corrige ${monthLabel(post.corrects)} »` : m ? 'Locataire, propriétaire et comptabilité mis à jour' : undefined })
+    setReason('')
     setEdit(false)
   }
   if (!edit)
@@ -624,15 +671,33 @@ function LineResolver({ line }: { line: BankLine }) {
         </Select>
       )}
       {kind === 'attente' && <div className="text-[13px] text-muted">Aucune écriture : la ligne reste en alerte « à identifier » dans le rapprochement, jusqu’à ce que l’agence l’affecte.</div>}
-      <label className="flex items-center gap-2 text-[13px]">
-        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
-      </label>
+      {fixing && (
+        <>
+          <ReasonField value={reason} onChange={setReason} />
+          <PostingNotice origin={line.date.slice(0, 7)} period={post.period} validated={post.validated} />
+          {lockedOther && <div className="rounded-xl bg-crit-bg px-3.5 py-2.5 text-[13px]" data-testid="correction-locked">Mois validé : ici, seul un loyer se réaffecte à un autre avis. Une facture se corrige depuis sa fiche (montant, imputation), un reversement par « Annuler ce virement ».</div>}
+          {!lockedOther && heldOn && toEch && toEch.id !== heldOn.id && (
+            <PostingPlan
+              rows={[
+                { label: `Contre-passation : loyer ${monthLabel(heldOn.period)} · ${tName(heldOn.tenantId)} · ${place(heldOn.lotId)}`, amount: -Math.abs(line.amount) },
+                { label: `Loyer ${monthLabel(toEch.period)} · ${tName(toEch.tenantId)} · ${place(toEch.lotId)}`, amount: Math.abs(line.amount), tone: 'ok' },
+              ]}
+              foot={`Une écriture d’opérations diverses entre les deux comptes de lots, datée d’aujourd’hui. La ligne bancaire ne change pas. ${tName(heldOn.tenantId)} doit de nouveau son loyer ${monthLabel(heldOn.period)}.`}
+            />
+          )}
+        </>
+      )}
+      {!fixing && (
+        <label className="flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[#1f6bff]" /> Mémoriser pour les prochains relevés (« {pattern} »)
+        </label>
+      )}
       <div className="flex gap-2">
-        <Button size="sm" variant="brand" disabled={!build()} onClick={() => save(build())}>
-          Associer
+        <Button size="sm" variant="brand" disabled={!build() || (fixing && (reasonMissing(reason) || lockedOther))} onClick={() => save(build())} data-testid="line-save">
+          {fixing ? 'Enregistrer la correction' : 'Associer'}
         </Button>
-        {line.status === 'identifie' && (
-          <Button size="sm" variant="ghost" onClick={() => save(null)}>
+        {line.status === 'identifie' && !locked && (
+          <Button size="sm" variant="ghost" disabled={reasonMissing(reason)} onClick={() => save(null)}>
             Retirer l’affectation
           </Button>
         )}

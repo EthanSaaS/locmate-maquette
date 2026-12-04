@@ -11,6 +11,7 @@ import * as acc_ from '../data/accounting'
 import { seedAccounting, fingerprint, type AccountantAccess, type AccountantQuestion, type FeeTransfer, type VatReturn, type BankAccount, type BankLine, type BankStatement, type Closure, type Match, type MatchRule, type ReviewValidation, type StatementFormat, type SupplierInvoice, type FundCall } from '../data/accounting'
 import { propose, demoStatement } from '../lib/reconcile'
 import { allocateOldestFirst, feeInvoiceNumber, lotStatement, ownerStatement, monthName, r2 } from '../lib/finance'
+import { correctionLine, correctionErrors, deName, excessOf, isValidated, postingPeriod, reassignLegs, reassignPayments, reasonMissing } from '../lib/corrections'
 import { justify } from '../lib/justify'
 import type { Ticket, Message, Provider, Notif, TicketStage, ArtisanLink, Party, DayPart, Quote, InsuranceClaim, InsurerFollow } from '../data/extra'
 import { TICKET_STAGE } from '../data/extra'
@@ -492,7 +493,8 @@ interface State extends Data {
   /** Enregistre le relevé confirmé et lance le rapprochement. */
   commitStatement: (p: StatementPreview) => { identified: number; toCheck: number; unidentified: number; duplicates: number; confirmed: number }
   /** Associe (ou dissocie) une ligne bancaire ; la correction est tracée, l'effet précédent annulé. */
-  resolveLine: (lineId: string, match: Match | null, opts?: { remember?: string }) => void
+  /** `reason` : motif, obligatoire pour corriger une ligne déjà rapprochée (lib/corrections.ts). */
+  resolveLine: (lineId: string, match: Match | null, opts?: { remember?: string; reason?: string }) => void
   deleteRule: (id: string) => void
   /** Facture fournisseur : un événement unique qui alimente le bien, la dette, le compte propriétaire et les écritures. */
   fundCalls: FundCall[]
@@ -705,6 +707,15 @@ interface State extends Data {
   /** Constat sur place enregistré dans l'incident existant. */
   recordInspection: (ticketId: string, i: import('../data/extra').Inspection) => void
   addCorrection: (c: Omit<Correction, 'id' | 'date' | 'author'>) => void
+  /**
+   * Corriger une opération passée (règles : lib/corrections.ts). Chaque action exige un motif et renvoie l'id de la
+   * correction, ou null si elle est refusée. Mois validé : rien n'est modifié dans ce mois, la correction passe au suivant.
+   */
+  reassignRent: (lineId: string, echeanceId: string, reason: string) => string | null
+  correctExpense: (expenseId: string, change: { amount: number } | { cancel: true }, reason: string) => string | null
+  addLotEntry: (e: { lotId: string; kind: 'frais' | 'locataire'; label: string; amount: number; reason: string }) => string | null
+  refundExcess: (echeanceId: string, reason: string) => void
+  cancelTransfer: (ownerId: string, reason: string) => void
   reverseCorrection: (id: string, reason: string) => void
   checkOpening: (id: string) => void
   resetDemo: () => void
@@ -820,6 +831,19 @@ function revertMatch(l: BankLine) {
   }
   if (m.kind === 'reversement' && m.ownerId) useStore.setState((s) => ({ reversements: s.reversements.map((r) => (r.ownerId === m.ownerId ? { ...r, status: 'en_cours', confirmedAt: undefined } : r)) }))
 }
+/** Ligne rangée dans un mois validé (pour le propriétaire du lot touché) : elle ne se corrige plus sur place. */
+export function lineLocked(l: BankLine) {
+  const st = useStore.getState()
+  const e = st.echeances.find((x) => x.payments.some((p) => p.bankLineId === l.id))
+  const ownerId = st.lots.find((x) => x.id === e?.lotId)?.ownerId ?? l.match?.ownerId
+  return isValidated(st, ownerId, l.date.slice(0, 7))
+}
+const meName = (s: { team: Member[]; meId: string }) => s.team.find((m) => m.id === s.meId)?.name ?? 'Camille Rinaldi'
+const placeOf = (s: { lots: Lot[]; buildings: { id: string; name: string }[] }, lotId?: string) => {
+  const l = s.lots.find((x) => x.id === lotId)
+  return l ? `${s.buildings.find((b) => b.id === l.buildingId)?.name ?? ''} · ${l.number}` : ''
+}
+
 function rememberUse(lines: BankLine[]) {
   const rules = useStore.getState().matchRules
   if (!rules.length) return
@@ -1143,8 +1167,14 @@ export const useStore = create<State>((set, get) => ({
     const l = st.bankLines.find((x) => x.id === lineId)
     if (!l) return
     const by = st.team.find((m) => m.id === st.meId)?.name ?? 'Camille Rinaldi'
+    // Loyer déjà rangé dans un mois validé, réaffecté à un autre avis : correction tracée, le mois validé ne bouge pas
+    if (l.status === 'identifie' && l.match?.kind === 'loyer' && match?.kind === 'loyer' && match.echeanceId && opts?.reason && lineLocked(l)) {
+      get().reassignRent(lineId, match.echeanceId, opts.reason)
+      return
+    }
     if (l.status === 'identifie' && l.match) revertMatch(l)
-    const label = match ? `${l.status === 'identifie' ? 'Affectation corrigée' : 'Associé'} : ${acc_.MATCH_LABEL[match.kind]}${describe(match)}` : 'Affectation retirée'
+    const why = opts?.reason ? ` · motif : ${opts.reason}` : ''
+    const label = (match ? `${l.status === 'identifie' ? 'Affectation corrigée' : 'Associé'} : ${acc_.MATCH_LABEL[match.kind]}${describe(match)}` : 'Affectation retirée') + why
     set((s) => ({ bankLines: s.bankLines.map((x) => (x.id === lineId ? { ...x, status: match ? 'identifie' : 'non_identifie', match: match ?? undefined, suggestion: match ? undefined : x.suggestion, history: [...x.history, { date: seed.TODAY, by, label }] } : x)) }))
     if (match) applyMatch(lineId)
     if (match && opts?.remember) set((s) => ({ matchRules: [...s.matchRules, { id: `rg${++uid}`, pattern: opts.remember!, match: match.kind === 'loyer' ? { kind: 'loyer', tenantId: match.tenantId } : match.kind === 'facture' ? { kind: 'attente' } : { kind: match.kind, ownerId: match.ownerId, note: match.note }, label: `${opts.remember} → ${acc_.MATCH_LABEL[match.kind]}${describe(match)}`, createdAt: seed.TODAY, by, uses: 0 }] }))
@@ -2177,6 +2207,130 @@ export const useStore = create<State>((set, get) => ({
   reverseCorrection: (id, reason) => {
     const c = get().corrections.find((x) => x.id === id)!
     get().addCorrection({ period: c.period, ownerId: c.ownerId, lotId: c.lotId, label: `Annulation de « ${c.label} »`, amount: -c.amount, reason, kind: 'annulation', reversesId: id })
+  },
+
+  /*
+   * RÈGLE (produit réel) : réaffecter un loyer (mauvais locataire, lot, propriétaire ou mois) dans un mois validé.
+   * La ligne bancaire ne change pas. Sur l'avis d'origine, une ligne − (contre-passation) ; sur le bon avis, une ligne +.
+   * Les deux portent la correction et vont au relevé suivant ; en comptabilité, une OD 467 lot d'origine → 467 bon lot.
+   * Le locataire d'origine doit de nouveau son loyer ; celui du bon avis est à jour. Les honoraires suivent le loyer.
+   */
+  reassignRent: (lineId, echeanceId, reason) => {
+    const st = get()
+    const l = st.bankLines.find((x) => x.id === lineId)
+    const to = st.echeances.find((x) => x.id === echeanceId)
+    if (!l || !to || reasonMissing(reason)) return null
+    // Où l'argent de la ligne est rangé aujourd'hui (net par avis, corrections précédentes comprises)
+    const held = st.echeances.map((e) => ({ e, amount: r2(e.payments.filter((p) => p.bankLineId === l.id).reduce((a, p) => a + p.amount, 0)) })).filter((x) => x.amount > 0.004)
+    if (!held.length || held.every((x) => x.e.id === to.id)) return null
+    const origin = l.date.slice(0, 7)
+    const toOwner = st.lots.find((x) => x.id === to.lotId)?.ownerId ?? ''
+    const fromOwner = st.lots.find((x) => x.id === held[0].e.lotId)?.ownerId
+    const locked = isValidated(st, fromOwner, origin) || isValidated(st, toOwner, origin)
+    const { period, corrects } = postingPeriod(origin, locked, seed.TODAY.slice(0, 7))
+    const id = `c${++uid}`
+    const by = meName(st)
+    const tn = (tid: string) => {
+      const t = st.tenants.find((x) => x.id === tid)
+      return t ? `${t.firstName} ${t.lastName}` : 'locataire'
+    }
+    const moved = held.filter((x) => x.e.id !== to.id)
+    const amount = r2(moved.reduce((a, x) => a + x.amount, 0))
+    const legs = moved.map((x) => reassignLegs(x.amount, { account: '467', accountName: '', lotId: x.e.lotId, ownerId: fromOwner, label: `Loyer ${monthName(x.e.period)} · ${tn(x.e.tenantId)} · ${placeOf(st, x.e.lotId)}` }, { account: '467', accountName: '', lotId: to.lotId, ownerId: toOwner, label: `Loyer ${monthName(to.period)} · ${tn(to.tenantId)} · ${placeOf(st, to.lotId)}` }))
+    const merged = { before: legs.flatMap((x) => x.before), after: legs.flatMap((x) => x.after) }
+    if (correctionErrors({ reason, legs: merged }).length) return null
+    const label = correctionLine(corrects, `loyer ${deName(tn(moved[0].e.tenantId))} (${placeOf(st, moved[0].e.lotId)}) réaffecté à ${tn(to.tenantId)} (${placeOf(st, to.lotId)}, ${monthName(to.period)})`)
+    const c: Correction = { id, date: seed.TODAY, period, corrects, ownerId: toOwner, lotId: to.lotId, label, amount, reason: reason.trim(), author: by, kind: 'correction', nature: 'reaffectation', source: { kind: 'paiement', id: l.id, label: l.label }, legs: merged }
+    set((s) => ({
+      corrections: [...s.corrections, c],
+      echeances: s.echeances.map((e) => {
+        const m = moved.find((x) => x.e.id === e.id)
+        if (m) return { ...e, payments: [...e.payments, reassignPayments({ amount: m.amount, date: seed.TODAY, bankLineId: l.id, correctionId: id, statementPeriod: corrects ? period : undefined }).reverse] }
+        if (e.id === to.id) return { ...e, payments: [...e.payments, reassignPayments({ amount, date: seed.TODAY, bankLineId: l.id, correctionId: id, statementPeriod: corrects ? period : undefined }).apply] }
+        return e
+      }),
+      bankLines: s.bankLines.map((x) => (x.id === l.id ? { ...x, match: { kind: 'loyer', echeanceId: to.id, tenantId: to.tenantId }, history: [...x.history, { date: seed.TODAY, by, label: `Correction ${id} : ${label} · motif : ${reason.trim()}${corrects ? ` · mois validé, passée sur ${monthName(period)}` : ''}` }] } : x)),
+    }))
+    get().addEvent({ date: seed.TODAY, lotId: to.lotId, tenantId: to.tenantId, kind: 'paiement', label: `${label} · ${amount.toLocaleString('fr-FR')} €`, actor: by })
+    return id
+  },
+
+  /*
+   * RÈGLE (produit réel) : corriger ou annuler une charge du compte du lot. La ligne d'origine reste, barrée ; on ajoute
+   * sa contre-passation (même montant, en négatif) et, pour un nouveau montant, la bonne ligne. Mois validé : ces lignes
+   * vont au relevé suivant. Aucune écriture bancaire : la charge déjà payée l'a été au montant du relevé bancaire ;
+   * l'écart se règle avec le fournisseur (avoir), et se verra sur une prochaine ligne du relevé.
+   */
+  correctExpense: (expenseId, change, reason) => {
+    const st = get()
+    const x = st.expenses.find((e) => e.id === expenseId)
+    if (!x || x.correctedBy || x.correctionId || x.offAccount || reasonMissing(reason)) return null
+    const cancel = 'cancel' in change
+    const next = cancel ? 0 : r2(change.amount)
+    if (!cancel && (next < 0 || Math.abs(next - x.amount) < 0.005)) return null
+    const origin = x.statementPeriod ?? x.date.slice(0, 7)
+    const { period, corrects } = postingPeriod(origin, isValidated(st, x.ownerId, origin), seed.TODAY.slice(0, 7))
+    const id = `c${++uid}`
+    const by = meName(st)
+    const mention = corrects ? ` · corrige ${monthName(corrects)}` : ''
+    const base = { lotId: x.lotId, ownerId: x.ownerId, supplier: x.supplier, nature: x.nature, date: seed.TODAY, statementPeriod: period !== seed.TODAY.slice(0, 7) ? period : undefined, correctionId: id }
+    const lines: Expense[] = [{ ...base, id: `x${++uid}`, label: `Contre-passation · ${x.label}${mention}`, amount: -x.amount }]
+    if (!cancel) lines.push({ ...base, id: `x${++uid}`, label: `${x.label} · montant corrigé${mention}`, amount: next })
+    const what = cancel ? `${x.label} annulée (${x.amount.toLocaleString('fr-FR')} €)` : `${x.label} : ${x.amount.toLocaleString('fr-FR')} € → ${next.toLocaleString('fr-FR')} €`
+    const c: Correction = { id, date: seed.TODAY, period, corrects, ownerId: x.ownerId, lotId: x.lotId, label: correctionLine(corrects, what), amount: r2(x.amount - next), reason: reason.trim(), author: by, kind: 'correction', nature: cancel ? 'annulation_ligne' : 'montant', source: { kind: 'depense', id: x.id, label: x.label } }
+    set((s) => ({ corrections: [...s.corrections, c], expenses: [...s.expenses.map((e) => (e.id === x.id ? { ...e, correctedBy: id } : e)), ...lines] }))
+    get().addEvent({ date: seed.TODAY, lotId: x.lotId, ownerId: x.ownerId, kind: 'note', label: `${c.label} · motif : ${c.reason}`, actor: by })
+    return id
+  },
+
+  /*
+   * RÈGLE (produit réel) : ajouter une écriture au compte du lot.
+   * - frais : à la charge du propriétaire, déduits de son net ;
+   * - somme rendue au locataire : à la charge du propriétaire, déduite de l'avis suivant du locataire.
+   * Datée du jour ; si le mois en cours est déjà validé pour ce propriétaire, elle va au relevé suivant.
+   */
+  addLotEntry: ({ lotId, kind, label, amount, reason }) => {
+    const st = get()
+    const lot = st.lots.find((l) => l.id === lotId)
+    if (!lot || amount <= 0 || !label.trim() || reasonMissing(reason)) return null
+    if (kind === 'locataire' && !lot.tenantId) return null
+    const cur = seed.TODAY.slice(0, 7)
+    const { period, corrects } = postingPeriod(cur, isValidated(st, lot.ownerId, cur), cur)
+    const id = `c${++uid}`
+    const by = meName(st)
+    const t = st.tenants.find((x) => x.id === lot.tenantId)
+    const text = kind === 'locataire' ? `${label.trim()} · rendu à ${t?.firstName} ${t?.lastName}` : label.trim()
+    const c: Correction = { id, date: seed.TODAY, period, corrects, ownerId: lot.ownerId, lotId, label: text, amount: -r2(amount), reason: reason.trim(), author: by, kind: 'correction', nature: 'ajout', ...(kind === 'locataire' ? { tenantId: lot.tenantId!, tenantAmount: r2(amount) } : {}) }
+    const line: Expense = { id: `x${++uid}`, lotId, ownerId: lot.ownerId, label: text, supplier: kind === 'locataire' ? 'Rendu au locataire' : 'Agence', amount: r2(amount), date: seed.TODAY, nature: 'proprietaire', statementPeriod: period !== cur ? period : undefined, correctionId: id }
+    set((s) => ({ corrections: [...s.corrections, c], expenses: [...s.expenses, line] }))
+    get().addEvent({ date: seed.TODAY, lotId, ownerId: lot.ownerId, tenantId: kind === 'locataire' ? lot.tenantId ?? undefined : undefined, kind: 'note', label: `Écriture ajoutée : ${text} · ${amount.toLocaleString('fr-FR')} € · motif : ${reason.trim()}`, actor: by })
+    return id
+  },
+
+  /*
+   * RÈGLE (produit réel) : annuler un virement au propriétaire rejeté ou non exécuté. Aucune écriture : le reversement ne
+   * s'écrit qu'au débit lu sur le relevé bancaire. Le montant redevient à reverser ; le motif reste dans l'historique.
+   */
+  cancelTransfer: (ownerId, reason) => {
+    const st = get()
+    const r = st.reversements.find((x) => x.ownerId === ownerId)
+    if (!r || reasonMissing(reason)) return
+    const by = meName(st)
+    const c: Correction = { id: `c${++uid}`, date: seed.TODAY, period: r.period, ownerId, label: `Virement de ${(r.amountSent ?? 0).toLocaleString('fr-FR')} € annulé (rejeté ou non exécuté)`, amount: 0, reason: reason.trim(), author: by, kind: 'correction', nature: 'reversement', source: { kind: 'reversement', id: ownerId, label: 'Reversement' } }
+    set((s) => ({ corrections: [...s.corrections, c], reversements: s.reversements.map((x) => (x.ownerId === ownerId ? { ...x, status: 'annule' } : x)) }))
+    get().addEvent({ date: seed.TODAY, ownerId, kind: 'note', label: `${c.label} · motif : ${c.reason}`, actor: by })
+  },
+
+  /** Trop-perçu : reporté par défaut sur l'avis suivant ; l'agence peut choisir de le rembourser (virement à faire). */
+  refundExcess: (echeanceId, reason) => {
+    const st = get()
+    const e = st.echeances.find((x) => x.id === echeanceId)
+    if (!e || reasonMissing(reason)) return
+    const amount = excessOf(e)
+    if (amount <= 0) return
+    const by = meName(st)
+    set((s) => ({ echeances: s.echeances.map((x) => (x.id === e.id ? { ...x, excessRefund: { amount, at: seed.TODAY, by, reason: reason.trim() } } : x)) }))
+    get().addEvent({ date: seed.TODAY, lotId: e.lotId, tenantId: e.tenantId, kind: 'paiement', label: `Trop-perçu de ${amount.toLocaleString('fr-FR')} € à rembourser au locataire (au lieu du report sur l’avis suivant) · motif : ${reason.trim()}`, actor: by })
   },
   checkOpening: (id) => set((s) => ({ openingBalances: s.openingBalances.map((o) => (o.id === id ? { ...o, checked: true } : o)) })),
 

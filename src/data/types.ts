@@ -192,6 +192,13 @@ export interface Payment {
   /** Confirmé par une ligne de relevé bancaire importé. Un paiement saisi à la main reste « déclaré » jusque-là. */
   confirmed?: boolean
   bankLineId?: string
+  /**
+   * Ligne passée par une correction (jamais saisie à la main) : montant négatif pour la contre-passation, positif pour la
+   * nouvelle affectation. La banque n'est pas touchée : l'écriture est une OD entre comptes de lots (voir lib/corrections.ts).
+   */
+  correctionId?: string
+  /** Relevé de gestion qui porte cette ligne, quand le mois de sa date est déjà validé (la correction va au relevé suivant). */
+  statementPeriod?: string
 }
 
 export type EcheanceStatus = 'paye' | 'partiel' | 'retard' | 'a_venir'
@@ -214,6 +221,8 @@ export interface Echeance {
   months?: number
   /** Règlement qui ne suit pas le rythme du bail (ex. un mois payé sur un trimestre) : décision du gestionnaire, jamais automatique. */
   arrangement?: { kind: 'garder' | 'mensuel_accepte'; at: string; by: string; note?: string }
+  /** Trop-perçu : reporté par défaut sur l'avis suivant ; renseigné si l'agence choisit de le rembourser à la place. */
+  excessRefund?: { amount: number; at: string; by: string; reason: string }
 }
 
 export interface Expense {
@@ -230,6 +239,10 @@ export interface Expense {
   reimbursedAt?: string
   /** Réglée à part, hors compte du lot (directement par celui qui la doit) : portée sur le relevé pour information, sans effet sur le net. */
   offAccount?: boolean
+  /** Ligne créée par une correction (montant, annulation, ajout) : jamais modifiée ensuite, elle porte le motif. */
+  correctionId?: string
+  /** Charge annulée ou corrigée par une correction ultérieure : la ligne reste visible, barrée, avec le lien. */
+  correctedBy?: string
   /**
    * Relevé de gestion qui porte la dépense, quand ce n'est pas celui de son mois : saisie après la validation du relevé,
    * elle est reprise sur le suivant. En comptabilité, elle reste datée du jour de l'opération.
@@ -371,6 +384,38 @@ export interface Correction {
   author: string
   kind: 'correction' | 'annulation'
   reversesId?: string
+  /**
+   * Ce que corrige l'opération (règles dans lib/corrections.ts) :
+   * - reaffectation : un paiement rangé sur le mauvais locataire, lot, propriétaire ou mois ;
+   * - montant : une charge du lot au mauvais montant ;
+   * - annulation_ligne : une charge du lot saisie à tort ;
+   * - ajout : une écriture ajoutée au compte du lot (frais, somme rendue au locataire) ;
+   * - trop_percu : l'excédent d'un paiement, reporté sur l'avis suivant ;
+   * - reversement : un virement au propriétaire annulé (rejeté ou non exécuté).
+   * Absent : correction globale saisie dans les relevés de gestion (onglet « Corrections »).
+   */
+  nature?: CorrectionNature
+  /** Mois d'origine, quand il était déjà validé : la correction passe sur le mois en cours avec « corrige <mois> ». */
+  corrects?: string
+  /** Opération corrigée, pour la retrouver et afficher son historique. */
+  source?: { kind: 'paiement' | 'depense' | 'reversement' | 'echeance'; id: string; label: string }
+  /** Écriture d'origine et nouvelle écriture, côté gestion, hors banque (la banque ne change jamais). */
+  legs?: { before: CorrectionLeg[]; after: CorrectionLeg[] }
+  /** Somme à rendre au locataire, déduite de son avis du mois `period` (+). */
+  tenantId?: string
+  tenantAmount?: number
+}
+
+export type CorrectionNature = 'reaffectation' | 'montant' | 'annulation_ligne' | 'ajout' | 'trop_percu' | 'reversement'
+
+/** Une jambe d'écriture : le compte touché et le montant, + au crédit, − au débit. */
+export interface CorrectionLeg {
+  account: string
+  accountName: string
+  amount: number
+  lotId?: string
+  ownerId?: string
+  label: string
 }
 
 /** Solde repris à la migration, avec sa pièce justificative. */

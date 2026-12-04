@@ -12,7 +12,9 @@ import { useLotAccounts, type LotAccount } from '../lib/lotAccounts'
 import { useStore } from '../store/store'
 import { TenantStatementButton } from './AccountDocs'
 import { HtmlPrintPreview } from './LeasePrint'
-import { Button, Seg, Sheet, Status, cn } from './kit'
+import { Button, Field, Input, Seg, Sheet, Status, cn } from './kit'
+import { PostingNotice, PostingPlan, ReasonField, usePosting } from './CorrectionKit'
+import { deMonth, deName, reasonMissing } from '../lib/corrections'
 
 type Tab = 'mouvements' | 'bail' | 'factures' | 'appels' | 'ecritures'
 const KIND_DOT: Record<string, string> = { loyer: 'bg-ok', honoraires: 'bg-brand', charge: 'bg-warn', reversement: 'bg-navy', appel: 'bg-[#7c3aed]', depot: 'bg-mist', autre: 'bg-line-strong' }
@@ -29,6 +31,7 @@ export function LotAccountView({ lotId, compact }: { lotId: string; compact?: bo
   const nav = useNavigate()
   const [tab, setTab] = useState<Tab>('mouvements')
   const [pdf, setPdf] = useState<null | 'releve' | 'gl'>(null)
+  const [adding, setAdding] = useState(false)
   if (!a) return null
   const pending = a.calls.filter((c) => c.status === 'a_valider')
   const preview = <HtmlPrintPreview html={pdf === 'releve' ? lotStatementHtml(a, agency) : pdf === 'gl' ? grandLivreLotsHtml([a], agency) : ''} name={`compte-lot-${a.lot.id}-${PERIOD}.html`} title={pdf === 'gl' ? `Grand livre · ${a.building?.name} ${a.lot.number}` : `Relevé de compte · ${a.building?.name} ${a.lot.number}`} sub={`${monthLabel(PERIOD)} · comptabilité tenue par lot`} open={!!pdf} onClose={() => setPdf(null)} />
@@ -187,11 +190,17 @@ export function LotAccountView({ lotId, compact }: { lotId: string; compact?: bo
                 { value: 'ecritures' as const, label: 'Grand livre' },
               ]}
             />
-            <Button size="sm" icon={<BookOpen size={14} />} onClick={() => setPdf('gl')}>
-              Grand livre du lot (PDF)
-            </Button>
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => (setTab('mouvements'), setAdding(true))} data-testid="lot-add-entry">
+                + Ajouter une écriture
+              </Button>
+              <Button size="sm" icon={<BookOpen size={14} />} onClick={() => setPdf('gl')}>
+                Grand livre du lot (PDF)
+              </Button>
+            </div>
           </div>
-          {tab === 'mouvements' && <Moves a={a} />}
+          {tab === 'mouvements' && adding && <AddEntry a={a} onClose={() => setAdding(false)} />}
+          {tab === 'mouvements' && <Moves a={a} editable />}
           {tab === 'bail' && <LeaseBlock a={a} />}
           {tab === 'factures' && <Invoices a={a} />}
           {tab === 'appels' && <Calls a={a} />}
@@ -212,22 +221,167 @@ function Kpi({ label, value, sub, tone }: { label: string; value: number; sub: s
   )
 }
 
-function Moves({ a, limit }: { a: LotAccount; limit?: number }) {
+/**
+ * Mouvements du lot. Une charge du lot se corrige ici (« Corriger le montant », « Annuler ») : la ligne d'origine reste,
+ * barrée, et la correction s'ajoute en dessous (règles : lib/corrections.ts).
+ */
+function Moves({ a, limit, editable }: { a: LotAccount; limit?: number; editable?: boolean }) {
   const list = limit ? a.moves.slice(0, limit) : a.moves
+  const [open, setOpen] = useState<{ id: string; mode: 'montant' | 'annuler' } | null>(null)
   return (
     <div className="divide-y divide-line rounded-2xl border border-line bg-white" data-testid="lot-moves">
       {list.length === 0 && <div className="px-4 py-4 text-[13px] text-muted">Aucun mouvement ce mois-ci.</div>}
-      {list.map((m, i) => (
-        <div key={i} className="flex items-center gap-3 px-4 py-2.5">
-          <span className={cn('h-2 w-2 shrink-0 rounded-full', KIND_DOT[m.kind])} />
-          <span className="w-12 shrink-0 text-[12px] text-faint">{fmtDayMonth(m.date)}</span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px]">{m.label}</span>
-            {m.detail && <span className="block truncate text-[12px] text-muted">{m.detail}</span>}
-          </span>
-          <span className={cn('num shrink-0 text-[14px] font-semibold', m.amount < 0 ? 'text-body' : 'text-ok')}>{m.amount > 0 ? '+' : '−'} {eur(Math.abs(m.amount), true)}</span>
+      {list.map((m, i) => {
+        const fixable = editable && m.expenseId && !m.struck && !m.correctionId
+        const here = open && open.id === m.expenseId
+        return (
+          <div key={i}>
+            <div className={cn('group flex items-center gap-3 px-4 py-2.5', here && 'bg-mist', m.struck && 'opacity-55')} data-testid={m.struck ? 'lot-move-struck' : m.correctionId ? 'lot-move-correction' : undefined}>
+              <span className={cn('h-2 w-2 shrink-0 rounded-full', KIND_DOT[m.kind])} />
+              <span className="w-12 shrink-0 text-[12px] text-faint">{fmtDayMonth(m.date)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px]">{m.label}</span>
+                {m.detail && <span className="block truncate text-[12px] text-muted">{m.detail}</span>}
+              </span>
+              {fixable && !here && (
+                <span className="flex shrink-0 gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                  <Button size="sm" variant="ghost" onClick={() => setOpen({ id: m.expenseId!, mode: 'montant' })}>
+                    Corriger le montant
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setOpen({ id: m.expenseId!, mode: 'annuler' })}>
+                    Annuler
+                  </Button>
+                </span>
+              )}
+              <span className={cn('num shrink-0 text-[14px] font-semibold', m.amount < 0 ? 'text-body' : 'text-ok', m.struck && 'line-through')}>{m.amount > 0 ? '+' : m.amount < 0 ? '−' : ''} {eur(Math.abs(m.amount), true)}</span>
+            </div>
+            {here && <FixExpense a={a} expenseId={open.id} mode={open.mode} onClose={() => setOpen(null)} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Corriger le montant d'une charge du lot, ou l'annuler : motif, mois où ça passe, aperçu, puis enregistrer. */
+function FixExpense({ a, expenseId, mode, onClose }: { a: LotAccount; expenseId: string; mode: 'montant' | 'annuler'; onClose: () => void }) {
+  const x = useStore((s) => s.expenses.find((e) => e.id === expenseId))
+  const correctExpense = useStore((s) => s.correctExpense)
+  const toast = useStore((s) => s.toast)
+  const [value, setValue] = useState('')
+  const [reason, setReason] = useState('')
+  const origin = x ? (x.statementPeriod ?? x.date.slice(0, 7)) : PERIOD
+  const post = usePosting([x?.ownerId], origin)
+  if (!x) return null
+  const next = mode === 'annuler' ? 0 : Number(value.replace(/\s/g, '').replace(',', '.'))
+  const valid = mode === 'annuler' || (value.trim() !== '' && Number.isFinite(next) && next >= 0 && Math.abs(next - x.amount) > 0.004)
+  const delta = Math.round((x.amount - (valid ? next : x.amount)) * 100) / 100
+  const save = () => {
+    const id = correctExpense(x.id, mode === 'annuler' ? { cancel: true } : { amount: next }, reason)
+    if (!id) return
+    toast({ title: mode === 'annuler' ? 'Charge annulée' : 'Montant corrigé', description: post.corrects ? `Passée sur le relevé ${deMonth(post.period)}` : 'Compte du lot recalculé', tone: 'success' })
+    onClose()
+  }
+  return (
+    <div className="space-y-3 bg-mist px-4 pt-1 pb-4" data-testid="fix-expense">
+      {mode === 'montant' ? (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Montant actuel">
+            <Input value={eur(x.amount, true)} readOnly className="text-muted" />
+          </Field>
+          <Field label="Nouveau montant">
+            <Input value={value} onChange={(e) => setValue(e.target.value)} suffix="€" inputMode="decimal" autoFocus data-testid="fix-amount" />
+          </Field>
         </div>
-      ))}
+      ) : (
+        <div className="text-[14px]">
+          Annuler <b>{x.label}</b> ({eur(x.amount, true)}) : la ligne reste, barrée, et son montant revient au compte du lot.
+        </div>
+      )}
+      <ReasonField value={reason} onChange={setReason} placeholder={mode === 'annuler' ? 'Ex. : facture saisie deux fois' : 'Ex. : facture rectifiée du fournisseur, 150 € au lieu de 180 €'} />
+      <PostingNotice origin={origin} period={post.period} validated={post.validated} />
+      {valid && (
+        <PostingPlan
+          rows={[
+            { label: `Contre-passation : ${x.label}`, amount: x.amount },
+            ...(mode === 'montant' ? [{ label: `${x.label} · montant corrigé`, amount: -next }] : []),
+            { label: `Revient au compte du lot (${a.owner?.name})`, amount: delta, tone: 'ok' as const },
+          ]}
+          foot={`Aucune écriture en banque : ce qui a été payé l’a été au montant du relevé bancaire. Les lignes figurent au compte du lot et sur le relevé ${post.validated ? `${deMonth(post.period)}, avec « corrige ${monthLabel(origin)} »` : 'du mois'}.`}
+        />
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" variant="brand" disabled={!valid || reasonMissing(reason)} onClick={save} data-testid="fix-save">
+          {mode === 'annuler' ? 'Annuler la charge' : 'Enregistrer la correction'}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Fermer
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Ajouter une écriture au compte du lot : frais du propriétaire, ou somme rendue au locataire (déduite de son avis). */
+function AddEntry({ a, onClose }: { a: LotAccount; onClose: () => void }) {
+  const addLotEntry = useStore((s) => s.addLotEntry)
+  const toast = useStore((s) => s.toast)
+  const [kind, setKind] = useState<'frais' | 'locataire'>('frais')
+  const [label, setLabel] = useState('')
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const cur = TODAY.slice(0, 7)
+  const post = usePosting([a.owner?.id], cur)
+  const v = Number(amount.replace(/\s/g, '').replace(',', '.'))
+  const ok = Number.isFinite(v) && v > 0 && label.trim().length > 1 && !reasonMissing(reason) && (kind === 'frais' || !!a.tenant)
+  const tn = a.tenant ? `${a.tenant.firstName} ${a.tenant.lastName}` : ''
+  const save = () => {
+    if (!addLotEntry({ lotId: a.lot.id, kind, label, amount: v, reason })) return
+    toast({ title: 'Écriture ajoutée', description: kind === 'locataire' ? `Déduite du prochain avis ${deName(tn)}` : `Déduite du net de ${a.owner?.name}`, tone: 'success' })
+    onClose()
+  }
+  return (
+    <div className="space-y-3 rounded-2xl border border-line p-4" data-testid="lot-entry-form">
+      <div className="text-[14px] font-semibold">Ajouter une écriture au compte du lot</div>
+      <div className="flex flex-wrap gap-1.5">
+        {(
+          [
+            ['frais', 'Frais à la charge du propriétaire'],
+            ['locataire', 'Somme rendue au locataire'],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} disabled={k === 'locataire' && !a.tenant} onClick={() => setKind(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold disabled:opacity-40', kind === k ? 'border-brand bg-frost text-electric' : 'border-line')}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Libellé">
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={kind === 'locataire' ? 'Ex. : remboursement de la serrure' : 'Ex. : frais de remise en état'} data-testid="entry-label" />
+        </Field>
+        <Field label="Montant">
+          <Input value={amount} onChange={(e) => setAmount(e.target.value)} suffix="€" inputMode="decimal" data-testid="entry-amount" />
+        </Field>
+      </div>
+      <ReasonField value={reason} onChange={setReason} placeholder="Ex. : facture du serrurier avancée par le locataire" />
+      <PostingNotice origin={cur} period={post.period} validated={post.validated} />
+      {v > 0 && (
+        <PostingPlan
+          rows={[
+            { label: `Compte du lot ${a.building?.name ?? ''} · ${a.lot.number} (${a.owner?.name})`, amount: -v },
+            ...(kind === 'locataire' ? [{ label: `Avis ${deMonth(post.period)} ${deName(tn)}`, amount: -v, tone: 'ok' as const }] : []),
+          ]}
+          foot={kind === 'locataire' ? `Déduite du total à régler sur l’avis ${deMonth(post.period)} ${deName(tn)}, et du net de ${a.owner?.name}.` : `Déduits du net de ${a.owner?.name} sur le relevé ${deMonth(post.period)}.`}
+        />
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" variant="brand" disabled={!ok} onClick={save} data-testid="entry-save">
+          Ajouter l’écriture
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Annuler
+        </Button>
+      </div>
     </div>
   )
 }

@@ -722,6 +722,8 @@ export interface AvisDoc {
   deposit?: { amount: number; oldDeposit: number; newDeposit: number }
   /** Sommes à la charge du locataire (réglées par l'agence), appelées avec cet avis ; déjà comprises dans `total`. */
   extras?: { label: string; date: string; amount: number }[]
+  /** Sommes reportées en faveur du locataire (trop-perçu, somme rendue) : déjà déduites de `total` (lib/corrections.ts). */
+  credits?: { label: string; amount: number }[]
   /** Après un prorata : montant des échéances suivantes. */
   nextFull?: { from: string; rent: number; charges: number }
 }
@@ -748,6 +750,7 @@ export function avisHtml(d: AvisDoc, agency: AgencyProfile) {
   }
   if (d.vat) rows.push(`<tr><td>TVA${d.vatRate ? ` · ${d.vatRate} %` : ''}</td><td>${eur(d.vat, true)}</td></tr>`)
   ;(d.extras ?? []).forEach((x) => rows.push(`<tr><td>${esc(x.label)}<span class="src">à votre charge · réglé le ${esc(dayLong(x.date))}</span></td><td>${eur(x.amount, true)}</td></tr>`))
+  ;(d.credits ?? []).forEach((x) => rows.push(`<tr><td>${esc(x.label)}<span class="src">en votre faveur · déduit du total</span></td><td>− ${eur(x.amount, true)}</td></tr>`))
   if (d.deposit) rows.push(`<tr><td>Complément du dépôt de garantie<span class="src">indexé comme le loyer · ${eur(d.deposit.oldDeposit, true)} → ${eur(d.deposit.newDeposit, true)}</span></td><td>${eur(d.deposit.amount, true)}</td></tr>`)
   if (unpaid) rows.push(`<tr class="due"><td>Reste dû des mois précédents<span class="src">${esc(unpaid.detail)}</span></td><td>${eur(unpaid.amount, true)}</td></tr>`)
   rows.push(`<tr class="t"><td>Total à régler</td><td>${eur(total, true)}</td></tr>`)

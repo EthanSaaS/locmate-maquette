@@ -96,7 +96,9 @@ export const coveredName = (period: string, months = 1) => {
  * (le propriétaire peut recevoir deux loyers le même mois, jamais deux fois le même).
  * Un loyer payé d'avance reste au compte du lot jusqu'au mois de son échéance.
  */
-export const receiptMonth = (e: Echeance, p: Echeance['payments'][number]) => (p.date.slice(0, 7) > e.period ? p.date.slice(0, 7) : e.period)
+export const receiptMonth = (e: Echeance, p: Echeance['payments'][number]) =>
+  // Ligne posée par une correction d'un mois validé : elle va au relevé suivant (lib/corrections.ts, règle 4)
+  p.statementPeriod ?? (p.date.slice(0, 7) > e.period ? p.date.slice(0, 7) : e.period)
 
 /** Encaissements d'un lot sur une période, quel que soit l'avis réglé, le plus ancien d'abord. */
 export function receiptsOf(echeances: Echeance[], lotId: string, period: string) {
@@ -227,7 +229,8 @@ export function ownerStatement(s: StatementInput, ownerId: string, period: strin
   const lines = s.lots.filter((l) => l.ownerId === ownerId).map((l) => lotStatement(s, l, period))
   const rev = s.reversements.find((r) => r.ownerId === ownerId && r.period === period)
   const sum = (f: (l: LotStatement) => number) => r2(lines.reduce((a, l) => a + f(l), 0))
-  const traced = (s.corrections ?? []).filter((c) => c.ownerId === ownerId && c.period === period)
+  // Corrections globales (onglet « Corrections ») ; celles d'une opération (`nature`) agissent par leurs lignes (paiements, charges)
+  const traced = (s.corrections ?? []).filter((c) => c.ownerId === ownerId && c.period === period && !c.nature)
   const adjustments = [...(rev?.adjustments ?? []), ...traced.map((c) => ({ label: c.label, amount: c.amount, correctionId: c.id }))]
   const adjustmentsTotal = r2(adjustments.reduce((a, b) => a + b.amount, 0))
   const previousBalance = rev?.previousBalance ?? 0

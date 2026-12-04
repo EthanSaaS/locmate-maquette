@@ -11,6 +11,7 @@ import type { Building, Echeance, Lease, Lot, Owner, Tenant } from '../data/type
 import { useStore } from '../store/store'
 import { coveredName, dueOf, lotStatement, monthName, r2, receiptsOf, totalOf, expenseLabel } from './finance'
 import { lotAccountCode, useLedger, type Entry } from './ledger'
+import { deMonth } from './corrections'
 import { useStatementInput } from './selectors'
 
 /** Mouvement lisible du compte du lot (ce que voient l'agence, le propriétaire et le comptable). */
@@ -23,6 +24,12 @@ export interface LotMove {
   piece?: string
   /** Qui supporte / qui paie, pour les charges */
   detail?: string
+  /** Charge du lot qu'on peut corriger ou annuler (lib/corrections.ts) */
+  expenseId?: string
+  /** Ligne corrigée ou annulée par une correction : elle reste affichée, barrée */
+  struck?: boolean
+  /** Ligne passée par une correction */
+  correctionId?: string
 }
 
 export interface LotAccount {
@@ -98,14 +105,26 @@ export function useLotAccounts() {
       const moves: LotMove[] = []
       // Encaissements du mois : loyers arrivés ce mois-ci, y compris un loyer d'un mois précédent payé en retard
       const who = tenant ? `${tenant.firstName} ${tenant.lastName}` : 'locataire'
-      receiptsOf(input.echeances, lot.id, PERIOD).forEach(({ e: x, p, late }) => moves.push({ date: p.date, label: late ? `Loyer ${coveredName(x.period, x.months)} reçu en ${monthName(PERIOD).split(' ')[0]} · ${who}` : `Loyer ${coveredName(x.period, x.months)} encaissé · ${who}${p.confirmed === false ? ' (déclaré, à confirmer par relevé)' : ''}`, kind: 'loyer', amount: p.amount }))
+      const corr = (id?: string) => (input.corrections ?? []).find((c) => c.id === id)
+      const why = (id?: string) => {
+        const c = corr(id)
+        return c ? `Correction · ${c.author} · motif : ${c.reason}` : undefined
+      }
+      receiptsOf(input.echeances, lot.id, PERIOD).forEach(({ e: x, p, late }) =>
+        p.correctionId
+          ? moves.push({ date: p.date, label: p.amount < 0 ? `${corr(p.correctionId)?.label ?? 'Correction'} · retiré de ce lot` : corr(p.correctionId)?.label ?? 'Correction', kind: 'loyer', amount: p.amount, detail: why(p.correctionId), correctionId: p.correctionId })
+          : moves.push({ date: p.date, label: late ? `Loyer ${coveredName(x.period, x.months)} reçu en ${monthName(PERIOD).split(' ')[0]} · ${who}` : `Loyer ${coveredName(x.period, x.months)} encaissé · ${who}${p.confirmed === false ? ' (déclaré, à confirmer par relevé)' : ''}`, kind: 'loyer', amount: p.amount }))
       // Loyer d'un mois à venir payé d'avance : au compte du lot, avec ce libellé
       bankLines.filter((l) => l.status === 'identifie' && l.match?.kind === 'avance' && l.match.tenantId === lot.tenantId).forEach((l) => moves.push({ date: l.date, label: `Loyer ${l.match?.period ? monthName(l.match.period) : ''} payé d’avance · ${who}`, kind: 'loyer', amount: l.amount, detail: 'Reste au compte du lot jusqu’à son échéance' }))
       if (fees) moves.push({ date: '2026-10-15', label: `Honoraires de gestion · ${String(s.rate).replace('.', ',')} % · virés à l’agence avec leur facture`, kind: 'honoraires', amount: -fees })
-      s.expenses.forEach((x) => moves.push({ date: x.date, label: expenseLabel(x), kind: 'charge', amount: -x.amount, detail: 'À votre charge · déduite du net' }))
+      s.expenses.forEach((x) => moves.push({ date: x.date, label: expenseLabel(x), kind: 'charge', amount: -x.amount, detail: x.correctionId ? why(x.correctionId) : x.correctedBy ? `${corr(x.correctedBy)?.nature === 'annulation_ligne' ? 'Annulée' : 'Corrigée'} le ${corr(x.correctedBy)?.date.slice(8, 10)}/${corr(x.correctedBy)?.date.slice(5, 7)} · voir la correction` : 'À votre charge · déduite du net', expenseId: x.id, struck: !!x.correctedBy, correctionId: x.correctionId }))
       s.advances.forEach((x) => moves.push({ date: x.date, label: `${expenseLabel(x)} · à la charge du locataire`, kind: 'charge', amount: -x.amount, detail: x.reimbursedAt ? 'Avancée pour le locataire, remboursée' : 'Avancée pour le locataire · à rembourser par lui' }))
       s.aside.forEach((x) => moves.push({ date: x.date, label: `${expenseLabel(x)} · ${eur(x.amount, true)} réglés à part`, kind: 'charge', amount: 0, detail: `${x.nature === 'recuperable' ? 'À la charge du locataire' : 'À votre charge'} · réglée directement, sans effet sur votre net` }))
       s.reimbursed.forEach((x) => moves.push({ date: x.reimbursedAt!, label: `${x.label} · remboursé par le locataire`, kind: 'charge', amount: x.amount, detail: 'À la charge du locataire · vous revient' }))
+      // Corrections faites ce mois-ci sur un mois validé : elles vont au relevé suivant, mais se voient dès maintenant
+      const later = (sp?: string) => !!sp && sp !== PERIOD
+      input.expenses.filter((x) => x.lotId === lot.id && x.correctionId && x.date.startsWith(PERIOD) && later(x.statementPeriod)).forEach((x) => moves.push({ date: x.date, label: x.label, kind: 'charge', amount: -x.amount, detail: `Sur le relevé ${deMonth(x.statementPeriod!)} · ${why(x.correctionId)}`, correctionId: x.correctionId }))
+      input.echeances.filter((x) => x.lotId === lot.id).forEach((x) => x.payments.filter((p) => p.correctionId && p.date.startsWith(PERIOD) && later(p.statementPeriod)).forEach((p) => moves.push({ date: p.date, label: p.amount < 0 ? `${corr(p.correctionId)?.label ?? 'Correction'} · retiré de ce lot` : corr(p.correctionId)?.label ?? 'Correction', kind: 'loyer', amount: p.amount, detail: `Sur le relevé ${deMonth(p.statementPeriod!)} · ${why(p.correctionId)}`, correctionId: p.correctionId })))
       fromDeposit.forEach(({ d, x }) => moves.push({ date: d.sentAt ?? d.departure, label: `Retenue sur dépôt de garantie · ${x.label}`, kind: 'depot', amount: x.amount }))
       invs.filter((i) => !i.expenseId && !i.split && i.payer === 'proprietaire' && i.funds !== 'proprietaire').forEach((i) => moves.push({ date: i.date, label: `${i.category} · ${i.supplier}`, kind: 'charge', amount: -i.ttc, piece: i.number, detail: i.funds === 'agence' ? 'Avancée par l’agence' : 'À régler depuis le compte du lot' }))
       calls.filter((c) => c.status === 'regle').forEach((c) => moves.push({ date: c.paidAt ?? c.createdAt, label: `Appel de fonds ${c.ref} réglé par le propriétaire`, kind: 'appel', amount: c.amount }))
